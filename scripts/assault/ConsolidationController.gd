@@ -4,17 +4,27 @@ class_name ConsolidationController
 ## engagement has resolved. Has no input or drawing code.
 ##
 ## Rules (approved by the project lead):
+##   - Every Broken squad still on the battlefield that took part in an
+##     engagement this round falls back instead of consolidating, whether it
+##     was Broken before the Assault phase or became Broken during it (a
+##     failed assault-loss test). Each falls back once, through the
+##     MoraleController, in engagement resolution order and each engagement's
+##     turn order, after the contact snapshot below and before any squad
+##     consolidates. A squad already removed (for instance destroyed by its
+##     charged-squad test) does nothing.
 ##   - Every surviving, non-Broken squad that fought in an engagement this
-##     round consolidates, whether its side won, lost or drew. Broken squads
-##     (including those that failed an assault-loss test and fell back) do not.
+##     round consolidates, whether its side won, lost or drew.
 ##   - Squads go in engagement resolution order, each engagement's squads in
 ##     its turn order; models in the mover's deterministic order.
 ##   - Each living model may move up to DISTANCE (fixed, not a share of
 ##     Movement), with difficult terrain ignored and impassable terrain, the
 ##     board edge and every base blocking. A model that was in base contact
 ##     with an enemy model when the phase began stays where it is; which
-##     models those are is fixed once, before any squad moves, so contact made
-##     by an earlier squad's consolidation never stops a later model moving.
+##     models those are is fixed once, at the start of the phase, before any
+##     Broken squad falls back or any squad consolidates. A model in contact
+##     with an enemy that then falls back still stays where it is, and contact
+##     made by an earlier squad's consolidation never stops a later model
+##     moving.
 ##   - The others head for the nearest living model of the squad's declared
 ##     attack target, if that squad is still on the battlefield; otherwise of
 ##     the nearest living enemy squad of the engagement (edge to edge, ties by
@@ -30,6 +40,11 @@ const DISTANCE := 2.0
 
 ## Battlefield terrain: impassable areas block. None if null.
 var terrain: TerrainMap
+## Falls Broken participants back; with none bound, they simply do not
+## consolidate.
+var morale: MoraleController
+## The last phase's fall-backs: one MoraleResult per Broken participant.
+var last_fallbacks: Array[MoraleResult] = []
 var board_size := Vector2.ZERO
 ## The last phase's report: one Dictionary per consolidating squad with
 ## "squad", "target", "moved" (models that moved), "held" (models that stayed
@@ -56,7 +71,7 @@ func bind(turn_manager: TurnManager, battle: BattleState, tracker: EngagementTra
 ## order). Returns the report.
 func consolidate(outcomes: Array) -> Array:
     var report := []
-    # Phase-start snapshot: the living models already in enemy contact.
+    # 1. Phase-start snapshot: the living models already in enemy contact.
     var held_at_start := {}
     var squads := _battle.get_squads()
     for outcome in outcomes:
@@ -64,6 +79,17 @@ func consolidate(outcomes: Array) -> Array:
             for model in squad.get_living_models():
                 if EngagementRules.model_in_enemy_contact(squad, model, squads):
                     held_at_start[model] = true
+    # 2. Every Broken participant falls back, once each.
+    var fallbacks: Array[MoraleResult] = []
+    var fell_back := {}
+    for outcome in outcomes:
+        for squad in outcome.squads:
+            if morale and not fell_back.has(squad) and _on_battlefield(squad) \
+                    and squad.morale_status == SquadState.MoraleStatus.BROKEN:
+                fell_back[squad] = true
+                fallbacks.append(morale.fall_back(squad))
+    last_fallbacks = fallbacks
+    # 3. The non-Broken participants consolidate, using the snapshot.
     for outcome in outcomes:
         var enemies_of := func(squad: SquadState) -> Array:
             return outcome.squads.filter(func(s: SquadState) -> bool:

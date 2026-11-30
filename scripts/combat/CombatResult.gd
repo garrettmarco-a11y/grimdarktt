@@ -14,7 +14,8 @@ class ModelResult:
     var model_name: String
     var weapon: WeaponProfile
     var eligibility: int
-    ## Distance to the nearest target model, in board units (INF if none).
+    ## Distance to the nearest target model, in board units (INF if none):
+    ## base edge to base edge for shooting, centre to centre for melee.
     var distance := INF
     var rolls: Array[int] = []
     var hits := 0

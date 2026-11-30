@@ -11,8 +11,11 @@ class_name ShootingRules
 ##     firing into a melee, no hit redirection and no random target.
 ##   - Each model is checked on its own; an ineligible model adds no shots but
 ##     never stops the rest of the squad firing.
-##   - Range is measured from the firing model to the nearest target model; a
-##     target exactly at the weapon's range is in range.
+##   - Range is measured base edge to base edge: the shortest distance between
+##     the firing model's base and the nearest target model's base (centre
+##     distance minus both base radii, never below 0). A target exactly at the
+##     weapon's range is in range. Line of sight is still traced between
+##     model centres.
 ##   - The model needs line of sight to a target model that is in range.
 ##   - A target squad may only be chosen if at least one living firing model
 ##     has line of sight to at least one of its living models.
@@ -86,6 +89,22 @@ static func in_range(weapon: WeaponProfile, distance: float) -> bool:
     return distance <= weapon.range + EPSILON
 
 
+## The target's living model bases as [position, base radius], or its anchor
+## (radius 0) if it lists none. Used for shooting range and line of sight.
+static func target_bases(target: SquadState) -> Array:
+    var bases := []
+    for model in target.get_living_models():
+        bases.append([target.get_model_position(model), model.get_base_radius()])
+    if bases.is_empty():
+        bases.append([target.board_position, 0.0])
+    return bases
+
+
+## Shortest distance between two circular bases (0 if they touch or overlap).
+static func edge_distance(a: Vector2, a_radius: float, b: Vector2, b_radius: float) -> float:
+    return maxf(a.distance_to(b) - a_radius - b_radius, 0.0)
+
+
 ## Board positions of the target's living models, or its anchor if it lists none.
 static func target_points(target: SquadState) -> Array[Vector2]:
     var points: Array[Vector2] = []
@@ -96,21 +115,24 @@ static func target_points(target: SquadState) -> Array[Vector2]:
     return points
 
 
-## Checks whether a model with `weapon` at `position` can fire at `targets`.
-## Fills the result's eligibility and nearest-target distance; rolls nothing.
-static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2,
-        targets: Array[Vector2], los: LineOfSight) -> CombatResult.ModelResult:
+## Checks whether a model with `weapon`, its base of `base_radius` centred at
+## `position`, can fire at `targets` ([position, base radius] per target base,
+## as from target_bases). Fills the result's eligibility and its base-edge
+## distance to the nearest target base; rolls nothing.
+static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, base_radius: float,
+        targets: Array, los: LineOfSight) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
     result.model_name = model_name
     result.weapon = weapon
-    for point in targets:
-        result.distance = minf(result.distance, position.distance_to(point))
+    for base in targets:
+        result.distance = minf(result.distance, edge_distance(position, base_radius, base[0], base[1]))
     if not is_ranged_weapon(weapon):
         result.eligibility = CombatResult.Eligibility.NO_RANGED_WEAPON
         return result
     var any_in_range := false
-    for point in targets:
-        if in_range(weapon, position.distance_to(point)):
+    for base in targets:
+        var point: Vector2 = base[0]
+        if in_range(weapon, edge_distance(position, base_radius, point, base[1])):
             any_in_range = true
             if los.has_line_of_sight(position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
@@ -142,11 +164,11 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.target_cover = TerrainRules.squad_cover(target, terrain)
     result.target_armor_save = TerrainRules.majority_armor_save(target)
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover)
-    var targets := target_points(target)
+    var targets := target_bases(target)
     var quality := result.hit_target
     for model in firing.get_living_models():
         var model_result := evaluate_model(model.get_model_name(), model.get_weapon(),
-            firing.get_model_position(model), targets, los)
+            firing.get_model_position(model), model.get_base_radius(), targets, los)
         if model_result.is_eligible():
             model_result.rolls = roll_attacks(model.get_weapon().attacks, dice)
             for roll in model_result.rolls:

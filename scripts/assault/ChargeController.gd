@@ -14,6 +14,11 @@ class_name ChargeController
 ##     engagement (joining the target's if it already has one) and locks the
 ##     charger's attack target. A target that had not yet activated this phase
 ##     loses its Charge activation: it is now engaged.
+##   - A target that is Broken when successfully charged takes the charged-
+##     squad morale test at once (MoraleController.resolve_charged), before the
+##     charge is reported and before any Assault eligibility is decided: a pass
+##     rallies it, a fail destroys it. It tests once per charge that reaches it;
+##     a pass leaves it no longer Broken, so a later charge does not test it.
 
 signal charge_resolved(result: ChargeResult)
 signal charge_rejected(charger: SquadState, target: SquadState, result: ChargeRules.Result)
@@ -24,6 +29,9 @@ var terrain: TerrainMap
 var board_size := Vector2.ZERO
 ## The last accepted charge.
 var last_result: ChargeResult
+## Takes the charged-squad test of a Broken target; with none bound, a Broken
+## target is charged but untested.
+var morale: MoraleController
 
 var _turn_manager: TurnManager
 var _activation: ActivationController
@@ -72,6 +80,8 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     if outcome.succeeded:
         outcome.engagement = _tracker.record_charge(charger.squad_id, target.squad_id)
         _activation.withdraw(target)
+        if morale and target.morale_status == SquadState.MoraleStatus.BROKEN:
+            outcome.target_test = morale.resolve_charged(target)
     last_result = outcome
     charge_resolved.emit(outcome)
     if _activation.is_active_squad(charger):

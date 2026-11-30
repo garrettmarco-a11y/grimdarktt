@@ -16,3 +16,6 @@ var models_in_contact := 0
 var engagement: EngagementTracker.Engagement
 ## model_id -> [start, end] for every charging model.
 var paths := {}
+## The target's charged-squad morale test, if it was Broken when successfully
+## charged; else null.
+var target_test: MoraleResult

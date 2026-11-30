@@ -29,7 +29,7 @@ class_name EngagementController
 ##   - Once every casualty is applied the engagement is scored side-wide
 ##     (CombatScoring) and every surviving squad of the losing side takes an
 ##     assault-loss test through the MoraleController, in squad_id order: a
-##     failure makes it Broken and it falls back at once (existing rules).
+##     failure makes it Broken; it falls back in the Consolidation phase.
 ##   - Only then is the engagement marked resolved and the next one begun.
 
 signal engagement_started(engagement: EngagementTracker.Engagement, squads: Array)

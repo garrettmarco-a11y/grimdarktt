@@ -45,6 +45,7 @@ const EXPECTED_ERRORS := {
     "test_invalid_objective_setup_rejected_in_main": 1,
     "test_nothing_happens_after_game_end": 5,
     "test_invalid_round_limit_rejected_in_main": 2,
+    "test_invalid_terrain_setup_prevents_game_start": 1,
 }
 
 var _failures: Array[String] = []
@@ -1173,21 +1174,26 @@ func test_placeholder_weapons_differ() -> void:
     _check_eq(line.models[3].weapon, heavy, "models reference shared weapon profiles")
 
 
+## Target bases for ShootingRules.evaluate_model: [position, radius] per point.
+func _bases(points: Array, radius := 0.5) -> Array:
+    return points.map(func(p: Vector2) -> Array: return [p, radius])
+
+
 func test_model_eligibility_reasons() -> void:
     var los := LineOfSight.new()
-    var targets: Array[Vector2] = [Vector2(20.0, 10.0)]
+    var targets := _bases([Vector2(20.0, 10.0)])
     var gun := _make_weapon(12.0, 1)
-    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), targets, los)
+    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), 0.5, targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "weapon, range and line of sight: can fire")
-    _check_eq(r.distance, 10.0, "distance to target")
-    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), targets, los)
-    _check_eq(r.eligibility, CombatResult.Eligibility.OUT_OF_RANGE, "15 > 12: out of range")
-    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), targets, los)
+    _check_eq(r.distance, 9.0, "base-edge distance to target: 10 between centres less two 0.5 radii")
+    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), 0.5, targets, los)
+    _check_eq(r.eligibility, CombatResult.Eligibility.OUT_OF_RANGE, "14 edge to edge > 12: out of range")
+    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), 0.5, targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "no weapon")
-    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), targets, los)
+    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "range 0 is not a ranged weapon")
     los.add_blocker(Rect2(14.0, 8.0, 2.0, 4.0))
-    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), targets, los)
+    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), 0.5, targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_LINE_OF_SIGHT, "blocked: no line of sight")
 
 
@@ -1197,9 +1203,11 @@ func test_range_boundaries() -> void:
     _check(ShootingRules.in_range(gun, 12.0), "exactly at maximum range")
     _check(not ShootingRules.in_range(gun, 12.01), "beyond maximum range")
     var los := LineOfSight.new()
-    var exact: Array[Vector2] = [Vector2(13.0, 1.0)]
-    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), exact, los).eligibility,
-        CombatResult.Eligibility.ELIGIBLE, "model exactly 12 away can fire")
+    # Base edge to base edge: centres 13 apart, two 0.5 bases, 12 between them.
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.0, 1.0)]), los).eligibility,
+        CombatResult.Eligibility.ELIGIBLE, "bases exactly 12 apart: in range")
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.01, 1.0)]), los).eligibility,
+        CombatResult.Eligibility.OUT_OF_RANGE, "bases 12.01 apart: out of range")
 
 
 func test_line_of_sight_query() -> void:
@@ -1216,8 +1224,8 @@ func test_line_of_sight_query() -> void:
 func test_line_of_sight_to_any_target_model() -> void:
     var los := LineOfSight.new()
     los.add_blocker(Rect2(14.0, 9.0, 2.0, 2.0))
-    var targets: Array[Vector2] = [Vector2(20.0, 10.0), Vector2(20.0, 14.0)]
-    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), targets, los)
+    var targets := _bases([Vector2(20.0, 10.0), Vector2(20.0, 14.0)])
+    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "a visible target model in range is enough")
 
 
@@ -1400,9 +1408,9 @@ func test_shooting_in_main_scene() -> void:
     var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
     var feedback: Label = main.get_node("HUD/OrderFeedback")
     var tm: TurnManager = main.get_node("TurnManager")
-    # Hits: Trooper rifle 1 (miss); Gunner heavy gun 4, 6, 3 (2 hits on Q4).
+    # Hits: Trooper rifles 1, 1 (misses); Gunner heavy gun 4, 6, 3 (2 hits on Q4).
     # Wounds: heavy gun S5 vs T3 needs 3+: 5, 2 (1 wound). Save: 5+ with AP1 is 6+: 3 (fails).
-    shooting.dice = ScriptedDice.new([1, 4, 6, 3, 5, 2, 3])
+    shooting.dice = ScriptedDice.new([1, 1, 4, 6, 3, 5, 2, 3])
     _complete_phase(activation, main.battle, tm)
     _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
@@ -1437,12 +1445,13 @@ func test_shooting_in_main_scene() -> void:
     _check(feedback.text.contains("Gunner: 2/3 hit, 1 wnd (3+), 0 saved (6+)"), "Gunner's wound and save detail")
     _check(feedback.text.contains("Casualties: Raider"), "casualty named")
     _check(feedback.text.contains("Raider Squad: 2 models left"), "models remaining")
-    # The Sergeant's pistol (12) is out of range, and so is one Trooper: same
-    # rifle as the other Trooper, but standing 24.2 from the nearest Raider.
-    _check(feedback.text.contains("Fired: 2  Unable: 2"), "per-model eligibility counted")
-    _check(feedback.text.contains("Attacks 4: 2 hit, 2 miss"), "rolls 1 (rifle), 4, 6, 3 (heavy gun) on Quality 4")
+    # The Sergeant's pistol (12) is out of range. Range is base edge to base
+    # edge: the far Trooper stands 24.2 from the nearest Raider centre to
+    # centre, but its bases are 23.2 apart, so its rifle (24) fires.
+    _check(feedback.text.contains("Fired: 3  Unable: 1"), "per-model eligibility counted: %s" % feedback.text)
+    _check(feedback.text.contains("Attacks 5: 2 hit, 3 miss"), "rolls 1, 1 (rifles), 4, 6, 3 (heavy gun) on Quality 4")
     _check(feedback.text.contains("Sergeant: out of range"), "Sergeant's reason shown")
-    _check(feedback.text.contains("Trooper: out of range"), "out-of-range Trooper's reason shown")
+    _check(not feedback.text.contains("Trooper: out of range"), "neither Trooper is out of range")
     _check(feedback.text.contains("Gunner: 2/3 hit"), "Gunner's hits shown")
     _check(activation.has_activated(line), "activation spent")
     _check_eq(panel.player_label.text, "Player 2 to activate", "control passed")
@@ -2621,12 +2630,19 @@ func test_resolve_assault_loss() -> void:
     _check(not result.fell_back and loser.board_position == Vector2(30.0, 10.0), "pass: no fall-back")
     result = f.morale.resolve_assault_loss(loser)
     _check_eq(loser.morale_status, SquadState.MoraleStatus.BROKEN, "fail: Broken")
+    _check(not result.fell_back and loser.board_position == Vector2(30.0, 10.0),
+        "the failed test does not fall back: that happens at Consolidation")
+    _check(loser.rally_attempted_this_turn and loser.morale_restricted_this_turn,
+        "broken mid-turn: no rally until next turn, no attacking this turn")
+    # The Consolidation phase's fall-back (fall_back), with no further test.
+    result = f.morale.fall_back(loser)
+    _check_eq(result.kind, MoraleResult.Kind.FALL_BACK, "a fall-back, not a test")
     _check_eq(result.fallback_edge, MoraleRules.Edge.NORTH, "north edge is nearest (10 away)")
     _check_eq(loser.board_position, Vector2(30.0, 4.0), "fell back its full M of 6")
     _check(not result.removed and f.battle.get_squad(&"p1_l") != null, "still on the battlefield")
-    _check(loser.rally_attempted_this_turn and loser.morale_restricted_this_turn,
-        "broken mid-turn: no rally until next turn, no attacking this turn")
     result = f.morale.resolve_assault_loss(near_edge)
+    _check(not result.passed and not result.fell_back, "12 fails; no fall-back yet")
+    result = f.morale.fall_back(near_edge)
     _check_eq(result.fallback_edge, MoraleRules.Edge.SOUTH, "south edge is nearest (5 away)")
     _check(result.removed, "a 6 fall-back from 5 away leaves the battlefield")
     _check_eq(f.battle.get_squad(&"p1_n"), null, "removed through BattleState")
@@ -5487,7 +5503,8 @@ func test_losing_squad_fails_its_assault_loss_test() -> void:
     _check_eq(outcome.loss_tests.size(), 1, "the loser tested")
     var x: SquadState = f.x
     _check(not outcome.loss_tests[0].passed and x.morale_status == SquadState.MoraleStatus.BROKEN, "12 fails Ld 7: Broken")
-    _check(outcome.loss_tests[0].fell_back and x.board_position.y < 10.0, "and it fell back at once: %s" % x.board_position)
+    _check(not outcome.loss_tests[0].fell_back and x.get_living_models().all(func(m): return m.position.y == 10.0),
+        "it does not fall back during Assault (that happens at Consolidation): %s" % x.board_position)
     _check(f.morale.dice.rolls.is_empty(), "the winner took no test")
     _free_engagement_fixture(f)
 
@@ -5519,9 +5536,10 @@ func test_shaken_and_broken_losers_keep_existing_rules() -> void:
     _finish_charge_phase(g)
     _drain_allocations(g)
     var outcome: EngagementOutcome = g.log.resolved[0]
-    _check(outcome.loss_tests.size() == 1 and outcome.loss_tests[0].kind == MoraleResult.Kind.ASSAULT_LOSS,
-        "an already Broken loser still takes the assault-loss test (existing behaviour)")
-    _check(outcome.loss_tests[0].fell_back, "and falls back again on a failure")
+    _check_eq(outcome.loser(), P2, "the Broken squad's side loses")
+    _check(outcome.testing.is_empty() and outcome.loss_tests.is_empty(), "an already Broken loser takes no assault-loss test")
+    _check_eq(y.morale_status, SquadState.MoraleStatus.BROKEN, "it stays Broken (it falls back at Consolidation)")
+    _check_eq(g.morale.dice.rolls.size(), 2, "no morale dice were rolled")
     _free_engagement_fixture(g)
 
 
@@ -6908,5 +6926,339 @@ func test_main_scene_defaults_to_five_rounds() -> void:
     _check_eq(main.round_limit, 5, "the scenario's round limit is 5")
     _check_eq(main.turn_manager.round_limit, 5, "and the turn manager uses it")
     _check(main.round_limit_errors.is_empty(), "valid")
+    main.queue_free()
+    await process_frame
+
+
+# --- Rules reconciliation (living GDD v0.2 decisions) ---
+
+func test_shaken_squad_cannot_declare_a_charge() -> void:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(15.0, 10.0)])
+    var f := _charge_fixture([a, x, _formation(&"p2_zz", P2, [Vector2(47.0, 31.0)])])
+    _check_eq(f.tm.current_phase, Phase.CHARGE, "Charge phase")
+    _check(ChargeRules.can_declare_any(a, f.battle.get_squads(), f.tracker), "a Steady squad in reach may charge")
+    a.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check(not ChargeRules.can_declare_any(a, f.battle.get_squads(), f.tracker), "a Shaken squad may not")
+    _check_eq(ChargeRules.validate(a, x, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+        ChargeRules.Result.MORALE_RESTRICTED, "its declaration is refused")
+    _check(not f.activation.is_squad_eligible(a, Phase.CHARGE), "nor is it eligible to activate in the Charge phase")
+    # Its other Shaken effects are unchanged.
+    _check_eq(MoraleRules.hit_target(a), a.data.profile.quality + 1, "still +1 to its required hit roll")
+    _check_eq(MoraleRules.movement_factor(a), 0.5, "still half movement")
+    _free_charge_fixture(f)
+
+
+## P1's A charges P2's X (Broken, Ld 7), whose second model stands right behind
+## its first, so it supports if X fights normally. Charge roll 6.
+func _broken_target_battle(morale_rolls: Array[int], with_consolidation := false) -> Dictionary:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(9.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(15.0, 10.0), Vector2(16.0, 10.0)])
+    x.data.profile.leadership = 7
+    var f := _engagement_fixture([a, x], [], true, morale_rolls, with_consolidation)
+    f.charge.morale = f.morale
+    f.charge.dice = ScriptedDice.new([6])
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    x.rally_attempted_this_turn = true
+    f["a"] = a
+    f["x"] = x
+    var tests := []
+    f.morale.morale_tested.connect(func(r): tests.append([r.squad.squad_id, r.kind, r.passed, f.tm.current_phase]))
+    f["tests"] = tests
+    return f
+
+
+func test_broken_squad_charged_and_passing_rallies_and_fights_normally() -> void:
+    var f := _broken_target_battle([1, 2, 1, 2, 1, 2])
+    var a: SquadState = f.a
+    var x: SquadState = f.x
+    _check(_activate_squad(f, a), "A activates")
+    _check_eq(f.charge.declare_charge(a, x), ChargeRules.Result.OK, "A charges the Broken X")
+    var outcome: ChargeResult = f.charge.last_result
+    _check(outcome.succeeded, "the charge makes contact")
+    _check(outcome.target_test != null and outcome.target_test.kind == MoraleResult.Kind.CHARGED, "X tests at once")
+    _check(outcome.target_test.passed and x.morale_status == SquadState.MoraleStatus.STEADY, "1 + 2 passes: X rallies")
+    _check(not x.morale_restricted_this_turn, "no special no-shooting/no-charging restriction is attached")
+    _check(HUD.format_charge_result(outcome).contains("Passed: rallies and fights normally"), "the charge report says so")
+    _check_eq(AssaultRules.engagement_eligible(x, [a]).size(), 2, "X's supporting model may fight: no Broken contact-only rule")
+    var strikes := []
+    f.engagement.strikes_rolled.connect(func(_e, rs): strikes.append_array(rs))
+    _finish_charge_phase(f)
+    _drain_allocations(f)
+    var x_strike: Array = strikes.filter(func(r): return r.attacker_squad == x)
+    _check(x_strike.size() == 1 and x_strike[0].get_eligible_count() == 2, "in the Assault X strikes with both models")
+    var charged_tests: Array = f.tests.filter(func(t): return t[1] == MoraleResult.Kind.CHARGED)
+    _check_eq(charged_tests, [[&"p2_x", MoraleResult.Kind.CHARGED, true, Phase.CHARGE]], "one charged-squad test, in the Charge phase")
+    _free_engagement_fixture(f)
+
+
+func test_broken_squad_charged_and_failing_is_destroyed() -> void:
+    var f := _broken_target_battle([6, 6], true)
+    f.consolidation.morale = f.morale
+    var a: SquadState = f.a
+    var x: SquadState = f.x
+    var removed := []
+    f.battle.squad_removed.connect(func(sq): removed.append(sq.squad_id))
+    _activate_squad(f, a)
+    f.charge.declare_charge(a, x)
+    var outcome: ChargeResult = f.charge.last_result
+    _check(outcome.succeeded and outcome.target_test != null and not outcome.target_test.passed, "the charge lands; 12 fails")
+    _check(outcome.target_test.removed and f.battle.get_squad(&"p2_x") == null, "X is destroyed: removed at once")
+    _check(x.is_destroyed(), "with all its models")
+    _check(HUD.format_charge_result(outcome).contains("Failed: destroyed"), "the charge report says so")
+    _check(not f.activation.is_active_squad(a), "the charge still ends A's activation")
+    _finish_charge_phase(f)
+    _drain_allocations(f)
+    _check_eq(removed, [&"p2_x"], "removed once")
+    _check(f.consolidation.last_fallbacks.is_empty(), "a destroyed squad does not also fall back")
+    _check_eq(f.tests.size(), 1, "and takes no further test")
+    _free_engagement_fixture(f)
+
+
+func test_broken_squad_gets_one_charged_test_per_resolution() -> void:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var b := _formation(&"p1_b", P1, [Vector2(15.0, 14.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(15.0, 10.0), Vector2(16.0, 10.0)])
+    x.data.profile.leadership = 7
+    # Exactly one test's dice: a second test would run out of scripted rolls.
+    var f := _engagement_fixture([a, b, x], [], true, [1, 2])
+    f.charge.morale = f.morale
+    f.charge.dice = ScriptedDice.new([6, 6])
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    x.rally_attempted_this_turn = true
+    var charged := []
+    f.morale.morale_tested.connect(func(r):
+        if r.kind == MoraleResult.Kind.CHARGED:
+            charged.append(r.squad.squad_id))
+    _activate_squad(f, a)
+    f.charge.declare_charge(a, x)
+    _check(f.charge.last_result.succeeded and x.morale_status == SquadState.MoraleStatus.STEADY, "first charge: X tests and rallies")
+    _activate_squad(f, b)
+    _check_eq(f.charge.declare_charge(b, x), ChargeRules.Result.OK, "a second squad charges X too")
+    _check(f.charge.last_result.succeeded and f.charge.last_result.target_test == null, "X is no longer Broken: no second test")
+    _check_eq(charged, [&"p2_x"], "one charged-squad test in all")
+    _free_engagement_fixture(f)
+
+
+## A Movement-phase battle: P1's A in contact with P2's X (Broken, Ld 7),
+## every controller bound as in Main. A far-off reserve per player keeps each
+## phase waiting for input. Free with _free_rally_fixture.
+func _engaged_rally_fixture(morale_rolls: Array[int]) -> Dictionary:
+    var a := _formation(&"p1_a", P1, [Vector2(20.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(21.0, 10.0), Vector2(22.0, 10.0)])
+    x.data.profile.leadership = 7
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    var battle := _battle_of([a, x, _formation(&"p1_zz", P1, [Vector2(1.0, 31.0)]),
+        _formation(&"p2_zz", P2, [Vector2(47.0, 31.0)])])
+    var tm := TurnManager.new()
+    var activation := ActivationController.new()
+    activation.bind(battle, tm)
+    var tracker := EngagementTracker.new()
+    tracker.bind(tm)
+    activation.engagements = tracker
+    var movement := MovementController.new()
+    movement.bind(battle, tm, Vector2(48.0, 32.0))
+    movement.activation = activation
+    var morale := MoraleController.new()
+    morale.bind(battle, tm, activation, Vector2(48.0, 32.0))
+    morale.dice = ScriptedDice.new(morale_rolls)
+    tm.start_game()
+    return {"a": a, "x": x, "battle": battle, "tm": tm, "activation": activation, "tracker": tracker,
+        "movement": movement, "morale": morale}
+
+
+func _free_rally_fixture(f: Dictionary) -> void:
+    for key in ["tm", "activation", "movement", "morale"]:
+        f[key].free()
+
+
+func test_engaged_broken_squad_may_attempt_its_rally() -> void:
+    var f := _engaged_rally_fixture([1, 2])
+    var a: SquadState = f.a
+    var x: SquadState = f.x
+    _check_eq(f.tm.current_phase, Phase.MOVEMENT, "Movement")
+    _check(not f.activation.is_squad_eligible(a, Phase.MOVEMENT), "the engaged Steady squad stays restricted")
+    _check_eq([f.tm.get_remaining_activations(P1), f.tm.get_remaining_activations(P2)], [1, 2],
+        "Player 1: only its reserve; Player 2: its reserve and X's rally")
+    _check_eq(f.tm.active_player, P2, "Player 2 has priority (more activations)")
+    _check_eq(f.activation.can_activate(x), ActivationController.Result.OK, "the engaged Broken squad may activate to rally")
+    var before := x.get_living_models().map(func(m): return m.position)
+    _check_eq(f.activation.activate(x), ActivationController.Result.OK, "X activates")
+    _check_eq(x.morale_status, SquadState.MoraleStatus.STEADY, "1 + 2 passes: X rallies")
+    _check(not f.activation.is_active_squad(x), "the activation ends at once: still engaged, it may not move")
+    _check_eq(x.get_living_models().map(func(m): return m.position), before, "no model moved")
+    _check(x.morale_restricted_this_turn, "and, as after any rally, no shooting or charging this turn")
+    _check_eq(f.movement.order_move(x, Vector2(30.0, 10.0)), MovementRules.Result.NOT_ACTIVATED, "no move order is accepted")
+    _check_eq(f.activation.can_activate(x), ActivationController.Result.ALREADY_ACTIVATED, "no second Movement activation")
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq(f.tm.current_phase, Phase.SHOOTING, "Shooting")
+    _check(not f.activation.is_squad_eligible(x, Phase.SHOOTING), "in Shooting X is restricted as usual")
+    _free_rally_fixture(f)
+
+
+func test_engaged_broken_squad_failing_its_rally_falls_back() -> void:
+    var f := _engaged_rally_fixture([6, 6])
+    var x: SquadState = f.x
+    f.activation.activate(x)
+    _check_eq(x.morale_status, SquadState.MoraleStatus.BROKEN, "12 fails: still Broken")
+    _check(x.board_position.y < 10.0, "it falls back towards the north edge, as after any failed rally: %s" % x.board_position)
+    _check(not f.activation.is_active_squad(x), "the activation ends")
+    _check_eq(f.activation.can_activate(x), ActivationController.Result.ALREADY_ACTIVATED, "no second activation")
+    _free_rally_fixture(f)
+
+
+func test_broken_squad_rally_exception_is_bounded() -> void:
+    var f := _engaged_rally_fixture([1, 2])
+    var x: SquadState = f.x
+    x.rally_attempted_this_turn = true
+    _check(not f.activation.is_rally_only(x, Phase.MOVEMENT), "a squad that already attempted its rally gets no exception")
+    x.rally_attempted_this_turn = false
+    for phase in [Phase.SHOOTING, Phase.CHARGE]:
+        _check(not f.activation.is_rally_only(x, phase), "no exception in %s" % TurnManager.phase_to_string(phase))
+    x.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check(not f.activation.is_rally_only(x, Phase.MOVEMENT), "no exception for a squad that is not Broken")
+    _free_rally_fixture(f)
+
+
+func test_squad_broken_before_assault_falls_back_at_consolidation() -> void:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(9.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(11.0, 10.0), Vector2(12.0, 10.0)])
+    x.data.profile.leadership = 7
+    # Every strike misses (A: 1, 1; X, contact only: 1): no casualties, 2 v 2,
+    # a draw, so nobody tests.
+    var f := _engagement_fixture([a, x], [1, 1, 1], false, [], true)
+    f.consolidation.morale = f.morale
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    x.rally_attempted_this_turn = true
+    var a_front: ModelState = a.get_living_models()[0]
+    var fallbacks := []
+    f.morale.morale_tested.connect(func(r):
+        if r.kind == MoraleResult.Kind.FALL_BACK:
+            fallbacks.append([r.squad.squad_id, f.tm.current_phase]))
+    _finish_charge_phase(f)
+    _drain_allocations(f)
+    _check(f.log.resolved.size() == 1 and f.log.resolved[0].is_draw(), "the fight is a draw")
+    _check_eq(fallbacks, [[&"p2_x", Phase.CONSOLIDATION]], "the already-Broken X falls back once, at Consolidation")
+    _check(x.get_living_models().all(func(m): return m.position.y < 10.0), "towards the north edge")
+    _check(f.consolidation.last_report.all(func(e): return e.squad != x), "and does not consolidate")
+    # The contact snapshot is taken at the start of Consolidation, before X
+    # falls back: A's front model was in contact then, so it stays put; its
+    # second model was not, so it consolidates.
+    var a_entry: Array = f.consolidation.last_report.filter(func(e): return e.squad == a)
+    _check(a_entry.size() == 1 and a_entry[0].held == 1, "A's model in contact at phase start is held: %s" % [a_entry])
+    _check_eq(a_front.position, Vector2(10.0, 10.0), "and does not move, although X has fallen back")
+    _check(a_entry.size() == 1 and a_entry[0].moved == 1, "A's other model consolidates")
+    _free_engagement_fixture(f)
+
+
+func test_squad_broken_during_assault_falls_back_at_consolidation() -> void:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(9.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(11.0, 10.0), Vector2(12.0, 10.0)])
+    x.data.profile.leadership = 7
+    # As _loss_test_battle: A kills one of X; X loses and fails its test (12).
+    var f := _engagement_fixture([a, x], [6, 1, 6, 1, 1], false, [6, 6], true)
+    f.consolidation.morale = f.morale
+    var events := []
+    f.morale.morale_tested.connect(func(r): events.append([r.kind, f.tm.current_phase]))
+    _finish_charge_phase(f)
+    _drain_allocations(f)
+    _check_eq(events, [[MoraleResult.Kind.ASSAULT_LOSS, Phase.ASSAULT], [MoraleResult.Kind.FALL_BACK, Phase.CONSOLIDATION]],
+        "Broken by its loss test in Assault, it falls back at Consolidation, once")
+    _check(x.get_living_models().all(func(m): return m.position.y < 10.0), "towards the north edge")
+    _check(f.consolidation.last_report.any(func(e): return e.squad == a), "the winner consolidates")
+    _free_engagement_fixture(f)
+
+
+func test_rallied_charged_squad_takes_the_ordinary_loss_test() -> void:
+    # X is Broken and charged; it passes (1 + 2) and is Steady. It then loses
+    # the Assault (A kills one of its models: A hits 6, 1, wounds 6; X hits 1,
+    # 1) and, being Steady, takes the ordinary assault-loss test: 12 fails.
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(9.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(15.0, 10.0), Vector2(16.0, 10.0)])
+    x.data.profile.leadership = 7
+    var f := _engagement_fixture([a, x], [6, 1, 6, 1, 1], false, [1, 2, 6, 6], true)
+    f.charge.morale = f.morale
+    f.consolidation.morale = f.morale
+    f.charge.dice = ScriptedDice.new([6])
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    x.rally_attempted_this_turn = true
+    var kinds := []
+    f.morale.morale_tested.connect(func(r): kinds.append([r.kind, r.passed]))
+    _activate_squad(f, a)
+    f.charge.declare_charge(a, x)
+    _check_eq(x.morale_status, SquadState.MoraleStatus.STEADY, "X rallied when charged")
+    _finish_charge_phase(f)
+    _drain_allocations(f)
+    var outcome: EngagementOutcome = f.log.resolved[0]
+    _check_eq(outcome.loser(), P2, "X loses the assault")
+    _check_eq(outcome.testing, [x] as Array[SquadState], "as a Steady squad it takes the assault-loss test")
+    _check_eq(kinds, [[MoraleResult.Kind.CHARGED, true], [MoraleResult.Kind.ASSAULT_LOSS, false],
+        [MoraleResult.Kind.FALL_BACK, true]], "charged test passed, loss test failed, then one fall-back at Consolidation")
+    _check_eq(x.morale_status, SquadState.MoraleStatus.BROKEN, "Broken again")
+    _free_engagement_fixture(f)
+
+
+func test_shooting_range_is_measured_base_edge_to_base_edge() -> void:
+    var firing := _squad_at(&"p1_s", P1, [Vector2(5.0, 10.0)])  # range 30, bases 0.5
+    var exact := _squad_at(&"p2_e", P2, [Vector2(36.0, 10.0)])  # centres 31 apart: bases 30 apart
+    var los := LineOfSight.new()
+    var result := ShootingRules.resolve(firing, exact, los, ScriptedDice.new([6]))
+    _check_eq(result.model_results[0].eligibility, CombatResult.Eligibility.ELIGIBLE, "bases exactly 30 apart: in range")
+    _check(is_equal_approx(result.model_results[0].distance, 30.0), "the reported distance is base to base")
+    var far := _squad_at(&"p2_f", P2, [Vector2(36.02, 10.0)])
+    result = ShootingRules.resolve(firing, far, los, ScriptedDice.new([]))
+    _check_eq(result.model_results[0].eligibility, CombatResult.Eligibility.OUT_OF_RANGE, "bases 30.02 apart: out of range")
+    _check(HUD.format_combat_result(result).contains("out of range"), "and the HUD reports it out of range")
+    # Centre to centre would have refused this one (30.5 between centres).
+    var near := _squad_at(&"p2_n", P2, [Vector2(35.5, 10.0)])
+    result = ShootingRules.resolve(firing, near, los, ScriptedDice.new([6]))
+    _check_eq(result.model_results[0].eligibility, CombatResult.Eligibility.ELIGIBLE, "30.5 between centres is 29.5 between bases")
+
+
+func test_shooting_ui_and_orders_agree_on_range() -> void:
+    var f := _shooting_fixture()
+    var p1: SquadState = f.battle.get_squad(&"p1_a")  # rifle 24 at (10, 10)
+    var p2: SquadState = f.battle.get_squad(&"p2_a")
+    _to_shooting(f)
+    f.activation.activate(p1)
+    p2.board_position = Vector2(35.0, 10.0)  # bases exactly 24 apart
+    var shown := []
+    f.shooting.shot_resolved.connect(func(r): shown.append(HUD.format_combat_result(r)))
+    _check(p2 in f.shooting.valid_targets(p1), "offered as a target")
+    f.shooting.dice = ScriptedDice.new([1])
+    _check_eq(f.shooting.order_shot(p1, p2), ShootingRules.OrderResult.OK, "the order is accepted")
+    _check(not shown.is_empty() and shown[0].contains("Fired: 1"), "the rifle fires at exactly 24: %s" % [shown])
+    _free_shooting_fixture(f)
+
+
+func test_invalid_terrain_setup_prevents_game_start() -> void:
+    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var setups: Array[TerrainSetup] = []
+    for position in [Vector2(9.0, 26.5), Vector2(10.0, 26.5)]:
+        var setup := TerrainSetup.new()
+        setup.piece = load("res://data/terrain/crater.tres")
+        setup.position = position
+        setups.append(setup)
+    main.terrain_setups = setups
+    print("        (the next error is expected)")
+    root.add_child(main)
+    await process_frame
+    _check_eq(main.terrain_errors.size(), 1, "the overlapping footprints are reported: %s" % [main.terrain_errors])
+    _check(main.terrain.get_placed().is_empty(), "no terrain is placed")
+    _check_eq(main.turn_manager.turn_number, 0, "the game does not start")
+    _check(main.hud.order_feedback.text.begins_with("Invalid terrain setup: Terrain footprints overlap"),
+        "the HUD says why: %s" % main.hud.order_feedback.text)
+    main.queue_free()
+    await process_frame
+
+
+func test_default_scenario_setup_is_valid() -> void:
+    var main: Node = await _load_main()
+    _check(main.terrain_errors.is_empty() and main.terrain.get_placed().size() == 5, "five terrain pieces placed")
+    _check(main.layout_errors.is_empty() and main.objective_errors.is_empty() and main.round_limit_errors.is_empty(),
+        "squads, objectives and round limit valid")
+    _check_eq(main.turn_manager.turn_number, 1, "the game starts")
+    _check(main.charge.morale == main.morale, "charges test Broken targets through the morale controller")
+    _check(main.consolidation.morale == main.morale, "Consolidation falls Broken participants back through it")
     main.queue_free()
     await process_frame
