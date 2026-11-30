@@ -15,7 +15,10 @@ class_name CombatScoring
 ##     destroyed the engagement is a draw.
 ##   - On the losing side every surviving squad takes an assault-loss test,
 ##     whether or not it was targeted or lost models; destroyed squads never
-##     test. Tests run in squad_id order. Winners and draws test nobody.
+##     test, nor do squads that are already Broken (they stay Broken and fall
+##     back at Consolidation). A squad that rallied to Steady by passing its
+##     charged-while-Broken test is not Broken, so it tests. Tests run in
+##     squad_id order. Winners and draws test nobody.
 
 
 ## The outnumbering bonus for a side with `mine` survivors against `theirs`.
@@ -60,7 +63,8 @@ static func score(engagement: EngagementTracker.Engagement, squads: Array, resul
         outcome.winner = TurnManager.NO_PLAYER if s1 == s2 else (TurnManager.PLAYER_ONE if s1 > s2 else TurnManager.PLAYER_TWO)
     if not outcome.is_draw():
         for squad in squads:
-            if squad.get_player() == outcome.loser() and squad.get_model_count() > 0:
+            if squad.get_player() == outcome.loser() and squad.get_model_count() > 0 \
+                    and squad.morale_status != SquadState.MoraleStatus.BROKEN:
                 outcome.testing.append(squad)
         outcome.testing.sort_custom(func(a: SquadState, b: SquadState) -> bool: return String(a.squad_id) < String(b.squad_id))
     return outcome

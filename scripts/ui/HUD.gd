@@ -139,6 +139,8 @@ static func format_charge_result(result: ChargeResult) -> String:
         lines.append("Contact: %d model%s engaged" % [result.models_in_contact, "" if result.models_in_contact == 1 else "s"])
     else:
         lines.append("Failed: no contact, moved as far as the roll allowed")
+    if result.target_test:
+        lines.append(format_morale_result(result.target_test))
     return "\n".join(lines)
 
 
@@ -359,12 +361,15 @@ static func format_combat_result(result: CombatResult) -> String:
 
 static func format_morale_result(result: MoraleResult) -> String:
     var lines := PackedStringArray()
-    var kind: String = ["morale test", "rally test", "assault-loss test"][result.kind]
-    var ld := "Ld %d" % result.leadership
-    if result.below_half:
-        ld += " (%d, -1 below half)" % result.base_leadership
-    lines.append("%s %s: %d+%d=%d vs %s" % [result.squad.data.display_name, kind, result.dice[0],
-        result.dice[1], result.total, ld])
+    if result.kind == MoraleResult.Kind.FALL_BACK:
+        lines.append("%s is Broken: falls back" % result.squad.data.display_name)
+    else:
+        var kind: String = ["morale test", "rally test", "assault-loss test", "charged while Broken: test"][result.kind]
+        var ld := "Ld %d" % result.leadership
+        if result.below_half:
+            ld += " (%d, -1 below half)" % result.base_leadership
+        lines.append("%s %s: %d+%d=%d vs %s" % [result.squad.data.display_name, kind, result.dice[0],
+            result.dice[1], result.total, ld])
     match result.kind:
         MoraleResult.Kind.ORDINARY:
             lines.append("Passed" if result.passed else "Failed: Shaken")
@@ -372,7 +377,9 @@ static func format_morale_result(result: MoraleResult) -> String:
             lines.append("Rallied: half movement, no shooting or charging this turn" if result.passed \
                 else "Failed: still Broken, no shooting or charging this turn")
         MoraleResult.Kind.ASSAULT_LOSS:
-            lines.append("Passed: holds" if result.passed else "Failed: Broken")
+            lines.append("Passed: holds" if result.passed else "Failed: Broken, falls back at Consolidation")
+        MoraleResult.Kind.CHARGED:
+            lines.append("Passed: rallies and fights normally" if result.passed else "Failed: destroyed")
     if result.fell_back:
         var edge := MoraleRules.edge_name(result.fallback_edge)
         if result.removed:

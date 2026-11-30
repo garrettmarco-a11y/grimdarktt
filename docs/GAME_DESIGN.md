@@ -1,0 +1,817 @@
+# Grimdark TT — Game Design Document
+
+| | |
+|---|---|
+| **Version** | 0.3 |
+| **Status** | Consolidated design baseline (living document) |
+| **Last updated** | November 6, 2026 |
+| **Engine** | Godot 4.7.2 |
+| **Repository** | `garrettmarco-a11y/grimdarktt` |
+
+This is the canonical, living design document for Grimdark TT. It records the
+approved rules and decisions, and how far each is implemented. See the
+[README](../README.md) for how to run the project and its tests.
+
+**How to read this document**
+
+- Each section carries a status:
+  - **Implemented**: present in the code on `main` and covered by the test suite.
+  - **Designed, not implemented**: approved but not yet built.
+  - **Undecided**: still to be designed.
+- **Implementation notes** record details the code defines more precisely than the
+  design text, such as tie-breaks and tolerances. They describe current behaviour
+  and do not change the approved rules.
+- Open design questions that are not yet decided are listed in
+  [section 16](#16-remaining-design-and-development-work).
+- [Revision history](#revision-history) is at the end.
+
+Contents:
+
+1. [Game Overview](#1-game-overview)
+2. [Battlefield and Spatial Model](#2-battlefield-and-spatial-model)
+3. [Model and Weapon Statistics](#3-model-and-weapon-statistics)
+4. [Turn and Activation Structure](#4-turn-and-activation-structure)
+5. [Movement](#5-movement)
+6. [Shooting](#6-shooting)
+7. [Morale](#7-morale)
+8. [Terrain, Line of Sight, and Cover](#8-terrain-line-of-sight-and-cover)
+9. [Charge and Engagement](#9-charge-and-engagement)
+10. [Assault](#10-assault)
+11. [Consolidation](#11-consolidation)
+12. [Objectives and Victory Conditions](#12-objectives-and-victory-conditions)
+13. [User Interface](#13-user-interface)
+14. [Technical Architecture and Testing](#14-technical-architecture-and-testing)
+15. [Implementation Status](#15-implementation-status)
+16. [Remaining Design and Development Work](#16-remaining-design-and-development-work)
+17. [Recommended Next Planning Milestone](#17-recommended-next-planning-milestone)
+
+---
+
+## 1. Game Overview
+
+Grimdark TT is a 2D, top-down tactical miniatures wargame. It uses a continuous
+battlefield and squad-based alternating activation. Individual models keep
+their own positions and take part in movement and combat individually.
+
+The game is being developed in Godot. The first implementation focuses on a
+complete rules and gameplay foundation. Army construction, scenarios,
+presentation and other player-facing systems come later.
+
+Core design priorities:
+
+- Squad-level activation with model-level positioning and combat.
+- Clear, deterministic rules.
+- A continuous battlefield rather than a movement grid.
+- Separation of authoritative game state from visual presentation.
+- Testable rules and predictable phase progression.
+
+## 2. Battlefield and Spatial Model
+
+**Status: Implemented.**
+
+- The initial battlefield is 48 × 32 game units, with the origin at the top-left.
+- Coordinates are continuous 2D. The grid drawn on the battlefield is a visual
+  aid only and never constrains movement or positioning.
+- Each model has a circular base with a radius of 0.5 game units.
+- Models may not overlap. Exact base-to-base contact is legal.
+- Board boundaries and impassable terrain must respect the full base footprint.
+- Individual model positions are authoritative.
+- Models do not block line of sight.
+
+*Implementation notes:*
+
+- **Base radius:** 0.5 is the default (`SquadModel.base_radius`); a model definition
+  can override it, but none of the current data does.
+- **Contact tolerance:** a tolerance of 0.00001 game units only absorbs
+  floating-point rounding in overlap checks.
+- **Engagement contact:** bases count as in contact for engagements when their edges
+  are at most 0.001 apart.
+- **Board size:** marked in the code as a placeholder until the battlefield
+  dimensions are fixed.
+- **Starting layout:** validated before the game starts. An invalid layout (bases
+  off the board, overlapping each other, or overlapping impassable terrain) is
+  rejected whole and the game does not start.
+
+### Distance conventions
+
+Different rules measure distance differently. These are design rules:
+
+| What is measured | How |
+|---|---|
+| Shooting range | Base edge to base edge: the shortest distance between the firing model's base and the nearest target model's base. |
+| Line of sight | A line between model centres; only terrain line-of-sight geometry obstructs it. |
+| Base contact (engagements) | Bases touching, edge to edge. |
+| Charge reach (M + 6) and each charging model's target | Base edge to base edge. |
+| Assault support (1.0) and cohesion (1.0) | Base edge to base edge, between models of the same squad. |
+| Objective presence | Any part of a model's base within the objective's control radius. |
+| Movement, charge, fall-back and consolidation distance | Along the path of the model's centre. |
+
+## 3. Model and Weapon Statistics
+
+**Status: Implemented (profiles are placeholders).**
+
+Model profiles use:
+
+- **M:** Movement.
+- **Q:** Quality, used for hit rolls.
+- **T:** Toughness.
+- **W:** Wounds.
+- **Ld:** Leadership.
+- **Armor Save:** the model's armor save target.
+
+Weapon profiles use:
+
+- **S:** Strength.
+- **AP:** Armor penetration.
+- **A:** Number of attacks.
+- **Range:** Maximum shooting distance.
+
+Current squad profiles are development placeholders, not a final army list or
+a balance benchmark.
+
+*Implementation notes:*
+
+- **Profiles:** each squad has one profile (`UnitProfile`) for all its models. A
+  model may override its armor save individually.
+- **Weapons:** a model carries one ranged weapon and one melee weapon
+  (`WeaponProfile`). A weapon with range 0 is not a ranged weapon.
+- **Squads:** the current data defines two placeholder squads, one per player
+  (`data/squads/`), and placeholder weapons (`data/weapons/`).
+
+## 4. Turn and Activation Structure
+
+**Status: Implemented.**
+
+The phase sequence of each round is:
+
+1. Movement
+2. Shooting
+3. Morale
+4. Charge
+5. Assault
+6. Consolidation
+
+Squads are the activation unit. Individual models move and fight according to
+their own positions and eligibility.
+
+The player with more eligible squad activations has priority. Player 1 has
+opening priority.
+
+Squads engaged in combat (committed to an engagement this round, or in base
+contact with an enemy now) may not activate in the Movement, Shooting or
+Charge phase. One exception: a Broken squad blocked only by engagement may
+still take its Movement activation to attempt its ordinary rally
+([section 7](#7-morale)). The exception allows the rally test and nothing else:
+no Movement, Shooting or Charge action.
+
+The initial scenario uses a five-round limit. The round limit is configurable.
+
+*Implementation notes:*
+
+- **Phase types:**
+  - Movement, Shooting, Morale and Charge are activation phases: the players
+    alternate squad activations, starting with the priority player, and a player
+    with no activations left is skipped.
+  - Assault and Consolidation are automatic procedure phases with no squad
+    activations.
+- **Priority:** decided once per round, at the start of the Movement phase, from
+  each player's count of eligible activations. A tie keeps the previous priority.
+  It then holds for every phase of that round.
+- **Phase eligibility:** Movement and Shooting: every squad on the battlefield.
+  Morale: only squads that lost models to non-assault damage since their last
+  Morale activation. Charge: only squads that may declare a charge (see
+  [section 9](#9-charge-and-engagement)).
+- **Engaged squads:** a waiting squad that becomes restricted mid-phase (for
+  example by being charged) loses its activation. The rally exception applies
+  only in the Movement phase, to a Broken squad that has not yet attempted its
+  rally this turn.
+- **Empty phases:** a phase with no eligible activations passes at once. At most one
+  new round starts within such a chain, and the next starts on the following frame.
+- **Round limit:** the scenario sets it (`round_limit` on the main scene) and it
+  must be a positive integer. An invalid limit stops the game starting.
+- **Terminology:** this document uses *round* throughout. The on-screen banner
+  still labels rounds "Turn N" (a UI cleanup item, [section 16](#16-remaining-design-and-development-work)).
+
+## 5. Movement
+
+**Status: Implemented.**
+
+Movement is squad-activated but model-resolved.
+
+The squad leader is the movement anchor. Other models try to keep formation
+around the leader using formation slots, and each living model keeps its own
+position.
+
+Movement must respect:
+
+- Other models as obstacles.
+- Impassable terrain.
+- Board boundaries.
+- Each model's available movement allowance.
+- Difficult terrain.
+
+Difficult terrain doubles movement cost. Overlapping difficult terrain does not
+stack. Movement cost is calculated along the path actually travelled,
+including multiple movement legs.
+
+Shaken models have their movement allowance halved.
+
+Formation movement is deliberately limited. Followers step toward their
+assigned slots, may slide once around an obstruction, and then stop if
+blocked. This is not general-purpose pathfinding, and models never teleport.
+
+Cohesion is measured as a connected chain of squad members, with a maximum
+edge-to-edge gap of 1.0 game unit. Cohesion is currently report-only and
+imposes no gameplay penalty itself.
+
+If the squad leader is removed, the next surviving model in the original model
+order becomes the leader. The anchor transfers and formation offsets are
+rebased, while surviving models keep their world positions.
+
+*Implementation notes:*
+
+- **Allowance:** every model's allowance for the turn is the squad profile's M.
+- **Steps:** models move together in steps of at most 0.2 game units, in a fixed
+  front-to-back order with ties broken by model ID. Paths are swept continuously.
+- **Order validation:** a move order is checked for the leader: its whole base must
+  stay on the battlefield, and its straight path must not overlap impassable
+  terrain or another squad's model.
+- **Formation slots:** each follower's target is its slot relative to the current
+  leader's slot.
+
+## 6. Shooting
+
+**Status: Implemented.**
+
+Shooting is resolved at the model level within a squad activation.
+
+- Friendly fire is prohibited.
+- Models in a currently engaged connected group cannot be selected as shooting
+  targets.
+- A squad that was committed to an engagement earlier in the round but is no
+  longer physically engaged may be shot.
+- Models do not block line of sight.
+
+A hit succeeds when the D6 result is equal to or greater than the shooter's
+Quality. A natural 1 is not an automatic hit failure.
+
+Wounds are resolved using the Strength-versus-Toughness table:
+
+| Strength | Required roll |
+|---|---:|
+| Strength at least twice Toughness | 2+ |
+| Strength greater than Toughness | 3+ |
+| Strength equal to Toughness | 4+ |
+| Strength lower than Toughness | 5+ |
+| Strength no greater than half Toughness | 6+ |
+
+A natural 1 fails.
+
+Armor saves use the model's armor save, modified by weapon AP and applicable
+cover. A natural 1 fails. A target worse than 6+ receives no save, except that
+cover may grant a 6+ save to an otherwise unarmored model.
+
+Each unsaved wound causes one point of damage. Models are removed when they
+reach zero wounds.
+
+The defender allocates unsaved wounds to any living model in the target squad.
+The model receiving a wound does not have to be the model that was hit, and
+does not need to be in the attacker's range or line of sight.
+
+If the leader is removed, leader succession follows the movement rules above.
+A squad with no living models is removed.
+
+Non-assault casualties can trigger an ordinary morale test.
+
+*Implementation notes:*
+
+- **Firing models:** each model is checked on its own. A model without a ranged
+  weapon, out of range, or without line of sight to an in-range target model adds
+  no shots, but never stops the rest of the squad firing.
+- **Range:** weapon range is measured base edge to base edge, to the nearest living
+  model of the target squad. A target exactly at the weapon's range is in range.
+  Line of sight is traced between model centres (see the distance conventions in
+  [section 2](#2-battlefield-and-spatial-model)).
+- **Valid targets:** a target squad may be chosen only if at least one living firing
+  model has line of sight to one of its living models. The target rings in the
+  Shooting phase use the same check as an actual order. Each model's
+  in-range or out-of-range result, shown in the shot report, comes from the same
+  authoritative range calculation.
+- **Refused orders:** an order refused for target reasons (friendly, engaged, not
+  visible) does not spend the activation. An accepted order always resolves and
+  spends the activation, even if no model can fire.
+- **Hit cap:** a hit target above 6 cannot be hit; there is no automatic hit on a 6.
+- **Best save:** the best possible save is 2+.
+- **Engagement context:** the engaged-target check always uses every squad on the
+  authoritative battlefield.
+- **Wound allocation:** the activation stays open while the defender allocates
+  unsaved wounds.
+
+## 7. Morale
+
+**Status: Implemented.**
+
+Morale states are **Steady**, **Shaken** and **Broken**.
+
+Leadership tests use 2D6. A result equal to or below Leadership succeeds.
+Squads below half strength suffer a -1 modifier to the test.
+
+Ordinary morale tests follow non-assault losses. Assault losses are handled
+separately by the assault resolution rules.
+
+### Shaken
+
+A failed ordinary morale test makes the squad Shaken. A Shaken squad:
+
+- Has its movement allowance halved.
+- Suffers a +1 penalty to its required hit roll when shooting or fighting.
+- Cannot declare charges.
+- Can use Regroup to clear Shaken.
+
+Regrouping consumes the squad's activation, allows half movement, and prevents
+shooting or initiating an assault for the rest of that turn.
+
+### Broken
+
+A squad that becomes Broken attempts to rally at its first activation in a
+turn.
+
+- A successful rally clears Broken, allows half movement, and prevents shooting
+  or initiating an assault for the rest of that turn.
+- A failed rally leaves the squad Broken and makes it fall back toward the
+  nearest board edge using its normal movement allowance.
+- A Broken squad can attempt to rally again on a later turn.
+- A squad that exits the battlefield during fallback is removed.
+- A Broken squad that is engaged may still attempt this rally when its Movement
+  activation is blocked only by engagement ([section 4](#4-turn-and-activation-structure)).
+  The rally test is all it gains. On a pass, Broken clears and the usual
+  restriction (no shooting or initiating an assault this turn) applies, but the
+  squad does not move, because it is still engaged. On a fail, it falls back as
+  after any failed rally.
+
+**Charged while Broken.** A Broken squad that is successfully charged
+immediately takes a morale test. This is a special response to being charged,
+not an ordinary rally attempt or fallback. It is taken as soon as the charge
+makes contact, before anything about the Assault is decided:
+
+- **Pass:** the squad rallies immediately: it loses its Broken status, becomes
+  Steady, and fights normally in the resulting assault. No special
+  no-shooting or no-charging restriction is attached; the phase sequence and its
+  engagement commitment already prevent those actions for the rest of the
+  turn. If it then loses the assault, it takes the ordinary assault-loss test,
+  as any Steady squad does.
+- **Fail:** the squad is destroyed automatically and removed from the battlefield.
+
+A squad takes this test at most once per charge resolution. After a pass it is
+no longer Broken, so a further charge that turn does not test it again. After a
+fail it is gone.
+
+A Broken squad that fights, for example in an ongoing engagement, may attack
+only with models in actual base contact, and receives no support attacks.
+
+A failed assault-loss morale test makes a squad Broken. The squad falls back in
+the Consolidation phase ([section 11](#11-consolidation)), not immediately. A
+squad that is already Broken when its side loses takes no assault-loss test: it
+stays Broken and falls back once at Consolidation.
+
+*Implementation notes:*
+
+- **When ordinary tests happen:** in the Morale phase, when a squad flagged with
+  non-assault losses activates. A Broken squad skips the test.
+- **Regroup:** happens during the squad's Movement activation; the activation stays
+  open for its half move.
+- **Fallback:** the leader moves its full normal Movement straight toward the
+  nearest battlefield edge (ties go west, east, north, south). Fallback cannot cross
+  impassable terrain and ignores difficult terrain.
+- **Fallback with no test:** the Consolidation-phase fallback is a forced move. It
+  rolls no dice, and the HUD reports it as "… is Broken: falls back".
+
+## 8. Terrain, Line of Sight, and Cover
+
+**Status: Implemented.**
+
+Terrain properties are independent. A terrain piece may define:
+
+- A footprint polygon.
+- A line-of-sight-blocking polygon.
+- An impassable polygon.
+- Difficult terrain.
+- A cover category.
+
+The footprint, line-of-sight obstruction, and impassable area do not have to be
+identical.
+
+Terrain footprints cannot have positive-area overlap; edge or vertex contact is
+allowed. An invalid terrain configuration is rejected whole, never partially
+accepted, and prevents the game from starting, as invalid squad layouts,
+objective setups and round limits do.
+
+Difficult terrain doubles movement cost. Fallback movement ignores difficult
+terrain.
+
+Cover categories:
+
+- **None:** no benefit.
+- **Light:** +1 to armor saves.
+- **Heavy:** +1 to armor saves and -1 to enemy hit rolls.
+
+Cover is determined by the majority of models in the squad: mixed cover uses
+the majority category. Mixed armor saves use the majority armor value, and ties
+use the worse save.
+
+The armor-save calculation incorporates AP and cover. Cover is applied once per
+strike. The defender allocates unsaved wounds as described in the shooting
+rules.
+
+Current terrain examples include scrubland, ruins, mud flats, a wall and a
+crater.
+
+*Implementation notes:*
+
+- **Model cover:** a model's cover is that of the footprint it stands in. On a
+  boundary shared by touching footprints the less protective cover applies.
+- **Cover ties:** go to the less protective category.
+- **Heavy cover hit modifier:** applied as a required hit roll one higher.
+- **Line of sight:** only obstruction crossed between the two endpoints counts, so
+  a model inside blocking terrain can see out and be seen.
+- **Invalid terrain feedback:** an invalid configuration places no terrain. The
+  on-screen message names the overlapping pieces ("Invalid terrain setup: Terrain
+  footprints overlap: …").
+
+## 9. Charge and Engagement
+
+**Status: Implemented.**
+
+Charges occur in the Charge phase and use alternating squad activations.
+
+Shaken and Broken squads cannot declare charges, nor can a squad that is
+engaged, or that regrouped or attempted a rally this turn.
+
+A squad declares one target squad. Its charge distance is its Movement
+characteristic plus 1D6, using a fresh charge movement allowance.
+
+At the start of the charge, each charging model selects the nearest living
+model in the declared target squad, with ties resolved by model ID. These
+individual targets stay fixed for that charge.
+
+A charge succeeds if at least one charging model reaches base contact with the
+declared target. A failed charge still spends the activation and moves the
+models as far as they can legally go. No engagement commitment is created if no
+model makes contact.
+
+The maximum possible charge range is M + 6. Invalid declarations do not
+consume the activation. Models may not make incidental contact with a
+non-target enemy squad during a charge.
+
+Engagements are connected groups formed by enemy base contact. Friendly models
+do not connect an engagement by themselves. Multiple charges may merge groups.
+
+Engagement commitment is tracked separately from current physical contact.
+Commitment lasts for the round, even if models later stop being in base
+contact. This distinction matters for activation restrictions and shooting
+eligibility.
+
+Chargers remain committed to their original target. Other squads may join an
+existing engagement.
+
+A Broken squad that is successfully charged takes the charged-while-Broken
+morale test described in [section 7](#7-morale).
+
+*Implementation notes:*
+
+- **Who may charge:** a squad must be Steady, not restricted this turn (by Regroup
+  or a rally test), not committed to an engagement this round, and not in base
+  contact with an enemy.
+- **Valid declarations:** a declaration is valid only if some living charging model
+  is within M + 6 of some living target model, edge to edge in a straight line.
+- **Charge distance:** the roll is made once per squad. The distance is each model's
+  maximum, independent of its Movement-phase allowance. Difficult terrain doubles
+  its cost.
+- **Charged squads:** a squad successfully charged before it has activated in the
+  Charge phase loses that activation.
+- **Timing of the charged-while-Broken test:** taken in the Charge phase, as soon
+  as the charge is recorded and before the charge result is reported. It is
+  therefore always resolved before the Assault takes its eligibility snapshot.
+- **Charge reach display:** in the Charge phase the overlay shows the selected
+  squad's maximum charge reach (M + 6) and rings each enemy squad it could legally
+  declare against.
+
+## 10. Assault
+
+**Status: Implemented.**
+
+Assault is resolved engagement by engagement.
+
+Before attacks resolve, each participating squad declares one target squad
+within the engagement. Declarations alternate, using player priority and squad
+ID to set the order. If only one target is possible, it is selected
+automatically.
+
+A model is eligible to attack if it:
+
+- Is alive.
+- Has a melee weapon.
+- Is in base contact with an enemy model, or is within 1.0 game unit edge to
+  edge of a same-squad model that is in base contact.
+
+Support eligibility is based on contact with the engagement, not proximity to
+the squad's declared target.
+
+Broken models may attack only while in actual base contact. Shaken models
+suffer their hit penalty. A Broken squad that passed its charged-while-Broken
+test is no longer Broken and fights normally.
+
+Attacks are simultaneous. Eligibility is snapshotted before casualties are
+resolved, so models killed during the exchange still make their eligible
+attacks. Hits, wounds, saves and casualty allocations are all resolved before
+removals are applied.
+
+The assault score is calculated for each side across the whole engagement:
+
+- Enemy models lost.
+- Plus an outnumbering bonus based on surviving model counts:
+  - +1 for having more surviving models.
+  - +2 for having at least twice as many surviving models.
+  - These bonuses are mutually exclusive.
+
+The higher score wins, and a tie is a draw. A side that is wiped out loses
+automatically; if both sides are wiped out, the result is a draw.
+
+Every surviving squad on the losing side tests morale and becomes Broken on
+failure. This includes squads that were not individually targeted or did not
+suffer casualties. Destroyed squads do not test morale. Squads that are already
+Broken do not test again: they stay Broken and fall back at Consolidation. A
+squad that rallied to Steady by passing its charged-while-Broken test is not
+Broken, so it tests.
+
+Engagements are resolved in charge order for newly created engagements,
+followed by ongoing engagements in player-priority and squad-ID order.
+
+*Implementation notes:*
+
+- **Target lock:** a charger keeps the target it declared when charging.
+- **Order of strikes and tests:** strikes are rolled and allocated in turn order
+  (alternating players, priority player first, each player's squads by squad ID).
+  Losers' tests run in squad ID order.
+- **Melee hits:** use the same hit rule as shooting, Quality plus Shaken and heavy
+  cover modifiers, with no automatic natural-1 miss. Line of sight does not apply
+  to melee.
+- **Resolution:** an engagement is marked resolved only after scoring and every
+  loss test. Then the next engagement begins.
+
+## 11. Consolidation
+
+**Status: Implemented.**
+
+After an engagement resolves, every surviving non-Broken participant may
+consolidate, including winners and sides that drew. Each living model may move
+up to 2.0 game units:
+
+- Models already in base contact stay in place.
+- Models move toward their declared target.
+- If that target has been destroyed, they move toward the nearest living enemy in
+  the engagement, with ties broken by squad ID.
+- Movement respects collisions, impassable terrain and board boundaries.
+- Difficult terrain is ignored.
+- Consolidation does not consume the squad's normal movement allowance or change
+  its movement-completion state.
+
+Consolidation can create new contact with other enemy squads. Such contact
+becomes an engagement in the next round, not a retroactive addition to the
+engagement just resolved.
+
+Every Broken squad that took part in an engagement falls back rather than
+consolidating. This applies whether it was already Broken before the Assault
+phase or became Broken during it, for example through a failed assault-loss
+test. Fallback uses the normal fallback rules ([section 7](#7-morale)). A squad
+destroyed by its charged-while-Broken test is already gone and does not fall
+back.
+
+*Implementation notes:*
+
+- **When it runs:** consolidation is the automatic Consolidation phase, after every
+  Assault engagement has resolved. Squads go in engagement resolution order, and
+  each engagement's squads in turn order.
+- **Order:**
+  1. The contact snapshot is captured at the beginning of the phase.
+  2. Every Broken participant falls back, once each, in engagement resolution
+     order and turn order.
+  3. Every eligible non-Broken participant consolidates, using the original
+     snapshot.
+- **Contact snapshot:** the snapshot fixes which models stay put because they were
+  in contact. A winner keeps its eligibility to consolidate when its opponent falls
+  back. Its models that were in contact at the start of the phase stay where they
+  are, and its other models consolidate. Contact made by an earlier squad's
+  consolidation never stops a later model moving.
+
+## 12. Objectives and Victory Conditions
+
+**Status: Implemented.**
+
+The initial scenario uses three fixed objectives: A, B and C. Each objective
+has a radius of 3.0 game units.
+
+- The entire objective circle must be inside the board.
+- Objective circles may not overlap.
+- Any part of a model's base inside the objective radius counts as presence.
+- Steady and Shaken models count.
+- Broken models do not count.
+- Engaged models still count.
+- All models count equally.
+
+Control is determined by presence:
+
+- No eligible models: uncontrolled.
+- Equal nonzero presence: contested.
+- Otherwise, the side with more eligible models controls the objective.
+
+At the end of each round, after Consolidation, each controlled objective awards
+1 victory point.
+
+The initial scenario has a five-round limit. There is no score-limit victory
+condition. Eliminating the opposing army does not end the game early.
+
+At the end of the final round, the higher score wins; equal scores produce a
+draw.
+
+*Implementation notes:*
+
+- **Scenario setup:** objectives are scenario data (`ObjectiveSetup` resources on the
+  main scene), each with a unique ID, a display name, a position and a control
+  radius. The main scene places A at (16, 24), B at (24, 16) and C at (32, 24).
+- **Placement validation:** the whole objective set is rejected, and the game does
+  not start, for any of these:
+  - an empty or duplicate ID;
+  - a radius that is not a positive number;
+  - a circle not entirely on the board;
+  - overlapping circles (touching is allowed);
+  - a centre inside impassable terrain.
+  Objective centres may otherwise stand on any terrain.
+- **Presence:** boundary contact counts. Commitment, activation, regrouping and
+  rallying never affect eligibility.
+- **Control state:** not remembered between checks. When no eligible model remains
+  in range, the objective becomes uncontrolled.
+- **Scoring:** happens when the Consolidation phase ends, before the next round can
+  begin. Each objective scores at most once per checkpoint, and a checkpoint never
+  changes an earlier score.
+- **Game end:** after the final round's checkpoint, the game is over: no further
+  round, phase or activation can begin, and it cannot be restarted.
+
+## 13. User Interface
+
+**Status: Implemented for the current prototype.**
+
+The interface should communicate:
+
+- Current phase and round.
+- Current score.
+- Squad activation state and available actions.
+- Movement and charge ranges.
+- Terrain and objective locations.
+- Shooting and target-selection feedback.
+- Casualty allocation.
+- Morale and engagement state.
+- Scoring checkpoints and final game result.
+
+UI elements reflect authoritative game state and must not independently decide
+rules outcomes.
+
+*Implementation notes (current prototype):*
+
+- **Phase banner:** shows the turn and phase, plus a score line that updates only at
+  scoring checkpoints and then shows the final result.
+- **Activation panel:** shows who may activate and the active squad, with
+  Activate / End activation and Regroup buttons. After the game ends it shows
+  "Game over".
+- **Movement overlay:** shows the selected squad's movement range, its charge reach
+  in the Charge phase, and rings on valid shooting targets in the Shooting phase.
+- **Objective markers:** show live control (neutral, player colour, or contested in
+  both colours), independently of the score.
+- **Other panels:** the squad info panel, order-feedback text, the wound-allocation
+  panel and the Assault target-declaration panel.
+- **Controls:**
+  - left-click selects a squad;
+  - right-click on the battlefield orders a move;
+  - right-click on an enemy squad targets it when shooting, charging or declaring
+    an Assault target.
+
+## 14. Technical Architecture and Testing
+
+**Status: Implemented.**
+
+The architecture separates authoritative game state and rules from visual
+presentation. Core responsibilities include:
+
+- Battle and squad state.
+- Deterministic rules and resolution.
+- Turn and activation management.
+- Phase-specific controllers.
+- Terrain and objective setup and validation.
+- Visual layers and UI feedback.
+
+Rules are testable independently wherever practical. Controllers coordinate
+rules rather than duplicating them.
+
+The project uses a native headless Godot GDScript test runner
+(`tests/run_tests.gd`), not an external test framework. The runner detects
+script errors and has an explicit list of expected errors.
+
+*Implementation notes:*
+
+- **Main scene:** `scenes/core/Main.tscn`, driven by `scripts/core/Main.gd`. `Main`
+  builds the battle from scenario setups (squads, terrain, objectives, round
+  limit), validates them, wires the controllers and UI, and starts the game.
+- **Code layout:** authoritative state lives in `BattleState`, `SquadState` and
+  `ModelState`. Rules are pure functions in `*Rules` scripts. Controllers apply
+  them, and visual layers under `GameBoard` only draw.
+- **What fails a test:** a failed check, scripted dice running out, any GDScript
+  runtime error, or a logged error count that differs from the test's entry in
+  `EXPECTED_ERRORS`. Deliberate negative tests print "(the next error is
+  expected)" before their errors.
+- **Dice:** rules take an injected dice roller. Tests use scripted dice for
+  deterministic results.
+
+## 15. Implementation Status
+
+The following milestones have been merged into `main` as of November 5, 2026:
+
+| Milestone | Scope |
+|---|---|
+| Tasks 1.1–1.6 | Core state, scene foundations, squad profiles, movement, activation, and phase progression |
+| Task 1.7 | Shooting foundations |
+| Task 1.8 | Wound, save, and casualty resolution |
+| Task 1.9 | Assault foundations |
+| Task 2.0 | Morale resolution |
+| Task 2.1 | Terrain foundations |
+| Task 2.2 | Individual model positioning |
+| Task 2.3 | Charge and assault system |
+| Task 2.3.1 | Engagement restrictions and integration cleanup |
+| Task 2.4 | Engagement shooting restrictions |
+| Task 2.4.1 | Required engagement context |
+| Task 2.4.2 | Charge test stability |
+| Task 2.4.3 | Test runner error detection |
+| Task 2.5.1 | Fixed objective foundations |
+| Task 2.5.2 | Objective scoring and victory conditions |
+| GDD v0.3 reconciliation | The rules decisions in this version (see the revision history) |
+
+Sections 2–14 are implemented as described.
+
+**Test suite:** on November 6, 2026, with the version 0.3 rules changes, the
+suite reported **310 tests, 0 failed**, with no script errors; every logged
+error was an expected one. On `main` before those changes (commit `fd6cdb0`), it
+reported 296 tests, 0 failed.
+
+## 16. Remaining Design and Development Work
+
+**Status: Undecided unless noted.** These are areas of future work, not claims
+about implemented features:
+
+- Army and squad construction.
+- Scenario design and configuration. The current scenario is a single fixed setup
+  on the main scene.
+- Deployment.
+- Player experience direction: hot-seat, AI or multiplayer. In the current
+  prototype both players act through the same screen and mouse; there is no AI or
+  network play.
+- Additional rules and balance iteration.
+- Art, animation, audio and presentation. Everything on screen is currently drawn
+  procedurally; the files in `assets/` are not yet used.
+- Web export and release workflow.
+- Save/load.
+- Accessibility and usability.
+
+### Known cleanup items
+
+- **Round terminology in the UI:** the phase banner shows "Turn N - Phase" for what
+  this document calls a round.
+
+### Open design questions
+
+No rules questions are open as of version 0.3. The areas above remain to be
+designed.
+
+## 17. Recommended Next Planning Milestone
+
+**Status: Undecided (the next planning step).**
+
+The next major planning step should define the minimum complete playable
+scenario. It should address:
+
+- Army and squad selection, or a clearly defined fixed roster.
+- Deployment.
+- A standard scenario setup.
+- A complete match from setup through final result.
+- The minimum UI and player feedback needed to play without developer
+  intervention.
+
+Defer nonessential presentation and infrastructure work until the minimum
+playable experience is clearly defined.
+
+---
+
+## Revision history
+
+| Version | Date | Changes |
+|---|---|---|
+| 0.2 | November 5, 2026 | Consolidated design baseline. |
+| 0.3 | November 6, 2026 | Rules decisions: Shaken squads cannot charge; a Broken squad that is charged tests at once (pass rallies to Steady with no special restriction, fail destroys it); an engaged Broken squad may attempt its ordinary rally; every Broken engagement participant falls back at Consolidation, and a failed assault-loss test no longer causes immediate fallback; an already-Broken squad on the losing side takes no assault-loss test; the Consolidation contact snapshot is captured before any fallback; shooting range is measured base edge to base edge; invalid terrain prevents the game starting. Distance conventions table added. |

@@ -18,6 +18,8 @@ class_name Main
 
 var battle := BattleState.new()
 var terrain: TerrainMap
+## Why the terrain setup was rejected; empty if it is valid.
+var terrain_errors := PackedStringArray()
 ## Why the starting squad layout was rejected; empty if it is legal.
 var layout_errors := PackedStringArray()
 ## Why the objective setup was rejected; empty if it is valid.
@@ -56,9 +58,10 @@ var consolidation := ConsolidationController.new()
 
 
 func _ready() -> void:
-    # An invalid configuration (overlapping footprints) is reported by
-    # TerrainMap and leaves the battlefield without terrain.
+    # An invalid configuration (overlapping footprints) is rejected whole: no
+    # terrain is placed (TerrainMap reports why) and the game does not start.
     terrain = TerrainMap.new(terrain_setups)
+    terrain_errors = terrain.errors.duplicate()
     terrain_layer.bind(terrain)
     # Objectives are validated as a whole: an invalid setup places none of them
     # and the game does not start.
@@ -99,6 +102,7 @@ func _ready() -> void:
     add_child(charge)
     charge.bind(turn_manager, activation, battle, engagements, game_board.board_size)
     charge.terrain = terrain
+    charge.morale = morale
     engagement.name = "EngagementController"
     add_child(engagement)
     engagement.bind(turn_manager, battle, engagements, casualties)
@@ -108,6 +112,7 @@ func _ready() -> void:
     add_child(consolidation)
     consolidation.bind(turn_manager, battle, engagements, engagement, game_board.board_size)
     consolidation.terrain = terrain
+    consolidation.morale = morale
     turn_manager.round_limit = round_limit
     objective_scoring.bind(turn_manager, battle, objectives)
     hud.bind_turn_manager(turn_manager)
@@ -140,7 +145,9 @@ func _ready() -> void:
     procedure_errors = required_procedure_errors(turn_manager)
     for error in procedure_errors:
         push_error(error)
-    if not layout_errors.is_empty():
+    if not terrain_errors.is_empty():
+        hud.show_setup_error("Invalid terrain setup: %s" % terrain_errors[0])
+    elif not layout_errors.is_empty():
         hud.show_setup_error("Invalid starting layout: %s" % layout_errors[0])
     elif not objective_errors.is_empty():
         hud.show_setup_error("Invalid objective setup: %s" % objective_errors[0])

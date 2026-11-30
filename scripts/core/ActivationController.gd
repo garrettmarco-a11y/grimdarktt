@@ -25,6 +25,10 @@ class_name ActivationController
 ##     it cannot walk or shoot its way out. Both apply once `engagements` is
 ##     bound. A waiting squad that becomes restricted mid-phase (committed by
 ##     a charge, or contacted by a moving enemy) loses its activation.
+##   - Exception: a Broken squad blocked only by that restriction may still
+##     activate in Movement if it has not yet attempted its rally this turn,
+##     but only for the rally test (MoraleController): it gains no Movement,
+##     Shooting or Charge action.
 ##   With no eligible squads an activation phase passes straight away.
 
 signal activation_changed
@@ -89,7 +93,7 @@ static func is_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
 func is_squad_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
     if _turn_manager and _turn_manager.is_procedure(phase):
         return false
-    if is_engaged_restricted(state, phase):
+    if is_engaged_restricted(state, phase) and not is_rally_only(state, phase):
         return false
     if phase == TurnManager.Phase.CHARGE:
         return charge_rule.is_valid() and charge_rule.call(state) and not _withdrawn.has(state.squad_id)
@@ -105,6 +109,14 @@ func is_engaged_restricted(state: SquadState, phase: TurnManager.Phase) -> bool:
     if engagements.is_committed(state.squad_id):
         return true
     return _battle != null and ChargeRules.in_enemy_contact(state, _battle.get_squads())
+
+
+## True if `state` may activate in `phase` only to attempt its rally: it is
+## Broken, has not attempted to rally this turn, and engagement alone would
+## block its Movement activation.
+func is_rally_only(state: SquadState, phase: TurnManager.Phase) -> bool:
+    return phase == TurnManager.Phase.MOVEMENT and state.morale_status == SquadState.MoraleStatus.BROKEN \
+        and not state.rally_attempted_this_turn and is_engaged_restricted(state, phase)
 
 
 ## Removes the waiting activation of `state`, which has just become ineligible
@@ -160,7 +172,7 @@ func can_activate(state: SquadState) -> Result:
         return Result.ALREADY_ACTIVATED
     if state.get_player() != _turn_manager.active_player:
         return Result.WRONG_PLAYER
-    if is_engaged_restricted(state, _turn_manager.current_phase):
+    if is_engaged_restricted(state, _turn_manager.current_phase) and not is_rally_only(state, _turn_manager.current_phase):
         return Result.ENGAGED
     if not is_squad_eligible(state, _turn_manager.current_phase):
         return Result.NOT_ELIGIBLE
@@ -243,7 +255,8 @@ func _withdraw_restricted() -> void:
     if _turn_manager.current_phase not in ENGAGED_RESTRICTED_PHASES:
         return
     for state in _battle.get_squads():
-        if _counted.has(state.squad_id) and is_engaged_restricted(state, _turn_manager.current_phase):
+        if _counted.has(state.squad_id) and is_engaged_restricted(state, _turn_manager.current_phase) \
+                and not is_rally_only(state, _turn_manager.current_phase):
             withdraw(state)
 
 

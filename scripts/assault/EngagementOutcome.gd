@@ -21,8 +21,8 @@ var scores := {}
 ## The winning player, or TurnManager.NO_PLAYER for a draw.
 var winner := TurnManager.NO_PLAYER
 var reason := Reason.SCORE
-## Surviving squads of the losing side that take an assault-loss test, in
-## test order (squad_id).
+## Surviving, non-Broken squads of the losing side that take an assault-loss
+## test, in test order (squad_id).
 var testing: Array[SquadState] = []
 ## Their tests, in the same order (empty if no MoraleController is bound).
 var loss_tests: Array[MoraleResult] = []

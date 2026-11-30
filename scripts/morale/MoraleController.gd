@@ -12,7 +12,15 @@ class_name MoraleController
 ##   - A Broken squad tests to rally at its first activation of each turn. A
 ##     pass clears Broken and allows half movement; a fail falls back its full
 ##     Movement and ends the activation. Either way it may not shoot or initiate
-##     an assault for the rest of the turn.
+##     an assault for the rest of the turn. A Broken squad whose Movement
+##     activation would otherwise be blocked only by engagement (see
+##     ActivationController) activates just for this test: on a pass it does
+##     not move and the activation ends at once; on a fail it falls back.
+##   - A Broken squad that is successfully charged tests at once, before the
+##     Assault (resolve_charged): a pass rallies it immediately (Steady, fights
+##     normally); a fail destroys it.
+##   - A failed assault-loss test makes the squad Broken; it falls back in the
+##     Consolidation phase, with every other Broken participant (fall_back).
 ##   - A Shaken squad may regroup during its Movement activation: Shaken
 ##     clears, movement is capped at half, and it may not shoot or initiate an
 ##     assault for the rest of the turn.
@@ -71,8 +79,9 @@ func regroup(state: SquadState) -> RegroupResult:
 
 
 ## A squad on the losing side of an engagement tests (EngagementController
-## calls this for each, after CombatScoring); on a failure it becomes Broken and
-## falls back.
+## calls this for each, after CombatScoring); on a failure it becomes Broken.
+## It falls back in the Consolidation phase (ConsolidationController calls
+## fall_back), not here.
 ## A squad broken mid-turn first tries to rally at its first activation of the
 ## next turn, and may not shoot or charge for the rest of this one.
 func resolve_assault_loss(state: SquadState) -> MoraleResult:
@@ -82,7 +91,37 @@ func resolve_assault_loss(state: SquadState) -> MoraleResult:
         state.rally_attempted_this_turn = true
         state.morale_restricted_this_turn = true
         result.status_after = state.morale_status
-        _fall_back(state, result)
+    morale_tested.emit(result)
+    return result
+
+
+## A Broken squad that has just been successfully charged tests at once
+## (ChargeController calls this before the charge result is reported). A pass
+## rallies it immediately: it becomes Steady and fights normally in the
+## Assault. A fail destroys it: it is removed from the battlefield.
+func resolve_charged(state: SquadState) -> MoraleResult:
+    var result := _test(state, MoraleResult.Kind.CHARGED)
+    if result.passed:
+        state.morale_status = SquadState.MoraleStatus.STEADY
+        result.status_after = state.morale_status
+    else:
+        result.removed = true
+        state.remove_all_models()
+        _battle.remove_squad(state.squad_id)
+    morale_tested.emit(result)
+    return result
+
+
+## Forced fall-back of a Broken squad, with no test (the Consolidation phase
+## calls this for every Broken participant). See _fall_back.
+func fall_back(state: SquadState) -> MoraleResult:
+    var result := MoraleResult.new()
+    result.squad = state
+    result.kind = MoraleResult.Kind.FALL_BACK
+    result.status_before = state.morale_status
+    result.status_after = state.morale_status
+    result.passed = true
+    _fall_back(state, result)
     morale_tested.emit(result)
     return result
 
@@ -119,6 +158,11 @@ func _rally(state: SquadState) -> void:
         result.status_after = state.morale_status
         state.limit_movement_allowance(MovementRules.allowance_for(state.data) * 0.5)
         morale_tested.emit(result)
+        if _activation.is_active_squad(state) \
+                and _activation.is_engaged_restricted(state, _turn_manager.current_phase):
+            # A rally-only activation: the squad is still engaged, so it may
+            # not move; the activation ends here.
+            _activation.end_activation()
         return
     _fall_back(state, result)
     morale_tested.emit(result)

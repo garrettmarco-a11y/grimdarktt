@@ -1,8 +1,9 @@
 extends RefCounted
 class_name MoraleResult
-## One morale test and its consequences, for the HUD and tests.
+## One morale test and its consequences, for the HUD and tests. A FALL_BACK
+## result records a forced fall-back with no test (no dice).
 
-enum Kind { ORDINARY, RALLY, ASSAULT_LOSS }
+enum Kind { ORDINARY, RALLY, ASSAULT_LOSS, CHARGED, FALL_BACK }
 
 var squad: SquadState
 var kind := Kind.ORDINARY
