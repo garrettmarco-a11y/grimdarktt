@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.4 |
+| **Version** | 0.5 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -348,9 +348,23 @@ cover may grant a 6+ save to an otherwise unarmored model.
 Each unsaved wound causes one point of damage. Models are removed when they
 reach zero wounds.
 
-The defender allocates unsaved wounds to any living model in the target squad.
-The model receiving a wound does not have to be the model that was hit, and
-does not need to be in the attacker's range or line of sight.
+The defender allocates unsaved wounds to living models in the target squad. The
+model receiving a wound does not have to be the model that was hit, and does
+not need to be in the attacker's range or line of sight.
+
+**Sequential allocation.** Within a single damage resolution:
+- The defender chooses which living model receives the first unsaved wound.
+- Once a model has received a wound, every further unsaved wound of that
+  resolution goes to it until it is destroyed.
+- When it is destroyed, the defender chooses another living model for the
+  remaining wounds, and the same rule applies to that model.
+- No wound spills over beyond a model's remaining wounds.
+
+A damage resolution is one attack's unsaved wounds: one shooting order, or one
+squad's strike in an assault. Nothing carries over between resolutions. A model
+that survived an earlier resolution with wounds remaining is a free choice again
+in the next one. With one-wound models every wound removes a model, so the
+defender's choice is effectively unchanged.
 
 If the leader is removed, leader succession follows the movement rules above.
 A squad with no living models is removed.
@@ -380,6 +394,11 @@ Non-assault casualties can trigger an ordinary morale test.
   authoritative battlefield.
 - **Wound allocation:** the activation stays open while the defender allocates
   unsaved wounds.
+- **Where the allocation rule lives:** sequential allocation is enforced in the
+  shared rules (`DamageRules.validate_allocation`) and applies to shooting and
+  assault alike. The model that must continue is derived from the resolution's
+  own allocation record. A refused choice is reported as `MUST_FINISH_MODEL` and
+  leaves the wound pending.
 
 ## 7. Morale
 
@@ -799,7 +818,8 @@ rules outcomes.
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
-  panel and the Assault target-declaration panel.
+  panel (it disables the buttons of models the next wound may not go to) and the
+  Assault target-declaration panel.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
   - left-click selects a squad;
@@ -855,7 +875,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-The following milestones have been merged into `main` as of November 5, 2026:
+The following milestones have been merged into `main` (the last row is in review):
 
 | Milestone | Scope |
 |---|---|
@@ -875,13 +895,14 @@ The following milestones have been merged into `main` as of November 5, 2026:
 | Task 2.5.1 | Fixed objective foundations |
 | Task 2.5.2 | Objective scoring and victory conditions |
 | GDD v0.3 reconciliation | The rules decisions in version 0.3 (see the revision history) |
-| Task 3.1 | Fixed forces, scenario setup, deployment and new match (in review, not yet merged) |
+| Task 3.1 | Fixed forces, scenario setup, deployment and new match |
+| Refinement 1 | Sequential wound allocation (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** on December 1, 2026, with the Task 3.1 changes, the suite
-reported **325 tests, 0 failed**, with no script errors; every logged error was
-an expected one. Version 0.3 on `main` reported 310 tests, 0 failed.
+**Test suite:** on December 1, 2026, with the Refinement 1 changes, the suite
+reported **330 tests, 0 failed**, with no script errors; every logged error was
+an expected one. Task 3.1 on `main` reported 325 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -942,3 +963,4 @@ playable experience is clearly defined.
 | 0.2 | November 5, 2026 | Consolidated design baseline. |
 | 0.3 | November 6, 2026 | Rules decisions: Shaken squads cannot charge; a Broken squad that is charged tests at once (pass rallies to Steady with no special restriction, fail destroys it); an engaged Broken squad may attempt its ordinary rally; every Broken engagement participant falls back at Consolidation, and a failed assault-loss test no longer causes immediate fallback; an already-Broken squad on the losing side takes no assault-loss test; the Consolidation contact snapshot is captured before any fallback; shooting range is measured base edge to base edge; invalid terrain prevents the game starting. Distance conventions table added. |
 | 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds), with scrubland as light cover and difficult terrain; deployment before round 1; New match. |
+| 0.5 | December 1, 2026 | Sequential wound allocation: within one damage resolution, a model that has received an unsaved wound takes the following wounds until destroyed; the defender chooses the first model and the next after each one is destroyed; nothing carries over between resolutions. |

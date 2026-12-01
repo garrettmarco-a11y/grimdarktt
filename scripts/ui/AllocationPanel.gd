@@ -1,7 +1,8 @@
 extends PanelContainer
 class_name AllocationPanel
 ## Lets the defender allocate each unsaved wound: one button per living model
-## in the target squad. Shown only while wounds await allocation, from shooting
+## in the target squad, disabled for any model the next wound may not go to
+## (once a model is wounded in a resolution, it takes the rest until destroyed). Shown only while wounds await allocation, from shooting
 ## or assault. It sends each choice to the CasualtyAllocator and never changes
 ## game state itself.
 
@@ -39,6 +40,7 @@ func refresh() -> void:
         var button := Button.new()
         button.text = "%s (%d W)" % [model.get_model_name(), model.wounds_remaining]
         button.set_meta("model_id", model.model_id)
+        button.disabled = not _allocator.can_allocate(model.model_id)
         button.pressed.connect(_allocator.allocate_wound.bind(model.model_id))
         model_buttons.add_child(button)
 
