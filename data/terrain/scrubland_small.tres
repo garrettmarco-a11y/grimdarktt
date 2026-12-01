@@ -6,4 +6,5 @@
 script = ExtResource("1_piece")
 terrain_name = "Scrubland"
 footprint = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
+difficult = true
 cover = 1

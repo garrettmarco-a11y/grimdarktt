@@ -742,15 +742,17 @@ draw.
 - **Deployment zones:** Player 1 deploys in x 0–8 and Player 2 in x 40–48, across
   the full height of the battlefield. The zones are free of terrain.
 - **Objectives:** A, B and C as above.
-- **Terrain:** every piece is mirrored across x = 24 and keeps the properties of
-  its existing preset.
+- **Terrain:** every piece is mirrored across x = 24. Scrubland is light cover
+  and difficult terrain, creating slower approaches as well as cover. (The
+  earlier placeholder scrubland preset, used only by tests, is cover-only.)
+  The other pieces keep the properties of their existing presets.
 
-| Terrain | Positions | Footprint |
-|---|---|---|
-| Ruins | (12, 5), (36, 5), (12, 29), (36, 29) | 4 × 4 (also blocks line of sight) |
-| Craters | (10, 17), (38, 17), (19, 9), (29, 9) | Radius 1.5, as an octagon |
-| Scrubland | (15, 16), (33, 16) | 4 × 3 |
-| Walls | (20, 7), (28, 7) | 4 × 0.5 (impassable, blocks line of sight) |
+| Terrain | Positions | Footprint | Properties |
+|---|---|---|---|
+| Ruins | (12, 5), (36, 5), (12, 29), (36, 29) | 4 × 4 | Heavy cover, difficult, blocks line of sight |
+| Craters | (10, 17), (38, 17), (19, 9), (29, 9) | Radius 1.5, as an octagon | Heavy cover, difficult |
+| Scrubland | (15, 16), (33, 16) | 4 × 3 | Light cover, difficult |
+| Walls | (20, 7), (28, 7) | 4 × 0.5 | Impassable, blocks line of sight |
 
 **New match:** a new match rebuilds everything from the scenario: both forces,
 model positions and casualties, morale and activation state, objective control
@@ -939,4 +941,4 @@ playable experience is clearly defined.
 |---|---|---|
 | 0.2 | November 5, 2026 | Consolidated design baseline. |
 | 0.3 | November 6, 2026 | Rules decisions: Shaken squads cannot charge; a Broken squad that is charged tests at once (pass rallies to Steady with no special restriction, fail destroys it); an engaged Broken squad may attempt its ordinary rally; every Broken engagement participant falls back at Consolidation, and a failed assault-loss test no longer causes immediate fallback; an already-Broken squad on the losing side takes no assault-loss test; the Consolidation contact snapshot is captured before any fallback; shooting range is measured base edge to base edge; invalid terrain prevents the game starting. Distance conventions table added. |
-| 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds); deployment before round 1; New match. |
+| 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds), with scrubland as light cover and difficult terrain; deployment before round 1; New match. |

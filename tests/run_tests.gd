@@ -7443,6 +7443,11 @@ func test_fixed_scenario_setup() -> void:
                     "crater footprint: radius 1.5 (an octagon)")
             "Scrubland":
                 _check_eq(_extent(placed.footprint), Vector2(4.0, 3.0), "scrubland footprint 4 x 3")
+                _check_eq([piece.cover, piece.difficult], [TerrainPiece.Cover.LIGHT, true],
+                    "scrubland is light cover and difficult terrain (slower approaches)")
+                var centre := _centroid(placed.footprint)
+                _check_eq(main.terrain.movement_cost(centre + Vector2(-1.0, 0.0), centre + Vector2(1.0, 0.0)), 4.0,
+                    "moving 2 through scrubland costs 4")
             "Wall":
                 _check_eq(_extent(placed.impassable_area), Vector2(4.0, 0.5), "wall 4 x 0.5")
     main.queue_free()
