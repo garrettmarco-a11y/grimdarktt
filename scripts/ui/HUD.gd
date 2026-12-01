@@ -2,7 +2,10 @@ extends CanvasLayer
 class_name HUD
 ## Displays game state. Reads from the turn manager, selection, activation,
 ## movement, shooting, charge, engagement, consolidation and morale controllers,
-## the casualty allocator and the objective scoring through signals only.
+## the casualty allocator, the objective scoring and deployment through signals
+## only. Its New match button asks Main for a fresh match (new_match_requested).
+
+signal new_match_requested
 
 @onready var phase_banner: PhaseBanner = $PhaseBanner
 @onready var squad_info_panel: SquadInfoPanel = $SquadInfoPanel
@@ -13,6 +16,11 @@ class_name HUD
 var _movement: MovementController
 ## Assault-phase target declarations; created when engagements are bound.
 var target_panel: TargetPanel
+## Deployment, shown instead of the ActivationPanel while it runs; created when
+## deployment is bound.
+var deployment_panel: DeploymentPanel
+## Starts a fresh match of the same scenario; shown once the game is over.
+var new_match_button: Button
 ## The order feedback as the last scoring checkpoint left it, and what it showed
 ## before that checkpoint's summary was added.
 var _scoring_feedback := ""
@@ -23,6 +31,56 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
     turn_manager.phase_changed.connect(phase_banner.show_phase)
     turn_manager.game_ended.connect(phase_banner.show_game_over)
     turn_manager.game_ended.connect(func(_turn: int) -> void: activation_panel.show_game_over())
+    new_match_button = Button.new()
+    new_match_button.name = "NewMatchButton"
+    new_match_button.text = "New match"
+    new_match_button.visible = false
+    new_match_button.offset_left = 4.0
+    new_match_button.offset_top = 300.0
+    new_match_button.offset_right = 152.0
+    new_match_button.offset_bottom = 332.0
+    new_match_button.pressed.connect(func() -> void: new_match_requested.emit())
+    add_child(new_match_button)
+    turn_manager.game_ended.connect(func(_turn: int) -> void: new_match_button.visible = true)
+
+
+## Deployment: the DeploymentPanel replaces the ActivationPanel while it runs,
+## the banner names the deploying player, and each placement or refusal is
+## reported in the order feedback.
+func bind_deployment(deployment: DeploymentController) -> void:
+    deployment_panel = DeploymentPanel.new()
+    deployment_panel.name = "DeploymentPanel"
+    add_child(deployment_panel)
+    deployment_panel.bind(deployment)
+    var update := func() -> void:
+        activation_panel.visible = not deployment.is_deploying()
+        if deployment.is_deploying():
+            phase_banner.show_deployment(deployment.current_player)
+    deployment.deployment_changed.connect(update)
+    update.call()
+    deployment.squad_deployed.connect(func(state: SquadState) -> void:
+        order_feedback.modulate = Color.WHITE
+        order_feedback.text = "Player %d placed %s" % [state.get_player(), state.data.display_name])
+    deployment.placement_rejected.connect(func(state: SquadState, _point: Vector2, result: DeploymentRules.Result) -> void:
+        order_feedback.modulate = Color(1.0, 0.45, 0.4)
+        order_feedback.text = "Cannot place %s there: %s" % [state.data.display_name if state else "a squad",
+            placement_reason(result)])
+
+
+## Why a placement was refused, for the player.
+static func placement_reason(result: DeploymentRules.Result) -> String:
+    match result:
+        DeploymentRules.Result.OUTSIDE_ZONE:
+            return "every model must be wholly inside your deployment zone"
+        DeploymentRules.Result.OFF_BOARD:
+            return "a model would be off the battlefield"
+        DeploymentRules.Result.OVERLAPS_MODEL:
+            return "a model would overlap another model"
+        DeploymentRules.Result.IMPASSABLE:
+            return "a model would overlap impassable terrain"
+        DeploymentRules.Result.NOT_DEPLOYING:
+            return "deployment is over"
+    return "not allowed"
 
 
 ## The banner's score line follows scoring checkpoints only. Each checkpoint
@@ -94,6 +152,7 @@ func bind_movement(movement: MovementController) -> void:
 
 
 func bind_shooting(shooting: ShootingController) -> void:
+    activation_panel.bind_shooting(shooting)
     shooting.shot_rejected.connect(_on_shot_rejected)
 
 

@@ -7,11 +7,15 @@ compete to control fixed objectives over a set number of rounds.
 
 ## Development status
 
-The game is under active development. The core rules foundation is
-implemented and playable on a single fixed scenario. It covers movement,
-shooting, morale, terrain, charges and assault, consolidation, and objective
-scoring. Squad profiles are placeholders. Army construction, deployment and
-other player-facing systems are not built yet.
+The game is under active development. One fixed scenario is playable from
+deployment to the final result:
+- two identical fixed forces of three squads (Line, Assault and Support);
+- deployment before round 1;
+- movement, shooting, morale, terrain, charges and assault, and consolidation;
+- objective scoring over five rounds, and a New match button once a game ends.
+
+The profiles are not yet balance-tested. Army construction, other scenarios,
+AI and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in
 the [Game Design Document](docs/GAME_DESIGN.md).
@@ -32,13 +36,21 @@ developed and tested with Godot 4.7.2.
 2. Run the project (**Run Project**, F5). The main scene is
    `scenes/core/Main.tscn`.
 
-In play:
+A match starts with deployment:
+
+- Player 2 places first, then the players alternate, one squad at a time.
+- Right-click inside your highlighted zone to place the squad in hand, with its
+  sergeant at the point. The preview turns red where a placement isn't allowed.
+- The panel on the left can switch which of your squads to place.
+
+Round 1 begins once all six squads are placed. In play:
 
 - left-click selects a squad, and the panel on the left activates it or ends its
   activation;
 - right-click on the battlefield moves the activated squad;
 - right-click on an enemy squad shoots it, charges it or names it as an Assault
-  target, depending on the phase.
+  target, depending on the phase;
+- a Support Squad's Weapon button chooses which weapon it fires.
 
 ## Running tests
 
@@ -74,10 +86,15 @@ checkout. The second runs the native GDScript test suite in
 - `project.godot`: Godot project definition.
 - `scenes/`: scenes (`core/Main.tscn` is the main scene; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
-  `morale/`, `terrain/`, `assault/`, `objectives/`, `combat/`, `resources/`,
-  `ui/`, `units/`).
-- `data/`: placeholder squad, weapon and terrain resources (`.tres`).
+  `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
+  `resources/`, `ui/`, `units/`).
+- `data/`: resources (`.tres`):
+  - `scenarios/fixed_scenario.tres`, the playable scenario;
+  - `forces/`, the fixed squads and their weapons;
+  - `terrain/`, terrain presets;
+  - `squads/` and `weapons/`, the earlier placeholders used by tests.
 - `assets/`: art, audio and font files, not yet used by the game (everything on
   screen is currently drawn procedurally).
-- `tests/`: the test runner and every test.
+- `tests/`: the test runner and every test, plus `fixtures/` (the placeholder
+  setup the older tests use).
 - `docs/`: design documentation.

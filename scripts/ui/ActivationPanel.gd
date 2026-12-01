@@ -16,7 +16,11 @@ class_name ActivationPanel
 var _activation: ActivationController
 var _selection: SelectionManager
 var _morale: MoraleController
+var _shooting: ShootingController
 var _game_over := false
+## In the Shooting phase, shows the weapon the active squad will fire and
+## cycles through its choices, if its models carry more than one. Built in code.
+var weapon_button: Button
 
 
 func bind(activation: ActivationController, selection: SelectionManager) -> void:
@@ -26,6 +30,27 @@ func bind(activation: ActivationController, selection: SelectionManager) -> void
     selection.selection_changed.connect(func(_state): refresh())
     action_button.pressed.connect(_on_action_pressed)
     regroup_button.pressed.connect(_on_regroup_pressed)
+    refresh()
+
+
+func bind_shooting(shooting: ShootingController) -> void:
+    _shooting = shooting
+    weapon_button = Button.new()
+    weapon_button.name = "WeaponButton"
+    weapon_button.visible = false
+    weapon_button.pressed.connect(_on_weapon_pressed)
+    action_button.get_parent().add_child(weapon_button)
+    action_button.get_parent().move_child(weapon_button, action_button.get_index() + 1)
+    refresh()
+
+
+func _on_weapon_pressed() -> void:
+    var active := _activation.active_squad if _activation else null
+    var options := _shooting.weapon_options(active)
+    if options.is_empty():
+        return
+    var index := options.find(_shooting.get_selected_weapon(active))
+    _shooting.select_weapon(active, options[(index + 1) % options.size()])
     refresh()
 
 
@@ -50,6 +75,8 @@ func refresh() -> void:
         active_label.text = "Active: none"
         activated_label.text = "Done: none"
         regroup_button.visible = false
+        if weapon_button:
+            weapon_button.visible = false
         action_button.text = "Activate"
         action_button.disabled = true
         hint_label.text = "No further activations"
@@ -65,6 +92,11 @@ func refresh() -> void:
 
     regroup_button.visible = _morale != null and active != null \
         and _morale.can_regroup(active) == MoraleController.RegroupResult.OK
+    if weapon_button:
+        weapon_button.visible = active != null and _activation.get_phase() == TurnManager.Phase.SHOOTING \
+            and _shooting.has_weapon_choice(active)
+        if weapon_button.visible:
+            weapon_button.text = "Weapon: %s" % _shooting.get_selected_weapon(active).weapon_name
     if active:
         action_button.text = "End activation"
         action_button.disabled = _activation.locked

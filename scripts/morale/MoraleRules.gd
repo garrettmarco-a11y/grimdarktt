@@ -6,7 +6,9 @@ class_name MoraleRules
 ##
 ## Rules (approved by the project lead):
 ##   - A morale test rolls 2D6 and passes on a total equal to or below the
-##     leader's Leadership, -1 if the squad is below half its starting strength.
+##     squad's Leadership, -1 if the squad is below half its starting strength.
+##     A model with a Leadership bonus (a sergeant) adds it while alive; the
+##     bonus is lost when that model is removed (base_leadership).
 ##   - Shaken: movement allowance halved; -1 to hit, applied as a Quality
 ##     target one higher (no automatic hit on a 6, so 7+ cannot hit).
 ##   - A Broken squad, or one that regrouped or took a rally test this turn,
@@ -28,9 +30,15 @@ static func roll_2d6(dice: DiceRoller) -> Array[int]:
     return [dice.roll_d6(), dice.roll_d6()]
 
 
+## The squad's Leadership before the below-half modifier: its profile's, plus
+## the largest Leadership bonus among its living models (a sergeant's +1). The
+## bonus belongs to that model, so it is lost when the model is removed.
 static func base_leadership(state: SquadState) -> int:
     var profile := state.get_leader_profile()
-    return profile.leadership if profile else 0
+    var bonus := 0
+    for model in state.get_living_models():
+        bonus = maxi(bonus, model.get_leadership_bonus())
+    return (profile.leadership if profile else 0) + bonus
 
 
 static func effective_leadership(state: SquadState) -> int:

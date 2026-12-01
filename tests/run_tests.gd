@@ -46,6 +46,7 @@ const EXPECTED_ERRORS := {
     "test_nothing_happens_after_game_end": 5,
     "test_invalid_round_limit_rejected_in_main": 2,
     "test_invalid_terrain_setup_prevents_game_start": 1,
+    "test_deployment_zone_overlapping_terrain_prevents_game_start": 1,
 }
 
 var _failures: Array[String] = []
@@ -407,7 +408,7 @@ func test_grid_line_positions() -> void:
 
 
 func test_board_layout_in_main_scene() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var main: Node = _legacy_main()
     root.add_child(main)
     await process_frame
     var board := main.get_node("GameBoard") as GameBoard
@@ -423,8 +424,17 @@ func test_board_layout_in_main_scene() -> void:
     await process_frame
 
 
-func _load_main() -> Node:
+## Main.tscn on the legacy placeholder setup (tests/fixtures/legacy_scenario.tres):
+## two squads already placed and no deployment, as before Task 3.1. Not yet in
+## the tree, so a test may change its scenario first.
+func _legacy_main() -> Node:
     var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load("res://tests/fixtures/legacy_scenario.tres").duplicate()
+    return main
+
+
+func _load_main() -> Node:
+    var main: Node = _legacy_main()
     root.add_child(main)
     await process_frame
     return main
@@ -3626,7 +3636,7 @@ func _check_exported(object: Object, expected: Dictionary) -> void:
 
 
 func test_main_scene_wiring() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var main: Node = _legacy_main()
     root.add_child(main)
     await process_frame
     _check(main.get_node_or_null("GameBoard") is GameBoard, "Main has GameBoard")
@@ -3729,14 +3739,14 @@ func test_layout_validation() -> void:
 
 
 func test_invalid_starting_layout_rejected_in_main() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var main: Node = _legacy_main()
     var setups: Array[SquadSetup] = []
     for position in [Vector2(12.0, 16.0), Vector2(12.5, 16.0)]:
         var setup := SquadSetup.new()
         setup.squad = load("res://data/squads/p1_line_squad.tres") if setups.is_empty() else load("res://data/squads/p2_raider_squad.tres")
         setup.start_position = position
         setups.append(setup)
-    main.squad_setups = setups
+    main.scenario.squad_setups = setups
     print("        (the next 2 errors are expected)")
     root.add_child(main)
     await process_frame
@@ -5899,7 +5909,7 @@ func test_required_procedures_are_checked() -> void:
     _check(main.procedure_errors.is_empty() and main.turn_manager.turn_number == 1, "the real game registers both and starts")
     main.queue_free()
     await process_frame
-    var broken: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var broken: Node = _legacy_main()
     broken.consolidation.free()
     broken.consolidation = UnregisteredConsolidation.new()
     print("        (the next error is expected)")
@@ -6635,8 +6645,8 @@ func test_objectives_in_main_scene() -> void:
 
 
 func test_invalid_objective_setup_rejected_in_main() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
-    main.objective_setups = _objectives([_objective(&"a", Vector2(16.0, 24.0)), _objective(&"a", Vector2(32.0, 24.0))])
+    var main: Node = _legacy_main()
+    main.scenario.objective_setups = _objectives([_objective(&"a", Vector2(16.0, 24.0)), _objective(&"a", Vector2(32.0, 24.0))])
     print("        (the next error is expected)")
     root.add_child(main)
     await process_frame
@@ -6862,8 +6872,8 @@ func test_round_limit_validation() -> void:
 
 func test_invalid_round_limit_rejected_in_main() -> void:
     for limit in [0, -2]:
-        var main: Node = load("res://scenes/core/Main.tscn").instantiate()
-        main.round_limit = limit
+        var main: Node = _legacy_main()
+        main.scenario.round_limit = limit
         print("        (the next error is expected)")
         root.add_child(main)
         await process_frame
@@ -6875,8 +6885,8 @@ func test_invalid_round_limit_rejected_in_main() -> void:
 
 
 func test_scoring_and_result_in_main_scene() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
-    main.round_limit = 2
+    var main: Node = _legacy_main()
+    main.scenario.round_limit = 2
     root.add_child(main)
     await process_frame
     var tm: TurnManager = main.turn_manager
@@ -7232,14 +7242,14 @@ func test_shooting_ui_and_orders_agree_on_range() -> void:
 
 
 func test_invalid_terrain_setup_prevents_game_start() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    var main: Node = _legacy_main()
     var setups: Array[TerrainSetup] = []
     for position in [Vector2(9.0, 26.5), Vector2(10.0, 26.5)]:
         var setup := TerrainSetup.new()
         setup.piece = load("res://data/terrain/crater.tres")
         setup.position = position
         setups.append(setup)
-    main.terrain_setups = setups
+    main.scenario.terrain_setups = setups
     print("        (the next error is expected)")
     root.add_child(main)
     await process_frame
@@ -7261,4 +7271,378 @@ func test_default_scenario_setup_is_valid() -> void:
     _check(main.charge.morale == main.morale, "charges test Broken targets through the morale controller")
     _check(main.consolidation.morale == main.morale, "Consolidation falls Broken participants back through it")
     main.queue_free()
+    await process_frame
+
+
+# --- Task 3.1: fixed forces, scenario setup and deployment ---
+
+const FIXED_SCENARIO := "res://data/scenarios/fixed_scenario.tres"
+## Legal leader positions for deploying the fixed forces, in placement order:
+## Player 2 and Player 1 alternate Line, Assault and Support Squads.
+const DEPLOY_POINTS := [Vector2(44.0, 6.0), Vector2(4.0, 6.0), Vector2(44.0, 16.0), Vector2(4.0, 16.0),
+    Vector2(44.0, 26.0), Vector2(4.0, 26.0)]
+
+
+## Main.tscn with its own scenario (the fixed scenario), in the tree.
+func _fixed_main(round_limit := 0) -> Node:
+    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    if round_limit > 0:
+        main.scenario = load(FIXED_SCENARIO).duplicate()
+        main.scenario.round_limit = round_limit
+    root.add_child(main)
+    await process_frame
+    return main
+
+
+## Places every squad of `main`'s deployment at DEPLOY_POINTS, in order.
+func _deploy_all(main: Node) -> void:
+    for point in DEPLOY_POINTS:
+        if main.deployment.is_deploying():
+            main.deployment.place(point)
+
+
+func _profile_of(data: SquadData) -> Array:
+    var p := data.profile
+    return [p.movement, p.quality, p.toughness, p.wounds, p.armor_save, p.leadership]
+
+
+func _weapon_stats(w: WeaponProfile) -> Array:
+    return [w.weapon_name, w.range, w.attacks, w.strength, w.armor_piercing]
+
+
+func test_fixed_forces_are_identical_and_complete() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var ids := scenario.forces.map(func(e: ForceEntry) -> Array: return [e.player, String(e.squad_id)])
+    _check_eq(ids, [[P1, "p1_line_squad"], [P1, "p1_assault_squad"], [P1, "p1_support_squad"],
+        [P2, "p2_line_squad"], [P2, "p2_assault_squad"], [P2, "p2_support_squad"]], "three squads per player")
+    for i in 3:
+        _check(scenario.forces[i].squad == scenario.forces[i + 3].squad, "both players field the same %s" % scenario.forces[i].squad.display_name)
+    var line := scenario.forces[0].create_squad_data()
+    var assault := scenario.forces[1].create_squad_data()
+    var support := scenario.forces[2].create_squad_data()
+    _check_eq([line.squad_id, line.player, line.display_name], [&"p1_line_squad", P1, "Line Squad"], "the entry's id and player")
+    _check_eq(scenario.forces[3].create_squad_data().player, P2, "Player 2's copy")
+    _check_eq([line.models.size(), assault.models.size(), support.models.size()], [5, 5, 3], "5, 5 and 3 models")
+    # M, Q, T, W, Sv, base Ld (the sergeant adds 1).
+    _check_eq(_profile_of(line), [6.0, 5, 3, 1, 5, 5], "Line Squad profile")
+    _check_eq(_profile_of(assault), [8.0, 4, 3, 1, 6, 6], "Assault Squad profile")
+    _check_eq(_profile_of(support), [4.0, 4, 3, 2, 5, 5], "Support Squad profile")
+    for data in [line, assault, support]:
+        var bonuses: Array = data.models.map(func(m: SquadModel) -> int: return m.leadership_bonus)
+        _check_eq(bonuses[0], 1, "%s: its first model is the sergeant (+1 Ld)" % data.display_name)
+        _check(bonuses.slice(1).all(func(b): return b == 0), "%s: nobody else adds Leadership" % data.display_name)
+    _check(line.models.all(func(m): return m.base_radius == 0.5), "Line Squad on standard bases")
+    _check(support.models.all(func(m): return m.base_radius == 0.75), "Support Squad on larger bases (0.75)")
+
+
+func test_fixed_force_weapons() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var line: SquadData = scenario.forces[0].squad
+    var assault: SquadData = scenario.forces[1].squad
+    var support: SquadData = scenario.forces[2].squad
+    # [name, range, attacks, S, AP]: AP -1 is stored as armor_piercing 1 (added to the save target).
+    for m in line.models:
+        _check_eq(_weapon_stats(m.weapon), ["Standard rifle", 18.0, 1, 3, 0], "Line: standard rifle")
+        _check_eq(_weapon_stats(m.melee_weapon), ["Combat blade", 0.0, 1, 3, 0], "Line: combat blade")
+        _check(m.alternate_weapons.is_empty(), "Line: one ranged weapon")
+    for m in assault.models:
+        _check_eq(_weapon_stats(m.weapon), ["Pistol", 12.0, 1, 3, 0], "Assault: pistol")
+        _check_eq(_weapon_stats(m.melee_weapon), ["Heavy combat blade", 0.0, 1, 4, 1], "Assault: heavy combat blade, AP -1")
+    for m in support.models:
+        _check_eq(_weapon_stats(m.weapon), ["Heavy weapon", 30.0, 3, 5, 1], "Support: heavy weapon, AP -1")
+        _check_eq(m.alternate_weapons.map(_weapon_stats), [["Support rifle", 24.0, 2, 3, 0]], "Support: support rifle")
+        _check_eq(_weapon_stats(m.melee_weapon), ["Combat blade", 0.0, 2, 3, 0], "Support: combat blade, Melee 2")
+    var save := DamageRules.save_target(5, 1)
+    _check_eq(save, 6, "AP -1 worsens a 5+ save to 6+")
+
+
+func test_support_squad_is_three_models_with_two_wounds() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var support := SquadState.new(scenario.forces[2].create_squad_data())
+    _check_eq(support.get_model_count(), 3, "three physical models (each a two-person team)")
+    _check(support.get_living_models().all(func(m): return m.wounds_remaining == 2), "two wounds each")
+    var first: ModelState = support.get_living_models()[0]
+    support.take_wound(first.model_id)
+    _check(not first.removed and first.wounds_remaining == 1, "one wound does not remove a team")
+    support.take_wound(first.model_id)
+    _check(first.removed and support.get_model_count() == 2, "the second does")
+
+
+func test_sergeant_leadership_bonus() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var expected := {"Line Squad": [6, 5], "Assault Squad": [7, 6], "Support Squad": [6, 5]}
+    for i in 3:
+        var squad := SquadState.new(scenario.forces[i].create_squad_data())
+        var name := squad.data.display_name
+        _check_eq(MoraleRules.base_leadership(squad), expected[name][0], "%s: Ld with its sergeant" % name)
+        var sergeant: ModelState = squad.get_leader()
+        for w in sergeant.wounds_remaining:
+            squad.take_wound(sergeant.model_id)
+        _check(sergeant.removed, "%s: sergeant removed" % name)
+        _check_eq(squad.get_leader().model_id, 1, "%s: the next model takes over as leader" % name)
+        _check_eq(MoraleRules.base_leadership(squad), expected[name][1], "%s: but the +1 is lost" % name)
+
+
+func test_support_squad_chooses_its_weapon_each_shot() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var support := SquadState.new(scenario.forces[2].create_squad_data(), Vector2(10.0, 16.0))
+    var line := SquadState.new(scenario.forces[0].create_squad_data(), Vector2(10.0, 4.0))
+    var target := SquadState.new(scenario.forces[3].create_squad_data(), Vector2(30.0, 16.0))
+    var battle := _battle_of([support, line, target])
+    var tm := TurnManager.new()
+    var activation := ActivationController.new()
+    activation.bind(battle, tm)
+    var shooting := ShootingController.new()
+    shooting.bind(tm, activation, battle)
+    var heavy: WeaponProfile = support.get_living_models()[0].get_weapon()
+    var rifle: WeaponProfile = support.get_living_models()[0].get_ranged_weapons()[1]
+    _check(shooting.has_weapon_choice(support), "the Support Squad has a choice")
+    _check(not shooting.has_weapon_choice(line), "the Line Squad does not")
+    _check_eq(shooting.weapon_options(support), [heavy, rifle] as Array[WeaponProfile], "heavy weapon or support rifle")
+    _check_eq(shooting.get_selected_weapon(support), heavy, "the heavy weapon by default")
+    _check(not shooting.select_weapon(support, line.get_living_models()[0].get_weapon()), "a weapon it does not carry is refused")
+    # Bases 18.5 apart: in range of both weapons.
+    var by_heavy := ShootingRules.resolve(support, target, LineOfSight.new(), ScriptedDice.new([1, 1, 1, 1, 1, 1, 1, 1, 1]), null, heavy)
+    _check_eq(by_heavy.get_total_attacks(), 9, "heavy weapon: 3 attacks x 3 teams")
+    _check(shooting.select_weapon(support, rifle), "the player chooses the support rifle")
+    var by_rifle := ShootingRules.resolve(support, target, LineOfSight.new(), ScriptedDice.new([1, 1, 1, 1, 1, 1]), null,
+        shooting.get_selected_weapon(support))
+    _check_eq(by_rifle.get_total_attacks(), 6, "support rifle: 2 attacks x 3 teams, one weapon per model")
+    _check(by_rifle.model_results.all(func(r): return r.weapon == rifle), "every team fires the chosen weapon")
+    activation.free()
+    tm.free()
+    shooting.free()
+
+
+func test_fixed_scenario_setup() -> void:
+    var main: Node = await _fixed_main()
+    _check_eq(main.game_board.board_size, Vector2(48.0, 32.0), "48 x 32 battlefield")
+    _check_eq(main.round_limit, 5, "five rounds")
+    _check_eq(main.turn_manager.round_limit, 5, "used by the turn manager")
+    _check_eq(main.objectives.map(func(o): return [o.display_name, o.position, o.control_radius]),
+        [["A", Vector2(16.0, 24.0), 3.0], ["B", Vector2(24.0, 16.0), 3.0], ["C", Vector2(32.0, 24.0), 3.0]], "objectives")
+    for errors in [main.terrain_errors, main.objective_errors, main.layout_errors, main.round_limit_errors, main.deployment_errors]:
+        _check(errors.is_empty(), "valid: %s" % [errors])
+    var layout := []
+    for setup in main.scenario.terrain_setups:
+        layout.append([setup.piece.terrain_name, setup.position])
+    _check_eq(layout, [["Ruins", Vector2(12, 5)], ["Ruins", Vector2(36, 5)], ["Ruins", Vector2(12, 29)], ["Ruins", Vector2(36, 29)],
+        ["Crater", Vector2(10, 17)], ["Crater", Vector2(38, 17)], ["Crater", Vector2(19, 9)], ["Crater", Vector2(29, 9)],
+        ["Scrubland", Vector2(15, 16)], ["Scrubland", Vector2(33, 16)], ["Wall", Vector2(20, 7)], ["Wall", Vector2(28, 7)]],
+        "terrain positions")
+    _check_eq(main.terrain.get_placed().size(), 12, "all twelve pieces placed")
+    for placed in main.terrain.get_placed():
+        var piece: TerrainPiece = placed.piece
+        match piece.terrain_name:
+            "Ruins":
+                _check_eq(_extent(placed.footprint), Vector2(4.0, 4.0), "ruins footprint 4 x 4")
+                _check_eq(_extent(placed.los_blocker), Vector2(4.0, 4.0), "ruins block line of sight")
+            "Crater":
+                var c := _centroid(placed.footprint)
+                _check(Array(placed.footprint).all(func(v): return absf(v.distance_to(c) - 1.5) < 0.0001),
+                    "crater footprint: radius 1.5 (an octagon)")
+            "Scrubland":
+                _check_eq(_extent(placed.footprint), Vector2(4.0, 3.0), "scrubland footprint 4 x 3")
+            "Wall":
+                _check_eq(_extent(placed.impassable_area), Vector2(4.0, 0.5), "wall 4 x 0.5")
+    main.queue_free()
+    await process_frame
+
+
+func _extent(polygon: PackedVector2Array) -> Vector2:
+    var box := Rect2(polygon[0], Vector2.ZERO)
+    for v in polygon:
+        box = box.expand(v)
+    return box.size
+
+
+func _centroid(polygon: PackedVector2Array) -> Vector2:
+    var sum := Vector2.ZERO
+    for v in polygon:
+        sum += v
+    return sum / polygon.size()
+
+
+func test_fixed_scenario_is_symmetrical() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var mirror := func(p: Vector2) -> Vector2: return Vector2(48.0 - p.x, p.y)
+    for setup in scenario.terrain_setups:
+        var twin: Array = scenario.terrain_setups.filter(func(o: TerrainSetup) -> bool:
+            return o.piece == setup.piece and o.position == mirror.call(setup.position))
+        _check_eq(twin.size(), 1, "%s at %s has its mirror image" % [setup.piece.terrain_name, setup.position])
+    var objectives := scenario.objective_setups.map(func(o): return o.position)
+    for position in objectives:
+        _check(mirror.call(position) in objectives, "objective at %s mirrored" % position)
+    _check_eq(scenario.player_one_zone, Rect2(0.0, 0.0, 8.0, 32.0), "Player 1 deploys in x 0-8")
+    _check_eq(scenario.player_two_zone, Rect2(40.0, 0.0, 8.0, 32.0), "Player 2 deploys in x 40-48")
+    _check_eq(scenario.first_deployer, P2, "Player 2 deploys first")
+
+
+func test_deployment_zone_overlapping_terrain_prevents_game_start() -> void:
+    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(FIXED_SCENARIO).duplicate()
+    var setups: Array[TerrainSetup] = main.scenario.terrain_setups.duplicate()
+    var intruder := TerrainSetup.new()
+    intruder.piece = load("res://data/terrain/crater_small.tres")
+    intruder.position = Vector2(4.0, 20.0)
+    setups.append(intruder)
+    main.scenario.terrain_setups = setups
+    print("        (the next error is expected)")
+    root.add_child(main)
+    await process_frame
+    _check_eq(main.deployment_errors.size(), 1, "the crater in Player 1's zone is reported: %s" % [main.deployment_errors])
+    _check(not main.deployment.is_deploying() and main.turn_manager.turn_number == 0, "neither deployment nor the game starts")
+    _check(main.hud.order_feedback.text.begins_with("Invalid deployment setup"), "the HUD says why")
+    main.queue_free()
+    await process_frame
+
+
+func test_deployment_starts_with_player_two() -> void:
+    var main: Node = await _fixed_main()
+    _check_eq(main.turn_manager.state, TurnManager.State.NOT_STARTED, "no round has begun")
+    _check(main.deployment.is_deploying(), "deployment is under way")
+    _check_eq(main.deployment.current_player, P2, "Player 2 deploys first")
+    _check_eq(main.deployment.get_current_squad().squad_id, &"p2_line_squad", "its first squad in hand")
+    _check(main.battle.get_squads().is_empty(), "no squad is on the battlefield yet")
+    _check_eq(main.hud.phase_banner.label.text, "Deployment - Player 2", "the banner says so")
+    _check(main.hud.deployment_panel.visible and not main.hud.activation_panel.visible, "the deployment panel replaces activation")
+    _check(main.hud.deployment_panel.squad_label.text.begins_with("Placing: Line Squad"), "it names the squad being placed")
+    _check_eq(main.hud.deployment_panel.zone_label.text, "Zone: x 40-48", "and the legal zone")
+    _check(main.deployment_layer.zone_color(P2).a > main.deployment_layer.zone_color(P1).a, "the placing player's zone is highlighted")
+    main.queue_free()
+    await process_frame
+
+
+func test_deployment_alternates_and_places_in_formation() -> void:
+    var main: Node = await _fixed_main()
+    var order := []
+    for point in DEPLOY_POINTS:
+        order.append([main.deployment.current_player, String(main.deployment.get_current_squad().squad_id)])
+        _check_eq(main.deployment_layer.preview_result(point), DeploymentRules.Result.OK, "the preview accepts %s" % point)
+        _check_eq(main.deployment.place(point), DeploymentRules.Result.OK, "placed at %s" % point)
+    _check_eq(order, [[P2, "p2_line_squad"], [P1, "p1_line_squad"], [P2, "p2_assault_squad"], [P1, "p1_assault_squad"],
+        [P2, "p2_support_squad"], [P1, "p1_support_squad"]], "the players alternate, Player 2 first")
+    var line: SquadState = main.battle.get_squad(&"p2_line_squad")
+    _check_eq(line.get_living_models().map(func(m): return m.position),
+        [Vector2(44, 6), Vector2(44, 4.8), Vector2(44, 7.2), Vector2(44, 3.6), Vector2(44, 8.4)],
+        "its models stand in formation around the sergeant")
+    _check(main.squad_layer.get_token(&"p2_line_squad") != null, "and are drawn")
+    _check(ModelPlacement.layout_errors(main.battle.get_squads(), Vector2(48, 32), main.terrain).is_empty(), "a legal layout")
+    main.queue_free()
+    await process_frame
+
+
+func test_invalid_placements_are_refused() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    _check_eq(d.place(Vector2(30.0, 16.0)), DeploymentRules.Result.OUTSIDE_ZONE, "outside the zone")
+    _check_eq(d.place(Vector2(40.3, 16.0)), DeploymentRules.Result.OUTSIDE_ZONE, "a base poking out of the zone")
+    _check_eq(d.place(Vector2(44.0, 1.0)), DeploymentRules.Result.OUTSIDE_ZONE, "models off the top edge")
+    _check(main.hud.order_feedback.text.contains("wholly inside your deployment zone"), "the reason is shown")
+    _check_eq([d.current_player, d.get_deployed().size()], [P2, 0], "a refusal changes nothing")
+    _check_eq(d.place(Vector2(47.5, 16.0)), DeploymentRules.Result.OK, "touching the zone's (and board's) edge is fine")
+    d.place(Vector2(4.0, 16.0))
+    _check_eq(d.place(Vector2(47.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "overlapping a placed squad")
+    _check_eq(d.place(Vector2(47.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "however often it is tried")
+    _check_eq(d.place(Vector2(46.5, 16.0)), DeploymentRules.Result.OK, "exactly touching it is fine")
+    _check_eq(d.current_player, P1, "a successful placement passes the turn")
+    main.queue_free()
+    await process_frame
+    # Impassable terrain inside a zone (no zone in the fixed scenario has any).
+    var squad := SquadState.new(load(FIXED_SCENARIO).forces[0].create_squad_data())
+    var wall := _rect_poly(3.0, 10.0, 5.0, 10.5)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
+    _check_eq(DeploymentRules.check_placement(squad, Vector2(4.0, 10.0), Rect2(0, 0, 8, 32), Vector2(48, 32), terrain, []),
+        DeploymentRules.Result.IMPASSABLE, "overlapping impassable terrain")
+    _check_eq(DeploymentRules.check_placement(squad, Vector2(4.0, 20.0), Rect2(0, 0, 8, 32), Vector2(48, 32), terrain, []),
+        DeploymentRules.Result.OK, "clear of it")
+
+
+func test_player_may_choose_which_squad_to_place() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    d.select_next_squad()
+    _check_eq(d.get_current_squad().squad_id, &"p2_assault_squad", "Switch squad puts the next one in hand")
+    _check(not d.select_squad(main.deployment.get_pending(P1)[0]), "Player 1's squad cannot be chosen on Player 2's turn")
+    d.place(Vector2(44.0, 16.0))
+    _check(main.battle.get_squad(&"p2_assault_squad") != null, "the chosen squad was placed")
+    _check_eq(d.get_pending(P2).map(func(s): return s.squad_id), [&"p2_line_squad", &"p2_support_squad"], "the others wait")
+    main.queue_free()
+    await process_frame
+
+
+func test_no_ordinary_activation_during_deployment() -> void:
+    var main: Node = await _fixed_main()
+    for i in 5:
+        main.deployment.place(DEPLOY_POINTS[i])
+    _check(main.deployment.is_deploying(), "five of six placed: deployment is not over")
+    _check_eq(main.turn_manager.turn_number, 0, "round 1 has not begun")
+    var placed: SquadState = main.battle.get_squad(&"p1_line_squad")
+    _check_eq(main.activation.can_activate(placed), ActivationController.Result.NOT_IN_PHASE, "no squad may activate")
+    _check_eq(main.activation.activate(placed), ActivationController.Result.NOT_IN_PHASE, "an activation is refused")
+    _check(main.movement.order_move(placed, Vector2(10.0, 6.0)) != MovementRules.Result.OK, "no move order is accepted")
+    main._on_destination_clicked(Vector2(20.0, 20.0))
+    _check_eq(main.deployment.get_deployed().size(), 5, "a right-click outside the zone places nothing")
+    _check(placed.board_position == Vector2(4.0, 6.0), "and moves nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_round_one_begins_after_deployment() -> void:
+    var main: Node = await _fixed_main()
+    var completed := []
+    main.deployment.deployment_completed.connect(func(): completed.append(main.turn_manager.turn_number))
+    _deploy_all(main)
+    _check_eq(completed, [1], "deployment completes once, and round 1 starts from it")
+    _check(main.deployment.is_complete(), "deployment is over")
+    _check_eq([main.turn_manager.turn_number, main.turn_manager.current_phase], [1, Phase.MOVEMENT], "round 1, Movement")
+    _check_eq(main.battle.get_squads().size(), 6, "all six squads on the battlefield")
+    _check_eq(main.activation.get_active_player(), P1, "3 activations each: Player 1 keeps opening priority")
+    _check(main.hud.activation_panel.visible and not main.hud.deployment_panel.visible, "the activation panel returns")
+    _check_eq(main.hud.phase_banner.label.text, "Turn 1 - Movement", "the banner shows round 1")
+    _check_eq(main.activation.can_activate(main.battle.get_squad(&"p1_line_squad")), ActivationController.Result.OK,
+        "ordinary activations may begin")
+    main.queue_free()
+    await process_frame
+
+
+func test_new_match_restores_the_initial_state() -> void:
+    var main: Node = await _fixed_main(1)
+    var first_main := main
+    _deploy_all(main)
+    # Play the single round with casualties, broken morale and a score.
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    line.take_wound(line.get_leader().model_id)
+    main.battle.get_squad(&"p2_line_squad").morale_status = SquadState.MoraleStatus.BROKEN
+    main.battle.get_squad(&"p1_assault_squad").board_position = Vector2(16.0, 24.0)
+    var guard := 0
+    while not main.turn_manager.is_game_over() and guard < 40:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(main.turn_manager.is_game_over(), "the one-round game is over")
+    _check(main.objective_scoring.scores[P1] > 0, "with a score")
+    _check(main.hud.new_match_button.visible, "the New match button appears")
+    var parent := main.get_parent()
+    main.hud.new_match_button.pressed.emit()
+    await process_frame
+    var fresh: Node = parent.get_child(parent.get_child_count() - 1)
+    _check(fresh != first_main and fresh is Main, "a fresh match replaced the old one")
+    _check(not is_instance_valid(first_main) or not first_main.is_inside_tree(), "the old match is gone")
+    _check_eq(fresh.scenario, first_main.scenario if is_instance_valid(first_main) else fresh.scenario, "same scenario")
+    _check_eq([fresh.turn_manager.state, fresh.turn_manager.turn_number], [TurnManager.State.NOT_STARTED, 0], "no round, no game over")
+    _check(fresh.deployment.is_deploying() and fresh.deployment.current_player == P2, "deployment starts again with Player 2")
+    _check(fresh.battle.get_squads().is_empty(), "no squad carried over")
+    _check_eq(fresh.objective_scoring.scores, {P1: 0, P2: 0}, "scores reset")
+    _check(fresh.objective_scoring.history.is_empty() and fresh.objective_scoring.result == null, "no scoring history or result")
+    _check(not fresh.hud.new_match_button.visible, "the New match button is hidden again")
+    _deploy_all(fresh)
+    for squad in fresh.battle.get_squads():
+        _check(squad.get_model_count() == squad.get_models().size() and squad.get_living_models().all(
+            func(m): return m.wounds_remaining == squad.data.profile.wounds), "%s at full strength" % squad.squad_id)
+        _check_eq(squad.morale_status, SquadState.MoraleStatus.STEADY, "%s Steady" % squad.squad_id)
+    _check_eq(fresh.battle.get_squad(&"p1_assault_squad").board_position, Vector2(4.0, 16.0), "positions come from the new deployment")
+    _check(fresh.objectives.all(func(o): return ObjectiveRules.status_of(o, fresh.battle).control == ObjectiveRules.ControlState.UNCONTROLLED),
+        "no objective control carried over")
+    _check_eq([fresh.turn_manager.turn_number, fresh.turn_manager.current_phase], [1, Phase.MOVEMENT], "round 1 begins")
+    fresh.queue_free()
     await process_frame

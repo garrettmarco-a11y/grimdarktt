@@ -60,5 +60,31 @@ func get_weapon() -> WeaponProfile:
     return _definition.weapon if _definition else null
 
 
+## Every ranged weapon the model carries: its main weapon first, then its
+## alternates. Empty if it has none.
+func get_ranged_weapons() -> Array[WeaponProfile]:
+    var weapons: Array[WeaponProfile] = []
+    if _definition:
+        if _definition.weapon:
+            weapons.append(_definition.weapon)
+        for weapon in _definition.alternate_weapons:
+            if weapon and weapon not in weapons:
+                weapons.append(weapon)
+    return weapons
+
+
+## The ranged weapon this model fires when its squad's order names `choice`:
+## `choice` if it carries it, otherwise its main weapon.
+func get_weapon_for(choice: WeaponProfile) -> WeaponProfile:
+    if choice and choice in get_ranged_weapons():
+        return choice
+    return get_weapon()
+
+
+## Leadership this model adds to its squad while alive.
+func get_leadership_bonus() -> int:
+    return _definition.leadership_bonus if _definition else 0
+
+
 func get_melee_weapon() -> WeaponProfile:
     return _definition.melee_weapon if _definition else null

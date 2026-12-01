@@ -1,20 +1,18 @@
 extends Node
 class_name Main
-## Application coordinator: builds the battle state from the starting squad
-## setups, validates the scenario's fixed objectives, wires the turn manager,
-## activation, squad and objective views, selection, movement, shooting,
-## charges, engagements, consolidation, morale and HUD together, and starts the
-## game.
+## Application coordinator: builds a match from its ScenarioData (battlefield,
+## terrain, objectives, round limit, squads already placed and the forces to
+## deploy), validates it, wires the turn manager, activation, squad, objective
+## and deployment views, selection, movement, shooting, charges, engagements,
+## consolidation, morale and HUD together, runs deployment if the scenario has
+## forces to place, and then starts the game. start_new_match() replaces it
+## with a fresh match of the same scenario.
 
-## Squads placed on the battlefield at the start of the game.
-@export var squad_setups: Array[SquadSetup] = []
-## Terrain placed on the battlefield; static for the battle.
-@export var terrain_setups: Array[TerrainSetup] = []
-## Fixed objectives of the scenario; static for the battle.
-@export var objective_setups: Array[ObjectiveSetup] = []
-## Rounds the battle lasts: objectives are scored at the end of every round's
-## Consolidation phase, and the game ends after the last round's.
-@export var round_limit := 5
+## The scenario this match is built from. Never changed by play.
+@export var scenario: ScenarioData
+
+## The scenario's round limit (see ScenarioData.round_limit).
+var round_limit := 0
 
 var battle := BattleState.new()
 var terrain: TerrainMap
@@ -28,6 +26,11 @@ var objective_errors := PackedStringArray()
 var objectives: Array[ObjectiveSetup] = []
 ## Why the round limit was rejected; empty if it is valid.
 var round_limit_errors := PackedStringArray()
+## Why the scenario's deployment was rejected; empty if it is valid.
+var deployment_errors := PackedStringArray()
+## The deployment stage before round 1 (nothing to do if the scenario has no
+## forces to place).
+var deployment := DeploymentController.new()
 ## Round-end objective scoring and the game result.
 var objective_scoring := ObjectiveController.new()
 ## Required procedure phases left without a procedure; empty when complete.
@@ -46,6 +49,7 @@ var consolidation := ConsolidationController.new()
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
 @onready var objective_layer: ObjectiveLayer = $GameBoard/ObjectiveLayer
+@onready var deployment_layer: DeploymentLayer = $GameBoard/DeploymentLayer
 @onready var movement_overlay: MovementOverlay = $GameBoard/MovementOverlay
 @onready var squad_layer: SquadLayer = $GameBoard/Squads
 @onready var turn_manager: TurnManager = $TurnManager
@@ -58,25 +62,29 @@ var consolidation := ConsolidationController.new()
 
 
 func _ready() -> void:
+    if scenario == null:
+        scenario = ScenarioData.new()  # an empty battlefield
+    round_limit = scenario.round_limit
+    game_board.board_size = scenario.board_size
     # An invalid configuration (overlapping footprints) is rejected whole: no
     # terrain is placed (TerrainMap reports why) and the game does not start.
-    terrain = TerrainMap.new(terrain_setups)
+    terrain = TerrainMap.new(scenario.terrain_setups)
     terrain_errors = terrain.errors.duplicate()
     terrain_layer.bind(terrain)
     # Objectives are validated as a whole: an invalid setup places none of them
     # and the game does not start.
-    objective_errors = ObjectiveRules.placement_errors(objective_setups, game_board.board_size, terrain)
+    objective_errors = ObjectiveRules.placement_errors(scenario.objective_setups, game_board.board_size, terrain)
     for error in objective_errors:
         push_error("Invalid objective setup: %s" % error)
     if objective_errors.is_empty():
-        objectives = objective_setups.duplicate()
+        objectives = scenario.objective_setups.duplicate()
     round_limit_errors = VictoryRules.round_limit_errors(round_limit)
     for error in round_limit_errors:
         push_error("Invalid round limit: %s" % error)
     # Starting positions are validated before the battle begins; an invalid
     # layout is rejected whole, never rearranged, and the game does not start.
     var squads: Array[SquadState] = []
-    for setup in squad_setups:
+    for setup in scenario.squad_setups:
         squads.append(SquadState.new(setup.squad, setup.start_position))
     layout_errors = ModelPlacement.layout_errors(squads, game_board.board_size, terrain)
     for error in layout_errors:
@@ -84,8 +92,20 @@ func _ready() -> void:
     if layout_errors.is_empty():
         for state in squads:
             battle.add_squad(state)
+    # The forces still to deploy: fresh squads built from the scenario, kept
+    # off the battlefield until placed.
+    deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, terrain)
+    for error in deployment_errors:
+        push_error("Invalid deployment setup: %s" % error)
+    var to_deploy: Array[SquadState] = []
+    if deployment_errors.is_empty():
+        for entry in scenario.forces:
+            to_deploy.append(SquadState.new(entry.create_squad_data()))
+    deployment.setup(battle, to_deploy, {TurnManager.PLAYER_ONE: scenario.player_one_zone,
+        TurnManager.PLAYER_TWO: scenario.player_two_zone}, scenario.first_deployer, game_board.board_size, terrain)
     squad_layer.bind_battle(battle)
     objective_layer.bind(objectives, battle)
+    deployment_layer.bind(deployment)
     selection.bind_battle(battle)
     activation.bind(battle, turn_manager)
     movement.bind(battle, turn_manager, game_board.board_size)
@@ -127,6 +147,8 @@ func _ready() -> void:
     hud.bind_engagements(engagement)
     hud.bind_consolidation(consolidation)
     hud.bind_objective_scoring(objective_scoring, round_limit)
+    hud.bind_deployment(deployment)
+    hud.new_match_requested.connect(start_new_match)
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
@@ -153,10 +175,32 @@ func _ready() -> void:
         hud.show_setup_error("Invalid objective setup: %s" % objective_errors[0])
     elif not round_limit_errors.is_empty():
         hud.show_setup_error("Invalid round limit: %s" % round_limit_errors[0])
+    elif not deployment_errors.is_empty():
+        hud.show_setup_error("Invalid deployment setup: %s" % deployment_errors[0])
     elif not procedure_errors.is_empty():
         hud.show_setup_error(procedure_errors[0])
     else:
-        turn_manager.start_game()
+        # Round 1 begins once every squad is placed (at once if none are to be).
+        deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
+        deployment.start()
+
+
+## Replaces this match with a fresh one of the same scenario: new squads,
+## positions, morale, objectives, scores, round, phase and deployment. Returns
+## the new Main.
+func start_new_match() -> Node:
+    var fresh: Node = load(scene_file_path).instantiate()
+    fresh.scenario = scenario
+    var parent := get_parent()
+    var index := get_index()
+    var was_current := is_inside_tree() and get_tree().current_scene == self
+    parent.remove_child(self)
+    parent.add_child(fresh)
+    parent.move_child(fresh, index)
+    if was_current:
+        fresh.get_tree().current_scene = fresh
+    queue_free()
+    return fresh
 
 
 ## One message per procedure phase of `tm` left without a procedure.
@@ -168,6 +212,9 @@ static func required_procedure_errors(tm: TurnManager) -> PackedStringArray:
 
 
 func _on_destination_clicked(board_point: Vector2) -> void:
+    if deployment.is_deploying():
+        deployment.place(board_point)
+        return
     if turn_manager.current_phase in [TurnManager.Phase.CHARGE, TurnManager.Phase.ASSAULT]:
         return  # charges and target declarations name an enemy squad, not a point
     movement.order_move(selection.selected_squad, board_point)
@@ -176,6 +223,9 @@ func _on_destination_clicked(board_point: Vector2) -> void:
 ## A right-click on a squad targets it in the Shooting and Assault phases;
 ## otherwise it is a move destination, as before.
 func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
+    if deployment.is_deploying():
+        deployment.place(board_point)  # refused: a squad already stands there
+        return
     match turn_manager.current_phase:
         TurnManager.Phase.SHOOTING:
             shooting.order_shot(activation.active_squad, target)
