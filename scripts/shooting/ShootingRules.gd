@@ -11,6 +11,9 @@ class_name ShootingRules
 ##     firing into a melee, no hit redirection and no random target.
 ##   - Each model is checked on its own; an ineligible model adds no shots but
 ##     never stops the rest of the squad firing.
+##   - A model fires one ranged weapon per shot. If the order names a weapon
+##     (the player's choice for a squad whose models carry several), each model
+##     carrying it fires it; any other model fires its main weapon.
 ##   - Range is measured base edge to base edge: the shortest distance between
 ##     the firing model's base and the nearest target model's base (centre
 ##     distance minus both base radii, never below 0). A target exactly at the
@@ -156,8 +159,10 @@ static func is_hit(roll: int, quality: int) -> bool:
 ## Resolves hits from every living model in `firing` at `target`, using the
 ## target's squad-wide cover from `terrain` (none if null). Wounds and saves are
 ## rolled separately by DamageRules.
+## `weapon_choice` is the weapon the order names, or null for every model's
+## main weapon.
 static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
-        dice: DiceRoller, terrain: TerrainMap = null) -> CombatResult:
+        dice: DiceRoller, terrain: TerrainMap = null, weapon_choice: WeaponProfile = null) -> CombatResult:
     var result := CombatResult.new()
     result.attacker_squad = firing
     result.target_squad = target
@@ -167,10 +172,11 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     var targets := target_bases(target)
     var quality := result.hit_target
     for model in firing.get_living_models():
-        var model_result := evaluate_model(model.get_model_name(), model.get_weapon(),
+        var weapon := model.get_weapon_for(weapon_choice)
+        var model_result := evaluate_model(model.get_model_name(), weapon,
             firing.get_model_position(model), model.get_base_radius(), targets, los)
         if model_result.is_eligible():
-            model_result.rolls = roll_attacks(model.get_weapon().attacks, dice)
+            model_result.rolls = roll_attacks(weapon.attacks, dice)
             for roll in model_result.rolls:
                 if is_hit(roll, quality):
                     model_result.hits += 1

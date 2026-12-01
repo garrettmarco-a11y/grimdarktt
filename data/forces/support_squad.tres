@@ -1,0 +1,53 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/resources/WeaponProfile.gd" id="4_weapon_script"]
+[ext_resource type="Resource" path="res://data/forces/weapons/heavy_weapon.tres" id="w_heavy_weapon"]
+[ext_resource type="Resource" path="res://data/forces/weapons/support_rifle.tres" id="w_support_rifle"]
+[ext_resource type="Resource" path="res://data/forces/weapons/team_combat_blade.tres" id="w_team_combat_blade"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 4.0
+quality = 4
+toughness = 3
+wounds = 2
+leadership = 5
+armor_save = 5
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Team leader"
+weapon = ExtResource("w_heavy_weapon")
+alternate_weapons = Array[ExtResource("4_weapon_script")]([ExtResource("w_support_rifle")])
+melee_weapon = ExtResource("w_team_combat_blade")
+leadership_bonus = 1
+formation_offset = Vector2(0, 0)
+base_radius = 0.75
+
+[sub_resource type="Resource" id="Resource_model_1"]
+script = ExtResource("3_model")
+model_name = "Weapons team"
+weapon = ExtResource("w_heavy_weapon")
+alternate_weapons = Array[ExtResource("4_weapon_script")]([ExtResource("w_support_rifle")])
+melee_weapon = ExtResource("w_team_combat_blade")
+formation_offset = Vector2(0, -1.7)
+base_radius = 0.75
+
+[sub_resource type="Resource" id="Resource_model_2"]
+script = ExtResource("3_model")
+model_name = "Weapons team"
+weapon = ExtResource("w_heavy_weapon")
+alternate_weapons = Array[ExtResource("4_weapon_script")]([ExtResource("w_support_rifle")])
+melee_weapon = ExtResource("w_team_combat_blade")
+formation_offset = Vector2(0, 1.7)
+base_radius = 0.75
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"support_squad"
+display_name = "Support Squad"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])

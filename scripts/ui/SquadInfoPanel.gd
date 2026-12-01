@@ -69,7 +69,7 @@ func show_squad(state: SquadState) -> void:
     quality_value.text = str(profile.quality)
     toughness_value.text = str(profile.toughness)
     wounds_value.text = str(profile.wounds)
-    leadership_value.text = str(profile.leadership)
+    leadership_value.text = str(MoraleRules.base_leadership(state))
     save_value.text = "%d+" % profile.armor_save if profile.armor_save > 0 else "-"
     stats_grid.visible = true
 
@@ -102,6 +102,7 @@ func _update_movement(state: SquadState) -> void:
 
 
 func _update_models(state: SquadState) -> void:
+    leadership_value.text = str(MoraleRules.base_leadership(state))  # a sergeant's bonus may be lost
     _update_cover(state)
     _update_cohesion(state)
     var wounds_left := 0

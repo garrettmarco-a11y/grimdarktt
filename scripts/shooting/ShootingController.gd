@@ -20,6 +20,8 @@ var allocator: CasualtyAllocator
 var _turn_manager: TurnManager
 var _activation: ActivationController
 var _battle: BattleState
+## squad_id -> the ranged weapon chosen for that squad's next shot.
+var _weapon_choices := {}
 
 
 func bind(turn_manager: TurnManager, activation: ActivationController, battle: BattleState,
@@ -33,6 +35,53 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
         allocator.bind(activation, battle)
     allocator.allocation_required.connect(_on_allocation_required)
     allocator.resolved.connect(_on_resolved)
+    turn_manager.phase_changed.connect(func(_phase, _turn): _weapon_choices.clear())
+
+
+## The ranged weapons `firing`'s living models carry, main weapons first, in
+## model order. More than one means the player chooses which the squad fires.
+func weapon_options(firing: SquadState) -> Array[WeaponProfile]:
+    var options: Array[WeaponProfile] = []
+    if firing == null:
+        return options
+    for model in firing.get_living_models():
+        if model.get_weapon() and model.get_weapon() not in options:
+            options.append(model.get_weapon())
+    for model in firing.get_living_models():
+        for weapon in model.get_ranged_weapons():
+            if weapon not in options:
+                options.append(weapon)
+    return options
+
+
+## True if some living model of `firing` carries more than one ranged weapon,
+## so the player has a real choice of what the squad fires.
+func has_weapon_choice(firing: SquadState) -> bool:
+    if firing == null:
+        return false
+    for model in firing.get_living_models():
+        if model.get_ranged_weapons().size() > 1:
+            return true
+    return false
+
+
+## Chooses the weapon `firing` fires on its next shot this phase. Refused
+## (false) unless it is one of weapon_options(firing).
+func select_weapon(firing: SquadState, weapon: WeaponProfile) -> bool:
+    if firing == null or weapon not in weapon_options(firing):
+        return false
+    _weapon_choices[firing.squad_id] = weapon
+    return true
+
+
+## The weapon `firing` will fire: the one chosen this phase, else the first
+## option (its models' main weapon). Null if it has no ranged weapon.
+func get_selected_weapon(firing: SquadState) -> WeaponProfile:
+    var options := weapon_options(firing)
+    if options.is_empty():
+        return null
+    var chosen: WeaponProfile = _weapon_choices.get(firing.squad_id)
+    return chosen if chosen in options else options[0]
 
 
 ## Uses `terrain_map` for line of sight and cover.
@@ -64,7 +113,7 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
     if result != ShootingRules.OrderResult.OK:
         shot_rejected.emit(firing, target, result)
         return result
-    var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain)
+    var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing))
     DamageRules.resolve_wounds_and_saves(outcome, dice)
     allocator.begin(outcome)
     return result

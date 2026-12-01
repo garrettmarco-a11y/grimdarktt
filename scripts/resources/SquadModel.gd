@@ -2,18 +2,27 @@ extends Resource
 class_name SquadModel
 ## One model in a squad's starting composition.
 ##
-## Minimal for now: a name, an optional ranged weapon, an optional melee
-## weapon, its base size and its formation slot. The squad's UnitProfile still
-## supplies the model's characteristics.
+## A name, an optional ranged weapon (plus any alternatives it can fire
+## instead), an optional melee weapon, a Leadership bonus, its base size and
+## its formation slot. The squad's UnitProfile still supplies the model's
+## characteristics.
 
 ## Base radius every model uses unless its definition says otherwise.
 const DEFAULT_BASE_RADIUS := 0.5
 
 @export var model_name: String = ""
-## The model's ranged weapon, or null if it has none.
+## The model's ranged weapon, or null if it has none. This is the weapon it
+## fires unless its squad is ordered to fire one of its alternate_weapons.
 @export var weapon: WeaponProfile
+## Other ranged weapons the model carries. Each shot it fires one weapon: the
+## one its squad's order names if it carries it, otherwise `weapon`.
+@export var alternate_weapons: Array[WeaponProfile] = []
 ## The model's melee weapon, or null if it has none. Its range is unused.
 @export var melee_weapon: WeaponProfile
+## Added to the squad's Leadership while this model is alive (a sergeant).
+## The bonus belongs to this model: when it is removed the bonus is lost, even
+## though another model takes over as the squad's leader (movement anchor).
+@export var leadership_bonus := 0
 ## Armour save for this model alone (e.g. different equipment); -1 uses the
 ## squad profile's armor_save.
 @export var armor_save_override := -1

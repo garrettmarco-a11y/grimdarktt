@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.3 |
+| **Version** | 0.4 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | November 6, 2026 |
+| **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -72,7 +72,8 @@ Core design priorities:
 - The initial battlefield is 48 × 32 game units, with the origin at the top-left.
 - Coordinates are continuous 2D. The grid drawn on the battlefield is a visual
   aid only and never constrains movement or positioning.
-- Each model has a circular base with a radius of 0.5 game units.
+- Each model has a circular base. Standard bases have a radius of 0.5 game
+  units; some models use larger bases (the Support Squad's are 0.75).
 - Models may not overlap. Exact base-to-base contact is legal.
 - Board boundaries and impassable terrain must respect the full base footprint.
 - Individual model positions are authoritative.
@@ -81,13 +82,13 @@ Core design priorities:
 *Implementation notes:*
 
 - **Base radius:** 0.5 is the default (`SquadModel.base_radius`); a model definition
-  can override it, but none of the current data does.
+  can override it, as the Support Squad's larger bases (radius 0.75) do.
 - **Contact tolerance:** a tolerance of 0.00001 game units only absorbs
   floating-point rounding in overlap checks.
 - **Engagement contact:** bases count as in contact for engagements when their edges
   are at most 0.001 apart.
-- **Board size:** marked in the code as a placeholder until the battlefield
-  dimensions are fixed.
+- **Board size:** set by the scenario (`ScenarioData.board_size`); the fixed
+  scenario uses 48 × 32.
 - **Starting layout:** validated before the game starts. An invalid layout (bases
   off the board, overlapping each other, or overlapping impassable terrain) is
   rejected whole and the game does not start.
@@ -108,7 +109,8 @@ Different rules measure distance differently. These are design rules:
 
 ## 3. Model and Weapon Statistics
 
-**Status: Implemented (profiles are placeholders).**
+**Status: Implemented.** The fixed forces below are the first real profiles; they
+are not yet balance-tested.
 
 Model profiles use:
 
@@ -126,17 +128,63 @@ Weapon profiles use:
 - **A:** Number of attacks.
 - **Range:** Maximum shooting distance.
 
-Current squad profiles are development placeholders, not a final army list or
-a balance benchmark.
+A model may carry several ranged weapons. Each time its squad shoots it fires
+only one of them, chosen by the player for the whole squad
+([section 6](#6-shooting)).
+
+**Squad leader (sergeant).** The first model of a squad is its sergeant. While
+the sergeant is alive it adds +1 to the squad's Leadership. If the sergeant is
+removed, the next surviving model becomes the leader, as movement anchor, under
+the movement rules, but the +1 is lost for the rest of the game.
+
+### Fixed forces
+
+**Status: Implemented.** Both players receive identical forces of three squads.
+They are not yet balance-tested.
+
+| Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|
+| Line Squad | 5 | 6 | 5+ | 3 | 1 | 5+ | 5 (6 with sergeant) | Standard rifle; Combat blade |
+| Assault Squad | 5 | 8 | 4+ | 3 | 1 | 6+ | 6 (7 with sergeant) | Pistol; Heavy combat blade |
+| Support Squad | 3, larger bases | 4 | 4+ | 3 | 2 | 5+ | 5 (6 with sergeant) | Heavy weapon or Support rifle; Combat blade |
+
+| Weapon | Range | S | AP | Attacks |
+|---|---|---|---|---|
+| Standard rifle | 18 | 3 | 0 | Assault 1 |
+| Pistol | 12 | 3 | 0 | Pistol 1 |
+| Support rifle | 24 | 3 | 0 | Assault 2 |
+| Heavy weapon | 30 | 5 | -1 | Heavy 3 |
+| Combat blade (Line) | Melee | 3 | 0 | Melee 1 |
+| Heavy combat blade | Melee | 4 | -1 | Melee 1 |
+| Combat blade (Support) | Melee | 3 | 0 | Melee 2 |
+
+- The **Line Squad** is ordinary human infantry with basic training, a
+  serviceable firearm and flak armor.
+- The **Assault Squad** is fast, lightly protected close-combat infantry.
+- Each **Support Squad** model is a two-person weapons team on a larger base:
+  three physical models (not six), each with two wounds, carrying both the Heavy
+  weapon and the Support rifle.
 
 *Implementation notes:*
 
 - **Profiles:** each squad has one profile (`UnitProfile`) for all its models. A
   model may override its armor save individually.
-- **Weapons:** a model carries one ranged weapon and one melee weapon
-  (`WeaponProfile`). A weapon with range 0 is not a ranged weapon.
-- **Squads:** the current data defines two placeholder squads, one per player
-  (`data/squads/`), and placeholder weapons (`data/weapons/`).
+- **Sergeant bonus:** stored per model (`SquadModel.leadership_bonus`, 1 on each
+  squad's first model). A squad's Leadership is its profile's plus the largest
+  bonus among its living models.
+- **Weapons:**
+  - A model has a main ranged weapon (`weapon`), any alternates
+    (`alternate_weapons`) and one melee weapon. A weapon with range 0 is not a
+    ranged weapon.
+  - **AP convention:** the force sheet's AP -1 is stored as `armor_piercing = 1`,
+    which worsens the save by one.
+  - The weapon types (Assault, Pistol, Heavy, Melee) are recorded only as attack
+    counts. No type has a special rule yet.
+- **Data:** the squads are `data/forces/*.tres`, their weapons are
+  `data/forces/weapons/`, and the Support Squad's bases are radius 0.75 (1.5
+  across).
+- **Earlier placeholders:** the two placeholder squads (`data/squads/`) and their
+  weapons (`data/weapons/`) remain for the test suite.
 
 ## 4. Turn and Activation Structure
 
@@ -166,6 +214,21 @@ no Movement, Shooting or Charge action.
 
 The initial scenario uses a five-round limit. The round limit is configurable.
 
+### Deployment
+
+**Status: Implemented.** Before round 1, the players deploy their forces:
+
+- Player 2 deploys first; then the players alternate, placing one squad at a
+  time. A player with nothing left to place is skipped.
+- A player may place any of their remaining squads.
+- A squad is placed with its sergeant at the chosen point and its other models in
+  their formation around it.
+- Every model's whole base must lie inside the player's deployment zone and on
+  the battlefield. Normal base collision and impassable terrain apply.
+- All squads must be placed before round 1 begins. No squad may activate during
+  deployment.
+- Once deployment is complete, round 1 begins with the normal priority rules.
+
 *Implementation notes:*
 
 - **Phase types:**
@@ -187,8 +250,15 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   rally this turn.
 - **Empty phases:** a phase with no eligible activations passes at once. At most one
   new round starts within such a chain, and the next starts on the following frame.
-- **Round limit:** the scenario sets it (`round_limit` on the main scene) and it
-  must be a positive integer. An invalid limit stops the game starting.
+- **Round limit:** the scenario sets it (`ScenarioData.round_limit`) and it must be
+  a positive integer. An invalid limit stops the game starting.
+- **Deployment mechanics:**
+  - The game's turn state stays "not started" throughout deployment, so the
+    existing activation rules refuse every activation.
+  - Each squad uses its formation as defined in its data (the fixed forces stand in
+    a vertical column). Formations are not rotated.
+  - A deployment zone that overlaps any terrain is rejected at setup, and the game
+    does not start.
 - **Terminology:** this document uses *round* throughout. The on-screen banner
   still labels rounds "Turn N" (a UI cleanup item, [section 16](#16-remaining-design-and-development-work)).
 
@@ -251,6 +321,10 @@ Shooting is resolved at the model level within a squad activation.
 - A squad that was committed to an engagement earlier in the round but is no
   longer physically engaged may be shot.
 - Models do not block line of sight.
+
+Each model fires one ranged weapon per shot. For a squad whose models carry
+more than one, the player chooses the weapon before shooting, and every model
+carrying it fires it; a model without it fires its main weapon.
 
 A hit succeeds when the D6 result is equal to or greater than the shooter's
 Quality. A natural 1 is not an automatic hit failure.
@@ -636,9 +710,10 @@ draw.
 
 *Implementation notes:*
 
-- **Scenario setup:** objectives are scenario data (`ObjectiveSetup` resources on the
-  main scene), each with a unique ID, a display name, a position and a control
-  radius. The main scene places A at (16, 24), B at (24, 16) and C at (32, 24).
+- **Scenario setup:** objectives are scenario data (`ObjectiveSetup` resources in
+  the `ScenarioData`), each with a unique ID, a display name, a position and a
+  control radius. The fixed scenario places A at (16, 24), B at (24, 16) and C at
+  (32, 24).
 - **Placement validation:** the whole objective set is rejected, and the game does
   not start, for any of these:
   - an empty or duplicate ID;
@@ -655,7 +730,33 @@ draw.
   begin. Each objective scores at most once per checkpoint, and a checkpoint never
   changes an earlier score.
 - **Game end:** after the final round's checkpoint, the game is over: no further
-  round, phase or activation can begin, and it cannot be restarted.
+  round, phase or activation can begin, and it cannot be restarted. A **New match**
+  button then starts a fresh match of the same scenario.
+
+### The fixed scenario
+
+**Status: Implemented** (`data/scenarios/fixed_scenario.tres`).
+
+- **Battlefield and timing:** 48 × 32, symmetrical around x = 24, five rounds.
+- **Forces:** two identical fixed forces ([section 3](#fixed-forces)).
+- **Deployment zones:** Player 1 deploys in x 0–8 and Player 2 in x 40–48, across
+  the full height of the battlefield. The zones are free of terrain.
+- **Objectives:** A, B and C as above.
+- **Terrain:** every piece is mirrored across x = 24. Scrubland is light cover
+  and difficult terrain, creating slower approaches as well as cover. (The
+  earlier placeholder scrubland preset, used only by tests, is cover-only.)
+  The other pieces keep the properties of their existing presets.
+
+| Terrain | Positions | Footprint | Properties |
+|---|---|---|---|
+| Ruins | (12, 5), (36, 5), (12, 29), (36, 29) | 4 × 4 | Heavy cover, difficult, blocks line of sight |
+| Craters | (10, 17), (38, 17), (19, 9), (29, 9) | Radius 1.5, as an octagon | Heavy cover, difficult |
+| Scrubland | (15, 16), (33, 16) | 4 × 3 | Light cover, difficult |
+| Walls | (20, 7), (28, 7) | 4 × 0.5 | Impassable, blocks line of sight |
+
+**New match:** a new match rebuilds everything from the scenario: both forces,
+model positions and casualties, morale and activation state, objective control
+and scores, the round and phase, deployment, and the game-over state.
 
 ## 13. User Interface
 
@@ -678,11 +779,21 @@ rules outcomes.
 
 *Implementation notes (current prototype):*
 
+- **Deployment:**
+  - The banner reads "Deployment - Player N".
+  - A deployment panel replaces the activation panel. It shows the placing player,
+    the squad in hand, the legal zone and the squads already placed, with a
+    Switch squad button.
+  - The board highlights the placing player's zone and previews the squad's bases
+    at the mouse, green where the placement would be accepted and red where it
+    would be refused.
+  - A refused placement shows its reason.
 - **Phase banner:** shows the turn and phase, plus a score line that updates only at
   scoring checkpoints and then shows the final result.
 - **Activation panel:** shows who may activate and the active squad, with
-  Activate / End activation and Regroup buttons. After the game ends it shows
-  "Game over".
+  Activate / End activation and Regroup buttons. In the Shooting phase it shows a
+  Weapon button for a squad that has a choice of weapons. After the game ends it
+  shows "Game over", and a New match button appears.
 - **Movement overlay:** shows the selected squad's movement range, its charge reach
   in the Charge phase, and rings on valid shooting targets in the Shooting phase.
 - **Objective markers:** show live control (neutral, player colour, or contested in
@@ -690,6 +801,7 @@ rules outcomes.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
   panel and the Assault target-declaration panel.
 - **Controls:**
+  - during deployment, right-click inside your zone places the squad in hand;
   - left-click selects a squad;
   - right-click on the battlefield orders a move;
   - right-click on an enemy squad targets it when shooting, charging or declaring
@@ -718,9 +830,19 @@ script errors and has an explicit list of expected errors.
 
 *Implementation notes:*
 
-- **Main scene:** `scenes/core/Main.tscn`, driven by `scripts/core/Main.gd`. `Main`
-  builds the battle from scenario setups (squads, terrain, objectives, round
-  limit), validates them, wires the controllers and UI, and starts the game.
+- **Main scene:** `scenes/core/Main.tscn`, driven by `scripts/core/Main.gd`.
+  - `Main` builds a match from one `ScenarioData` resource: board size, round
+    limit, terrain, objectives, squads already placed, the forces to deploy and
+    their zones.
+  - It validates the scenario, wires the controllers and UI, and runs deployment
+    (`DeploymentController`, rules in `DeploymentRules`) before starting round 1.
+  - A force entry (`ForceEntry`) gives a shared squad template its own ID and
+    player, so both players field identical squads.
+  - **New match:** `Main.start_new_match()` replaces the whole scene with a fresh
+    instance built from the same scenario, so no state can carry over.
+- **Test fixture:** the existing tests run on the earlier placeholder setup, now
+  `tests/fixtures/legacy_scenario.tres` (two squads already placed, no
+  deployment).
 - **Code layout:** authoritative state lives in `BattleState`, `SquadState` and
   `ModelState`. Rules are pure functions in `*Rules` scripts. Controllers apply
   them, and visual layers under `GameBoard` only draw.
@@ -752,14 +874,14 @@ The following milestones have been merged into `main` as of November 5, 2026:
 | Task 2.4.3 | Test runner error detection |
 | Task 2.5.1 | Fixed objective foundations |
 | Task 2.5.2 | Objective scoring and victory conditions |
-| GDD v0.3 reconciliation | The rules decisions in this version (see the revision history) |
+| GDD v0.3 reconciliation | The rules decisions in version 0.3 (see the revision history) |
+| Task 3.1 | Fixed forces, scenario setup, deployment and new match (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** on November 6, 2026, with the version 0.3 rules changes, the
-suite reported **310 tests, 0 failed**, with no script errors; every logged
-error was an expected one. On `main` before those changes (commit `fd6cdb0`), it
-reported 296 tests, 0 failed.
+**Test suite:** on December 1, 2026, with the Task 3.1 changes, the suite
+reported **325 tests, 0 failed**, with no script errors; every logged error was
+an expected one. Version 0.3 on `main` reported 310 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -767,9 +889,9 @@ reported 296 tests, 0 failed.
 about implemented features:
 
 - Army and squad construction.
-- Scenario design and configuration. The current scenario is a single fixed setup
-  on the main scene.
-- Deployment.
+- Scenario design and configuration beyond the single fixed scenario.
+- Deployment variations: formation facing or rotation, alternative zones and
+  deployment rules.
 - Player experience direction: hot-seat, AI or multiplayer. In the current
   prototype both players act through the same screen and mouse; there is no AI or
   network play.
@@ -784,18 +906,22 @@ about implemented features:
 
 - **Round terminology in the UI:** the phase banner shows "Turn N - Phase" for what
   this document calls a round.
+- **Weapon type keywords:** Assault, Pistol, Heavy and Melee have no rules effect
+  yet; they are recorded only as attack counts.
+- **New match timing:** the New match button appears only after a game ends. There
+  is no mid-game reset.
 
 ### Open design questions
 
-No rules questions are open as of version 0.3. The areas above remain to be
+No rules questions are open as of version 0.4. The areas above remain to be
 designed.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: Undecided (the next planning step).**
+**Status: In progress.** Task 3.1 provides a fixed roster, deployment, a standard
+scenario setup and a way to start a new match.
 
-The next major planning step should define the minimum complete playable
-scenario. It should address:
+The minimum complete playable scenario should address:
 
 - Army and squad selection, or a clearly defined fixed roster.
 - Deployment.
@@ -815,3 +941,4 @@ playable experience is clearly defined.
 |---|---|---|
 | 0.2 | November 5, 2026 | Consolidated design baseline. |
 | 0.3 | November 6, 2026 | Rules decisions: Shaken squads cannot charge; a Broken squad that is charged tests at once (pass rallies to Steady with no special restriction, fail destroys it); an engaged Broken squad may attempt its ordinary rally; every Broken engagement participant falls back at Consolidation, and a failed assault-loss test no longer causes immediate fallback; an already-Broken squad on the losing side takes no assault-loss test; the Consolidation contact snapshot is captured before any fallback; shooting range is measured base edge to base edge; invalid terrain prevents the game starting. Distance conventions table added. |
+| 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds), with scrubland as light cover and difficult terrain; deployment before round 1; New match. |
