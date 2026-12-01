@@ -9,6 +9,11 @@ signal shot_resolved(result: CombatResult)
 signal shot_rejected(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult)
 ## The defender must allocate `wounds_left` more unsaved wounds from a shot.
 signal allocation_required(result: CombatResult, wounds_left: int)
+## The player chose `weapon` for `firing`'s next shot.
+signal weapon_selected(firing: SquadState, weapon: WeaponProfile)
+
+## Display feedback for a target of the activated squad (see target_feedback).
+enum TargetFeedback { NONE, IN_RANGE, OUT_OF_RANGE }
 
 var line_of_sight := LineOfSight.new()
 var dice := DiceRoller.new()
@@ -71,6 +76,7 @@ func select_weapon(firing: SquadState, weapon: WeaponProfile) -> bool:
     if firing == null or weapon not in weapon_options(firing):
         return false
     _weapon_choices[firing.squad_id] = weapon
+    weapon_selected.emit(firing, weapon)
     return true
 
 
@@ -130,6 +136,25 @@ func valid_targets(firing: SquadState) -> Array[SquadState]:
         if _check_target(firing, target, TurnManager.Phase.SHOOTING, true) == ShootingRules.OrderResult.OK:
             targets.append(target)
     return targets
+
+
+## How the target indicator for `target` of the activated squad `firing`
+## should look: NONE unless valid_targets would offer it (friendly, engaged and
+## unseen squads get none); IN_RANGE if at least one firing model can actually
+## shoot it with its applicable weapon (the squad's selected weapon if it
+## carries it); OUT_OF_RANGE if none can but at least one is held back only by
+## range; NONE if none can for other reasons (ShootingRules.shot_outlook).
+## Display only: order_shot accepts or refuses orders exactly as before.
+func target_feedback(firing: SquadState, target: SquadState) -> TargetFeedback:
+    if firing == null or target == null \
+            or _check_target(firing, target, TurnManager.Phase.SHOOTING, true) != ShootingRules.OrderResult.OK:
+        return TargetFeedback.NONE
+    match ShootingRules.shot_outlook(firing, target, line_of_sight, get_selected_weapon(firing)):
+        ShootingRules.ShotOutlook.CAN_FIRE:
+            return TargetFeedback.IN_RANGE
+        ShootingRules.ShotOutlook.OUT_OF_RANGE:
+            return TargetFeedback.OUT_OF_RANGE
+    return TargetFeedback.NONE
 
 
 ## The one target check both order_shot and valid_targets use: the rules
