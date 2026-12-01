@@ -12,9 +12,16 @@ class_name DamageRules
 ##     saved. A squad with no save (0) gets 6+ from cover.
 ##   - A natural 1 always fails, both to wound and to save.
 ##   - Each unsaved wound is one point of damage. The defender allocates each
-##     one to any living model in the target squad.
+##     one to a living model in the target squad: the first of a damage
+##     resolution to any living model, the defender's choice. Once a model has
+##     taken a wound in a resolution, every further wound of that resolution
+##     goes to it until it is destroyed; then the defender chooses again. A
+##     resolution is one attack's unsaved wounds (one shot, or one assault
+##     strike): nothing carries over to the next, so a model wounded earlier
+##     is a free choice again. No wound spills over beyond a model's remaining
+##     wounds.
 
-enum AllocationResult { OK, NO_PENDING_WOUNDS, UNKNOWN_MODEL, MODEL_REMOVED }
+enum AllocationResult { OK, NO_PENDING_WOUNDS, UNKNOWN_MODEL, MODEL_REMOVED, MUST_FINISH_MODEL }
 
 ## A save target above this cannot succeed.
 const BEST_POSSIBLE_TARGET := 6
@@ -84,12 +91,29 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
 
 
 ## Whether one unsaved wound may be allocated to `model_id` in `target`.
-static func validate_allocation(target: SquadState, model_id: int, wounds_left: int) -> AllocationResult:
+## Whether the next of `result`'s `wounds_left` unsaved wounds may go to model
+## `model_id` of its target squad. Changes nothing.
+static func validate_allocation(result: CombatResult, model_id: int, wounds_left: int) -> AllocationResult:
     if wounds_left <= 0:
         return AllocationResult.NO_PENDING_WOUNDS
+    var target := result.target_squad if result else null
     var model := target.get_model(model_id) if target else null
     if model == null:
         return AllocationResult.UNKNOWN_MODEL
     if model.removed:
         return AllocationResult.MODEL_REMOVED
+    var continuing := continuing_model(result)
+    if continuing and continuing != model:
+        return AllocationResult.MUST_FINISH_MODEL
     return AllocationResult.OK
+
+
+## The model that must take `result`'s next unsaved wound: the one given its
+## last wound, while it is still alive. Null when the defender chooses freely
+## (no wound allocated yet in this resolution, or that model was destroyed).
+static func continuing_model(result: CombatResult) -> ModelState:
+    if result == null or result.allocations.is_empty() or result.target_squad == null:
+        return null
+    var last: CombatResult.Allocation = result.allocations.back()
+    var model := result.target_squad.get_model(last.model_id)
+    return model if model and not model.removed else null

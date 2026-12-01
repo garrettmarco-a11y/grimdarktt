@@ -77,6 +77,12 @@ func enqueue(results: Array[CombatResult]) -> bool:
     return true
 
 
+## Whether the defender may give the next pending unsaved wound to model
+## `model_id` now (DamageRules.validate_allocation).
+func can_allocate(model_id: int) -> bool:
+    return DamageRules.validate_allocation(_pending, model_id, _wounds_left) == DamageRules.AllocationResult.OK
+
+
 func get_pending_result() -> CombatResult:
     return _pending
 
@@ -102,7 +108,7 @@ func begin(result: CombatResult) -> void:
 ## target squad.
 func allocate_wound(model_id: int) -> DamageRules.AllocationResult:
     var target := _pending.target_squad if _pending else null
-    var result := DamageRules.validate_allocation(target, model_id, _wounds_left)
+    var result := DamageRules.validate_allocation(_pending, model_id, _wounds_left)
     if result != DamageRules.AllocationResult.OK:
         return result
     var allocation := CombatResult.Allocation.new()

@@ -1609,14 +1609,23 @@ func test_models_removed_at_zero_wounds() -> void:
     _check(not state.take_wound(1), "a removed model cannot take further wounds")
 
 
+## A damage resolution against `target` with no wound allocated yet.
+func _resolution_on(target: SquadState) -> CombatResult:
+    var result := CombatResult.new()
+    result.target_squad = target
+    return result
+
+
 func test_allocation_rules() -> void:
     var state := _make_shooter(&"s", P2, Vector2(5.0, 5.0), [["A", null, Vector2.ZERO], ["B", null, Vector2(1.0, 0.0)]])
-    _check_eq(DamageRules.validate_allocation(state, 0, 2), DamageRules.AllocationResult.OK, "leader allowed")
-    _check_eq(DamageRules.validate_allocation(state, 1, 2), DamageRules.AllocationResult.OK, "any living model allowed")
-    _check_eq(DamageRules.validate_allocation(state, 5, 2), DamageRules.AllocationResult.UNKNOWN_MODEL, "unknown id")
-    _check_eq(DamageRules.validate_allocation(state, 0, 0), DamageRules.AllocationResult.NO_PENDING_WOUNDS, "nothing to allocate")
+    var result := _resolution_on(state)
+    _check_eq(DamageRules.validate_allocation(result, 0, 2), DamageRules.AllocationResult.OK, "leader allowed")
+    _check_eq(DamageRules.validate_allocation(result, 1, 2), DamageRules.AllocationResult.OK, "any living model allowed")
+    _check_eq(DamageRules.validate_allocation(result, 5, 2), DamageRules.AllocationResult.UNKNOWN_MODEL, "unknown id")
+    _check_eq(DamageRules.validate_allocation(result, 0, 0), DamageRules.AllocationResult.NO_PENDING_WOUNDS, "nothing to allocate")
+    _check_eq(DamageRules.validate_allocation(null, 0, 1), DamageRules.AllocationResult.UNKNOWN_MODEL, "no resolution")
     state.take_wound(1)
-    _check_eq(DamageRules.validate_allocation(state, 1, 1), DamageRules.AllocationResult.MODEL_REMOVED, "removed model refused")
+    _check_eq(DamageRules.validate_allocation(result, 1, 1), DamageRules.AllocationResult.MODEL_REMOVED, "removed model refused")
 
 
 ## Shooter fixture whose target has `models` with `wounds` each, and a rifle
@@ -1641,7 +1650,7 @@ func _allocation_fixture(target_models: Array, wounds: int, attacks: int) -> Dic
     return f
 
 
-func test_defender_allocates_wounds_freely() -> void:
+func test_defender_chooses_the_first_wound_then_finishes_that_model() -> void:
     var f := _allocation_fixture([["A", null, Vector2.ZERO], ["B", null, Vector2(1.0, 0.0)], ["C", null, Vector2(0.0, 1.0)]], 2, 4)
     var shooting: ShootingController = f.shooting
     var target: SquadState = f.battle.get_squad(&"p2_a")
@@ -1649,17 +1658,20 @@ func test_defender_allocates_wounds_freely() -> void:
     shooting.allocation_required.connect(func(_r, left): prompts.append(left))
     shooting.order_shot(f.battle.get_squad(&"p1_a"), target)
     _check_eq(prompts, [4], "four unsaved wounds to allocate")
-    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "wound on model C")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "the defender chooses model C for the first wound")
     _check_eq(target.get_model(2).wounds_remaining, 1, "C wounded")
-    _check_eq(shooting.allocate_wound(0), DamageRules.AllocationResult.OK, "next wound elsewhere: no need to finish C")
-    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "wounded C takes another wound")
+    _check_eq(shooting.allocate_wound(0), DamageRules.AllocationResult.MUST_FINISH_MODEL, "the next wound may not go elsewhere")
+    _check_eq(shooting.get_wounds_left(), 3, "refused allocation keeps the wound pending")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "wounded C takes the next wound")
     _check(target.get_model(2).removed, "C removed")
     _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.MODEL_REMOVED, "removed C refused")
-    _check_eq(shooting.get_wounds_left(), 1, "refused allocation keeps the wound pending")
+    _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.OK, "C destroyed: the defender chooses again (B)")
+    _check_eq(shooting.allocate_wound(0), DamageRules.AllocationResult.MUST_FINISH_MODEL, "B must be finished first")
     _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.OK, "last wound on B")
-    _check_eq(prompts, [4, 3, 2, 1], "prompted after each allocation")
+    _check_eq(prompts, [4, 3, 2, 1], "prompted after each accepted allocation")
     _check(not shooting.is_allocation_pending(), "all allocated")
-    _check_eq([target.get_model(0).wounds_remaining, target.get_model(1).wounds_remaining], [1, 1], "A and B wounded")
+    _check_eq([target.get_model(0).wounds_remaining, target.get_model(1).removed, target.get_model(2).removed], [2, true, true],
+        "4 wounds: two models destroyed, A untouched")
     _check_eq(f.activation.active_squad, null, "shooter's activation ended")
     _free_shooting_fixture(f)
 
@@ -7650,4 +7662,135 @@ func test_new_match_restores_the_initial_state() -> void:
         "no objective control carried over")
     _check_eq([fresh.turn_manager.turn_number, fresh.turn_manager.current_phase], [1, Phase.MOVEMENT], "round 1 begins")
     fresh.queue_free()
+    await process_frame
+
+
+# --- Refinement 1: sequential wound allocation ---
+
+## Shooting phase: P1's A (3 attacks) and B (2 attacks) can each fire at a
+## fresh fixed-force Support Squad (three 2-wound teams, Sv 5+). Every shot
+## hits, wounds and fails its save. A is activated. Free with
+## _free_shooting_fixture.
+func _support_target_fixture() -> Dictionary:
+    var battle := BattleState.new()
+    battle.add_squad(_make_shooter(&"p1_a", P1, Vector2(10.0, 10.0), [["Gun", _make_weapon(30.0, 3), Vector2.ZERO]]))
+    battle.add_squad(_make_shooter(&"p1_b", P1, Vector2(10.0, 20.0), [["Gun", _make_weapon(30.0, 2), Vector2.ZERO]]))
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var support := SquadState.new(scenario.forces[5].create_squad_data(), Vector2(25.0, 15.0))
+    battle.add_squad(support)
+    var tm := TurnManager.new()
+    var activation := ActivationController.new()
+    activation.bind(battle, tm)
+    var shooting := ShootingController.new()
+    shooting.bind(tm, activation, battle)
+    # A: hits 6, 6, 6; then per hit wound 6 and save 1. B: the same for 2.
+    shooting.dice = ScriptedDice.new([6, 6, 6, 6, 6, 6, 1, 1, 1, 6, 6, 6, 6, 1, 1])
+    tm.start_game()
+    var f := {"battle": battle, "tm": tm, "activation": activation, "shooting": shooting, "support": support}
+    _to_shooting(f)
+    activation.activate(battle.get_squad(&"p1_a"))
+    return f
+
+
+func _team_wounds(squad: SquadState) -> Array:
+    return squad.get_models().map(func(m: ModelState) -> int: return 0 if m.removed else m.wounds_remaining)
+
+
+func test_three_wounds_on_a_support_squad_destroy_one_team() -> void:
+    var f := _support_target_fixture()
+    var shooting: ShootingController = f.shooting
+    var support: SquadState = f.support
+    _check_eq(shooting.order_shot(f.battle.get_squad(&"p1_a"), support), ShootingRules.OrderResult.OK, "A shoots")
+    _check_eq(shooting.get_wounds_left(), 3, "three unsaved wounds")
+    for id in [0, 1, 2]:
+        _check(f.shooting.allocator.can_allocate(id), "the first wound may go to any team (#%d)" % id)
+    _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.OK, "the defender chooses team #1")
+    _check_eq(shooting.allocate_wound(0), DamageRules.AllocationResult.MUST_FINISH_MODEL, "not spread to #0")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.MUST_FINISH_MODEL, "nor to #2")
+    _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.OK, "#1, now on one wound, takes the second")
+    _check(support.get_model(1).removed, "team #1 destroyed")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "then the defender chooses again: #2")
+    _check_eq(_team_wounds(support), [2, 0, 1], "one team destroyed, one wounded, not three teams on one wound each")
+    _check_eq(support.get_model_count(), 2, "a casualty, as the wounds were concentrated")
+    _free_shooting_fixture(f)
+
+
+func test_separate_shots_do_not_carry_allocation_over() -> void:
+    var f := _support_target_fixture()
+    var shooting: ShootingController = f.shooting
+    var support: SquadState = f.support
+    shooting.order_shot(f.battle.get_squad(&"p1_a"), support)
+    shooting.allocate_wound(0)
+    shooting.allocate_wound(0)
+    shooting.allocate_wound(1)
+    _check_eq(_team_wounds(support), [0, 1, 2], "first shot: #0 destroyed, #1 left on one wound")
+    # Player 2's Support Squad holds; then Player 1's B shoots: a new resolution.
+    f.activation.activate(support)
+    f.activation.end_activation()
+    _check(f.activation.activate(f.battle.get_squad(&"p1_b")) == ActivationController.Result.OK, "B activates")
+    shooting.order_shot(f.battle.get_squad(&"p1_b"), support)
+    _check_eq(shooting.get_wounds_left(), 2, "two unsaved wounds")
+    _check(shooting.allocator.can_allocate(2), "the wounded #1 is not forced: the defender may start on #2")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "the defender chooses fresh team #2")
+    _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.MUST_FINISH_MODEL, "then must finish #2, not #1")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "#2 destroyed")
+    _check_eq(_team_wounds(support), [0, 1, 0], "the wounded #1 is untouched by the second shot")
+    _free_shooting_fixture(f)
+
+
+func test_a_model_on_its_last_wound_is_finished_first_then_choice_returns() -> void:
+    var f := _support_target_fixture()
+    var shooting: ShootingController = f.shooting
+    var support: SquadState = f.support
+    support.take_wound(0)  # a wound left over from an earlier resolution
+    shooting.order_shot(f.battle.get_squad(&"p1_a"), support)
+    _check_eq(shooting.allocate_wound(0), DamageRules.AllocationResult.OK, "the defender may start on the wounded #0")
+    _check(support.get_model(0).removed, "one wound finishes it")
+    _check(shooting.allocator.can_allocate(1) and shooting.allocator.can_allocate(2), "free choice again")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "#2 chosen")
+    _check_eq(shooting.allocate_wound(1), DamageRules.AllocationResult.MUST_FINISH_MODEL, "and #2 must be finished")
+    _check_eq(shooting.allocate_wound(2), DamageRules.AllocationResult.OK, "#2 destroyed")
+    _check_eq(_team_wounds(support), [0, 2, 0], "no wound spilled beyond a model's remaining wounds")
+    _free_shooting_fixture(f)
+
+
+func test_one_wound_models_are_still_allocated_freely() -> void:
+    var f := _allocation_fixture([["A", null, Vector2.ZERO], ["B", null, Vector2(1.0, 0.0)], ["C", null, Vector2(0.0, 1.0)]], 1, 3)
+    var shooting: ShootingController = f.shooting
+    var target: SquadState = f.battle.get_squad(&"p2_a")
+    shooting.order_shot(f.battle.get_squad(&"p1_a"), target)
+    for id in [2, 0, 1]:
+        _check_eq(shooting.allocate_wound(id), DamageRules.AllocationResult.OK, "each wound removes a model: any order (#%d)" % id)
+    _check_eq(target.get_model_count(), 0, "all three removed")
+    _free_shooting_fixture(f)
+
+
+func test_assault_strikes_use_the_same_allocation_rule() -> void:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var b := _formation(&"p1_b", P1, [Vector2(14.0, 10.0)])
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var support := SquadState.new(scenario.forces[5].create_squad_data(), Vector2(12.0, 11.5))
+    var f := _queue_fixture([a, b, support])
+    var panel: AllocationPanel = load("res://scenes/ui/AllocationPanel.tscn").instantiate()
+    root.add_child(panel)
+    panel.bind(f.allocator)
+    var strikes: Array[CombatResult] = [_strike(a, support, 3), _strike(b, support, 2)]
+    _check(f.allocator.enqueue(strikes), "two simultaneous strikes on the Support Squad")
+    _check(not panel.get_button(0).disabled and not panel.get_button(2).disabled, "any team for the first wound")
+    _check_eq(f.allocator.allocate_wound(0), DamageRules.AllocationResult.OK, "A's strike: #0 first")
+    _check(panel.get_button(1).disabled and panel.get_button(2).disabled and not panel.get_button(0).disabled,
+        "the panel only offers #0 now")
+    _check_eq(f.allocator.allocate_wound(2), DamageRules.AllocationResult.MUST_FINISH_MODEL, "assault: no spreading either")
+    f.allocator.allocate_wound(0)
+    _check(not panel.get_button(1).disabled and not panel.get_button(2).disabled, "#0 destroyed: free choice again")
+    _check_eq(f.allocator.allocate_wound(1), DamageRules.AllocationResult.OK, "third wound on #1")
+    _check_eq(_team_wounds(support), [0, 1, 2], "A's strike done")
+    # B's strike is a separate resolution: the wounded #1 is not forced.
+    _check_eq(f.allocator.allocate_wound(2), DamageRules.AllocationResult.OK, "B's strike may start on #2")
+    _check_eq(f.allocator.allocate_wound(1), DamageRules.AllocationResult.MUST_FINISH_MODEL, "then must finish #2")
+    _check_eq(f.allocator.allocate_wound(2), DamageRules.AllocationResult.OK, "#2 destroyed")
+    _check_eq(_team_wounds(support), [0, 1, 0], "one team left, on one wound")
+    _check(not f.allocator.is_pending(), "the queue is done")
+    panel.queue_free()
+    _free_queue_fixture(f)
     await process_frame
