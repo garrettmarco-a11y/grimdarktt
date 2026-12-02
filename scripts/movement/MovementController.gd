@@ -50,6 +50,22 @@ func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result
     return result
 
 
+## True if `state` could be given an ordinary move order now: it is the Movement
+## phase, `state` is the activated squad (any squad when no activation is
+## bound), its movement is not complete, and engagement does not hold it (a
+## rally-only activation gains no movement). Read-only, for display; it uses
+## the same checks as order_move and the activation controller.
+func can_order_move(state: SquadState) -> bool:
+    if state == null or _turn_manager == null or _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
+        return false
+    if state.movement_complete or state.is_destroyed():
+        return false
+    if activation == null:
+        return true
+    return activation.is_active_squad(state) \
+        and not activation.is_engaged_restricted(state, TurnManager.Phase.MOVEMENT)
+
+
 ## Allowance the leader would spend on a move to `destination`, for feedback.
 func order_cost(state: SquadState, destination: Vector2) -> float:
     return MovementRules.leader_cost(state, destination, terrain)

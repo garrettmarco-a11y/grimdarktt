@@ -20,7 +20,7 @@ class_name GameBoard
         pixels_per_unit = value
         queue_redraw()
 ## Spacing of the faint grid lines, in board distance units.
-@export_range(0.25, 24.0, 0.25) var minor_grid_step := 1.0:
+@export_range(0.25, 24.0, 0.25) var minor_grid_step := 3.0:
     set(value):
         minor_grid_step = value
         queue_redraw()

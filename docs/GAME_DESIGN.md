@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.8 |
+| **Version** | 0.9 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -825,10 +825,17 @@ rules outcomes.
   Activate / End activation and Regroup buttons. In the Shooting phase it shows a
   Weapon button for a squad that has a choice of weapons. After the game ends it
   shows "Game over", and a New match button appears.
-- **Movement overlay:** shows the selected squad's movement range, its charge reach
-  in the Charge phase, and rings on valid shooting targets in the Shooting phase:
-  full where the shot would reach, faint and dashed where the target is visible
-  but out of range ([section 6](#6-shooting)).
+- **Battlefield grid (display only):** faint lines every 3 board units and stronger
+  lines every 6, aligned to the board's coordinates. It never constrains positions
+  or changes any distance.
+- **Movement overlay:** shows the selected squad's remaining movement range only
+  while it could be given an ordinary move order: in the Movement phase, while it is
+  the activated squad, its movement is not complete and engagement does not hold it.
+  A squad yet to activate, one whose activation is over, and a rally-only activation
+  show no range; the line from where it began the turn stays. It also shows the
+  selected squad's charge reach in the Charge phase, and rings on valid shooting
+  targets in the Shooting phase: full where the shot would reach, faint and dashed
+  where the target is visible but out of range ([section 6](#6-shooting)).
 - **Squad tokens (display only):**
   - The selected squad has a thin gold ring around every living model, whatever
     its size or state; it follows casualties and clears when the selection changes.
@@ -936,13 +943,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 1 | Sequential wound allocation |
 | Refinement 2 | Shooting target feedback |
 | Refinement 3 | Double-click activation and display adaptation |
-| Refinement 4.1 | Squad selection and availability feedback (in review, not yet merged) |
+| Refinement 4.1 | Squad selection and availability feedback |
+| Refinement 4.2 | Battlefield grid and movement feedback (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.1 changes, the suite reported **348 tests,
+**Test suite:** with the Refinement 4.2 changes, the suite reported **351 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 3 on `main` reported 342 tests, 0 failed.
+Refinement 4.1 on `main` reported 348 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1007,3 +1015,4 @@ playable experience is clearly defined.
 | 0.6 | December 1, 2026 | Shooting target feedback (display only): a full ring where at least one firing model can reach the target, a faint dashed ring where it is visible but out of range, no ring otherwise. Order acceptance is unchanged. |
 | 0.7 | December 2, 2026 | Double-click activation through the existing activation path; the display scales with the window (expand aspect, centred battlefield, opens maximized). No rules change. |
 | 0.8 | December 2, 2026 | Selection and availability feedback (display only): the selected squad rings every living model; squads unable to act this phase are dimmed. No rules change. |
+| 0.9 | December 2, 2026 | Display only: a coarser battlefield grid (faint lines every 3 units instead of every 1; strong lines still every 6), and the movement range is shown only while the selected squad can be ordered to move. No rules change. |
