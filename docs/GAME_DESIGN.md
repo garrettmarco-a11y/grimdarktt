@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.11 |
+| **Version** | 0.12 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -400,6 +400,47 @@ Non-assault casualties can trigger an ordinary morale test.
 - **Refused orders:** an order refused for target reasons (friendly, engaged, not
   visible) does not spend the activation. An accepted order always resolves and
   spends the activation, even if no model can fire.
+- **Shooting interaction (interface behaviour, not a rule):**
+  - **Implicit activation:** with one of their squads selected, the player
+    right-clicks an enemy squad. If that squad has not yet activated, the click
+    activates it through the ordinary activation checks (player, phase,
+    eligibility, engagement, activation history), then orders the shot. A
+    refused activation fires nothing and changes nothing. While a squad is
+    active it is always the one that fires. Selecting a squad never activates
+    it.
+  - **Out-of-range confirmation:** a target that no model could hit from
+    where it stands (out of range, or otherwise unable to fire) is only marked
+    by the first click: a heavy solid ring and a prompt. Nothing is activated
+    or spent yet. A second right-click on the same target confirms: the squad
+    activates if needed, and the shot is ordered and spends the activation as
+    before.
+  - **Cancelling a pending shot:** a right-click anywhere else (open ground or
+    another squad) cancels the pending shot without starting a new one. The
+    pending shot is also dropped when:
+    - the selection or phase changes;
+    - the squad can no longer act;
+    - either squad leaves the battlefield;
+    - the game ends.
+
+    A pending target that has become invalid is never fired at. Every refusal,
+    on the first click or on confirmation, and every pending shot dropped
+    because its squad can no longer act, shows the reason: the usual order
+    message for a target, or why the squad cannot act.
+  - **Weapon choice:** a squad with a real choice of weapons must have its
+    weapon chosen (with the Weapon button, now also offered for a selected
+    squad before it activates) before a target click fires it. The click
+    otherwise asks for the choice and activates nothing.
+  - **Automatic passes:** when the player entitled to act has no waiting squad
+    with a useful target, one that the target feedback would ring, in range or
+    out of range, their first waiting squad in battle order is activated and
+    ended at once. The HUD says it passed. This repeats one activation at a
+    time, so the players still alternate and every activation count is spent
+    as usual.
+    - A player with any useful squad left chooses for themselves.
+    - Nothing passes while an activation is open, locked, or waiting for wound
+      allocation.
+    - Holding a squad that could shoot is still the Activate / End activation
+      buttons.
 - **Hit cap:** a hit target above 6 cannot be hit; there is no automatic hit on a 6.
 - **Best save:** the best possible save is 2+.
 - **Engagement context:** the engaged-target check always uses every squad on the
@@ -889,7 +930,9 @@ rules outcomes.
     interface panels never reach the battlefield;
   - right-click on the battlefield orders a move;
   - right-click on an enemy squad targets it when shooting, charging or declaring
-    an Assault target.
+    an Assault target. In the Shooting phase this also activates the selected
+    squad if needed, and a target out of reach needs a second right-click to
+    confirm ([section 6](#6-shooting)); a right-click elsewhere cancels.
 - **Display:**
   - The interface is laid out for a 1280 × 720 design size and scales with the
     window: canvas-items stretching with the "expand" aspect.
@@ -974,13 +1017,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.1 | Squad selection and availability feedback |
 | Refinement 4.2 | Battlefield grid and movement feedback |
 | Refinement 4.3 | Automatic allocation of forced wounds |
-| Refinement 4.4 | Automatic Morale phase (in review, not yet merged) |
+| Refinement 4.4 | Automatic Morale phase |
+| Refinement 4.5 | Shooting: implicit activation and automatic passes (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.4 changes, the suite reported **363 tests,
+**Test suite:** with the Refinement 4.5 changes, the suite reported **378 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.3 on `main` reported 358 tests, 0 failed.
+Refinement 4.4 on `main` reported 363 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1048,3 +1092,4 @@ playable experience is clearly defined.
 | 0.9 | December 2, 2026 | Display only: a coarser battlefield grid (faint lines every 3 units instead of every 1; strong lines still every 6), and the movement range is shown only while the selected squad can be ordered to move. No rules change. |
 | 0.10 | December 2, 2026 | Interface only: an unsaved wound with exactly one legal recipient is allocated automatically; the allocation panel appears only for a real choice. Allocation rules are unchanged. |
 | 0.11 | December 2, 2026 | Morale becomes an automatic procedure phase: ordinary tests are taken without activations, alternating from the priority player, and reported together; then Charge follows. The tests, modifiers and the timing of rally, charged-while-Broken and assault-loss tests are unchanged. |
+| 0.12 | December 2, 2026 | Interface only, Shooting: a right-click on a target activates the selected squad and fires; a target out of reach needs a confirming second click; squads with no useful target pass automatically when their player has nothing else useful. Shooting rules, activation order and counts are unchanged. |

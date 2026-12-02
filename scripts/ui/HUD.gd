@@ -154,6 +154,48 @@ func bind_movement(movement: MovementController) -> void:
 func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
     shooting.shot_rejected.connect(_on_shot_rejected)
+    shooting.squad_auto_passed.connect(_on_squad_auto_passed)
+
+
+## Feedback for a click on an enemy squad in the Shooting phase.
+func bind_shooting_input(input: ShootingInteraction) -> void:
+    input.pending_changed.connect(_on_pending_shot_changed)
+    input.activation_refused.connect(_on_shot_activation_refused)
+    input.weapon_choice_required.connect(func(firing: SquadState) -> void:
+        order_feedback.modulate = Color(1.0, 0.65, 0.4)
+        order_feedback.text = "Choose %s's weapon first (Weapon button), then right-click the target" \
+            % firing.data.display_name)
+
+
+func _on_pending_shot_changed(firing: SquadState, target: SquadState) -> void:
+    order_feedback.modulate = Color(1.0, 0.85, 0.5)
+    if target == null:
+        order_feedback.text = "Shot cancelled"
+        return
+    order_feedback.text = "%s: no model can hit %s from here (out of range or unable to fire).\nRight-click it again to shoot anyway (spends the activation); right-click elsewhere to cancel" \
+        % [firing.data.display_name, target.data.display_name]
+
+
+func _on_shot_activation_refused(firing: SquadState, result: ActivationController.Result) -> void:
+    order_feedback.modulate = Color(1.0, 0.45, 0.4)
+    match result:
+        ActivationController.Result.WRONG_PLAYER:
+            order_feedback.text = "%s is not the active player's squad" % firing.data.display_name
+        ActivationController.Result.ALREADY_ACTIVATED:
+            order_feedback.text = "%s has already acted this phase" % firing.data.display_name
+        ActivationController.Result.ENGAGED:
+            order_feedback.text = "%s is engaged: it fights in Assault" % firing.data.display_name
+        ActivationController.Result.ACTIVATION_IN_PROGRESS:
+            order_feedback.text = "Another squad is activated: end its activation first"
+        ActivationController.Result.NOT_ELIGIBLE:
+            order_feedback.text = "%s can no longer act this phase" % firing.data.display_name
+        _:
+            order_feedback.text = "%s cannot shoot now" % firing.data.display_name
+
+
+func _on_squad_auto_passed(state: SquadState) -> void:
+    order_feedback.modulate = Color.WHITE
+    order_feedback.text = "%s passes: no target it can shoot" % state.data.display_name
 
 
 func bind_morale(morale: MoraleController) -> void:

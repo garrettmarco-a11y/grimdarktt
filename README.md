@@ -49,7 +49,9 @@ Round 1 begins once all six squads are placed. In play:
   activation; double-clicking one of your squads also activates it;
 - right-click on the battlefield moves the activated squad;
 - right-click on an enemy squad shoots it, charges it or names it as an Assault
-  target, depending on the phase;
+  target, depending on the phase. In Shooting it also activates your selected
+  squad if needed; a target out of reach needs a second right-click to confirm,
+  and a right-click elsewhere cancels;
 - a Support Squad's Weapon button chooses which weapon it fires.
 
 ## Running tests

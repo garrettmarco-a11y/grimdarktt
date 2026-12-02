@@ -4,6 +4,16 @@ class_name ShootingController
 ## then wounds and saves with DamageRules, and hands the result to the shared
 ## CasualtyAllocator, which runs the defender's allocation, applies casualties
 ## and ends the firing squad's activation. Has no input or drawing code.
+##
+## Automatic passes (interface convenience, `auto_pass`; Main turns it on):
+## whenever the Shooting phase waits for a player whose every waiting squad has
+## no useful target (has_useful_target: none in range or visible but out of
+## range), the first such squad in battle order is activated and its
+## activation ended at once, through the ActivationController, and
+## squad_auto_passed is emitted. This repeats while it applies, so the players
+## still alternate one activation at a time and every count is spent as usual.
+## A player with any useful squad left is never passed for: they choose. Never
+## while an activation is open, locked, or wounds await allocation.
 
 signal shot_resolved(result: CombatResult)
 signal shot_rejected(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult)
@@ -11,6 +21,8 @@ signal shot_rejected(firing: SquadState, target: SquadState, result: ShootingRul
 signal allocation_required(result: CombatResult, wounds_left: int)
 ## The player chose `weapon` for `firing`'s next shot.
 signal weapon_selected(firing: SquadState, weapon: WeaponProfile)
+## `state` was passed automatically: it had no useful target (see `auto_pass`).
+signal squad_auto_passed(state: SquadState)
 
 ## Display feedback for a target of the activated squad (see target_feedback).
 enum TargetFeedback { NONE, IN_RANGE, OUT_OF_RANGE }
@@ -25,8 +37,12 @@ var allocator: CasualtyAllocator
 var _turn_manager: TurnManager
 var _activation: ActivationController
 var _battle: BattleState
+## When true, squads with no useful target pass automatically (see the header).
+var auto_pass := false
+
 ## squad_id -> the ranged weapon chosen for that squad's next shot.
 var _weapon_choices := {}
+var _passing := false
 
 
 func bind(turn_manager: TurnManager, activation: ActivationController, battle: BattleState,
@@ -41,6 +57,7 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
     allocator.allocation_required.connect(_on_allocation_required)
     allocator.resolved.connect(_on_resolved)
     turn_manager.phase_changed.connect(func(_phase, _turn): _weapon_choices.clear())
+    activation.activation_changed.connect(_auto_pass_if_due)
 
 
 ## The ranged weapons `firing`'s living models carry, main weapons first, in
@@ -78,6 +95,11 @@ func select_weapon(firing: SquadState, weapon: WeaponProfile) -> bool:
     _weapon_choices[firing.squad_id] = weapon
     weapon_selected.emit(firing, weapon)
     return true
+
+
+## True if the player has chosen `firing`'s weapon this phase (select_weapon).
+func has_chosen_weapon(firing: SquadState) -> bool:
+    return firing != null and _weapon_choices.has(firing.squad_id)
 
 
 ## The weapon `firing` will fire: the one chosen this phase, else the first
@@ -125,6 +147,29 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
     return result
 
 
+## Whether order_shot would accept `firing` shooting at `target` if `firing`
+## were the activated squad (and nothing were pending). Changes nothing; for
+## checking a target before an implicit activation.
+func check_order(firing: SquadState, target: SquadState) -> ShootingRules.OrderResult:
+    return _check_target(firing, target, TurnManager.Phase.SHOOTING, true)
+
+
+## Reports a refused order (shot_rejected) found by check_order before any
+## activation, so the player sees the same feedback as a refused order_shot.
+func report_rejection(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult) -> void:
+    shot_rejected.emit(firing, target, result)
+
+
+## True if `firing` has a useful target: one for which target_feedback is
+## IN_RANGE or OUT_OF_RANGE. A target it cannot shoot for any other reason
+## does not count.
+func has_useful_target(firing: SquadState) -> bool:
+    for target in valid_targets(firing):
+        if target_feedback(firing, target) != TargetFeedback.NONE:
+            return true
+    return false
+
+
 ## Enemy squads `firing` may shoot at now, as the activated squad: those
 ## order_shot would accept (not friendly, not engaged, visible to a firing
 ## model). For target display; refuses nothing itself.
@@ -170,6 +215,31 @@ func _check_target(firing: SquadState, target: SquadState, phase: TurnManager.Ph
 ## The defender allocates one pending unsaved wound to model `model_id`.
 func allocate_wound(model_id: int) -> DamageRules.AllocationResult:
     return allocator.allocate_wound(model_id)
+
+
+## Passes, one activation at a time, for an entitled player whose every
+## waiting squad has no useful target (see the header). Iterative; re-entry
+## from the activation_changed it causes is ignored.
+func _auto_pass_if_due() -> void:
+    if not auto_pass or _passing:
+        return
+    _passing = true
+    while _turn_manager.current_phase == TurnManager.Phase.SHOOTING \
+            and _turn_manager.state == TurnManager.State.IN_PHASE \
+            and _activation.active_squad == null and not _activation.locked and not allocator.is_pending():
+        var waiting: Array[SquadState] = []
+        for state in _battle.get_squads():
+            if state.get_player() == _turn_manager.active_player \
+                    and _activation.can_activate(state) == ActivationController.Result.OK:
+                waiting.append(state)
+        if waiting.is_empty() or waiting.any(has_useful_target):
+            break
+        var passing := waiting[0]
+        if _activation.activate(passing) != ActivationController.Result.OK:
+            break
+        _activation.end_activation()
+        squad_auto_passed.emit(passing)
+    _passing = false
 
 
 func _on_allocation_required(result: CombatResult, wounds_left: int) -> void:
