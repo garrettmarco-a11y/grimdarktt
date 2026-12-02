@@ -13,6 +13,8 @@ class_name Main
 
 ## The scenario's round limit (see ScenarioData.round_limit).
 var round_limit := 0
+## The board's position at the design viewport size (from the scene).
+var _board_origin := Vector2.ZERO
 
 var battle := BattleState.new()
 var terrain: TerrainMap
@@ -150,6 +152,10 @@ func _ready() -> void:
     hud.bind_deployment(deployment)
     hud.new_match_requested.connect(start_new_match)
     squad_layer.squad_clicked.connect(selection.select)
+    squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
+    _board_origin = game_board.position
+    get_viewport().size_changed.connect(_layout_board)
+    _layout_board()
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
     squad_layer.squad_right_clicked.connect(_on_squad_right_clicked)
@@ -211,6 +217,32 @@ static func required_procedure_errors(tm: TurnManager) -> PackedStringArray:
     for phase in tm.missing_procedures():
         errors.append("Game setup incomplete: no procedure registered for the %s phase" % TurnManager.phase_to_string(phase))
     return errors
+
+
+## A double-click on a squad activates it through the ordinary activation path,
+## so every existing check applies (phase, player, eligibility, deployment,
+## game over); a refused activation changes nothing.
+func _on_squad_double_clicked(state: SquadState) -> void:
+    activation.activate(state)
+
+
+## Keeps the battlefield centred in whatever space the window gives beyond the
+## project's design size (with the "expand" stretch aspect the visible area
+## grows with the window's shape). Board units, sizes and scale are unchanged.
+func _layout_board() -> void:
+    game_board.position = board_origin_for(_board_origin, design_size(), get_viewport().get_visible_rect().size)
+
+
+## The project's design viewport size (project settings).
+static func design_size() -> Vector2:
+    return Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+        ProjectSettings.get_setting("display/window/size/viewport_height"))
+
+
+## Where the board goes: its design-size position, shifted by half of any extra
+## visible space in each direction (never less than the design position).
+static func board_origin_for(design_origin: Vector2, design: Vector2, visible: Vector2) -> Vector2:
+    return design_origin + ((visible - design) / 2.0).max(Vector2.ZERO)
 
 
 func _on_destination_clicked(board_point: Vector2) -> void:

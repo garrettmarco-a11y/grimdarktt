@@ -46,7 +46,7 @@ A match starts with deployment:
 Round 1 begins once all six squads are placed. In play:
 
 - left-click selects a squad, and the panel on the left activates it or ends its
-  activation;
+  activation; double-clicking one of your squads also activates it;
 - right-click on the battlefield moves the activated squad;
 - right-click on an enemy squad shoots it, charges it or names it as an Assault
   target, depending on the phase;

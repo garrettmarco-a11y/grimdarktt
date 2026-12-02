@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.6 |
+| **Version** | 0.7 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -837,9 +837,21 @@ rules outcomes.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
   - left-click selects a squad;
+  - double-click activates one of your squads. It uses the same path as the
+    Activate button, so the same checks apply: wrong player, already activated,
+    ineligible this phase, deployment and game over all refuse it. Clicks on
+    interface panels never reach the battlefield;
   - right-click on the battlefield orders a move;
   - right-click on an enemy squad targets it when shooting, charging or declaring
     an Assault target.
+- **Display:**
+  - The interface is laid out for a 1280 × 720 design size and scales with the
+    window: canvas-items stretching with the "expand" aspect.
+  - At 16:9 sizes (1920 × 1080, 2560 × 1440) it fills the window exactly.
+  - Other shapes add space instead of black bars. The battlefield stays centred
+    in that space, and the HUD panels follow the window edges.
+  - The window opens maximized and can be resized.
+  - Display scaling never changes board units, model sizes or any distance.
 
 ## 14. Technical Architecture and Testing
 
@@ -911,13 +923,14 @@ The following milestones have been merged into `main` (the last row is in review
 | GDD v0.3 reconciliation | The rules decisions in version 0.3 (see the revision history) |
 | Task 3.1 | Fixed forces, scenario setup, deployment and new match |
 | Refinement 1 | Sequential wound allocation |
-| Refinement 2 | Shooting target feedback (in review, not yet merged) |
+| Refinement 2 | Shooting target feedback |
+| Refinement 3 | Double-click activation and display adaptation (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 2 changes, the suite reported **336 tests,
+**Test suite:** with the Refinement 3 changes, the suite reported **342 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 1 on `main` reported 330 tests, 0 failed.
+Refinement 2 on `main` reported 336 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -980,3 +993,4 @@ playable experience is clearly defined.
 | 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds), with scrubland as light cover and difficult terrain; deployment before round 1; New match. |
 | 0.5 | December 1, 2026 | Sequential wound allocation: within one damage resolution, a model that has received an unsaved wound takes the following wounds until destroyed; the defender chooses the first model and the next after each one is destroyed; nothing carries over between resolutions. |
 | 0.6 | December 1, 2026 | Shooting target feedback (display only): a full ring where at least one firing model can reach the target, a faint dashed ring where it is visible but out of range, no ring otherwise. Order acceptance is unchanged. |
+| 0.7 | December 2, 2026 | Double-click activation through the existing activation path; the display scales with the window (expand aspect, centred battlefield, opens maximized). No rules change. |
