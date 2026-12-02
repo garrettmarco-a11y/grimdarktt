@@ -3,7 +3,10 @@ class_name MovementOverlay
 ## Draws movement guidance for the selected squad under the squad tokens: the
 ## leader's remaining movement range from where it stands (movement is paid
 ## along the path travelled), the line from where it began the turn, and a
-## brief marker where an order was rejected.
+## brief marker where an order was rejected. The range disc is drawn only while
+## the squad could be given an ordinary move order (`move_available`, i.e.
+## MovementController.can_order_move): not for a squad that has finished or not
+## yet started its activation, nor for a rally-only activation.
 ##
 ## In the Charge phase it instead shows the selected squad's maximum possible
 ## charge reach, but only while that squad could still declare a charge
@@ -54,6 +57,9 @@ var shoot_targets := Callable()
 ## Callable(state: SquadState, target: SquadState) -> ShootingController.TargetFeedback:
 ## how `target`'s ring looks. If unset, every target gets the full ring.
 var shoot_feedback := Callable()
+## Callable(state: SquadState) -> bool: whether `state` could be ordered to move
+## now. If unset, the range shows while movement remains (the old behaviour).
+var move_available := Callable()
 
 var _squad: SquadState
 var _orders_enabled := true
@@ -129,6 +135,13 @@ func shooting_rings() -> Dictionary:
     return rings
 
 
+## True if the selected squad's remaining movement range is being drawn.
+func is_showing_move_range() -> bool:
+    if _squad == null or not _orders_enabled or _squad.movement_complete:
+        return false
+    return not move_available.is_valid() or move_available.call(_squad)
+
+
 func is_showing_rejection() -> bool:
     return _reject_time_left > 0.0
 
@@ -155,7 +168,7 @@ func _draw() -> void:
     if _squad and _orders_enabled:
         var start := board.units_to_pixels(_squad.turn_start_position)
         var current := board.units_to_pixels(_squad.board_position)
-        if not _squad.movement_complete:
+        if is_showing_move_range():
             var radius := _squad.get_remaining_movement() * board.pixels_per_unit
             draw_circle(current, radius, RANGE_COLOR)
             draw_circle(current, radius, RANGE_EDGE_COLOR, false, 1.5)

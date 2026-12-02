@@ -8196,3 +8196,75 @@ func test_no_availability_shown_in_deployment_or_after_game_over() -> void:
         "after the game: no squad shown as available or unavailable")
     main.queue_free()
     await process_frame
+
+
+# --- Refinement 4.2: battlefield grid and movement feedback ---
+
+func test_grid_is_coarser_and_aligned_to_board_units() -> void:
+    var main: Node = await _load_main()
+    var board: GameBoard = main.get_node("GameBoard")
+    _check_eq([board.minor_grid_step, board.major_grid_step], [3.0, 6.0], "faint lines every 3 units, strong every 6")
+    _check(is_equal_approx(fmod(board.major_grid_step, board.minor_grid_step), 0.0), "strong lines fall on faint ones")
+    _check_eq([board.board_size, board.pixels_per_unit], [Vector2(48.0, 32.0), 20.0], "board size and unit scale unchanged")
+    _check_eq(GameBoard.grid_line_positions(board.minor_grid_step, board.board_size.x).size(), 15, "15 vertical lines")
+    _check_eq(GameBoard.grid_line_positions(board.minor_grid_step, board.board_size.y),
+        PackedFloat32Array([3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0, 30.0]), "lines at whole board units")
+    _check_eq(board.units_to_pixels(Vector2(3.0, 6.0)), Vector2(60.0, 120.0), "a grid line sits at its board position")
+    main.queue_free()
+    await process_frame
+
+
+func test_move_range_only_for_a_squad_that_can_move() -> void:
+    var main: Node = await _load_main()
+    var overlay: MovementOverlay = main.movement_overlay
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var allowance := line.movement_allowance
+    main.selection.select(line)
+    _check(not overlay.is_showing_move_range(), "awaiting activation: no movement preview")
+    main.activation.activate(line)
+    _check(overlay.is_showing_move_range(), "activated to move: range shown")
+    _check(main.movement.order_move(line, line.board_position + Vector2(2.0, 0.0)) == MovementRules.Result.OK, "a move")
+    _check(overlay.is_showing_move_range(), "still shown while movement remains")
+    _check(is_equal_approx(line.get_remaining_movement(), allowance - 2.0), "movement allowance unchanged by the display")
+    main.activation.end_activation()
+    _check_eq(main.selection.selected_squad, line, "still selected")
+    _check(not overlay.is_showing_move_range(), "activation over: no range around the spent squad")
+    main.selection.select(raider)
+    _check(not overlay.is_showing_move_range(), "a squad yet to activate shows none either")
+    main.activation.activate(raider)
+    _check(overlay.is_showing_move_range(), "the other player's activated squad shows its range")
+    main.activation.end_activation()
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
+    main.activation.activate(line)
+    main.selection.select(line)
+    _check(not line.movement_complete and not overlay.is_showing_move_range(), "no movement range outside Movement")
+    main.queue_free()
+    await process_frame
+
+
+func test_move_range_hidden_for_restricted_activation() -> void:
+    var main: Node = await _load_main()
+    var overlay: MovementOverlay = main.movement_overlay
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    main.activation.activate(line)
+    _check(overlay.is_showing_move_range(), "shown while free to move")
+    # An enemy comes into base contact: the squad is engaged and may not move.
+    var models := raider.get_living_models()
+    var at := line.get_leader().position
+    raider.place_models({models[0].model_id: at + Vector2(1.0, 0.0), models[1].model_id: at + Vector2(1.0, -3.0),
+        models[2].model_id: at + Vector2(3.0, -3.0)})
+    _check(main.activation.is_engaged_restricted(line, Phase.MOVEMENT), "engaged")
+    _check(not main.movement.can_order_move(line) and not overlay.is_showing_move_range(),
+        "an engaged activation shows no ordinary movement range")
+    # A rally-only squad (Broken, engaged, yet to rally) awaiting activation.
+    raider.morale_status = SquadState.MoraleStatus.BROKEN
+    main._on_activation_changed()
+    _check(main.activation.is_rally_only(raider, Phase.MOVEMENT), "the Raiders may activate only to rally")
+    main.selection.select(raider)
+    _check(not main.movement.can_order_move(raider) and not overlay.is_showing_move_range(),
+        "a rally-only squad shows no movement range")
+    main.queue_free()
+    await process_frame

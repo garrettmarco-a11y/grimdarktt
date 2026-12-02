@@ -167,6 +167,7 @@ func _ready() -> void:
     movement_overlay.charge_available = _may_still_charge
     movement_overlay.shoot_targets = _shootable_by
     movement_overlay.shoot_feedback = shooting.target_feedback
+    movement_overlay.move_available = movement.can_order_move
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
     turn_manager.phase_changed.connect(_on_phase_changed)
     activation.activation_changed.connect(_on_activation_changed)
