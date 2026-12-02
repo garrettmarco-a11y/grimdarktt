@@ -111,6 +111,27 @@ func is_engaged_restricted(state: SquadState, phase: TurnManager.Phase) -> bool:
     return _battle != null and ChargeRules.in_enemy_contact(state, _battle.get_squads())
 
 
+## True while an activation phase is running (squads are activating or due to).
+## Read-only, for display.
+func is_in_activation_phase() -> bool:
+    return _turn_manager != null and _turn_manager.state in [TurnManager.State.IN_PHASE,
+        TurnManager.State.ACTIVATION_IN_PROGRESS]
+
+
+## True if `state` still has an activation it can use in the current activation
+## phase: it was counted eligible when the phase began, has not activated, is
+## not activating now and was not withdrawn, and is still eligible
+## (is_squad_eligible). Either player's squads. Read-only, for display: it
+## decides nothing.
+func is_available(state: SquadState) -> bool:
+    if state == null or not is_in_activation_phase():
+        return false
+    if not _counted.has(state.squad_id) or _withdrawn.has(state.squad_id) or has_activated(state) \
+            or is_active_squad(state):
+        return false
+    return is_squad_eligible(state, _turn_manager.current_phase)
+
+
 ## True if `state` may activate in `phase` only to attempt its rally: it is
 ## Broken, has not attempted to rally this turn, and engagement alone would
 ## block its Movement activation.

@@ -8056,3 +8056,143 @@ func test_board_stays_centred_in_extra_window_space() -> void:
         "board units and scale are untouched")
     main.queue_free()
     await process_frame
+
+
+# --- Refinement 4.1: selection and availability feedback ---
+
+func _display(main: Node, squad_id: StringName) -> int:
+    return main.squad_layer.get_token(squad_id).activation_display
+
+
+func _rings(main: Node, squad_id: StringName) -> Array:
+    return main.squad_layer.get_token(squad_id).selection_highlights()
+
+
+func test_selection_rings_every_living_model() -> void:
+    var main: Node = await _fixed_main()
+    _deploy_all(main)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var support: SquadState = main.battle.get_squad(&"p1_support_squad")
+    main.selection.select(line)
+    var rings: Array = _rings(main, &"p1_line_squad")
+    _check_eq(rings.size(), 5, "all five Line Squad models are ringed, not just the leader")
+    _check(rings.all(func(r): return is_equal_approx(r[1], 0.5 * 20.0 + SquadToken.SELECTION_MARGIN)), "rings fit standard bases")
+    _check(_rings(main, &"p1_support_squad").is_empty(), "other squads are not ringed")
+    main.selection.select(support)
+    _check(_rings(main, &"p1_line_squad").is_empty(), "changing selection clears the previous squad's rings")
+    rings = _rings(main, &"p1_support_squad")
+    _check_eq(rings.size(), 3, "all three Support teams are ringed")
+    _check(rings.all(func(r): return is_equal_approx(r[1], 0.75 * 20.0 + SquadToken.SELECTION_MARGIN)), "rings fit the larger bases")
+    main.selection.clear_selection()
+    _check(_rings(main, &"p1_support_squad").is_empty(), "clearing the selection clears the rings")
+    main.queue_free()
+    await process_frame
+
+
+func test_selection_rings_follow_casualties() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    _check_eq(_rings(main, &"p1_line_squad").size(), 4, "four models ringed")
+    line.take_wound(line.get_living_models()[2].model_id)
+    _check_eq(_rings(main, &"p1_line_squad").size(), 3, "a removed model's ring goes with it")
+    line.take_wound(line.get_leader().model_id)
+    _check_eq(_rings(main, &"p1_line_squad").size(), 2, "including the leader's: the new leader is ringed with the rest")
+    main.queue_free()
+    await process_frame
+
+
+func test_availability_follows_activations_and_phases() -> void:
+    var main: Node = await _load_main()
+    var AD := SquadToken.ActivationDisplay
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.READY, AD.READY],
+        "Movement: both squads can act")
+    _check(not main.squad_layer.get_token(&"p1_line_squad").is_dimmed(), "available squads are not dimmed")
+    main.activation.activate(line)
+    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.ACTIVE, AD.READY],
+        "the activating squad is marked active; the other is still available")
+    main.activation.end_activation()
+    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.SPENT, AD.READY],
+        "once activated, unavailable; Player 2's squad still available")
+    _check(main.squad_layer.get_token(&"p1_line_squad").is_dimmed(), "unavailable squads are dimmed")
+    main.activation.activate(raider)
+    main.activation.end_activation()
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
+    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.READY, AD.READY],
+        "a new phase: both available again")
+    raider.lost_models_since_morale = true
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.MORALE, "Morale")
+    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.UNAVAILABLE, AD.READY],
+        "Morale: only the squad that must test is available")
+    main.queue_free()
+    await process_frame
+
+
+func test_status_indicators_with_selection_and_availability() -> void:
+    var main: Node = await _load_main()
+    var AD := SquadToken.ActivationDisplay
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    # The Raiders end up in base contact with the Line Squad's sergeant.
+    raider.board_position = line.get_leader().position + Vector2(1.0, 0.0) + Vector2(1.4, 1.4)
+    var models := raider.get_living_models()
+    raider.place_models({models[0].model_id: line.get_leader().position + Vector2(1.0, 0.0),
+        models[1].model_id: line.get_leader().position + Vector2(1.0, -3.0), models[2].model_id: line.get_leader().position + Vector2(3.0, -3.0)})
+    raider.morale_status = SquadState.MoraleStatus.BROKEN
+    main._on_activation_changed()
+    _check_eq(_display(main, &"p2_raider_squad"), AD.READY,
+        "an engaged Broken squad that has yet to rally is available (its rally-only activation)")
+    raider.rally_attempted_this_turn = true
+    line.morale_status = SquadState.MoraleStatus.SHAKEN
+    main._on_activation_changed()
+    main.selection.select(raider)
+    var token: SquadToken = main.squad_layer.get_token(&"p2_raider_squad")
+    _check_eq(token.activation_display, AD.ENGAGED, "the engaged squad keeps its engaged marker")
+    _check_eq(token.morale_status, SquadState.MoraleStatus.BROKEN, "and its Broken marker")
+    _check_eq(token.selection_highlights().size(), 3, "and is fully ringed while selected, though unavailable")
+    _check_eq(main.squad_layer.get_token(&"p1_line_squad").morale_status, SquadState.MoraleStatus.SHAKEN, "Shaken shown")
+    var colours := [SquadToken.SELECTION_COLOR, SquadToken.ENGAGED_COLOR, SquadToken.SHAKEN_COLOR,
+        SquadToken.BROKEN_COLOR, SquadToken.ACTIVE_COLOR, MovementOverlay.SHOOT_TARGET_COLOR]
+    for i in colours.size():
+        for j in range(i + 1, colours.size()):
+            _check(colours[i] != colours[j], "markers %d and %d use different colours" % [i, j])
+    _check(SquadToken.SELECTION_MARGIN > 4.0 + 1.0, "selection rings sit clear of the shooting-target ring (4 px)")
+    _check(SquadToken.LEADER_RING_MARGIN > SquadToken.SELECTION_MARGIN + 2.0, "active and engaged rings sit outside them")
+    main.queue_free()
+    await process_frame
+
+
+func test_selected_unavailable_squad_stays_ringed() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    main.activation.activate(line)
+    main.activation.end_activation()
+    var token: SquadToken = main.squad_layer.get_token(&"p1_line_squad")
+    _check(token.is_dimmed() and token.selected, "spent and selected")
+    _check_eq(token.selection_highlights().size(), 4, "every model still ringed")
+    main.queue_free()
+    await process_frame
+
+
+func test_no_availability_shown_in_deployment_or_after_game_over() -> void:
+    var main: Node = await _fixed_main(1)
+    var AD := SquadToken.ActivationDisplay
+    main.deployment.place(DEPLOY_POINTS[0])
+    _check_eq(_display(main, &"p2_line_squad"), AD.NEUTRAL, "a placed squad shows no availability during deployment")
+    _check(not main.squad_layer.get_token(&"p2_line_squad").is_dimmed(), "and is not dimmed")
+    for i in range(1, 6):
+        main.deployment.place(DEPLOY_POINTS[i])
+    _check(main.battle.get_squads().all(func(s): return _display(main, s.squad_id) == AD.READY), "round 1: every squad available")
+    var guard := 0
+    while not main.turn_manager.is_game_over() and guard < 40:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(main.turn_manager.is_game_over(), "the one-round game is over")
+    _check(main.battle.get_squads().all(func(s): return _display(main, s.squad_id) == AD.NEUTRAL),
+        "after the game: no squad shown as available or unavailable")
+    main.queue_free()
+    await process_frame

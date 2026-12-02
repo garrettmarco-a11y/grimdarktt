@@ -60,18 +60,11 @@ func show_selection(selected: SquadState) -> void:
         token.selected = selected != null and token.state == selected
 
 
-## Marks `active` as activated and the squads in `spent` as already activated.
-## Squads in `engaged` are shown as held by their engagement (unavailable).
-func show_activation(active: SquadState, spent: Array[SquadState], engaged: Array[SquadState] = []) -> void:
+## Shows each squad's activation state: `displays` maps SquadState ->
+## SquadToken.ActivationDisplay; squads not listed are shown NEUTRAL.
+func show_activation_states(displays: Dictionary) -> void:
     for token in get_tokens():
-        if token.state == active:
-            token.activation_display = SquadToken.ActivationDisplay.ACTIVE
-        elif token.state in engaged:
-            token.activation_display = SquadToken.ActivationDisplay.ENGAGED
-        elif token.state in spent:
-            token.activation_display = SquadToken.ActivationDisplay.SPENT
-        else:
-            token.activation_display = SquadToken.ActivationDisplay.READY
+        token.activation_display = displays.get(token.state, SquadToken.ActivationDisplay.NEUTRAL)
 
 
 func _add_token(state: SquadState) -> void:

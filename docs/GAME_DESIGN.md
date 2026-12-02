@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.7 |
+| **Version** | 0.8 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -829,6 +829,17 @@ rules outcomes.
   in the Charge phase, and rings on valid shooting targets in the Shooting phase:
   full where the shot would reach, faint and dashed where the target is visible
   but out of range ([section 6](#6-shooting)).
+- **Squad tokens (display only):**
+  - The selected squad has a thin gold ring around every living model, whatever
+    its size or state; it follows casualties and clears when the selection changes.
+  - In an activation phase, squads that can still act this phase keep full colour.
+    Squads that cannot (already activated, engagement-restricted, or otherwise
+    ineligible) are dimmed. The active squad has a white ring at its leader, and an
+    engagement-restricted squad a dashed red-orange ring there.
+  - Deployment, procedure steps and game over show no availability: every token is
+    drawn plainly.
+  - The Shaken arc and Broken cross stay on the leader, drawn above the dimming.
+  - Availability is read from the activation controller; it never decides it.
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
@@ -924,13 +935,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Task 3.1 | Fixed forces, scenario setup, deployment and new match |
 | Refinement 1 | Sequential wound allocation |
 | Refinement 2 | Shooting target feedback |
-| Refinement 3 | Double-click activation and display adaptation (in review, not yet merged) |
+| Refinement 3 | Double-click activation and display adaptation |
+| Refinement 4.1 | Squad selection and availability feedback (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 3 changes, the suite reported **342 tests,
+**Test suite:** with the Refinement 4.1 changes, the suite reported **348 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 2 on `main` reported 336 tests, 0 failed.
+Refinement 3 on `main` reported 342 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -994,3 +1006,4 @@ playable experience is clearly defined.
 | 0.5 | December 1, 2026 | Sequential wound allocation: within one damage resolution, a model that has received an unsaved wound takes the following wounds until destroyed; the defender chooses the first model and the next after each one is destroyed; nothing carries over between resolutions. |
 | 0.6 | December 1, 2026 | Shooting target feedback (display only): a full ring where at least one firing model can reach the target, a faint dashed ring where it is visible but out of range, no ring otherwise. Order acceptance is unchanged. |
 | 0.7 | December 2, 2026 | Double-click activation through the existing activation path; the display scales with the window (expand aspect, centred battlefield, opens maximized). No rules change. |
+| 0.8 | December 2, 2026 | Selection and availability feedback (display only): the selected squad rings every living model; squads unable to act this phase are dimmed. No rules change. |
