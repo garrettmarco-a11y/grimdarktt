@@ -10,13 +10,12 @@ class_name ActivationController
 ##
 ## Eligibility (approved by the project lead):
 ##   - Movement and Shooting: every squad on the battlefield.
-##   - Morale: only squads that lost models since their last Morale
-##     activation. A squad's loss flag clears when its Morale activation ends.
 ##   - Charge: squads that may declare a charge, decided by `charge_rule`
 ##     (see ChargeRules.can_declare_any). Eligibility can be lost mid-phase,
 ##     e.g. by being charged; withdraw() then removes the squad's waiting
 ##     activation.
-##   - Procedure phases (Assault, Consolidation): no squad activates.
+##   - Procedure phases (Morale, Assault, Consolidation): no squad activates.
+##     Morale's ordinary tests are taken automatically (MoraleController).
 ##   - A squad committed to an engagement this round (EngagementTracker) may
 ##     not activate in Movement, Shooting or Charge for the rest of the round,
 ##     even if it is no longer in base contact; it fights in Assault and
@@ -82,8 +81,8 @@ func bind(battle: BattleState, turn_manager: TurnManager) -> void:
 
 
 static func is_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
-    if phase == TurnManager.Phase.MORALE:
-        return state.lost_models_since_morale
+    if TurnManager.is_procedure_phase(phase):
+        return false  # no squad activates in a procedure phase (Morale included)
     if phase == TurnManager.Phase.CHARGE:
         return false  # Charge eligibility needs battle context: see is_squad_eligible.
     return true
@@ -231,11 +230,9 @@ func end_activation() -> bool:
     return ended
 
 
-func _on_turn_manager_activation_ended(_player: int, phase: TurnManager.Phase) -> void:
+func _on_turn_manager_activation_ended(_player: int, _phase: TurnManager.Phase) -> void:
     if active_squad:
         _activated[active_squad.squad_id] = true
-        if phase == TurnManager.Phase.MORALE:
-            active_squad.clear_morale_losses()
         active_squad = null
 
 

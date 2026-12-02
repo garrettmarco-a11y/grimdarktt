@@ -158,8 +158,35 @@ func bind_shooting(shooting: ShootingController) -> void:
 
 func bind_morale(morale: MoraleController) -> void:
     morale.morale_tested.connect(_on_morale_tested)
+    morale.morale_phase_resolved.connect(_on_morale_phase_resolved)
     morale.regrouped.connect(_on_regrouped)
     activation_panel.bind_morale(morale)
+
+
+## The Morale phase's ordinary tests, all together (they replace the single
+## result each test showed as it was taken). A Morale phase with no tests
+## leaves the feedback as it was, like any other phase that passes at once.
+func _on_morale_phase_resolved(results: Array[MoraleResult]) -> void:
+    if results.is_empty():
+        return
+    order_feedback.modulate = Color.WHITE if results.all(func(r): return r.passed) else Color(1.0, 0.65, 0.4)
+    order_feedback.text = format_morale_phase(results)
+
+
+## One line per ordinary Morale test: squad, player, dice, total, Leadership
+## (with the below-half modifier), outcome and resulting status.
+static func format_morale_phase(results: Array[MoraleResult]) -> String:
+    if results.is_empty():
+        return ""
+    var lines := PackedStringArray(["Morale phase:"])
+    for result in results:
+        var ld := "Ld %d" % result.leadership
+        if result.below_half:
+            ld += " (%d, -1 below half)" % result.base_leadership
+        lines.append("%s (Player %d): %d+%d=%d vs %s - %s, %s" % [result.squad.data.display_name,
+            result.squad.get_player(), result.dice[0], result.dice[1], result.total, ld,
+            "Passed" if result.passed else "Failed", SquadState.MoraleStatus.keys()[result.status_after].capitalize()])
+    return "\n".join(lines)
 
 
 func _on_morale_tested(result: MoraleResult) -> void:

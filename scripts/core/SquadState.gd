@@ -65,7 +65,7 @@ var distance_moved: float:
     get:
         return turn_start_position.distance_to(board_position)
 ## True once the squad has lost a model to non-melee damage since its last
-## Morale phase activation; melee casualties never set it (see take_wound).
+## Morale phase test; melee casualties never set it (see take_wound).
 var lost_models_since_morale := false
 ## Current morale condition; changed by MoraleController.
 var morale_status := MoraleStatus.STEADY:

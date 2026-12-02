@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.10 |
+| **Version** | 0.11 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -232,18 +232,18 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 *Implementation notes:*
 
 - **Phase types:**
-  - Movement, Shooting, Morale and Charge are activation phases: the players
-    alternate squad activations, starting with the priority player, and a player
-    with no activations left is skipped.
-  - Assault and Consolidation are automatic procedure phases with no squad
-    activations.
+  - Movement, Shooting and Charge are activation phases: the players alternate
+    squad activations, starting with the priority player, and a player with no
+    activations left is skipped.
+  - Morale, Assault and Consolidation are automatic procedure phases with no
+    squad activations. Morale resolves its ordinary tests at once
+    ([section 7](#7-morale)) and the game moves on to Charge.
 - **Priority:** decided once per round, at the start of the Movement phase, from
   each player's count of eligible activations. A tie keeps the previous priority.
   It then holds for every phase of that round.
 - **Phase eligibility:** Movement and Shooting: every squad on the battlefield.
-  Morale: only squads that lost models to non-assault damage since their last
-  Morale activation. Charge: only squads that may declare a charge (see
-  [section 9](#9-charge-and-engagement)).
+  Charge: only squads that may declare a charge (see
+  [section 9](#9-charge-and-engagement)). No squad activates in Morale.
 - **Engaged squads:** a waiting squad that becomes restricted mid-phase (for
   example by being charged) loses its activation. The rally exception applies
   only in the Movement phase, to a Broken squad that has not yet attempted its
@@ -489,8 +489,27 @@ stays Broken and falls back once at Consolidation.
 
 *Implementation notes:*
 
-- **When ordinary tests happen:** in the Morale phase, when a squad flagged with
-  non-assault losses activates. A Broken squad skips the test.
+- **When each test happens:**
+  - *Ordinary tests,* automatically at the start of the Morale phase, with no
+    activations:
+    - Every squad flagged with non-assault losses when the phase begins is
+      tested once, and its flag clears. A Broken squad skips the test, but its
+      flag still clears.
+    - Tests alternate between the players, starting with the priority player,
+      each player's squads in battle order. When one player has none left, the
+      other's follow.
+    - The HUD then reports every test of the phase together: squad, player,
+      both dice and total, Leadership (with the below-half modifier), passed or
+      failed, and the resulting status. A Morale phase with no tests leaves the
+      feedback unchanged.
+    - The phase then moves on to Charge.
+  - *Rally tests,* at a Broken squad's first activation in a turn (normally its
+    Movement activation).
+  - *Charged-while-Broken tests,* during the Charge phase, as soon as the charge
+    makes contact.
+  - *Assault-loss tests,* during Assault resolution.
+  - Only the ordinary tests are automatic; the timing of the others is
+    unchanged.
 - **Regroup:** happens during the squad's Movement activation; the activation stays
   open for its half move.
 - **Fallback:** the leader moves its full normal Movement straight toward the
@@ -954,13 +973,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 3 | Double-click activation and display adaptation |
 | Refinement 4.1 | Squad selection and availability feedback |
 | Refinement 4.2 | Battlefield grid and movement feedback |
-| Refinement 4.3 | Automatic allocation of forced wounds (in review, not yet merged) |
+| Refinement 4.3 | Automatic allocation of forced wounds |
+| Refinement 4.4 | Automatic Morale phase (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.3 changes, the suite reported **358 tests,
+**Test suite:** with the Refinement 4.4 changes, the suite reported **363 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.2 on `main` reported 351 tests, 0 failed.
+Refinement 4.3 on `main` reported 358 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1027,3 +1047,4 @@ playable experience is clearly defined.
 | 0.8 | December 2, 2026 | Selection and availability feedback (display only): the selected squad rings every living model; squads unable to act this phase are dimmed. No rules change. |
 | 0.9 | December 2, 2026 | Display only: a coarser battlefield grid (faint lines every 3 units instead of every 1; strong lines still every 6), and the movement range is shown only while the selected squad can be ordered to move. No rules change. |
 | 0.10 | December 2, 2026 | Interface only: an unsaved wound with exactly one legal recipient is allocated automatically; the allocation panel appears only for a real choice. Allocation rules are unchanged. |
+| 0.11 | December 2, 2026 | Morale becomes an automatic procedure phase: ordinary tests are taken without activations, alternating from the priority player, and reported together; then Charge follows. The tests, modifiers and the timing of rally, charged-while-Broken and assault-loss tests are unchanged. |
