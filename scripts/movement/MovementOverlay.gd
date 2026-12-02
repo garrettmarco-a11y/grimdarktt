@@ -37,6 +37,10 @@ const CHARGE_TARGET_COLOR := Color(0.95, 0.45, 0.2, 0.95)
 const SHOOT_TARGET_COLOR := Color(0.45, 0.8, 1.0, 0.95)
 const SHOOT_OUT_OF_RANGE_COLOR := Color(0.45, 0.8, 1.0, 0.4)
 const OUT_OF_RANGE_DASHES := 12
+## A shot awaiting confirmation: a heavy solid ring, in the target colour,
+## outside the target ring (distinct from the gold selection rings).
+const PENDING_SHOT_COLOR := Color(0.45, 0.8, 1.0, 1.0)
+const PENDING_SHOT_MARGIN := 8.0
 ## Seconds a rejected-order marker stays visible.
 const REJECT_DURATION := 1.0
 
@@ -62,6 +66,8 @@ var shoot_feedback := Callable()
 var move_available := Callable()
 
 var _squad: SquadState
+## The target of a shot awaiting confirmation (ShootingInteraction), or null.
+var _pending_shot: SquadState
 var _orders_enabled := true
 var _reject_point := Vector2.ZERO
 var _reject_time_left := 0.0
@@ -77,6 +83,16 @@ func show_squad(state: SquadState) -> void:
         _squad.position_changed.connect(_on_squad_changed)
         _squad.movement_changed.connect(_on_squad_changed)
     queue_redraw()
+
+
+## Marks `target` as the target of a shot awaiting confirmation (null: none).
+func show_pending_shot(_firing: SquadState, target: SquadState) -> void:
+    _pending_shot = target
+    queue_redraw()
+
+
+func get_pending_shot() -> SquadState:
+    return _pending_shot
 
 
 ## Range guidance is only drawn while move orders can be given.
@@ -197,6 +213,10 @@ func _draw() -> void:
                 var step := TAU / OUT_OF_RANGE_DASHES
                 for i in OUT_OF_RANGE_DASHES:
                     draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, SHOOT_OUT_OF_RANGE_COLOR, 1.5)
+    if _pending_shot and phase == TurnManager.Phase.SHOOTING:
+        for model in _pending_shot.get_living_models():
+            draw_circle(board.units_to_pixels(model.position),
+                (model.get_base_radius() * board.pixels_per_unit) + PENDING_SHOT_MARGIN, PENDING_SHOT_COLOR, false, 3.0)
     if _reject_time_left > 0.0:
         var p := board.units_to_pixels(_reject_point)
         var color := REJECT_COLOR

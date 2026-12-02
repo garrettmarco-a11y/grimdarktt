@@ -6245,7 +6245,9 @@ func test_engaged_targets_not_offered_in_main_scene() -> void:
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     main.selection.select(line)
-    _check(overlay.shooting_targets().is_empty(), "no targets ringed before activation")
+    # Refinement 4.5: a target click activates the selected squad, so its
+    # targets are ringed as soon as it could activate.
+    _check_eq(overlay.shooting_targets(), [raider] as Array[SquadState], "targets ringed for a squad that could activate")
     activation.activate(line)
     _check_eq(overlay.shooting_targets(), [raider] as Array[SquadState], "the unengaged enemy is ringed")
     # A Player 1 squad lands in base contact with a Raider: the Raiders are
@@ -8553,3 +8555,332 @@ func test_morale_phase_report_in_main_scene() -> void:
     _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "then Charge")
     main.queue_free()
     await process_frame
+
+
+# --- Refinement 4.5: implicit activation and automatic passes in Shooting ---
+
+## Legacy main scene in the Shooting phase (Player 1 to act), seeded dice.
+func _shooting_main() -> Node:
+    var main: Node = await _load_main()
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    main.shooting.dice = DiceRoller.new(7)
+    return main
+
+
+func _token_pos(main: Node, squad_id: StringName) -> Vector2:
+    return main.squad_layer.get_token(squad_id).global_position
+
+
+## Allocates every pending wound to the first legal model.
+func _drain_main_allocation(main: Node) -> void:
+    var guard := 0
+    while main.casualties.is_pending() and guard < 40:
+        guard += 1
+        main.casualties.allocate_wound(main.casualties.get_eligible_model_ids()[0])
+
+
+## Moves `squad` so its leader stands at `point`, keeping its formation.
+func _shift_squad(squad: SquadState, point: Vector2) -> void:
+    var offset := point - squad.board_position
+    var moves := {}
+    for model in squad.get_living_models():
+        moves[model.model_id] = model.position + offset
+    squad.place_models(moves)
+
+
+func test_select_then_click_target_activates_and_fires() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    var ended := []
+    main.turn_manager.activation_ended.connect(func(player, phase): ended.append([player, phase]))
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting, Player 1 to act")
+    _click(_token_pos(main, &"p1_line_squad"))
+    _check_eq(main.selection.selected_squad, line, "a left-click selects the Line Squad")
+    _check(main.activation.active_squad == null and not main.activation.has_activated(line), "selection alone activates nothing")
+    _check_eq(main.shooting.target_feedback(line, raider), ShootingController.TargetFeedback.IN_RANGE, "Raiders in range")
+    var remaining: int = main.turn_manager.get_remaining_activations(P1)
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _check(main.activation.is_active_squad(line) or main.activation.has_activated(line), "the click activated the Line Squad")
+    _check(resolved.size() == 1 or main.casualties.is_pending(), "and it fired")
+    if main.casualties.is_pending():
+        _check(main.activation.locked and main.hud.activation_panel.action_button.disabled,
+            "the activation is locked while wounds are allocated")
+        _drain_main_allocation(main)
+    _check_eq(resolved.size(), 1, "one shot resolved")
+    _check(main.activation.active_squad == null and not main.activation.locked, "activation over, lock released")
+    _check_eq(ended.slice(0, 1), [[P1, Phase.SHOOTING]], "Player 1's Shooting activation ended through the normal path")
+    _check(remaining == 1, "it was Player 1's one Shooting activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_click_target_with_active_squad_fires_normally() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    main.selection.select(line)
+    main.hud.activation_panel.action_button.pressed.emit()
+    _check(main.activation.is_active_squad(line), "activated with the button")
+    _click(_token_pos(main, &"p2_raider_squad"))  # inspecting the enemy does not change who fires
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _drain_main_allocation(main)
+    _check_eq(resolved.size(), 1, "the active squad fired")
+    _check_eq(resolved[0].attacker_squad if resolved.size() == 1 else null, line, "the Line Squad")
+    main.queue_free()
+    await process_frame
+
+
+func test_out_of_range_target_needs_confirmation() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var board: GameBoard = main.game_board
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    _check_eq(main.shooting.target_feedback(line, raider), ShootingController.TargetFeedback.OUT_OF_RANGE, "out of range")
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    var remaining: int = main.turn_manager.get_remaining_activations(P1)
+    main.selection.select(line)
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _check_eq([main.shooting_input.get_pending_firing(), main.shooting_input.get_pending_target()], [line, raider],
+        "the first click only marks the target")
+    _check_eq(main.movement_overlay.get_pending_shot(), raider, "shown on the battlefield")
+    _check(main.hud.order_feedback.text.contains("Right-click it again"), "with a confirmation prompt")
+    _check(main.activation.active_squad == null and not main.activation.has_activated(line), "no activation yet")
+    _check_eq(main.turn_manager.get_remaining_activations(P1), remaining, "no activation spent")
+    # Right-click on open ground cancels.
+    _right_click(board.global_position + board.units_to_pixels(Vector2(24.0, 4.0)))
+    _check(not main.shooting_input.has_pending() and main.movement_overlay.get_pending_shot() == null, "cancelled")
+    _check_eq(main.hud.order_feedback.text, "Shot cancelled", "and said so")
+    # A selection change cancels too.
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _check(main.shooting_input.has_pending(), "pending again")
+    _click(_token_pos(main, &"p2_raider_squad"))
+    _check(not main.shooting_input.has_pending(), "selecting another squad cancels it")
+    # Confirmed: activates and spends the activation, though nothing can hit.
+    main.selection.select(line)
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    _check_eq(resolved.size(), 1, "the second click on the same target fires")
+    _check_eq(resolved[0].get_hits() if resolved.size() == 1 else -1, 0, "nothing in range: no hits, as before")
+    _check(main.activation.has_activated(line) and main.activation.active_squad == null, "the activation is spent")
+    _check_eq(main.turn_manager.get_remaining_activations(P1), remaining - 1, "through the normal path")
+    main.queue_free()
+    await process_frame
+
+
+func test_pending_shot_cancelled_by_other_target_phase_or_invalid_target() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    main.selection.select(line)
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending")
+    _check_eq(input.target_clicked(line), ShootingInteraction.Outcome.CANCELLED, "a click on another squad cancels")
+    _check(not input.has_pending() and main.activation.active_squad == null, "nothing pending or activated")
+    # The target becomes engaged while the shot is pending: it is not fired at.
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending again")
+    var anchor: ModelState = raider.get_living_models()[0]
+    main.battle.add_squad(_squad_at(&"p1_guard", P1, [anchor.position + Vector2(-1.0, 0.0)]))
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "an engaged target cannot be confirmed")
+    _check(main.activation.active_squad == null and not main.activation.has_activated(line), "and nothing was spent")
+    main.battle.remove_squad(&"p1_guard")
+    # A destroyed target clears the pending shot.
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending")
+    raider.remove_all_models()
+    main.battle.remove_squad(&"p2_raider_squad")
+    _check(not input.has_pending() and main.movement_overlay.get_pending_shot() == null, "a removed target clears it")
+    main.queue_free()
+    await process_frame
+
+
+func test_pending_shot_cleared_by_phase_change_and_refused_after_game_over() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    main.selection.select(line)
+    input.target_clicked(raider)
+    _check(input.has_pending(), "pending")
+    main.turn_manager.phase_changed.emit(Phase.MORALE, main.turn_manager.turn_number)  # as on a phase change
+    _check(not input.has_pending(), "a phase change clears it")
+    main.turn_manager.state = TurnManager.State.GAME_OVER
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "nothing after game over")
+    _check(main.activation.active_squad == null and not main.activation.has_activated(line), "no activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_only_the_entitled_players_available_squads_fire() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    main.selection.select(raider)
+    _check_eq(input.target_clicked(line), ShootingInteraction.Outcome.REFUSED, "the other player's selected squad never fires")
+    _check_eq(input.last_activation_refusal, ActivationController.Result.WRONG_PLAYER, "wrong player")
+    _check(main.hud.order_feedback.text.contains("not the active player's squad"), "feedback says so")
+    main.selection.select(line)
+    _check_eq(input.target_clicked(line), ShootingInteraction.Outcome.REFUSED, "a friendly target is refused")
+    _check_eq(main.hud.order_feedback.text, "Cannot shoot your own squad", "with the usual reason")
+    _check(main.activation.active_squad == null, "and nothing activated")
+    # Spent: hold the Line Squad, then try again.
+    main.activation.activate(line)
+    main.activation.end_activation()
+    main.selection.select(line)
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "a spent squad cannot fire")
+    _check_eq(input.last_activation_refusal, ActivationController.Result.ALREADY_ACTIVATED, "already activated")
+    _check(resolved.is_empty(), "no shot in any of these")
+    main.queue_free()
+    await process_frame
+
+
+func test_morale_restricted_and_engaged_squads_cannot_fire() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    main.selection.select(line)
+    line.morale_restricted_this_turn = true
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "a regrouped squad may not shoot")
+    _check(main.activation.active_squad == null, "and is not activated by the click")
+    line.morale_restricted_this_turn = false
+    var anchor: ModelState = line.get_living_models()[0]
+    main.battle.add_squad(_squad_at(&"p2_guard", P2, [anchor.position + Vector2(-1.0, 0.0)]))
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "an engaged squad cannot shoot")
+    _check_eq(input.last_activation_refusal, ActivationController.Result.ENGAGED, "engagement restriction applies")
+    main.queue_free()
+    await process_frame
+
+
+func test_weapon_choice_is_required_before_an_implicit_shot() -> void:
+    var main: Node = await _fixed_main()
+    _deploy_all(main)
+    var support: SquadState = main.battle.get_squad(&"p1_support_squad")
+    var line: SquadState = main.battle.get_squad(&"p2_line_squad")
+    _shift_squad(support, Vector2(20.0, 16.0))
+    _shift_squad(line, Vector2(30.0, 16.0))
+    for squad in main.battle.get_squads():
+        if squad.get_player() == P2 and squad != line:
+            _shift_squad(squad, Vector2(44.0, 4.0 + 12.0 * main.battle.get_squads().find(squad) / 3.0))
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
+    _check(main.shooting.has_weapon_choice(support), "the Support Squad has a choice of weapon")
+    _check_eq(main.shooting.check_order(support, line), ShootingRules.OrderResult.OK, "the target may be shot")
+    # Make sure Player 1 is the one to act.
+    while main.activation.get_active_player() != P1 and main.turn_manager.current_phase == Phase.SHOOTING:
+        var other: SquadState = main.battle.get_squads().filter(func(s): return main.activation.can_activate(s) == ActivationController.Result.OK)[0]
+        main.activation.activate(other)
+        main.activation.end_activation()
+    main.shooting.dice = DiceRoller.new(3)
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    main.selection.select(support)
+    var panel: ActivationPanel = main.hud.activation_panel
+    _check(panel.weapon_button.visible and panel.weapon_button.text.begins_with("Choose weapon"), "the Weapon button is offered before activation")
+    _check_eq(main.shooting_input.target_clicked(line), ShootingInteraction.Outcome.WEAPON_CHOICE_REQUIRED,
+        "a target click does not silently pick a weapon")
+    _check(main.activation.active_squad == null, "nor activate the squad")
+    _check(main.hud.order_feedback.text.begins_with("Choose Support Squad's weapon first"), "it asks for the choice")
+    panel.weapon_button.pressed.emit()
+    var chosen: WeaponProfile = main.shooting.get_selected_weapon(support)
+    _check(main.shooting.has_chosen_weapon(support), "chosen with the existing button")
+    var outcome: ShootingInteraction.Outcome = main.shooting_input.target_clicked(line)
+    _check(outcome == ShootingInteraction.Outcome.FIRED or outcome == ShootingInteraction.Outcome.CONFIRM_REQUIRED, "then the click proceeds")
+    if outcome == ShootingInteraction.Outcome.CONFIRM_REQUIRED:
+        main.shooting_input.target_clicked(line)
+    _drain_main_allocation(main)
+    _check_eq(resolved.size(), 1, "it fired")
+    _check(resolved.size() == 1 and resolved[0].model_results.any(func(m): return m.weapon == chosen),
+        "with the chosen weapon (%s)" % chosen.weapon_name)
+    _check(chosen != main.shooting.weapon_options(support)[0], "which is not the default the click would have used")
+    main.queue_free()
+    await process_frame
+
+
+## Shooting phase of a small battle with automatic passes on.
+func _auto_pass_fixture(squads: Array) -> Dictionary:
+    var f := _battle_fixture(squads)
+    f.shooting.auto_pass = true
+    f["log"] = {"acts": [], "passed": []}
+    f.tm.activation_started.connect(func(player, phase): if phase == Phase.SHOOTING: f.log.acts.append(player))
+    f.shooting.squad_auto_passed.connect(func(s): f.log.passed.append(s.squad_id))
+    _complete_phase(f.activation, f.battle, f.tm)
+    return f
+
+
+func test_auto_pass_preserves_alternation() -> void:
+    var gun := _make_weapon(30.0, 1)
+    # Player 1: a (can shoot), b (no weapon). Player 2: x (can shoot), y (no weapon).
+    var a := _make_shooter(&"p1_a", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO]])
+    var b := _make_shooter(&"p1_b", P1, Vector2(10.0, 20.0), [["B", null, Vector2.ZERO]])
+    var x := _make_shooter(&"p2_x", P2, Vector2(30.0, 10.0), [["X", gun, Vector2.ZERO]])
+    var y := _make_shooter(&"p2_y", P2, Vector2(30.0, 20.0), [["Y", null, Vector2.ZERO]])
+    var f := _auto_pass_fixture([a, b, x, y])
+    _check_eq(f.tm.current_phase, Phase.SHOOTING, "Shooting")
+    _check([a, x].all(f.shooting.has_useful_target) and not [b, y].any(f.shooting.has_useful_target),
+        "a and x have useful targets; b and y have none")
+    _check(f.log.passed.is_empty(), "Player 1 still has a useful squad: nothing passes, the player chooses")
+    _check_eq(f.activation.get_active_player(), P1, "Player 1 to act")
+    # Player 1 holds a (voluntary pass, the End activation path).
+    f.activation.activate(a)
+    _check(f.activation.is_active_squad(a), "a squad with a target is never passed automatically")
+    f.activation.end_activation()
+    _check(f.log.passed.is_empty() and f.activation.get_active_player() == P2, "Player 2, with x useful, chooses")
+    f.activation.activate(x)
+    f.activation.end_activation()
+    _check_eq(f.log.passed, [&"p1_b", &"p2_y"], "then b and y pass by themselves, in turn")
+    _check_eq(f.log.acts, [P1, P2, P1, P2], "the players still alternate, one activation each time")
+    _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2],
+        "every activation spent, so Shooting ends (and, with nothing else to do here, the round)")
+    _free_battle_fixture(f)
+
+
+func test_auto_pass_skips_a_player_with_nothing_useful() -> void:
+    var gun := _make_weapon(30.0, 1)
+    # Player 1 has nothing to shoot with; Player 2 has two useful squads.
+    var b := _make_shooter(&"p1_b", P1, Vector2(10.0, 20.0), [["B", null, Vector2.ZERO]])
+    var c := _make_shooter(&"p1_c", P1, Vector2(10.0, 5.0), [["C", null, Vector2.ZERO]])
+    var x := _make_shooter(&"p2_x", P2, Vector2(30.0, 10.0), [["X", gun, Vector2.ZERO]])
+    var z := _make_shooter(&"p2_z", P2, Vector2(30.0, 25.0), [["Z", gun, Vector2.ZERO]])
+    var f := _auto_pass_fixture([b, c, x, z])
+    _check_eq(f.log.passed, [&"p1_b"], "Player 1's first squad passes at once, in battle order")
+    _check_eq(f.activation.get_active_player(), P2, "Player 2 then chooses")
+    f.activation.activate(x)
+    f.activation.end_activation()
+    _check_eq(f.log.passed, [&"p1_b", &"p1_c"], "Player 1's next turn passes too")
+    _check_eq(f.activation.get_active_player(), P2, "back to Player 2")
+    _check_eq(f.log.acts, [P1, P2, P1], "alternating")
+    _free_battle_fixture(f)
+
+
+func test_auto_pass_waits_for_a_pending_allocation() -> void:
+    var gun := _make_weapon(30.0, 2)
+    var a := _make_shooter(&"p1_a", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO]])
+    var x := _make_shooter(&"p2_x", P2, Vector2(30.0, 10.0), [["X", null, Vector2.ZERO], ["X2", null, Vector2(0.0, 1.0)]])
+    var f := _auto_pass_fixture([a, x])
+    f.shooting.dice = ScriptedDice.new([6, 6, 6, 6])  # two hits, two wounds, no save
+    _check_eq(f.shooting.order_shot(a, x), ShootingRules.OrderResult.NOT_ACTIVATED, "orders still need an activation")
+    f.activation.activate(a)
+    f.shooting.order_shot(a, x)
+    _check(f.shooting.is_allocation_pending() and f.activation.locked, "locked while Player 2 allocates")
+    _check(f.log.passed.is_empty(), "no automatic pass meanwhile")
+    f.shooting.allocate_wound(0)
+    _check(not f.activation.locked, "unlocked once allocated")
+    _check_eq(f.log.passed, [], "x was destroyed, so nothing is left to pass")
+    _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2], "the phase ends")
+    _free_battle_fixture(f)
+
+
+func test_pending_shot_ring_is_distinct() -> void:
+    _check(MovementOverlay.PENDING_SHOT_COLOR != SquadToken.SELECTION_COLOR, "not the selection colour")
+    _check(MovementOverlay.PENDING_SHOT_COLOR != MovementOverlay.SHOOT_OUT_OF_RANGE_COLOR, "not the faint out-of-range ring")
+    _check(MovementOverlay.PENDING_SHOT_MARGIN > 4.0 + 2.0, "drawn outside the ordinary target ring")

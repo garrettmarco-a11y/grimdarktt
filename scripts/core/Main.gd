@@ -39,6 +39,9 @@ var objective_scoring := ObjectiveController.new()
 var procedure_errors := PackedStringArray()
 ## Shared by shooting and assault for the defender's casualty allocation.
 var casualties := CasualtyAllocator.new()
+## What a click on an enemy squad means in the Shooting phase (implicit
+## activation, out-of-range confirmation).
+var shooting_input := ShootingInteraction.new()
 ## Round-long engagement commitments, reset at the start of every round.
 var engagements := EngagementTracker.new()
 ## Charge-phase declarations and charge movement.
@@ -116,6 +119,10 @@ func _ready() -> void:
     casualties.bind(activation, battle)
     shooting.bind(turn_manager, activation, battle, casualties)
     shooting.set_terrain(terrain)
+    shooting.auto_pass = true
+    shooting_input.name = "ShootingInteraction"
+    add_child(shooting_input)
+    shooting_input.bind(turn_manager, activation, shooting, selection, battle)
     morale.bind(battle, turn_manager, activation, game_board.board_size)
     morale.terrain = terrain
     # Morale is a procedure phase: its ordinary tests run without activations.
@@ -145,6 +152,7 @@ func _ready() -> void:
     hud.bind_movement(movement)
     hud.bind_activation(activation, selection)
     hud.bind_shooting(shooting)
+    hud.bind_shooting_input(shooting_input)
     hud.bind_casualties(casualties)
     hud.bind_morale(morale)
     hud.bind_charge(charge)
@@ -171,6 +179,7 @@ func _ready() -> void:
     movement_overlay.shoot_feedback = shooting.target_feedback
     movement_overlay.move_available = movement.can_order_move
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
+    shooting_input.pending_changed.connect(movement_overlay.show_pending_shot)
     turn_manager.phase_changed.connect(_on_phase_changed)
     activation.activation_changed.connect(_on_activation_changed)
     # Assault and Consolidation are required procedure phases: never start a
@@ -254,6 +263,9 @@ func _on_destination_clicked(board_point: Vector2) -> void:
         return
     if turn_manager.current_phase in [TurnManager.Phase.CHARGE, TurnManager.Phase.ASSAULT]:
         return  # charges and target declarations name an enemy squad, not a point
+    if turn_manager.current_phase == TurnManager.Phase.SHOOTING and shooting_input.has_pending():
+        shooting_input.cancel()  # a right-click on open ground cancels a pending shot
+        return
     movement.order_move(selection.selected_squad, board_point)
 
 
@@ -265,7 +277,8 @@ func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
         return
     match turn_manager.current_phase:
         TurnManager.Phase.SHOOTING:
-            shooting.order_shot(activation.active_squad, target)
+            # The selected squad fires, activating first if need be.
+            shooting_input.target_clicked(target)
         TurnManager.Phase.CHARGE:
             charge.declare_charge(activation.active_squad, target)
         TurnManager.Phase.ASSAULT:
@@ -284,10 +297,14 @@ func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
     movement_overlay.phase = phase
 
 
-## The squads `state` may shoot at now: only while it is activated to shoot.
+## The squads `state` may shoot at now: while it is activated to shoot, or,
+## with no squad active, while it could activate (a target click activates it).
 func _shootable_by(state: SquadState) -> Array[SquadState]:
     var none: Array[SquadState] = []
-    if turn_manager.current_phase != TurnManager.Phase.SHOOTING or not activation.is_active_squad(state):
+    if turn_manager.current_phase != TurnManager.Phase.SHOOTING:
+        return none
+    if not activation.is_active_squad(state) and (activation.active_squad != null \
+            or activation.can_activate(state) != ActivationController.Result.OK):
         return none
     return shooting.valid_targets(state)
 

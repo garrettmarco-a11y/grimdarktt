@@ -45,13 +45,25 @@ func bind_shooting(shooting: ShootingController) -> void:
 
 
 func _on_weapon_pressed() -> void:
-    var active := _activation.active_squad if _activation else null
-    var options := _shooting.weapon_options(active)
+    var firing := _weapon_squad()
+    var options := _shooting.weapon_options(firing)
     if options.is_empty():
         return
-    var index := options.find(_shooting.get_selected_weapon(active))
-    _shooting.select_weapon(active, options[(index + 1) % options.size()])
+    var index := options.find(_shooting.get_selected_weapon(firing))
+    _shooting.select_weapon(firing, options[(index + 1) % options.size()])
     refresh()
+
+
+## The squad whose weapon the Weapon button shows in the Shooting phase: the
+## active squad, else the selected squad if it could activate (a target click
+## activates it). Null outside Shooting or without a weapon choice.
+func _weapon_squad() -> SquadState:
+    if _shooting == null or _activation == null or _activation.get_phase() != TurnManager.Phase.SHOOTING:
+        return null
+    var firing := _activation.active_squad
+    if firing == null and _activation.can_activate(_selection.selected_squad) == ActivationController.Result.OK:
+        firing = _selection.selected_squad
+    return firing if firing and _shooting.has_weapon_choice(firing) else null
 
 
 func bind_morale(morale: MoraleController) -> void:
@@ -93,10 +105,12 @@ func refresh() -> void:
     regroup_button.visible = _morale != null and active != null \
         and _morale.can_regroup(active) == MoraleController.RegroupResult.OK
     if weapon_button:
-        weapon_button.visible = active != null and _activation.get_phase() == TurnManager.Phase.SHOOTING \
-            and _shooting.has_weapon_choice(active)
-        if weapon_button.visible:
-            weapon_button.text = "Weapon: %s" % _shooting.get_selected_weapon(active).weapon_name
+        var firing := _weapon_squad()
+        weapon_button.visible = firing != null
+        if firing:
+            weapon_button.text = "Weapon: %s" % _shooting.get_selected_weapon(firing).weapon_name
+            if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
+                weapon_button.text = "Choose weapon: %s" % _shooting.get_selected_weapon(firing).weapon_name
     if active:
         action_button.text = "End activation"
         action_button.disabled = _activation.locked
@@ -123,6 +137,9 @@ func refresh() -> void:
     match result:
         ActivationController.Result.OK:
             hint_label.text = "Activate %s" % selected.data.display_name
+            if _activation.get_phase() == TurnManager.Phase.SHOOTING:
+                hint_label.text = "Right-click a ringed enemy squad to shoot with %s, or Activate then End to hold" \
+                    % selected.data.display_name
         ActivationController.Result.NO_SQUAD:
             hint_label.text = "Select one of your squads"
         ActivationController.Result.WRONG_PLAYER:
