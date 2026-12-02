@@ -1,8 +1,8 @@
 extends Node
 class_name ChargeController
 ## Applies charge declarations in the Charge phase: validates them with
-## ChargeRules, rolls the squad's single D6, moves the models with
-## SquadMover.plan_charge, records a successful charge in the round-long
+## ChargeRules, rolls the squad's single D6, moves the models as ChargePlan
+## (SquadMover.plan_charge) plans for the rolled distance, records a successful charge in the round-long
 ## EngagementTracker, and ends the charging squad's activation. Has no input
 ## or drawing code.
 ##
@@ -19,6 +19,9 @@ class_name ChargeController
 ##     charge is reported and before any Assault eligibility is decided: a pass
 ##     rallies it, a fail destroys it. It tests once per charge that reaches it;
 ##     a pass leaves it no longer Broken, so a later charge does not test it.
+##   - preview() plans the same charge at the maximum distance (Movement + 6)
+##     with the same ChargePlan, for display: it rolls nothing and changes
+##     nothing.
 
 signal charge_resolved(result: ChargeResult)
 signal charge_rejected(charger: SquadState, target: SquadState, result: ChargeRules.Result)
@@ -64,19 +67,13 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     outcome.target = target
     outcome.roll = dice.roll_d6()
     outcome.distance = ChargeRules.charge_distance(charger, outcome.roll)
-    var plan := SquadMover.plan_charge(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
-    var positions := {}
+    var plan := ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
     for model in charger.get_living_models():
-        outcome.paths[model.model_id] = [model.position, plan.position_of(model)]
-        positions[model.model_id] = plan.position_of(model)
-    charger.place_models(positions)
+        outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
+    charger.place_models(plan.positions)
     _check_layout()
-    for model in charger.get_living_models():
-        for enemy in target.get_living_models():
-            if ModelPlacement.models_in_contact(model, enemy):
-                outcome.models_in_contact += 1
-                break
-    outcome.succeeded = outcome.models_in_contact > 0
+    outcome.models_in_contact = plan.models_in_contact()
+    outcome.succeeded = plan.succeeds()
     if outcome.succeeded:
         outcome.engagement = _tracker.record_charge(charger.squad_id, target.squad_id)
         _activation.withdraw(target)
@@ -87,6 +84,27 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     if _activation.is_active_squad(charger):
         _activation.end_activation()
     return result
+
+
+## Whether declare_charge would accept `charger` charging `target` if
+## `charger` were the activated squad. Changes nothing; for checking a target
+## before an implicit activation.
+func check_declaration(charger: SquadState, target: SquadState) -> ChargeRules.Result:
+    return ChargeRules.validate(charger, target, TurnManager.Phase.CHARGE, true, _battle.get_squads(), _tracker)
+
+
+## Reports a refused declaration (charge_rejected) found by check_declaration
+## before any activation, with the same feedback as a refused declare_charge.
+func report_rejection(charger: SquadState, target: SquadState, result: ChargeRules.Result) -> void:
+    charge_rejected.emit(charger, target, result)
+
+
+## The maximum-reach preview of `charger` charging `target`: the ChargePlan
+## for Movement + 6, with every model's path. Rolls no die and changes no
+## state; it is not the charge's result, which depends on the roll.
+func preview(charger: SquadState, target: SquadState) -> ChargePlan:
+    return ChargePlan.compute(charger, target, ChargeRules.max_charge_distance(charger), _battle.get_squads(),
+        terrain, board_size, true)
 
 
 ## Charges must never leave bases overlapping, nor touch a non-target enemy.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.12 |
+| **Version** | 0.13 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -668,6 +668,36 @@ morale test described in [section 7](#7-morale).
 - **Charge reach display:** in the Charge phase the overlay shows the selected
   squad's maximum charge reach (M + 6) and rings each enemy squad it could legally
   declare against.
+- **Charge interaction (interface behaviour, not a rule):**
+  - **Preview, not declaration:** with one of their squads selected, the player
+    right-clicks an enemy squad. If the squad could act (active, or able to
+    activate) and the declaration would be valid, a pending **maximum-reach
+    preview** opens. Nothing is activated, rolled, moved or committed.
+  - **What the preview shows:**
+    - each charging model's path and projected final base. The base is solid
+      where the model would reach base contact with the target, dashed where it
+      would fall short;
+    - a heavy ring on the target;
+    - the maximum distance (M + 6);
+    - how many models would reach contact.
+
+    It is labelled as the maximum reach, not the result.
+  - **Same calculation as the real charge:** the preview is computed by the
+    function that moves models in a real charge (`ChargePlan`, over
+    `SquadMover.plan_charge`), at M + 6 instead of the rolled distance. Model
+    assignments (nearest living target model, fixed at the start), terrain,
+    the board edge, base collisions and the keep-out from non-target enemies
+    therefore all apply.
+  - **Confirmation:** a second right-click on the same target re-checks
+    everything, activates the squad if needed and declares the charge. The
+    D6 is rolled only then, once, and the models move for the rolled distance,
+    which can differ from the preview. Success, failure, commitment and the
+    Assault follow exactly as before.
+  - **Cancelling:** a right-click anywhere else cancels without rolling or
+    spending anything. A change of selection or phase also drops the preview,
+    as do the charger becoming unable to act, the target becoming invalid,
+    either squad leaving or game over. Every refusal, on the first click or
+    on confirmation, and every dropped preview shows the reason.
 
 ## 10. Assault
 
@@ -932,7 +962,9 @@ rules outcomes.
   - right-click on an enemy squad targets it when shooting, charging or declaring
     an Assault target. In the Shooting phase this also activates the selected
     squad if needed, and a target out of reach needs a second right-click to
-    confirm ([section 6](#6-shooting)); a right-click elsewhere cancels.
+    confirm ([section 6](#6-shooting)). In the Charge phase the first right-click
+    shows a maximum-reach preview and the second confirms and rolls
+    ([section 9](#9-charge-and-engagement)). A right-click elsewhere cancels.
 - **Display:**
   - The interface is laid out for a 1280 × 720 design size and scales with the
     window: canvas-items stretching with the "expand" aspect.
@@ -1018,13 +1050,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.2 | Battlefield grid and movement feedback |
 | Refinement 4.3 | Automatic allocation of forced wounds |
 | Refinement 4.4 | Automatic Morale phase |
-| Refinement 4.5 | Shooting: implicit activation and automatic passes (in review, not yet merged) |
+| Refinement 4.5 | Shooting: implicit activation and automatic passes |
+| Refinement 4.6 | Charge: implicit activation and maximum-reach preview (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.5 changes, the suite reported **378 tests,
+**Test suite:** with the Refinement 4.6 changes, the suite reported **388 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.4 on `main` reported 363 tests, 0 failed.
+Refinement 4.5 on `main` reported 378 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1093,3 +1126,4 @@ playable experience is clearly defined.
 | 0.10 | December 2, 2026 | Interface only: an unsaved wound with exactly one legal recipient is allocated automatically; the allocation panel appears only for a real choice. Allocation rules are unchanged. |
 | 0.11 | December 2, 2026 | Morale becomes an automatic procedure phase: ordinary tests are taken without activations, alternating from the priority player, and reported together; then Charge follows. The tests, modifiers and the timing of rally, charged-while-Broken and assault-loss tests are unchanged. |
 | 0.12 | December 2, 2026 | Interface only, Shooting: a right-click on a target activates the selected squad and fires; a target out of reach needs a confirming second click; squads with no useful target pass automatically when their player has nothing else useful. Shooting rules, activation order and counts are unchanged. |
+| 0.13 | December 2, 2026 | Interface only, Charge: a right-click on a target shows a maximum-reach (M + 6) preview of each model's path and projected base, computed by the same function as the real charge; a second right-click activates the squad if needed and declares the charge, rolling the D6 only then. Charge rules are unchanged. |

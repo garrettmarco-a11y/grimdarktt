@@ -4924,6 +4924,8 @@ func test_charge_in_main_scene() -> void:
     main.charge.charge_resolved.connect(func(r): reports.append(HUD.format_charge_result(r)))
     var started := []
     main.engagement.engagement_started.connect(func(_e, squads): started.append(squads.map(func(s): return s.squad_id)))
+    # Refinement 4.6: the first right-click previews, the second confirms.
+    main._on_squad_right_clicked(raider, raider.board_position)
     main._on_squad_right_clicked(raider, raider.board_position)
     _check(not reports.is_empty() and reports[0].begins_with("Line Squad charges Raider Squad\nRolled 6: up to 12"),
         "the HUD's charge report: %s" % [reports])
@@ -4972,6 +4974,8 @@ func test_charge_without_assault_casualties_fights_again_next_round() -> void:
     main.engagement.engagement_resolved.connect(func(outcome: EngagementOutcome):
         for t in outcome.loss_tests:
             loss_tests.append([main.turn_manager.turn_number, t.squad.squad_id, t.passed]))
+    # Refinement 4.6: the first right-click previews, the second confirms.
+    main._on_squad_right_clicked(raider, raider.board_position)
     main._on_squad_right_clicked(raider, raider.board_position)
     _check(main.charge.last_result.succeeded, "the charge succeeds")
     _check_eq(unsaved_by_round.get(1, -1), 0, "round 1: no unsaved wound, so nothing waits for allocation")
@@ -5378,6 +5382,8 @@ func test_engagement_in_main_scene() -> void:
     for i in 2:
         _complete_phase(main.activation, main.battle, main.turn_manager)
     main.activation.activate(line)
+    # Refinement 4.6: the first right-click previews, the second confirms.
+    main._on_squad_right_clicked(raider, raider.board_position)
     main._on_squad_right_clicked(raider, raider.board_position)
     _check(main.charge.last_result.succeeded, "the Line Squad charges home")
     _check_eq(main.turn_manager.current_phase, Phase.ASSAULT, "the Assault procedure runs")
@@ -8957,5 +8963,289 @@ func test_confirmation_refused_with_feedback_when_the_squad_cannot_act() -> void
     _check_eq(main.hud.order_feedback.text, "Line Squad is engaged: it fights in Assault", "and the player is told why")
     _check(not input.has_pending() and started.is_empty() and not main.activation.has_activated(line),
         "the pending shot is gone and nothing was spent")
+    main.queue_free()
+    await process_frame
+
+
+# --- Refinement 4.6: implicit charge activation and charge preview ---
+
+## Legacy main scene in the Charge phase, Player 1 to act, the Raiders moved
+## within charge reach. The charge die is scripted with `charge_rolls`.
+func _charge_main(charge_rolls: Array[int]) -> Node:
+    var main: Node = await _load_main()
+    main.battle.get_squad(&"p2_raider_squad").board_position = Vector2(21.0, 16.0)
+    main.charge.dice = ScriptedDice.new(charge_rolls)
+    main.engagement.dice = DiceRoller.new(11)
+    main.morale.dice = DiceRoller.new(12)
+    main.shooting.dice = ScriptedDice.new([])
+    for i in 2:
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    return main
+
+
+## Everything a preview must leave alone.
+func _charge_state(main: Node) -> Array:
+    var snapshot := []
+    for squad in main.battle.get_squads():
+        for model in squad.get_models():
+            snapshot.append([squad.squad_id, model.model_id, model.position, model.movement_used, model.removed])
+        snapshot.append([squad.squad_id, main.engagements.is_committed(squad.squad_id),
+            main.activation.has_activated(squad), main.activation.is_active_squad(squad), squad.morale_status])
+    snapshot.append([main.turn_manager.state, main.turn_manager.active_player,
+        main.turn_manager.get_remaining_activations(P1), main.turn_manager.get_remaining_activations(P2)])
+    return snapshot
+
+
+func test_charge_target_click_previews_without_rolling_or_changing_state() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "Charge, Player 1 to act")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    _click(_token_pos(main, &"p1_line_squad"))
+    _check(main.selection.selected_squad == line and main.activation.active_squad == null, "selected, not activated")
+    _check(main.movement_overlay.is_showing_charge_reach(), "the reach circles show for the selected squad")
+    var before := _charge_state(main)
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    var plan: ChargePlan = main.charge_input.get_pending_plan()
+    _check(plan != null and main.charge_input.get_pending_target() == raider, "a pending charge preview")
+    _check_eq(main.movement_overlay.get_charge_preview(), plan, "shown on the battlefield")
+    _check(not main.movement_overlay.is_showing_charge_reach(), "in place of the reach circles")
+    _check_eq(main.charge.dice.rolls, [6] as Array[int], "no die rolled")
+    _check(started.is_empty(), "no activation started")
+    _check_eq(_charge_state(main), before, "no position, commitment, activation or morale state changed")
+    var text: String = main.hud.order_feedback.text
+    _check(text.begins_with("Charge preview: Line Squad -> Raider Squad\nMaximum reach (M 6.0 + 6 = 12.0), not the result"),
+        "identified as a maximum-reach preview: %s" % text)
+    _check(text.contains("Right-click the target again to charge (rolls the D6)"), "with how to confirm")
+    # Clicking the preview again repeatedly from scratch never rolls either.
+    for i in 3:
+        main.charge_input.cancel()
+        main.charge_input.target_clicked(raider)
+    _check_eq(main.charge.dice.rolls, [6] as Array[int], "still no die rolled")
+    _check_eq(_charge_state(main), before, "still nothing changed")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_preview_is_the_authoritative_plan_at_maximum_distance() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    main.charge_input.target_clicked(raider)
+    var plan: ChargePlan = main.charge_input.get_pending_plan()
+    _check_eq(plan.distance, ChargeRules.max_charge_distance(line), "planned for M + 6")
+    _check_eq(plan.distance, line.data.profile.movement + 6.0, "= %.1f" % (line.data.profile.movement + 6.0))
+    var mover := SquadMover.plan_charge(line, raider, plan.distance, main.battle.get_squads(), main.terrain, main.game_board.board_size)
+    for model in line.get_living_models():
+        _check(plan.positions[model.model_id] == mover.position_of(model), "%s: SquadMover's own charge position" % model.get_model_name())
+        _check_eq(plan.assignments[model.model_id], ChargeRules.nearest_target_model(model, raider).model_id,
+            "%s pursues its nearest Raider" % model.get_model_name())
+        var path: PackedVector2Array = plan.paths[model.model_id]
+        _check(path[0] == model.position and path[path.size() - 1] == plan.positions[model.model_id], "path from start to end")
+        var travelled := 0.0
+        for i in range(1, path.size()):
+            travelled += path[i - 1].distance_to(path[i])
+        _check(travelled <= plan.distance + 0.01, "path within the maximum distance (%.2f)" % travelled)
+        _check(ModelPlacement.base_on_board(plan.positions[model.model_id], model.get_base_radius(), main.game_board.board_size),
+            "projected base on the board")
+    for model in line.get_living_models():
+        for squad in main.battle.get_squads():
+            for other in squad.get_living_models():
+                if other != model and squad != line:
+                    _check(not ModelPlacement.bases_overlap(plan.positions[model.model_id], model.get_base_radius(),
+                        other.position, other.get_base_radius()), "no projected overlap")
+    var contacting := 0
+    for model in line.get_living_models():
+        for enemy in raider.get_living_models():
+            if ModelPlacement.in_base_contact(plan.positions[model.model_id], model.get_base_radius(), enemy.position, enemy.get_base_radius()):
+                contacting += 1
+                break
+    _check_eq(plan.models_in_contact(), contacting, "models reaching contact counted from the projected positions")
+    _check(plan.succeeds(), "at maximum reach the charge would make contact")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_preview_keeps_off_other_enemies() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    # A second enemy squad stands across the Line Squad's way.
+    var guard := _squad_at(&"p2_guard", P2, [Vector2(16.0, 16.0)])
+    main.battle.add_squad(guard)
+    main.selection.select(line)
+    _check_eq(main.charge_input.target_clicked(raider), ChargeInteraction.Outcome.PREVIEW, "preview")
+    var plan: ChargePlan = main.charge_input.get_pending_plan()
+    for model in line.get_living_models():
+        _check(not ModelPlacement.in_base_contact(plan.positions[model.model_id], model.get_base_radius(),
+            guard.get_leader().position, guard.get_leader().get_base_radius()),
+            "%s never projected into contact with a non-target enemy" % model.get_model_name())
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_confirmation_rolls_once_and_uses_the_rolled_distance() -> void:
+    var main: Node = await _charge_main([1])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    raider.board_position = Vector2(23.0, 16.0)  # within M + 6, beyond M + 1
+    _check(ChargeRules.closest_edge_distance(line, raider) > 7.0 + 0.5, "a 1 cannot reach")
+    var ended := []
+    main.turn_manager.activation_ended.connect(func(player, phase): ended.append([player, phase]))
+    main.selection.select(line)
+    main.charge_input.target_clicked(raider)
+    var preview: ChargePlan = main.charge_input.get_pending_plan()
+    var expected := ChargePlan.compute(line, raider, ChargeRules.charge_distance(line, 1), main.battle.get_squads(),
+        main.terrain, main.game_board.board_size)
+    _check_eq(main.charge_input.target_clicked(raider), ChargeInteraction.Outcome.CHARGED, "the second click confirms")
+    var result: ChargeResult = main.charge.last_result
+    _check_eq([result.roll, result.distance], [1, 7.0], "one D6, rolled on confirmation: M 6 + 1")
+    _check(main.charge.dice.rolls.is_empty(), "exactly one die (the script holds one; a second would fail the test)")
+    var moved_as_rolled := true
+    var differs_from_preview := false
+    for model in line.get_living_models():
+        moved_as_rolled = moved_as_rolled and model.position == expected.positions[model.model_id]
+        differs_from_preview = differs_from_preview or model.position != preview.positions[model.model_id]
+    _check(moved_as_rolled, "models moved as far as the roll allows")
+    _check(differs_from_preview, "not to the preview's maximum-reach positions")
+    _check(not result.succeeded and not main.engagements.is_committed(&"p1_line_squad"), "1 falls short: no contact, no commitment")
+    _check_eq(ended.slice(0, 1), [[P1, Phase.CHARGE]], "the activation is spent")
+    _check(main.charge_input.get_pending_plan() == null and main.movement_overlay.get_charge_preview() == null, "preview gone")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_confirmation_success_commits_as_before() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var started := []
+    main.engagement.engagement_started.connect(func(_e, squads): started.append(squads.map(func(s): return s.squad_id)))
+    main.selection.select(line)
+    main.hud.activation_panel.action_button.pressed.emit()
+    _check(main.activation.is_active_squad(line), "an already active squad previews too")
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    var preview: ChargePlan = main.charge_input.get_pending_plan()
+    _check(preview != null and main.charge.last_result == null, "a preview, nothing rolled")
+    _right_click(_token_pos(main, &"p2_raider_squad"))
+    var result: ChargeResult = main.charge.last_result
+    _check(result != null and result.roll == 6 and result.succeeded, "a 6: the charge makes contact")
+    _check_eq(result.models_in_contact, preview.models_in_contact(), "a 6 is the maximum: as many in contact as previewed")
+    for model in line.get_living_models():
+        _check(result.paths[model.model_id][1] == preview.positions[model.model_id], "a 6 reaches the previewed positions")
+    _check_eq(started, [[&"p1_line_squad", &"p2_raider_squad"]], "commitment and the Assault follow as before")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_preview_cancelled_without_rolling_or_spending() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ChargeInteraction = main.charge_input
+    var board: GameBoard = main.game_board
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    var before := _charge_state(main)
+    main.selection.select(line)
+    input.target_clicked(raider)
+    _right_click(board.global_position + board.units_to_pixels(Vector2(30.0, 4.0)))
+    _check(not input.has_pending() and main.movement_overlay.get_charge_preview() == null, "a right-click on ground cancels")
+    _check_eq(main.hud.order_feedback.text, "Charge cancelled", "and says so")
+    input.target_clicked(raider)
+    _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.CANCELLED, "a click on another squad cancels")
+    input.target_clicked(raider)
+    main.selection.select(raider)
+    _check(not input.has_pending(), "a selection change cancels")
+    main.selection.select(line)
+    input.target_clicked(raider)
+    main.turn_manager.phase_changed.emit(Phase.ASSAULT, main.turn_manager.turn_number)
+    _check(not input.has_pending(), "a phase change cancels")
+    _check_eq(main.charge.dice.rolls, [6] as Array[int], "nothing rolled")
+    _check(started.is_empty() and _charge_state(main) == before, "nothing activated, spent or moved")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_preview_dropped_or_refused_when_no_longer_valid() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ChargeInteraction = main.charge_input
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(line)
+    # The target moves out of reach (no notification): refused on confirmation.
+    input.target_clicked(raider)
+    raider.board_position = Vector2(40.0, 16.0)
+    _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "confirmation re-checks the target")
+    _check_eq(main.hud.order_feedback.text, "Raider Squad is beyond the maximum charge distance", "the reason is shown")
+    _check(not input.has_pending(), "and the preview cleared")
+    raider.board_position = Vector2(21.0, 16.0)
+    # The charger comes into base contact with an enemy (no notification).
+    input.target_clicked(raider)
+    var guard := _squad_at(&"p2_guard", P2, [line.get_living_models()[0].position + Vector2(-1.0, 0.0)])
+    main.battle.add_squad(guard)
+    _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "an engaged charger is refused on confirmation")
+    _check_eq(main.hud.order_feedback.text, "Line Squad is engaged: it fights in Assault", "with the reason")
+    main.battle.remove_squad(&"p2_guard")
+    # The charger loses its activation while the preview is pending.
+    input.target_clicked(raider)
+    _check(input.has_pending(), "pending")
+    main.activation.withdraw(line)
+    _check(not input.has_pending(), "dropped when the charger becomes unavailable")
+    _check(main.hud.order_feedback.text.ends_with("is not the active player's squad"), "with the reason")
+    _check_eq(main.charge.dice.rolls, [6] as Array[int], "no die rolled in any of these")
+    _check(started.is_empty(), "no activation started")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_preview_cleared_when_the_target_is_removed() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    main.charge_input.target_clicked(raider)
+    raider.remove_all_models()
+    main.battle.remove_squad(&"p2_raider_squad")
+    _check(not main.charge_input.has_pending() and main.movement_overlay.get_charge_preview() == null, "cleared")
+    main.queue_free()
+    await process_frame
+
+
+func test_invalid_charge_clicks_are_refused_with_feedback() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ChargeInteraction = main.charge_input
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(raider)
+    _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.REFUSED, "the other player's squad never charges")
+    _check_eq(main.hud.order_feedback.text, "Raider Squad is not the active player's squad", "reason shown")
+    main.selection.select(line)
+    _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.REFUSED, "own squad")
+    _check_eq(main.hud.order_feedback.text, "Cannot charge your own squad", "the usual message")
+    raider.board_position = Vector2(40.0, 16.0)
+    _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "beyond M + 6")
+    _check_eq(main.hud.order_feedback.text, "Raider Squad is beyond the maximum charge distance", "the usual message")
+    line.morale_status = SquadState.MoraleStatus.SHAKEN
+    raider.board_position = Vector2(21.0, 16.0)
+    _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "a Shaken squad cannot charge")
+    _check(not input.has_pending() and started.is_empty() and main.charge.dice.rolls == ([6] as Array[int]),
+        "no preview, activation or roll for any of these")
+    main.queue_free()
+    await process_frame
+
+
+func test_charge_hint_for_a_selected_available_squad() -> void:
+    var main: Node = await _charge_main([6])
+    main.selection.select(main.battle.get_squad(&"p1_line_squad"))
+    _check_eq(main.hud.activation_panel.hint_label.text,
+        "Right-click an enemy squad to preview a charge by Line Squad, or Activate then End to hold", "the Charge hint")
     main.queue_free()
     await process_frame

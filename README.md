@@ -51,7 +51,8 @@ Round 1 begins once all six squads are placed. In play:
 - right-click on an enemy squad shoots it, charges it or names it as an Assault
   target, depending on the phase. In Shooting it also activates your selected
   squad if needed; a target out of reach needs a second right-click to confirm,
-  and a right-click elsewhere cancels;
+  and a right-click elsewhere cancels. In Charge the first right-click shows a
+  maximum-reach preview and the second charges (rolling the D6);
 - a Support Squad's Weapon button chooses which weapon it fires.
 
 ## Running tests
