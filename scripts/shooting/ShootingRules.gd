@@ -159,6 +159,30 @@ static func is_hit(roll: int, quality: int) -> bool:
 ## Resolves hits from every living model in `firing` at `target`, using the
 ## target's squad-wide cover from `terrain` (none if null). Wounds and saves are
 ## rolled separately by DamageRules.
+## How a shot by `firing` at `target` would go, judged model by model exactly
+## as resolve() judges it (range, line of sight, weapon): CAN_FIRE if at least
+## one living model is eligible; OUT_OF_RANGE if none is but at least one is
+## held back only by range; CANNOT_FIRE otherwise (blocked line of sight, no
+## usable ranged weapon). For display only: it decides no order.
+enum ShotOutlook { CAN_FIRE, OUT_OF_RANGE, CANNOT_FIRE }
+
+
+## `weapon_choice` is the squad's chosen weapon, or null for each model's main
+## weapon (as in resolve()).
+static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSight,
+        weapon_choice: WeaponProfile = null) -> ShotOutlook:
+    var targets := target_bases(target)
+    var range_only := false
+    for model in firing.get_living_models():
+        var model_result := evaluate_model(model.get_model_name(), model.get_weapon_for(weapon_choice),
+            firing.get_model_position(model), model.get_base_radius(), targets, los)
+        if model_result.is_eligible():
+            return ShotOutlook.CAN_FIRE
+        if model_result.eligibility == CombatResult.Eligibility.OUT_OF_RANGE:
+            range_only = true
+    return ShotOutlook.OUT_OF_RANGE if range_only else ShotOutlook.CANNOT_FIRE
+
+
 ## `weapon_choice` is the weapon the order names, or null for every model's
 ## main weapon.
 static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,

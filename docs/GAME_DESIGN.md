@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.5 |
+| **Version** | 0.6 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -385,6 +385,18 @@ Non-assault casualties can trigger an ordinary morale test.
   Shooting phase use the same check as an actual order. Each model's
   in-range or out-of-range result, shown in the shot report, comes from the same
   authoritative range calculation.
+- **Target feedback (display only):** each offered target's ring shows whether the
+  shot would actually reach it. The rings never change which orders are accepted:
+  an order at an out-of-range target is still accepted and still spends the
+  activation. Each living firing model is judged as an actual shot judges it,
+  with the squad's selected weapon if it carries it, otherwise its main weapon:
+  - **Full ring:** at least one model can fire at the target (in range, with line
+    of sight).
+  - **Faint dashed ring:** no model can fire, but at least one is held back only
+    by range.
+  - **No ring:** no model can fire for any other reason, such as blocked line of
+    sight or no usable ranged weapon. Friendly, engaged and unseen squads also
+    get no ring, as before.
 - **Refused orders:** an order refused for target reasons (friendly, engaged, not
   visible) does not spend the activation. An accepted order always resolves and
   spends the activation, even if no model can fire.
@@ -814,7 +826,9 @@ rules outcomes.
   Weapon button for a squad that has a choice of weapons. After the game ends it
   shows "Game over", and a New match button appears.
 - **Movement overlay:** shows the selected squad's movement range, its charge reach
-  in the Charge phase, and rings on valid shooting targets in the Shooting phase.
+  in the Charge phase, and rings on valid shooting targets in the Shooting phase:
+  full where the shot would reach, faint and dashed where the target is visible
+  but out of range ([section 6](#6-shooting)).
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
@@ -896,13 +910,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Task 2.5.2 | Objective scoring and victory conditions |
 | GDD v0.3 reconciliation | The rules decisions in version 0.3 (see the revision history) |
 | Task 3.1 | Fixed forces, scenario setup, deployment and new match |
-| Refinement 1 | Sequential wound allocation (in review, not yet merged) |
+| Refinement 1 | Sequential wound allocation |
+| Refinement 2 | Shooting target feedback (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** on December 1, 2026, with the Refinement 1 changes, the suite
-reported **330 tests, 0 failed**, with no script errors; every logged error was
-an expected one. Task 3.1 on `main` reported 325 tests, 0 failed.
+**Test suite:** with the Refinement 2 changes, the suite reported **336 tests,
+0 failed**, with no script errors; every logged error was an expected one.
+Refinement 1 on `main` reported 330 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -964,3 +979,4 @@ playable experience is clearly defined.
 | 0.3 | November 6, 2026 | Rules decisions: Shaken squads cannot charge; a Broken squad that is charged tests at once (pass rallies to Steady with no special restriction, fail destroys it); an engaged Broken squad may attempt its ordinary rally; every Broken engagement participant falls back at Consolidation, and a failed assault-loss test no longer causes immediate fallback; an already-Broken squad on the losing side takes no assault-loss test; the Consolidation contact snapshot is captured before any fallback; shooting range is measured base edge to base edge; invalid terrain prevents the game starting. Distance conventions table added. |
 | 0.4 | December 1, 2026 | Fixed forces (Line, Assault and Support Squads for both players); sergeant +1 Leadership, lost when the sergeant is removed; models may carry several ranged weapons, one fired per shot by player choice; the fixed scenario (terrain, zones, objectives, five rounds), with scrubland as light cover and difficult terrain; deployment before round 1; New match. |
 | 0.5 | December 1, 2026 | Sequential wound allocation: within one damage resolution, a model that has received an unsaved wound takes the following wounds until destroyed; the defender chooses the first model and the next after each one is destroyed; nothing carries over between resolutions. |
+| 0.6 | December 1, 2026 | Shooting target feedback (display only): a full ring where at least one firing model can reach the target, a faint dashed ring where it is visible but out of range, no ring otherwise. Order acceptance is unchanged. |

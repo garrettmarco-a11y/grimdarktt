@@ -7794,3 +7794,135 @@ func test_assault_strikes_use_the_same_allocation_rule() -> void:
     panel.queue_free()
     _free_queue_fixture(f)
     await process_frame
+
+
+# --- Refinement 2: shooting target feedback ---
+
+## Shooting phase with `squads`; `shooter_id` (Player 1) is activated. Line of
+## sight blockers in `blockers` (Rect2s). Free with _free_shooting_fixture.
+func _feedback_fixture(squads: Array, shooter_id: StringName, blockers: Array = []) -> Dictionary:
+    var battle := _battle_of(squads)
+    var tm := TurnManager.new()
+    var activation := ActivationController.new()
+    activation.bind(battle, tm)
+    var shooting := ShootingController.new()
+    shooting.bind(tm, activation, battle)
+    for rect in blockers:
+        shooting.line_of_sight.add_blocker(rect)
+    shooting.dice = ScriptedDice.new([])
+    tm.start_game()
+    var f := {"battle": battle, "tm": tm, "activation": activation, "shooting": shooting}
+    _to_shooting(f)
+    _check(_activate_squad(f, battle.get_squad(shooter_id)), "the shooter activates")
+    return f
+
+
+func _feedback(f: Dictionary, target_id: StringName) -> int:
+    return f.shooting.target_feedback(f.battle.get_squad(&"p1_s"), f.battle.get_squad(target_id))
+
+
+func test_target_feedback_in_range_out_of_range_and_unseen() -> void:
+    var gun := _make_weapon(12.0, 1)
+    var shooter := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO]])
+    var near := _squad_at(&"p2_near", P2, [Vector2(20.0, 10.0)])   # bases 9 apart
+    var far := _squad_at(&"p2_far", P2, [Vector2(30.0, 10.0)])     # bases 19 apart
+    var hidden := _squad_at(&"p2_hidden", P2, [Vector2(10.0, 20.0)])
+    var f := _feedback_fixture([shooter, near, far, hidden], &"p1_s", [Rect2(5.0, 14.0, 10.0, 2.0)])
+    var TF := ShootingController.TargetFeedback
+    _check_eq(_feedback(f, &"p2_near"), TF.IN_RANGE, "visible and in range: the prominent ring")
+    _check_eq(_feedback(f, &"p2_far"), TF.OUT_OF_RANGE, "visible but out of range: the subdued ring")
+    _check(far in f.shooting.valid_targets(shooter), "it is still a legal target")
+    _check_eq(_feedback(f, &"p2_hidden"), TF.NONE, "no line of sight: no ring")
+    _check(hidden not in f.shooting.valid_targets(shooter), "and it is not a legal target")
+    _free_shooting_fixture(f)
+
+
+func test_target_feedback_none_for_friendly_and_engaged_squads() -> void:
+    var shooter := _squad_at(&"p1_s", P1, [Vector2(10.0, 10.0)])
+    var friend := _squad_at(&"p1_f", P1, [Vector2(15.0, 10.0)])
+    var engaged := _squad_at(&"p2_e", P2, [Vector2(20.0, 20.0)])
+    var engager := _squad_at(&"p1_c", P1, [Vector2(21.0, 20.0)])
+    var free := _squad_at(&"p2_free", P2, [Vector2(20.0, 10.0)])
+    var f := _feedback_fixture([shooter, friend, engaged, engager, free], &"p1_s")
+    var TF := ShootingController.TargetFeedback
+    _check_eq(_feedback(f, &"p1_f"), TF.NONE, "a friendly squad gets no ring")
+    _check_eq(_feedback(f, &"p2_e"), TF.NONE, "an engaged enemy gets no ring, though in range and visible")
+    _check_eq(_feedback(f, &"p2_free"), TF.IN_RANGE, "a free enemy does")
+    _check_eq(f.shooting.target_feedback(null, free), TF.NONE, "no shooter, no ring")
+    _free_shooting_fixture(f)
+
+
+func test_target_feedback_with_mixed_model_outcomes() -> void:
+    var gun := _make_weapon(12.0, 1)
+    # A is in range of the target (bases 10 apart); B, 8 further back, is not.
+    var shooter := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO], ["B", gun, Vector2(-8.0, 0.0)]])
+    var target := _squad_at(&"p2_x", P2, [Vector2(21.0, 10.0)])
+    var f := _feedback_fixture([shooter, target], &"p1_s")
+    _check_eq(_feedback(f, &"p2_x"), ShootingController.TargetFeedback.IN_RANGE, "one model able to fire is enough")
+    _free_shooting_fixture(f)
+    # A is in range of X's first model but a wall blocks that line; X's second
+    # model, which A can see, is out of range.
+    var wall := Rect2(15.0, 9.0, 1.0, 2.0)
+    var points := [Vector2(21.0, 10.0), Vector2(21.0, 30.0)]
+    var no_weapon := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO], ["B", null, Vector2(0.0, -6.0)]])
+    f = _feedback_fixture([no_weapon, _squad_at(&"p2_x", P2, points)], &"p1_s", [wall])
+    _check(f.battle.get_squad(&"p2_x") in f.shooting.valid_targets(no_weapon), "a legal target (A sees X's far model)")
+    _check_eq(ShootingRules.shot_outlook(no_weapon, f.battle.get_squad(&"p2_x"), f.shooting.line_of_sight),
+        ShootingRules.ShotOutlook.CANNOT_FIRE, "A's only in-range target is blocked; B has no ranged weapon")
+    _check_eq(_feedback(f, &"p2_x"), ShootingController.TargetFeedback.NONE,
+        "not attributable to range: no ring, not the out-of-range ring")
+    _free_shooting_fixture(f)
+    var far_gunner := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO], ["B", gun, Vector2(-8.0, -6.0)]])
+    f = _feedback_fixture([far_gunner, _squad_at(&"p2_x", P2, points)], &"p1_s", [wall])
+    _check_eq(_feedback(f, &"p2_x"), ShootingController.TargetFeedback.OUT_OF_RANGE,
+        "A blocked, B held back only by range: the out-of-range ring")
+    _free_shooting_fixture(f)
+
+
+func test_target_feedback_follows_the_selected_weapon() -> void:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    var data := scenario.forces[2].create_squad_data()  # Player 1's Support Squad
+    data.squad_id = &"p1_s"
+    var support_state := SquadState.new(data, Vector2(10.0, 16.0))
+    # Bases 27 apart: in reach of the heavy weapon (30), not the support rifle (24).
+    var target := _squad_at(&"p2_x", P2, [Vector2(10.0 + 0.75 + 27.0 + 0.5, 16.0)])
+    var f := _feedback_fixture([support_state, target], &"p1_s")
+    var redraws := []
+    f.shooting.weapon_selected.connect(func(_s, w): redraws.append(w.weapon_name))
+    _check_eq(_feedback(f, &"p2_x"), ShootingController.TargetFeedback.IN_RANGE, "heavy weapon (default): in range")
+    var rifle: WeaponProfile = f.shooting.weapon_options(support_state)[1]
+    f.shooting.select_weapon(support_state, rifle)
+    _check_eq(redraws, ["Support rifle"], "choosing the weapon announces it (the overlay redraws)")
+    _check_eq(_feedback(f, &"p2_x"), ShootingController.TargetFeedback.OUT_OF_RANGE, "support rifle: out of range")
+    _free_shooting_fixture(f)
+
+
+func test_target_feedback_does_not_change_orders() -> void:
+    var gun := _make_weapon(12.0, 1)
+    var shooter := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["A", gun, Vector2.ZERO]])
+    var far := _squad_at(&"p2_far", P2, [Vector2(30.0, 10.0)])
+    var f := _feedback_fixture([shooter, far], &"p1_s")
+    _check_eq(_feedback(f, &"p2_far"), ShootingController.TargetFeedback.OUT_OF_RANGE, "a subdued ring")
+    var shots := []
+    f.shooting.shot_resolved.connect(func(r): shots.append(r.get_total_attacks()))
+    _check_eq(f.shooting.order_shot(shooter, far), ShootingRules.OrderResult.OK, "the order is still accepted")
+    _check_eq(shots, [0], "it resolves with no attack, as before")
+    _check(f.activation.has_activated(shooter), "and still spends the activation")
+    _free_shooting_fixture(f)
+
+
+func test_shooting_rings_in_main_scene() -> void:
+    var main: Node = await _load_main()
+    var tm: TurnManager = main.turn_manager
+    _complete_phase(main.activation, main.battle, tm)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    main.activation.activate(line)
+    var overlay: MovementOverlay = main.movement_overlay
+    _check_eq(overlay.shooting_rings(), {raider: ShootingController.TargetFeedback.IN_RANGE}, "the Raiders in range: full ring")
+    raider.board_position = Vector2(46.0, 16.0)  # beyond every Line Squad weapon, still in sight
+    _check_eq(overlay.shooting_rings(), {raider: ShootingController.TargetFeedback.OUT_OF_RANGE}, "out of range: subdued ring")
+    _check_eq(overlay.shooting_targets(), [raider] as Array[SquadState], "still offered as a target")
+    main.queue_free()
+    await process_frame

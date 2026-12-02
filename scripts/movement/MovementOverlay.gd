@@ -16,7 +16,11 @@ class_name MovementOverlay
 ## In the Shooting phase, while the selected squad is the one activated to
 ## shoot, it rings every model of each enemy squad it may fire at
 ## (`shoot_targets`, i.e. ShootingController.valid_targets): never a friendly
-## squad, nor an enemy squad engaged in combat.
+## squad, nor an enemy squad engaged in combat. The ring's look follows
+## `shoot_feedback` (ShootingController.target_feedback): a full ring where at
+## least one model can actually shoot the target, a faint dashed ring where it
+## is visible but out of range, and none where no model can shoot it for any
+## other reason. The rings are feedback only: they decide no order.
 ##
 ## Must be a direct child of a GameBoard. Reads SquadState; changes nothing.
 
@@ -28,6 +32,8 @@ const CHARGE_COLOR := Color(0.95, 0.45, 0.2, 0.07)
 const CHARGE_EDGE_COLOR := Color(0.95, 0.45, 0.2, 0.55)
 const CHARGE_TARGET_COLOR := Color(0.95, 0.45, 0.2, 0.95)
 const SHOOT_TARGET_COLOR := Color(0.45, 0.8, 1.0, 0.95)
+const SHOOT_OUT_OF_RANGE_COLOR := Color(0.45, 0.8, 1.0, 0.4)
+const OUT_OF_RANGE_DASHES := 12
 ## Seconds a rejected-order marker stays visible.
 const REJECT_DURATION := 1.0
 
@@ -45,6 +51,9 @@ var charge_available := Callable()
 ## Callable(state: SquadState) -> Array[SquadState]: the squads `state` may
 ## shoot at now (empty unless it is activated to shoot). None if unset.
 var shoot_targets := Callable()
+## Callable(state: SquadState, target: SquadState) -> ShootingController.TargetFeedback:
+## how `target`'s ring looks. If unset, every target gets the full ring.
+var shoot_feedback := Callable()
 
 var _squad: SquadState
 var _orders_enabled := true
@@ -108,6 +117,18 @@ func shooting_targets() -> Array[SquadState]:
     return targets
 
 
+## The ring each shooting target gets: target -> ShootingController.TargetFeedback,
+## leaving out targets that get no ring.
+func shooting_rings() -> Dictionary:
+    var rings := {}
+    for target in shooting_targets():
+        var feedback: int = shoot_feedback.call(_squad, target) if shoot_feedback.is_valid() \
+            else ShootingController.TargetFeedback.IN_RANGE
+        if feedback != ShootingController.TargetFeedback.NONE:
+            rings[target] = feedback
+    return rings
+
+
 func is_showing_rejection() -> bool:
     return _reject_time_left > 0.0
 
@@ -151,10 +172,18 @@ func _draw() -> void:
             for model in target.get_living_models():
                 draw_circle(board.units_to_pixels(model.position),
                     (model.get_base_radius() * board.pixels_per_unit) + 4.0, CHARGE_TARGET_COLOR, false, 2.0)
-    for target in shooting_targets():
+    var rings := shooting_rings()
+    for key in rings:
+        var target: SquadState = key
         for model in target.get_living_models():
-            draw_circle(board.units_to_pixels(model.position),
-                (model.get_base_radius() * board.pixels_per_unit) + 4.0, SHOOT_TARGET_COLOR, false, 2.0)
+            var centre := board.units_to_pixels(model.position)
+            var radius := (model.get_base_radius() * board.pixels_per_unit) + 4.0
+            if rings[target] == ShootingController.TargetFeedback.IN_RANGE:
+                draw_circle(centre, radius, SHOOT_TARGET_COLOR, false, 2.0)
+            else:
+                var step := TAU / OUT_OF_RANGE_DASHES
+                for i in OUT_OF_RANGE_DASHES:
+                    draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, SHOOT_OUT_OF_RANGE_COLOR, 1.5)
     if _reject_time_left > 0.0:
         var p := board.units_to_pixels(_reject_point)
         var color := REJECT_COLOR
