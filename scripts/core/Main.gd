@@ -298,9 +298,26 @@ func _may_still_charge(state: SquadState) -> bool:
 
 
 func _on_activation_changed() -> void:
-    var engaged: Array[SquadState] = []
+    var displays := {}
     for state in battle.get_squads():
-        if activation.is_engaged_restricted(state, turn_manager.current_phase):
-            engaged.append(state)
-    squad_layer.show_activation(activation.active_squad, activation.get_activated_squads(), engaged)
+        displays[state] = activation_display_of(state)
+    squad_layer.show_activation_states(displays)
     movement_overlay.queue_redraw()
+
+
+## How `state`'s token shows its availability, from the ActivationController
+## (display only): NEUTRAL outside activation phases; else ACTIVE, READY if it
+## still has an activation it can use, ENGAGED if engagement holds it, SPENT if
+## it has activated, UNAVAILABLE otherwise.
+func activation_display_of(state: SquadState) -> SquadToken.ActivationDisplay:
+    if not activation.is_in_activation_phase():
+        return SquadToken.ActivationDisplay.NEUTRAL
+    if activation.is_active_squad(state):
+        return SquadToken.ActivationDisplay.ACTIVE
+    if activation.is_available(state):
+        return SquadToken.ActivationDisplay.READY
+    if activation.is_engaged_restricted(state, turn_manager.current_phase):
+        return SquadToken.ActivationDisplay.ENGAGED
+    if activation.has_activated(state):
+        return SquadToken.ActivationDisplay.SPENT
+    return SquadToken.ActivationDisplay.UNAVAILABLE

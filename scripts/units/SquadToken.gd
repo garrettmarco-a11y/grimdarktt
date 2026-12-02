@@ -2,8 +2,11 @@
 extends Node2D
 class_name SquadToken
 ## Placeholder view of one squad on the battlefield: one disc per living
-## model at its true base size, the leader ringed, with the squad's selection,
-## activation and morale markers drawn around the leader.
+## model at its true base size, the leader ringed. Selection rings every living
+## model; the activation and morale markers are drawn around the leader.
+## Squads that cannot act in the current activation phase are dimmed; outside
+## activation phases (deployment, Assault, Consolidation, game over) no
+## availability is shown.
 ##
 ## Representation only: it draws the SquadState it is given and keeps no
 ## battlefield data of its own. SquadLayer sets `target_position` (the
@@ -26,8 +29,21 @@ const BROKEN_COLOR := Color(0.95, 0.15, 0.15)
 ## Extra click margin around each base, in pixels.
 const CLICK_MARGIN := 2.0
 
-## Activation display states, pushed in by SquadLayer.
-enum ActivationDisplay { READY, ACTIVE, SPENT, ENGAGED }
+## Activation display states, pushed in by SquadLayer:
+##   READY        available: it still has an activation it can use this phase
+##   ACTIVE       activating now (white ring)
+##   SPENT        unavailable: already activated this phase
+##   ENGAGED      unavailable: held by its engagement (dashed ring)
+##   UNAVAILABLE  unavailable for any other reason (not eligible this phase)
+##   NEUTRAL      no activation phase running: no availability shown
+enum ActivationDisplay { READY, ACTIVE, SPENT, ENGAGED, UNAVAILABLE, NEUTRAL }
+## Displays drawn dimmed: the squad cannot act this phase.
+const UNAVAILABLE_DISPLAYS := [ActivationDisplay.SPENT, ActivationDisplay.ENGAGED, ActivationDisplay.UNAVAILABLE]
+## Selection ring distance outside each base, in pixels: clear of the
+## shooting-target ring (4 px) drawn beneath tokens.
+const SELECTION_MARGIN := 6.5
+## Active and engaged rings around the leader, outside the selection ring.
+const LEADER_RING_MARGIN := 10.5
 
 ## Glide speed toward `target_position`, in pixels per second.
 @export var move_speed := 240.0
@@ -48,7 +64,7 @@ var selected := false:
         selected = value
         queue_redraw()
 ## Display flag only; activation itself is owned by ActivationController.
-var activation_display := ActivationDisplay.READY:
+var activation_display := ActivationDisplay.NEUTRAL:
     set(value):
         activation_display = value
         queue_redraw()
@@ -121,6 +137,22 @@ func get_squad_id() -> StringName:
     return state.squad_id if state else &""
 
 
+## True if drawn dimmed: the squad cannot act in the current phase.
+func is_dimmed() -> bool:
+    return activation_display in UNAVAILABLE_DISPLAYS
+
+
+## Where the selection rings go while selected: [offset, ring radius] per living
+## model (none when not selected). For drawing and tests.
+func selection_highlights() -> Array:
+    var rings := []
+    if not selected:
+        return rings
+    for i in _shown_offsets.size():
+        rings.append([_shown_offsets[i], _radius_of(i) + SELECTION_MARGIN])
+    return rings
+
+
 func get_player() -> int:
     return state.get_player() if state else 0
 
@@ -140,7 +172,7 @@ func _radius_of(i: int) -> float:
 
 func _draw() -> void:
     var color: Color = PLAYER_COLORS.get(get_player(), NEUTRAL_COLOR)
-    if activation_display == ActivationDisplay.SPENT or activation_display == ActivationDisplay.ENGAGED:
+    if is_dimmed():
         color = color.lerp(NEUTRAL_COLOR, 0.6).darkened(0.35)
     for i in _shown_offsets.size():
         var r := _radius_of(i)
@@ -150,15 +182,15 @@ func _draw() -> void:
         return
     var leader := _shown_offsets[0]
     draw_circle(leader, maxf(radius - 4.0, 1.0), color.lightened(0.35), false, 2.0)
+    for ring in selection_highlights():
+        draw_circle(ring[0], ring[1], SELECTION_COLOR, false, 2.0)
     if activation_display == ActivationDisplay.ACTIVE:
-        draw_circle(leader, radius + 9.0, ACTIVE_COLOR, false, 2.0)
+        draw_circle(leader, radius + LEADER_RING_MARGIN, ACTIVE_COLOR, false, 2.0)
     elif activation_display == ActivationDisplay.ENGAGED:
         # Committed to an engagement: unavailable until the Assault phase.
         for i in 8:
             var from := TAU * i / 8.0
-            draw_arc(leader, radius + 9.0, from, from + TAU / 16.0, 4, ENGAGED_COLOR, 2.0)
-    if selected:
-        draw_circle(leader, radius + 5.0, SELECTION_COLOR, false, 3.0)
+            draw_arc(leader, radius + LEADER_RING_MARGIN, from, from + TAU / 16.0, 4, ENGAGED_COLOR, 2.0)
     if morale_status == SquadState.MoraleStatus.SHAKEN:
         draw_arc(leader, radius + 2.0, PI, TAU, 16, SHAKEN_COLOR, 4.0)
     elif morale_status == SquadState.MoraleStatus.BROKEN:
