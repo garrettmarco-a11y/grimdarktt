@@ -414,11 +414,13 @@ func test_board_layout_in_main_scene() -> void:
     var board := main.get_node("GameBoard") as GameBoard
     var banner := main.get_node("HUD/PhaseBanner") as Control
     var board_rect := board.get_global_transform() * board.get_board_rect()
-    var viewport := Rect2(Vector2.ZERO, Vector2(
-        ProjectSettings.get_setting("display/window/size/viewport_width"),
-        ProjectSettings.get_setting("display/window/size/viewport_height")))
-    _check_eq(viewport.size, Vector2(1280, 720), "viewport size unchanged")
-    _check(viewport.encloses(board_rect), "board %s fits the viewport" % board_rect)
+    var design := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
+        ProjectSettings.get_setting("display/window/size/viewport_height"))
+    _check_eq(design, Vector2(1280, 720), "design viewport size unchanged")
+    # With the "expand" stretch aspect the visible area may exceed the design
+    # size (the headless window here is square); the board must fit it.
+    var viewport := main.get_viewport().get_visible_rect()
+    _check(viewport.encloses(board_rect), "board %s fits the visible area %s" % [board_rect, viewport])
     _check(not board_rect.intersects(banner.get_global_rect()), "board clears the phase banner")
     main.queue_free()
     await process_frame
@@ -7924,5 +7926,133 @@ func test_shooting_rings_in_main_scene() -> void:
     raider.board_position = Vector2(46.0, 16.0)  # beyond every Line Squad weapon, still in sight
     _check_eq(overlay.shooting_rings(), {raider: ShootingController.TargetFeedback.OUT_OF_RANGE}, "out of range: subdued ring")
     _check_eq(overlay.shooting_targets(), [raider] as Array[SquadState], "still offered as a target")
+    main.queue_free()
+    await process_frame
+
+
+# --- Refinement 3: double-click activation and display adaptation ---
+
+## Sends a left double-click at `position` in viewport coordinates: the second
+## press of a double-click, as the platform reports it.
+func _double_click(position: Vector2) -> void:
+    var click := InputEventMouseButton.new()
+    click.button_index = MOUSE_BUTTON_LEFT
+    click.position = position
+    click.global_position = position
+    click.pressed = true
+    click.double_click = true
+    root.push_input(click, true)
+    var release := click.duplicate() as InputEventMouseButton
+    release.pressed = false
+    release.double_click = false
+    root.push_input(release, true)
+
+
+func test_double_click_activates_an_eligible_squad() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var token: SquadToken = main.squad_layer.get_token(&"p1_line_squad")
+    _check_eq([main.turn_manager.current_phase, main.activation.get_active_player()], [Phase.MOVEMENT, P1], "Player 1's Movement")
+    _double_click(token.global_position)
+    _check_eq(main.selection.selected_squad, line, "the double-click selects the squad")
+    _check(main.activation.is_active_squad(line), "and activates it")
+    _check_eq(main.hud.activation_panel.active_label.text, "Active: Line Squad", "the panel shows it active")
+    main.queue_free()
+    await process_frame
+
+
+func test_single_click_selects_without_activating() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    _click(main.squad_layer.get_token(&"p1_line_squad").global_position)
+    _check_eq(main.selection.selected_squad, line, "a single click selects")
+    _check_eq(main.activation.active_squad, null, "but activates nothing")
+    _double_click(main.game_board.global_position + Vector2(300.0, 600.0))
+    _check_eq(main.selection.selected_squad, null, "a double-click on empty ground clears the selection, as a click does")
+    _check_eq(main.activation.active_squad, null, "and activates nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_double_click_refuses_ineligible_squads() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var raider_token: SquadToken = main.squad_layer.get_token(&"p2_raider_squad")
+    _double_click(raider_token.global_position)
+    _check_eq(main.selection.selected_squad, raider, "the enemy squad is selected for inspection")
+    _check_eq(main.activation.active_squad, null, "but not activated: it is Player 1's turn")
+    _check_eq(main.hud.activation_panel.hint_label.text, "Not Player 1's squad", "the panel says why")
+    _double_click(main.squad_layer.get_token(&"p1_line_squad").global_position)
+    _check(main.activation.is_active_squad(line), "Player 1 activates the Line Squad")
+    _double_click(raider_token.global_position)
+    _check(main.activation.is_active_squad(line), "a double-click elsewhere during an activation changes nothing")
+    main.activation.end_activation()
+    _check_eq(main.activation.get_active_player(), P2, "Player 2's turn")
+    _double_click(main.squad_layer.get_token(&"p1_line_squad").global_position)
+    _check(main.activation.active_squad == null and main.activation.has_activated(line),
+        "an already activated squad cannot be activated again")
+    main.queue_free()
+    await process_frame
+
+
+func test_double_click_during_deployment_and_after_game_over() -> void:
+    var main: Node = await _fixed_main()
+    main.deployment.place(DEPLOY_POINTS[0])
+    var placed: SquadState = main.battle.get_squad(&"p2_line_squad")
+    _double_click(main.squad_layer.get_token(&"p2_line_squad").global_position)
+    _check_eq(main.activation.active_squad, null, "no activation during deployment")
+    _check(main.deployment.is_deploying() and main.deployment.current_player == P1, "deployment carries on: Player 1 to place")
+    _check_eq(placed.board_position, DEPLOY_POINTS[0], "the placed squad is untouched")
+    main.queue_free()
+    await process_frame
+    main = await _fixed_main(1)
+    _deploy_all(main)
+    var guard := 0
+    while not main.turn_manager.is_game_over() and guard < 40:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(main.turn_manager.is_game_over(), "the one-round game is over")
+    _double_click(main.squad_layer.get_token(&"p1_line_squad").global_position)
+    _check_eq(main.activation.active_squad, null, "no activation after the game ends")
+    _check(main.turn_manager.is_game_over(), "still over")
+    main.queue_free()
+    await process_frame
+
+
+func test_double_click_on_the_interface_does_not_reach_the_battlefield() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    var panel: ActivationPanel = main.hud.activation_panel
+    var over_panel := panel.get_global_rect().position + Vector2(panel.size.x / 2.0, 8.0)
+    _check(not panel.action_button.get_global_rect().has_point(over_panel), "the point is on the panel, not its button")
+    var layer_clicks := []
+    main.squad_layer.squad_double_clicked.connect(func(s): layer_clicks.append(s))
+    main.squad_layer.empty_space_clicked.connect(func(): layer_clicks.append(null))
+    _double_click(over_panel)
+    _check(layer_clicks.is_empty(), "the panel takes the double-click: the battlefield never sees it")
+    _check_eq(main.selection.selected_squad, line, "the selection is unchanged")
+    _check_eq(main.activation.active_squad, null, "nothing is activated")
+    main.queue_free()
+    await process_frame
+
+
+func test_board_stays_centred_in_extra_window_space() -> void:
+    var design := Vector2(1280.0, 720.0)
+    var origin := Vector2(160.0, 64.0)
+    _check_eq(Main.design_size(), design, "the design viewport is 1280 x 720")
+    _check_eq(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items", "everything scales with the window")
+    _check_eq(ProjectSettings.get_setting("display/window/stretch/aspect"), "expand", "other window shapes add space, not black bars")
+    _check_eq(Main.board_origin_for(origin, design, design), origin, "16:9 (1920 x 1080, 2560 x 1440 ...): unchanged")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(1680.0, 720.0)), Vector2(360.0, 64.0), "a wider window: centred horizontally")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(1280.0, 800.0)), Vector2(160.0, 104.0), "a taller (16:10) window: centred vertically")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(1200.0, 700.0)), origin, "never moved up or left of the design position")
+    var main: Node = await _load_main()
+    var visible: Vector2 = main.get_viewport().get_visible_rect().size
+    _check_eq(main.game_board.position, Main.board_origin_for(origin, design, visible),
+        "the main scene places its board by the rule for the visible area %s" % visible)
+    _check_eq([main.game_board.board_size, main.game_board.pixels_per_unit], [Vector2(48.0, 32.0), 20.0],
+        "board units and scale are untouched")
     main.queue_free()
     await process_frame

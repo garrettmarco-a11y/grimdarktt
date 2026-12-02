@@ -2,13 +2,17 @@ extends Node2D
 class_name SquadLayer
 ## Draws the battlefield's squads: keeps one SquadToken per SquadState in a
 ## BattleState, points each token at its state's position, and turns mouse
-## clicks into squad_clicked / empty_space_clicked (left button) and
-## squad_right_clicked / destination_clicked (right button).
+## clicks into squad_clicked / empty_space_clicked (left button, plus
+## squad_double_clicked on a double-click) and squad_right_clicked /
+## destination_clicked (right button). It reads only clicks no interface
+## control has taken (_unhandled_input).
 ##
 ## Must be a direct child of a GameBoard. Knows nothing about turns or phases
 ## and owns no battlefield or selection state.
 
 signal squad_clicked(state: SquadState)
+## A left double-click on a squad's token (after its squad_clicked).
+signal squad_double_clicked(state: SquadState)
 signal empty_space_clicked
 ## A right-click on empty space at `board_point` (board units).
 signal destination_clicked(board_point: Vector2)
@@ -157,6 +161,8 @@ func _unhandled_input(event: InputEvent) -> void:
     var token := token_at(local_point)
     if token:
         squad_clicked.emit(token.state)
+        if click.double_click:
+            squad_double_clicked.emit(token.state)
     else:
         empty_space_clicked.emit()
     get_viewport().set_input_as_handled()
