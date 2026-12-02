@@ -118,6 +118,8 @@ func _ready() -> void:
     shooting.set_terrain(terrain)
     morale.bind(battle, turn_manager, activation, game_board.board_size)
     morale.terrain = terrain
+    # Morale is a procedure phase: its ordinary tests run without activations.
+    turn_manager.register_procedure(TurnManager.Phase.MORALE, morale.resolve_morale_phase)
     engagements.bind(turn_manager)
     activation.engagements = engagements
     charge.name = "ChargeController"

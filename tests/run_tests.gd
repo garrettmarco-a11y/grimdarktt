@@ -230,12 +230,12 @@ func test_phase_order() -> void:
     var tm := _new_game()
     var changes := []
     tm.phase_changed.connect(func(phase, turn): changes.append([phase, turn]))
-    for i in 4:
+    for i in 3:
         _play_phase(tm, 1, 1)
     _check_eq(changes, [
         [Phase.SHOOTING, 1], [Phase.MORALE, 1], [Phase.CHARGE, 1], [Phase.ASSAULT, 1], [Phase.CONSOLIDATION, 1],
         [Phase.MOVEMENT, 2],
-    ], "phase_changed sequence: six phases; Assault and Consolidation (no procedure registered) end at once")
+    ], "phase_changed sequence: six phases; Morale, Assault and Consolidation (no procedure registered) end at once")
     tm.free()
 
 
@@ -258,7 +258,7 @@ func test_priority_set_at_turn_start_and_held_for_turn() -> void:
     var tm := _new_game()
     _check_eq(_play_phase(tm, 1, 3), [P2, P1, P2, P2], "Movement 1 vs 3")
     _check_eq(_play_phase(tm, 3, 1), [P2, P1, P1, P1], "Shooting keeps Player 2 priority")
-    _check_eq(_play_phase(tm, 2, 0), [P1, P1], "Morale: priority holder with no tests is skipped")
+    _check_eq(tm.current_phase, Phase.CHARGE, "Morale is a procedure phase: no activations")
     _check_eq(_play_phase(tm, 4, 2), [P2, P1, P2, P1, P1, P1], "Charge keeps Player 2 priority")
     _check_eq(tm.priority_player, P2, "priority held through the turn")
     _check_eq(tm.turn_number, 2, "turn advanced after Consolidation")
@@ -299,9 +299,9 @@ func test_turn_advances_after_consolidation() -> void:
     var tm := _new_game()
     var turns := []
     tm.turn_started.connect(func(turn): turns.append(turn))
-    for i in 3:
+    for i in 2:
         _play_phase(tm, 1, 2)
-    _check_eq(tm.current_phase, Phase.CHARGE, "Morale no longer ends the turn")
+    _check_eq(tm.current_phase, Phase.CHARGE, "Morale (a procedure, none registered) passes; it does not end the turn")
     _check_eq(tm.turn_number, 1, "turn before Assault and Consolidation")
     _play_phase(tm, 1, 0)
     _check_eq(tm.current_phase, Phase.MOVEMENT, "phase after the Assault and Consolidation procedures")
@@ -825,7 +825,7 @@ func test_no_move_orders_outside_movement_phase() -> void:
     var fixture := _movement_fixture([_make_mover(6.0, Vector2(10.0, 10.0))])
     var state: SquadState = fixture.battle.get_squad(&"mover")
     var tm: TurnManager = fixture.tm
-    for phase in [Phase.SHOOTING, Phase.MORALE, Phase.CHARGE]:
+    for phase in [Phase.SHOOTING, Phase.CHARGE]:  # Morale passes by itself
         _play_phase(tm, 1, 1)
         _check_eq(tm.current_phase, phase, "advanced to %s" % TurnManager.phase_to_string(phase))
         _check_eq(fixture.movement.order_move(state, Vector2(11.0, 10.0)), MovementRules.Result.WRONG_PHASE,
@@ -840,7 +840,7 @@ func test_movement_resets_at_new_turn() -> void:
     var tm: TurnManager = fixture.tm
     fixture.movement.order_move(state, Vector2(16.0, 10.0))
     _check(state.movement_complete, "complete in turn 1")
-    for i in 3:
+    for i in 2:  # Movement, Shooting; Morale passes by itself
         _play_phase(tm, 1, 1)
     _check(state.movement_complete, "no reset during the same turn")
     _check_eq(state.turn_start_position, Vector2(10.0, 10.0), "turn start kept until turn ends")
@@ -931,7 +931,7 @@ func _complete_phase(activation: ActivationController, battle: BattleState, tm: 
             break
         activation.activate(next)
         order.append(next.squad_id)
-        # Some activations end by themselves (e.g. Morale tests).
+        # Some activations end by themselves (e.g. a rally-only activation).
         if activation.is_active_squad(next):
             activation.end_activation()
     return order
@@ -1775,22 +1775,18 @@ func test_morale_eligibility_follows_losses() -> void:
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     tm.start_game()
-    _check(not ActivationController.is_eligible(hurt, Phase.MORALE), "no losses: not eligible for Morale")
+    _check(not hurt.lost_models_since_morale, "no losses: no Morale test due")
     hurt.take_wound(1)
-    _check(ActivationController.is_eligible(hurt, Phase.MORALE), "lost a model: eligible for Morale")
-    _check(not ActivationController.is_eligible(fresh, Phase.MORALE), "untouched squad: not eligible")
+    _check(hurt.lost_models_since_morale, "lost a model: a Morale test is due")
+    _check(not fresh.lost_models_since_morale, "untouched squad: none due")
+    for squad in [hurt, fresh]:
+        _check(not ActivationController.is_eligible(squad, Phase.MORALE), "but no squad activates in Morale (a procedure)")
     for i in 2:
         _complete_phase(activation, battle, tm)
-    _check(hurt.lost_models_since_morale, "flag kept through the turn until Morale")
-    _check_eq(tm.current_phase, Phase.MORALE, "Morale phase held for the eligible squad")
-    _check_eq(tm.get_remaining_activations(P1), 1, "one Morale activation for Player 1")
-    _check_eq(tm.get_remaining_activations(P2), 0, "none for Player 2")
-    _check_eq(activation.activate(fresh), ActivationController.Result.WRONG_PLAYER, "only Player 1 acts")
-    activation.activate(hurt)
-    _check(hurt.lost_models_since_morale, "flag kept during its Morale activation")
-    activation.end_activation()
-    _check(not hurt.lost_models_since_morale, "flag cleared once its Morale opportunity is resolved")
-    _check_eq([tm.current_phase, tm.turn_number], [Phase.MOVEMENT, 2], "Morale ends; nothing charges, so the round ends")
+    # No MoraleController here: Morale has no procedure, so it passes at once
+    # and the flag stays until a test is taken.
+    _check_eq([tm.current_phase, tm.turn_number], [Phase.MOVEMENT, 2], "Morale passes; nothing charges, so the round ends")
+    _check(hurt.lost_models_since_morale, "the flag is only ever cleared by a Morale test")
     tm.free()
     activation.free()
 
@@ -1918,27 +1914,11 @@ func test_morale_flags_persist_until_each_squads_morale_activation() -> void:
     _check_eq(tm.current_phase, Phase.SHOOTING, "in Shooting")
     _check(hurt_p1.lost_models_since_morale, "flag survives ending Movement activations, including its own")
     hurt_p2.take_wound(1)
-    _complete_phase(activation, f.battle, tm)
-    _check_eq(tm.current_phase, Phase.MORALE, "Morale phase held for the flagged squads")
+    var shooting_order := _complete_phase(activation, f.battle, tm)
+    _check_eq(shooting_order.size(), 3, "every squad activated in Shooting")
     _check(hurt_p1.lost_models_since_morale and hurt_p2.lost_models_since_morale,
-        "both flags survive Shooting activations")
-    _check_eq([tm.get_remaining_activations(P1), tm.get_remaining_activations(P2)], [1, 1],
-        "one Morale activation each; the unflagged squad gets none")
-    _check_eq(activation.activate(fresh_p2), ActivationController.Result.NOT_ELIGIBLE, "unflagged squad not eligible")
-    # Player 2 has more squads, so holds priority this turn and acts first.
-    _check_eq(activation.get_active_player(), P2, "Player 2 has priority in Morale")
-    _check_eq(activation.activate(hurt_p1), ActivationController.Result.WRONG_PLAYER, "p1_a waits for its turn")
-    _check_eq(activation.activate(hurt_p2), ActivationController.Result.OK, "p2_b takes its Morale activation")
-    _check(hurt_p2.lost_models_since_morale, "p2_b flag kept while its Morale activation is open")
-    activation.end_activation()
-    _check(not hurt_p2.lost_models_since_morale, "p2_b cleared after its own Morale activation")
-    _check(hurt_p1.lost_models_since_morale, "p1_a still flagged: another squad's activation does not clear it")
-    _check_eq(tm.current_phase, Phase.MORALE, "Morale continues for p1_a")
-    _check_eq(activation.activate(hurt_p1), ActivationController.Result.OK, "p1_a takes its Morale activation")
-    _check(hurt_p1.lost_models_since_morale, "p1_a flag kept while its Morale activation is open")
-    activation.end_activation()
-    _check(not hurt_p1.lost_models_since_morale, "p1_a cleared after its own Morale activation")
-    _check_eq([tm.current_phase, tm.turn_number], [Phase.MOVEMENT, 2], "Morale ends only after both Morale opportunities; nothing charges, so the round ends")
+        "both flags survive Shooting activations (the clearing is the Morale test's alone)")
+    _check(not fresh_p2.lost_models_since_morale, "the unflagged squad stays unflagged")
     _free_battle_fixture(f)
 
 
@@ -2303,6 +2283,7 @@ func _morale_fixture(squads: Array, morale_rolls: Array[int] = []) -> Dictionary
     var morale := MoraleController.new()
     morale.bind(battle, tm, activation, Vector2(48.0, 32.0))
     morale.dice = ScriptedDice.new(morale_rolls)
+    tm.register_procedure(TurnManager.Phase.MORALE, morale.resolve_morale_phase)
     tm.start_game()
     return {"battle": battle, "tm": tm, "activation": activation, "movement": movement,
         "shooting": shooting, "morale": morale}
@@ -2382,15 +2363,11 @@ func test_ordinary_morale_phase() -> void:
     lucky.take_wound(2)
     var tested := []
     f.morale.morale_tested.connect(func(r): tested.append(r.squad.squad_id))
-    _advance_to(f, Phase.MORALE, 1)
-    _check_eq(f.tm.current_phase, Phase.MORALE, "Morale phase")
-    _check_eq([f.tm.get_remaining_activations(P1), f.tm.get_remaining_activations(P2)], [1, 1], "only flagged squads")
-    _check_eq(f.activation.get_active_player(), P2, "Player 2 has priority (more squads)")
-    _check_eq(f.activation.activate(lucky), ActivationController.Result.OK, "p2_lucky activates")
-    _check_eq(f.activation.active_squad, null, "activation ended by itself after the test")
+    _advance_to(f, Phase.SHOOTING, 1)
+    _check_eq(f.tm.priority_player, P2, "Player 2 has priority (more squads)")
+    _complete_phase(f.activation, f.battle, f.tm)  # Morale follows by itself
     _check_eq(lucky.morale_status, SquadState.MoraleStatus.STEADY, "pass: no status change")
     _check(not lucky.lost_models_since_morale, "loss flag cleared")
-    _check_eq(f.activation.activate(hurt), ActivationController.Result.OK, "p1_hurt activates")
     _check_eq(hurt.morale_status, SquadState.MoraleStatus.SHAKEN, "fail: Shaken")
     _check(not hurt.lost_models_since_morale, "loss flag cleared")
     _check_eq(tested, [&"p2_lucky", &"p1_hurt"], "one test each, despite three casualties")
@@ -2406,11 +2383,13 @@ func test_broken_squad_skips_ordinary_test() -> void:
     broken.morale_status = SquadState.MoraleStatus.BROKEN
     broken.rally_attempted_this_turn = true
     broken.take_wound(2)
-    _advance_to(f, Phase.MORALE, 1)
-    _check_eq(f.activation.activate(broken), ActivationController.Result.OK, "Broken squad's Morale activation")
+    var phase_results := []
+    f.morale.morale_phase_resolved.connect(func(rs): phase_results.append(rs.size()))
+    _advance_to(f, Phase.MOVEMENT, 2)
+    _check_eq(phase_results, [0], "the Morale phase ran with no test")
     _check_eq(broken.morale_status, SquadState.MoraleStatus.BROKEN, "still Broken; no ordinary test")
     _check(not broken.lost_models_since_morale, "loss flag still cleared")
-    _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2], "activation ended by itself; nothing charges, so the round ends")
+    _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2], "nothing charges, so the round ends")
     _free_morale_fixture(f)
 
 
@@ -4296,12 +4275,13 @@ func test_six_phase_round_names_and_kinds() -> void:
     _check_eq(TurnManager.Phase.values().map(func(p): return TurnManager.phase_to_string(p)),
         ["Movement", "Shooting", "Morale", "Charge", "Assault", "Consolidation"], "six phases in order")
     _check_eq(TurnManager.LAST_PHASE, Phase.CONSOLIDATION, "the round ends after Consolidation")
+    _check(TurnManager.is_procedure_phase(Phase.MORALE), "Morale is a procedure phase")
     _check(TurnManager.is_procedure_phase(Phase.ASSAULT), "Assault is a procedure phase")
     _check(TurnManager.is_procedure_phase(Phase.CONSOLIDATION), "Consolidation is a procedure phase")
     var tm := TurnManager.new()
     _check(tm.is_procedure(Phase.ASSAULT), "Assault is a procedure phase whether or not a procedure is registered")
     tm.free()
-    for phase in [Phase.MOVEMENT, Phase.SHOOTING, Phase.MORALE, Phase.CHARGE]:
+    for phase in [Phase.MOVEMENT, Phase.SHOOTING, Phase.CHARGE]:
         _check(not TurnManager.is_procedure_phase(phase), "%s is activation-driven" % TurnManager.phase_to_string(phase))
 
 
@@ -4309,7 +4289,7 @@ func test_procedure_phase_waits_for_its_procedure() -> void:
     var tm := _new_game()
     var calls := []
     tm.register_procedure(Phase.CONSOLIDATION, func(): calls.append(tm.current_phase))
-    for i in 4:
+    for i in 3:
         _play_phase(tm, 1, 1)
     _check_eq(calls, [Phase.CONSOLIDATION], "the registered procedure starts when Consolidation begins")
     _check_eq(tm.current_phase, Phase.CONSOLIDATION, "and the phase waits for it")
@@ -4333,7 +4313,7 @@ func test_procedure_may_complete_synchronously() -> void:
     tm.register_procedure(Phase.CONSOLIDATION, func(): tm.complete_procedure_phase(Phase.CONSOLIDATION))
     var started := []
     tm.phase_started.connect(func(phase, _t, _p): started.append(phase))
-    for i in 4:
+    for i in 3:
         _play_phase(tm, 1, 1)
     _check(Phase.CONSOLIDATION in started, "Consolidation started")
     _check_eq([tm.current_phase, tm.turn_number], [Phase.MOVEMENT, 2], "a procedure finishing at once ends the round")
@@ -4390,7 +4370,7 @@ func test_melee_casualties_do_not_set_morale_flag() -> void:
         _check_eq(target.get_model_count(), 2, "the casualty is applied (%s)" % ("melee" if melee else "shooting"))
         _check_eq(target.lost_models_since_morale, not melee,
             "%s casualty %s the ordinary Morale flag" % ["melee" if melee else "shooting", "leaves unset" if melee else "sets"])
-        _check_eq(ActivationController.is_eligible(target, Phase.MORALE), not melee, "and Morale eligibility follows")
+        _check(not ActivationController.is_eligible(target, Phase.MORALE), "Morale is never an activation")
         tm.free()
         activation.free()
 
@@ -4401,8 +4381,7 @@ func test_shaken_after_shooting_then_broken_after_assault_loss() -> void:
     # Morale test: 6+5 = 11 fails Ld 7; assault-loss test: 6+6 = 12 fails.
     var f := _morale_fixture([squad, enemy], [6, 5, 6, 6])
     squad.take_wound(0)  # a shooting casualty
-    _advance_to(f, Phase.MORALE, 1)
-    f.activation.activate(squad)
+    _advance_to(f, Phase.CHARGE, 1)  # the Morale phase tests it on the way
     _check_eq(squad.morale_status, SquadState.MoraleStatus.SHAKEN, "ordinary Morale test after shooting: Shaken")
     _check(not squad.lost_models_since_morale, "that test used up the loss")
     squad.take_wound(1, false)  # a melee casualty later in the round
@@ -5920,7 +5899,8 @@ class UnregisteredConsolidation extends ConsolidationController:
 
 func test_required_procedures_are_checked() -> void:
     var tm := TurnManager.new()
-    _check_eq(tm.missing_procedures(), [Phase.ASSAULT, Phase.CONSOLIDATION], "a bare TurnManager has neither procedure")
+    _check_eq(tm.missing_procedures(), [Phase.MORALE, Phase.ASSAULT, Phase.CONSOLIDATION], "a bare TurnManager has none")
+    tm.register_procedure(Phase.MORALE, func(): pass)
     tm.register_procedure(Phase.ASSAULT, func(): pass)
     _check_eq(Main.required_procedure_errors(tm),
         PackedStringArray(["Game setup incomplete: no procedure registered for the Consolidation phase"]), "the missing one is named")
@@ -5932,7 +5912,7 @@ func test_required_procedures_are_checked() -> void:
     _check_eq(bare.turn_number, 1, "isolated TurnManagers still start without procedures (test setups)")
     bare.free()
     var main: Node = await _load_main()
-    _check(main.procedure_errors.is_empty() and main.turn_manager.turn_number == 1, "the real game registers both and starts")
+    _check(main.procedure_errors.is_empty() and main.turn_manager.turn_number == 1, "the real game registers all three and starts")
     main.queue_free()
     await process_frame
     var broken: Node = _legacy_main()
@@ -8125,11 +8105,15 @@ func test_availability_follows_activations_and_phases() -> void:
     _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
     _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.READY, AD.READY],
         "a new phase: both available again")
+    var morale_displays := []
+    main.turn_manager.phase_started.connect(func(phase, _t, _p):
+        if phase == Phase.MORALE:
+            morale_displays.append([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")]))
     raider.lost_models_since_morale = true
+    main.morale.dice = ScriptedDice.new([1, 1])
     _complete_phase(main.activation, main.battle, main.turn_manager)
-    _check_eq(main.turn_manager.current_phase, Phase.MORALE, "Morale")
-    _check_eq([_display(main, &"p1_line_squad"), _display(main, &"p2_raider_squad")], [AD.UNAVAILABLE, AD.READY],
-        "Morale: only the squad that must test is available")
+    _check_eq(morale_displays, [[AD.NEUTRAL, AD.NEUTRAL]], "Morale: a procedure, so no squad shown as available")
+    _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "Morale resolved itself: Charge")
     main.queue_free()
     await process_frame
 
@@ -8434,5 +8418,138 @@ func test_allocation_panel_only_for_genuine_choices() -> void:
     main.casualties.enqueue(strikes)
     _check_eq(shown[0], 1, "the panel never opens for a forced wound")
     _check(raider.is_destroyed() and main.battle.get_squad(&"p2_raider_squad") == null, "the last Raider falls")
+    main.queue_free()
+    await process_frame
+
+
+# --- Refinement 4.4: automatic Morale phase ---
+
+func test_morale_phase_tests_every_flagged_squad_automatically() -> void:
+    # Player 2 has three squads to Player 1's two, so holds priority.
+    var a := _squad(&"p1_a", P1, Vector2(5.0, 5.0), 4)
+    var b := _squad(&"p1_b", P1, Vector2(5.0, 20.0), 4)
+    var x := _squad(&"p2_x", P2, Vector2(40.0, 5.0), 4)
+    var y := _squad(&"p2_y", P2, Vector2(40.0, 15.0), 4)
+    var z := _squad(&"p2_z", P2, Vector2(40.0, 25.0), 4)
+    # x: 1+1=2 passes; a: 6+6=12 fails; b: 3+4=7 passes (Ld 7).
+    var f := _morale_fixture([a, b, x, y, z], [1, 1, 6, 6, 3, 4])
+    for squad in [b, a, x]:
+        squad.take_wound(3)
+    var log := {"tested": [], "phase": [], "batches": [], "activations": [], "phases": []}
+    f.morale.morale_tested.connect(func(r): log.tested.append([r.squad.squad_id, f.tm.current_phase]))
+    f.morale.morale_phase_resolved.connect(func(rs):
+        log.batches.append(rs)
+        log.phase.append([f.tm.current_phase, f.tm.state, a.lost_models_since_morale]))
+    f.tm.activation_started.connect(func(_p, phase): log.activations.append(phase))
+    f.tm.phase_ended.connect(func(phase, _t): log.phases.append(phase))
+    _advance_to(f, Phase.SHOOTING, 1)
+    _check_eq(f.tm.priority_player, P2, "Player 2 has priority")
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq(log.batches.size(), 1, "one Morale phase report")
+    var results: Array = log.batches[0] if log.batches.size() == 1 else []
+    _check_eq(results.map(func(r): return r.squad.squad_id), [&"p2_x", &"p1_a", &"p1_b"],
+        "priority player first, alternating; Player 2 then has none left, so Player 1's next follows in battle order")
+    _check(results.all(func(r): return r.kind == MoraleResult.Kind.ORDINARY), "all ordinary tests")
+    _check_eq(log.tested.map(func(t): return t[1]), [Phase.MORALE, Phase.MORALE, Phase.MORALE], "taken in the Morale phase")
+    _check_eq(results.map(func(r): return [r.dice[0], r.dice[1], r.total, r.leadership, r.passed]),
+        [[1, 1, 2, 7, true], [6, 6, 12, 7, false], [3, 4, 7, 7, true]], "the dice, Leadership and outcome of each")
+    _check_eq([x.morale_status, a.morale_status, b.morale_status],
+        [SquadState.MoraleStatus.STEADY, SquadState.MoraleStatus.SHAKEN, SquadState.MoraleStatus.STEADY],
+        "a pass changes nothing; a fail makes the squad Shaken")
+    _check_eq(results.map(func(r): return r.status_after), [SquadState.MoraleStatus.STEADY,
+        SquadState.MoraleStatus.SHAKEN, SquadState.MoraleStatus.STEADY], "and the results record it")
+    _check(not y.lost_models_since_morale and not z.lost_models_since_morale and log.tested.size() == 3,
+        "squads without losses are not tested; each flagged squad exactly once")
+    _check([a, b, x].all(func(s): return not s.lost_models_since_morale), "every tested squad's flag cleared")
+    _check_eq(log.phase, [[Phase.MORALE, TurnManager.State.PROCEDURE_IN_PROGRESS, false]],
+        "reported during the Morale procedure, after the flags cleared")
+    _check(f.morale.dice.rolls.is_empty(), "two dice per test, no more")
+    _check(Phase.MORALE not in log.activations, "no squad activation in Morale")
+    var m: int = log.phases.find(Phase.MORALE)
+    _check_eq(log.phases.slice(m, m + 2), [Phase.MORALE, Phase.CHARGE], "Morale ends, then Charge, without input")
+    _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2], "nothing charges, so the round ends")
+    _free_morale_fixture(f)
+
+
+func test_morale_phase_uses_the_below_half_modifier() -> void:
+    var hurt := _squad(&"p1_hurt", P1, Vector2(5.0, 5.0), 4)
+    var other := _squad(&"p2_o", P2, Vector2(40.0, 5.0), 1)
+    # 3+4 = 7: passes Ld 7, but fails the below-half Ld 6.
+    var f := _morale_fixture([hurt, other], [3, 4])
+    for id in [0, 1, 2]:
+        hurt.take_wound(id)
+    var results := []
+    f.morale.morale_phase_resolved.connect(func(rs): results.append_array(rs))
+    _advance_to(f, Phase.MOVEMENT, 2)
+    _check_eq(results.size(), 1, "one test")
+    var r: MoraleResult = results[0] if results.size() == 1 else MoraleResult.new()
+    _check_eq([r.below_half, r.base_leadership, r.leadership, r.total, r.passed], [true, 7, 6, 7, false],
+        "below half strength: Ld 7 - 1 = 6, and 7 fails")
+    _check_eq(hurt.morale_status, SquadState.MoraleStatus.SHAKEN, "Shaken")
+    _free_morale_fixture(f)
+
+
+func test_empty_morale_phase_passes_without_input() -> void:
+    var a := _squad(&"p1_a", P1, Vector2(5.0, 5.0), 2)
+    var x := _squad(&"p2_x", P2, Vector2(40.0, 5.0), 2)
+    var f := _morale_fixture([a, x], [])
+    var batches := []
+    f.morale.morale_phase_resolved.connect(func(rs): batches.append(rs.size()))
+    _advance_to(f, Phase.MOVEMENT, 2)
+    _check_eq(batches, [0], "the Morale phase ran, with no tests (no dice: ScriptedDice is empty)")
+    _check_eq(f.tm.turn_number, 2, "and the round went on")
+    _free_morale_fixture(f)
+
+
+func test_rally_stays_in_movement_not_in_the_morale_batch() -> void:
+    var broken := _squad(&"p1_b", P1, Vector2(20.0, 16.0), 4)
+    var other := _squad(&"p2_o", P2, Vector2(40.0, 5.0), 1)
+    # Rally in Movement: 6+6 fails, falls back; still Broken, so no ordinary test.
+    var f := _morale_fixture([broken, other], [6, 6])
+    broken.morale_status = SquadState.MoraleStatus.BROKEN
+    broken.take_wound(3)
+    var tests := []
+    f.morale.morale_tested.connect(func(r): tests.append([r.kind, f.tm.current_phase]))
+    var batches := []
+    f.morale.morale_phase_resolved.connect(func(rs): batches.append(rs.size()))
+    _check_eq(f.activation.activate(broken), ActivationController.Result.OK, "Movement activation")
+    _check_eq(tests, [[MoraleResult.Kind.RALLY, Phase.MOVEMENT]], "the rally test is taken at Movement activation")
+    _advance_to(f, Phase.MOVEMENT, 2)
+    _check_eq(batches, [0], "the Morale batch does not retest the Broken squad")
+    _check(not broken.lost_models_since_morale, "its loss flag still clears in Morale")
+    _check_eq(tests.size(), 1, "no other test")
+    _free_morale_fixture(f)
+
+
+func test_morale_phase_report_in_main_scene() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    line.take_wound(3)
+    line.take_wound(2)
+    line.take_wound(1)  # one model left of four: below half strength
+    raider.take_wound(2)
+    var during := []
+    main.turn_manager.phase_started.connect(func(phase, _t, _p):
+        if phase == Phase.MORALE:
+            during.append([main.activation.can_activate(line), main.activation.can_activate(raider),
+                main.hud.activation_panel.action_button.disabled]))
+    var p: int = main.turn_manager.priority_player
+    var first := line if p == P1 else raider
+    # The priority player's squad tests first: it rolls 2+3; the other 5+6.
+    main.morale.dice = ScriptedDice.new([2, 3, 5, 6])
+    _complete_phase(main.activation, main.battle, main.turn_manager)  # Movement
+    _complete_phase(main.activation, main.battle, main.turn_manager)  # Shooting, then Morale
+    _check_eq(during, [[ActivationController.Result.NOT_IN_PHASE, ActivationController.Result.NOT_IN_PHASE, true]],
+        "in Morale no squad can be activated, and the panel offers nothing to press")
+    var ld_line := "Ld %d (%d, -1 below half)" % [line.data.profile.leadership - 1, line.data.profile.leadership]
+    var ld_raider := "Ld %d" % raider.data.profile.leadership
+    var line_text := "Line Squad (Player 1): %s vs %s - %s" % ["2+3=5" if first == line else "5+6=11", ld_line,
+        "Passed, Steady" if first == line else "Failed, Shaken"]
+    var raider_text := "Raider Squad (Player 2): %s vs %s - %s" % ["2+3=5" if first == raider else "5+6=11", ld_raider,
+        "Passed, Steady" if first == raider else "Failed, Shaken"]
+    var expected := "Morale phase:\n" + ("\n".join([line_text, raider_text]) if first == line else "\n".join([raider_text, line_text]))
+    _check_eq(main.hud.order_feedback.text, expected, "every ordinary test, with its dice, Leadership and outcome")
+    _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "then Charge")
     main.queue_free()
     await process_frame

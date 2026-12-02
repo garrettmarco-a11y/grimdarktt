@@ -5,7 +5,7 @@ class_name TurnManager
 ## Each game round (turn) runs six phases in order: Movement, Shooting, Morale,
 ## Charge, Assault, Consolidation. The turn ends after Consolidation.
 ##
-## Activation phases (Movement, Shooting, Morale, Charge):
+## Activation phases (Movement, Shooting, Charge):
 ##   begin_phase(p1_count, p2_count) -> caller supplies eligible squad activations
 ##   start_activation() / end_activation(), repeated until both players reach 0
 ##   the phase then ends and the manager waits for the next begin_phase() call.
@@ -19,16 +19,16 @@ class_name TurnManager
 ## kind of phase can end the other early.
 ##
 ## Rules (approved by the project lead):
-##   - The round is Movement, Shooting, Morale, Charge (alternating squad
-##     activations), then Assault and Consolidation (procedure phases). The
-##     turn ends after Consolidation.
+##   - The round is Movement, Shooting (alternating squad activations), Morale
+##     (a procedure phase), Charge (squad activations), then Assault and
+##     Consolidation (procedure phases). The turn ends after Consolidation.
 ##   - Priority is set once per game turn, at the start of the Movement phase:
 ##     the player with more activations gets it, a tie keeps the previous
 ##     priority. It then holds for every later phase of the turn (procedures
 ##     use it too, e.g. to order Assault declarations).
 ##   - Eligible activation counts are supplied by the caller at each phase start;
 ##     the manager does not decide which squads are eligible.
-##   - Within every activation phase (Movement, Shooting, Morale, Charge),
+##   - Within every activation phase (Movement, Shooting, Charge),
 ##     activations alternate starting with the priority player; a player with
 ##     0 remaining activations is skipped.
 ##   - A squad lost mid-phase is removed with remove_squad_activation(). The
@@ -58,7 +58,7 @@ enum Phase { MOVEMENT, SHOOTING, MORALE, CHARGE, ASSAULT, CONSOLIDATION }
 enum State { NOT_STARTED, AWAITING_PHASE_START, IN_PHASE, ACTIVATION_IN_PROGRESS, PROCEDURE_IN_PROGRESS, GAME_OVER }
 
 ## Phases resolved by a procedure rather than by squad activations.
-const PROCEDURE_PHASES: Array[Phase] = [Phase.ASSAULT, Phase.CONSOLIDATION]
+const PROCEDURE_PHASES: Array[Phase] = [Phase.MORALE, Phase.ASSAULT, Phase.CONSOLIDATION]
 ## The last phase of a game round.
 const LAST_PHASE := Phase.CONSOLIDATION
 

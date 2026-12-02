@@ -6,9 +6,12 @@ class_name MoraleController
 ## and activations end through the ActivationController. Has no input or
 ## drawing code.
 ##
-##   - Morale phase: a squad flagged with losses takes one ordinary test when
-##     activated (failure: Shaken; a Broken squad skips it), then its
-##     activation ends by itself, clearing the flag as before.
+##   - Morale phase (a procedure phase: resolve_morale_phase): every squad
+##     flagged with losses when the phase begins takes one ordinary test, with
+##     no activation (failure: Shaken; a Broken squad skips it), and its flag
+##     clears. Tests alternate between the players starting with the priority
+##     player, each player's squads in battle order. The results are published
+##     together (morale_phase_resolved), then the phase completes.
 ##   - A Broken squad tests to rally at its first activation of each turn. A
 ##     pass clears Broken and allows half movement; a fail falls back its full
 ##     Movement and ends the activation. Either way it may not shoot or initiate
@@ -26,6 +29,9 @@ class_name MoraleController
 ##     assault for the rest of the turn.
 
 signal morale_tested(result: MoraleResult)
+## Every ordinary test of a Morale phase, in the order taken (possibly none).
+## Emitted once per Morale phase, before the phase completes.
+signal morale_phase_resolved(results: Array[MoraleResult])
 signal regrouped(state: SquadState)
 
 enum RegroupResult { OK, NO_SQUAD, NOT_ACTIVATED, WRONG_PHASE, NOT_SHAKEN }
@@ -126,6 +132,58 @@ func fall_back(state: SquadState) -> MoraleResult:
     return result
 
 
+## The Morale phase procedure (Main registers it with the TurnManager): runs
+## every ordinary test due (run_ordinary_tests), publishes them, then completes
+## the phase.
+func resolve_morale_phase() -> void:
+    var results := run_ordinary_tests()
+    morale_phase_resolved.emit(results)
+    if _turn_manager.state == TurnManager.State.PROCEDURE_IN_PROGRESS \
+            and _turn_manager.current_phase == TurnManager.Phase.MORALE:
+        _turn_manager.complete_procedure_phase(TurnManager.Phase.MORALE)
+
+
+## The squads due an ordinary Morale test now (lost models since their last
+## one), in test order: alternating between the players, starting with the
+## priority player, each player's squads in battle order; when one player has
+## none left, the other's follow.
+func ordinary_test_order() -> Array[SquadState]:
+    var queues := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
+    for state in _battle.get_squads():
+        if state.lost_models_since_morale and queues.has(state.get_player()):
+            queues[state.get_player()].append(state)
+    var first := _turn_manager.priority_player
+    if not queues.has(first):
+        first = TurnManager.PLAYER_ONE
+    var second := TurnManager.PLAYER_TWO if first == TurnManager.PLAYER_ONE else TurnManager.PLAYER_ONE
+    var order: Array[SquadState] = []
+    var i := 0
+    while i < queues[first].size() or i < queues[second].size():
+        if i < queues[first].size():
+            order.append(queues[first][i])
+        if i < queues[second].size():
+            order.append(queues[second][i])
+        i += 1
+    return order
+
+
+## Takes the ordinary test of every squad due one, captured before any test
+## (ordinary_test_order), each exactly once, and clears its loss flag. Returns
+## the tests taken; a Broken squad takes none (its flag still clears).
+func run_ordinary_tests() -> Array[MoraleResult]:
+    var results: Array[MoraleResult] = []
+    for state in ordinary_test_order():
+        if state.morale_status != SquadState.MoraleStatus.BROKEN:
+            var result := _test(state, MoraleResult.Kind.ORDINARY)
+            if not result.passed:
+                state.morale_status = SquadState.MoraleStatus.SHAKEN
+                result.status_after = state.morale_status
+            results.append(result)
+            morale_tested.emit(result)
+        state.clear_morale_losses()
+    return results
+
+
 func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_squads():
         state.morale_restricted_this_turn = false
@@ -135,18 +193,6 @@ func _on_turn_started(_turn: int) -> void:
 func _on_squad_activated(state: SquadState) -> void:
     if state.morale_status == SquadState.MoraleStatus.BROKEN and not state.rally_attempted_this_turn:
         _rally(state)
-    elif _turn_manager.current_phase == TurnManager.Phase.MORALE:
-        _ordinary_test(state)
-
-
-func _ordinary_test(state: SquadState) -> void:
-    if state.morale_status != SquadState.MoraleStatus.BROKEN:
-        var result := _test(state, MoraleResult.Kind.ORDINARY)
-        if not result.passed:
-            state.morale_status = SquadState.MoraleStatus.SHAKEN
-            result.status_after = state.morale_status
-        morale_tested.emit(result)
-    _activation.end_activation()
 
 
 func _rally(state: SquadState) -> void:
