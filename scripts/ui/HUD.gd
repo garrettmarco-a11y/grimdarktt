@@ -178,19 +178,55 @@ func _on_pending_shot_changed(firing: SquadState, target: SquadState) -> void:
 
 func _on_shot_activation_refused(firing: SquadState, result: ActivationController.Result) -> void:
     order_feedback.modulate = Color(1.0, 0.45, 0.4)
+    order_feedback.text = activation_refusal_text(firing, result, "shoot")
+
+
+## Why `squad` cannot `verb` ("shoot", "charge") now, from its activation
+## refusal: the same wording for every battlefield-first order.
+static func activation_refusal_text(squad: SquadState, result: ActivationController.Result, verb: String) -> String:
     match result:
         ActivationController.Result.WRONG_PLAYER:
-            order_feedback.text = "%s is not the active player's squad" % firing.data.display_name
+            return "%s is not the active player's squad" % squad.data.display_name
         ActivationController.Result.ALREADY_ACTIVATED:
-            order_feedback.text = "%s has already acted this phase" % firing.data.display_name
+            return "%s has already acted this phase" % squad.data.display_name
         ActivationController.Result.ENGAGED:
-            order_feedback.text = "%s is engaged: it fights in Assault" % firing.data.display_name
+            return "%s is engaged: it fights in Assault" % squad.data.display_name
         ActivationController.Result.ACTIVATION_IN_PROGRESS:
-            order_feedback.text = "Another squad is activated: end its activation first"
+            return "Another squad is activated: end its activation first"
         ActivationController.Result.NOT_ELIGIBLE:
-            order_feedback.text = "%s can no longer act this phase" % firing.data.display_name
-        _:
-            order_feedback.text = "%s cannot shoot now" % firing.data.display_name
+            return "%s can no longer act this phase" % squad.data.display_name
+    return "%s cannot %s now" % [squad.data.display_name, verb]
+
+
+## Feedback for a click on an enemy squad in the Charge phase.
+func bind_charge_input(input: ChargeInteraction) -> void:
+    input.preview_changed.connect(_on_charge_preview_changed)
+    input.activation_refused.connect(func(charger: SquadState, result: ActivationController.Result) -> void:
+        order_feedback.modulate = Color(1.0, 0.45, 0.4)
+        order_feedback.text = activation_refusal_text(charger, result, "charge"))
+
+
+func _on_charge_preview_changed(charger: SquadState, target: SquadState, plan: ChargePlan) -> void:
+    order_feedback.modulate = Color(1.0, 0.85, 0.5)
+    if plan == null:
+        order_feedback.text = "Charge cancelled"
+        return
+    order_feedback.text = format_charge_preview(charger, target, plan)
+
+
+## The preview's text: what it shows and that it is not a result.
+static func format_charge_preview(charger: SquadState, target: SquadState, plan: ChargePlan) -> String:
+    var lines := PackedStringArray()
+    lines.append("Charge preview: %s -> %s" % [charger.data.display_name, target.data.display_name])
+    lines.append("Maximum reach (M %.1f + 6 = %.1f), not the result: the D6 decides" % [
+        MovementRules.allowance_for(charger.data), plan.distance])
+    var total := plan.positions.size()
+    if plan.succeeds():
+        lines.append("At most %d of %d models would reach base contact" % [plan.models_in_contact(), total])
+    else:
+        lines.append("No model would reach base contact, even with a 6")
+    lines.append("Right-click the target again to charge (rolls the D6); right-click elsewhere to cancel")
+    return "\n".join(lines)
 
 
 func _on_squad_auto_passed(state: SquadState) -> void:

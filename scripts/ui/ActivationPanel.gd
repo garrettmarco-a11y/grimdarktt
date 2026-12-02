@@ -140,6 +140,9 @@ func refresh() -> void:
             if _activation.get_phase() == TurnManager.Phase.SHOOTING:
                 hint_label.text = "Right-click a ringed enemy squad to shoot with %s, or Activate then End to hold" \
                     % selected.data.display_name
+            elif _activation.get_phase() == TurnManager.Phase.CHARGE:
+                hint_label.text = "Right-click an enemy squad to preview a charge by %s, or Activate then End to hold" \
+                    % selected.data.display_name
         ActivationController.Result.NO_SQUAD:
             hint_label.text = "Select one of your squads"
         ActivationController.Result.WRONG_PLAYER:

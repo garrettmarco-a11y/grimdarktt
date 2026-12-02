@@ -42,6 +42,9 @@ var casualties := CasualtyAllocator.new()
 ## What a click on an enemy squad means in the Shooting phase (implicit
 ## activation, out-of-range confirmation).
 var shooting_input := ShootingInteraction.new()
+## What a click on an enemy squad means in the Charge phase (implicit
+## activation, maximum-reach preview, confirmation).
+var charge_input := ChargeInteraction.new()
 ## Round-long engagement commitments, reset at the start of every round.
 var engagements := EngagementTracker.new()
 ## Charge-phase declarations and charge movement.
@@ -134,6 +137,9 @@ func _ready() -> void:
     charge.bind(turn_manager, activation, battle, engagements, game_board.board_size)
     charge.terrain = terrain
     charge.morale = morale
+    charge_input.name = "ChargeInteraction"
+    add_child(charge_input)
+    charge_input.bind(turn_manager, activation, charge, selection, battle, engagements)
     engagement.name = "EngagementController"
     add_child(engagement)
     engagement.bind(turn_manager, battle, engagements, casualties)
@@ -156,6 +162,7 @@ func _ready() -> void:
     hud.bind_casualties(casualties)
     hud.bind_morale(morale)
     hud.bind_charge(charge)
+    hud.bind_charge_input(charge_input)
     hud.bind_engagements(engagement)
     hud.bind_consolidation(consolidation)
     hud.bind_objective_scoring(objective_scoring, round_limit)
@@ -180,6 +187,7 @@ func _ready() -> void:
     movement_overlay.move_available = movement.can_order_move
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
     shooting_input.pending_changed.connect(movement_overlay.show_pending_shot)
+    charge_input.preview_changed.connect(movement_overlay.show_charge_preview)
     turn_manager.phase_changed.connect(_on_phase_changed)
     activation.activation_changed.connect(_on_activation_changed)
     # Assault and Consolidation are required procedure phases: never start a
@@ -261,8 +269,11 @@ func _on_destination_clicked(board_point: Vector2) -> void:
     if deployment.is_deploying():
         deployment.place(board_point)
         return
-    if turn_manager.current_phase in [TurnManager.Phase.CHARGE, TurnManager.Phase.ASSAULT]:
-        return  # charges and target declarations name an enemy squad, not a point
+    if turn_manager.current_phase == TurnManager.Phase.CHARGE:
+        charge_input.cancel()  # a right-click on open ground cancels a charge preview
+        return  # charges name an enemy squad, not a point
+    if turn_manager.current_phase == TurnManager.Phase.ASSAULT:
+        return  # target declarations name an enemy squad, not a point
     if turn_manager.current_phase == TurnManager.Phase.SHOOTING and shooting_input.has_pending():
         shooting_input.cancel()  # a right-click on open ground cancels a pending shot
         return
@@ -280,7 +291,8 @@ func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
             # The selected squad fires, activating first if need be.
             shooting_input.target_clicked(target)
         TurnManager.Phase.CHARGE:
-            charge.declare_charge(activation.active_squad, target)
+            # Previews the selected squad's charge; a second click confirms.
+            charge_input.target_clicked(target)
         TurnManager.Phase.ASSAULT:
             # A right-click names the declaring squad's target.
             engagement.declare_target(engagement.get_declaring_squad(), target)

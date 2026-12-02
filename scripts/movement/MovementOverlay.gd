@@ -37,6 +37,11 @@ const CHARGE_TARGET_COLOR := Color(0.95, 0.45, 0.2, 0.95)
 const SHOOT_TARGET_COLOR := Color(0.45, 0.8, 1.0, 0.95)
 const SHOOT_OUT_OF_RANGE_COLOR := Color(0.45, 0.8, 1.0, 0.4)
 const OUT_OF_RANGE_DASHES := 12
+## A charge preview (maximum reach): each model's path, its projected base
+## (solid where it would reach base contact), and a heavy ring on the target.
+const PREVIEW_PATH_COLOR := Color(0.95, 0.45, 0.2, 0.8)
+const PREVIEW_REACH_COLOR := Color(1.0, 0.6, 0.25, 1.0)
+const PREVIEW_SHORT_COLOR := Color(0.95, 0.45, 0.2, 0.45)
 ## A shot awaiting confirmation: a heavy solid ring, in the target colour,
 ## outside the target ring (distinct from the gold selection rings).
 const PENDING_SHOT_COLOR := Color(0.45, 0.8, 1.0, 1.0)
@@ -68,6 +73,10 @@ var move_available := Callable()
 var _squad: SquadState
 ## The target of a shot awaiting confirmation (ShootingInteraction), or null.
 var _pending_shot: SquadState
+## The charge preview on show (ChargeInteraction): charger, target and plan.
+var _preview_charger: SquadState
+var _preview_target: SquadState
+var _preview_plan: ChargePlan
 var _orders_enabled := true
 var _reject_point := Vector2.ZERO
 var _reject_time_left := 0.0
@@ -95,6 +104,19 @@ func get_pending_shot() -> SquadState:
     return _pending_shot
 
 
+## Shows `plan`, the maximum-reach preview of `charger` charging `target`
+## (all null: none). Display only.
+func show_charge_preview(charger: SquadState, target: SquadState, plan: ChargePlan) -> void:
+    _preview_charger = charger
+    _preview_target = target
+    _preview_plan = plan
+    queue_redraw()
+
+
+func get_charge_preview() -> ChargePlan:
+    return _preview_plan
+
+
 ## Range guidance is only drawn while move orders can be given.
 func set_orders_enabled(enabled: bool) -> void:
     _orders_enabled = enabled
@@ -111,8 +133,8 @@ func show_rejected(board_point: Vector2) -> void:
 
 ## True if the selected squad's maximum charge reach is being shown.
 func is_showing_charge_reach() -> bool:
-    if phase != TurnManager.Phase.CHARGE or _squad == null or battle == null:
-        return false
+    if phase != TurnManager.Phase.CHARGE or _squad == null or battle == null or _preview_plan != null:
+        return false  # a charge preview replaces the reach circles while it is shown
     if not ChargeRules.can_declare_any(_squad, battle.get_squads(), engagements):
         return false
     return not charge_available.is_valid() or charge_available.call(_squad)
@@ -213,6 +235,8 @@ func _draw() -> void:
                 var step := TAU / OUT_OF_RANGE_DASHES
                 for i in OUT_OF_RANGE_DASHES:
                     draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, SHOOT_OUT_OF_RANGE_COLOR, 1.5)
+    if _preview_plan and phase == TurnManager.Phase.CHARGE:
+        _draw_charge_preview(board)
     if _pending_shot and phase == TurnManager.Phase.SHOOTING:
         for model in _pending_shot.get_living_models():
             draw_circle(board.units_to_pixels(model.position),
@@ -223,3 +247,26 @@ func _draw() -> void:
         color.a = _reject_time_left / REJECT_DURATION
         draw_line(p + Vector2(-8, -8), p + Vector2(8, 8), color, 3.0)
         draw_line(p + Vector2(-8, 8), p + Vector2(8, -8), color, 3.0)
+
+
+func _draw_charge_preview(board: GameBoard) -> void:
+    for model in _preview_target.get_living_models():
+        draw_circle(board.units_to_pixels(model.position),
+            (model.get_base_radius() * board.pixels_per_unit) + PENDING_SHOT_MARGIN, CHARGE_TARGET_COLOR, false, 3.0)
+    for model in _preview_charger.get_living_models():
+        if not _preview_plan.positions.has(model.model_id):
+            continue
+        var path: PackedVector2Array = _preview_plan.paths.get(model.model_id, PackedVector2Array())
+        var points := PackedVector2Array()
+        for point in path:
+            points.append(board.units_to_pixels(point))
+        if points.size() >= 2:
+            draw_polyline(points, PREVIEW_PATH_COLOR, 2.0)
+        var end := board.units_to_pixels(_preview_plan.positions[model.model_id])
+        var radius := model.get_base_radius() * board.pixels_per_unit
+        if _preview_plan.contacting.has(model.model_id):
+            draw_circle(end, radius, PREVIEW_REACH_COLOR, false, 2.5)
+        else:
+            var step := TAU / OUT_OF_RANGE_DASHES
+            for i in OUT_OF_RANGE_DASHES:
+                draw_arc(end, radius, i * step, (i + 0.5) * step, 4, PREVIEW_SHORT_COLOR, 2.0)
