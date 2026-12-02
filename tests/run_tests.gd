@@ -8688,6 +8688,8 @@ func test_pending_shot_cancelled_by_other_target_phase_or_invalid_target() -> vo
     var anchor: ModelState = raider.get_living_models()[0]
     main.battle.add_squad(_squad_at(&"p1_guard", P1, [anchor.position + Vector2(-1.0, 0.0)]))
     _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "an engaged target cannot be confirmed")
+    _check_eq(main.hud.order_feedback.text, "Raider Squad is engaged in combat: it cannot be shot at",
+        "the refusal is reported, not silent")
     _check(main.activation.active_squad == null and not main.activation.has_activated(line), "and nothing was spent")
     main.battle.remove_squad(&"p1_guard")
     # A destroyed target clears the pending shot.
@@ -8884,3 +8886,76 @@ func test_pending_shot_ring_is_distinct() -> void:
     _check(MovementOverlay.PENDING_SHOT_COLOR != SquadToken.SELECTION_COLOR, "not the selection colour")
     _check(MovementOverlay.PENDING_SHOT_COLOR != MovementOverlay.SHOOT_OUT_OF_RANGE_COLOR, "not the faint out-of-range ring")
     _check(MovementOverlay.PENDING_SHOT_MARGIN > 4.0 + 2.0, "drawn outside the ordinary target ring")
+
+
+func test_pending_shot_dropped_when_the_firing_squad_becomes_unavailable() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    var resolved := []
+    main.shooting.shot_resolved.connect(func(r): resolved.append(r))
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    main.selection.select(line)
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending")
+    # The Line Squad loses its waiting activation (as when it becomes
+    # restricted mid-phase): an activation-state change.
+    _check(main.activation.withdraw(line), "withdrawn")
+    _check(not input.has_pending() and main.movement_overlay.get_pending_shot() == null, "the pending shot is dropped")
+    # That was Player 1's only Shooting activation, so the turn passed to
+    # Player 2: the authoritative reason is now the wrong player.
+    _check_eq(main.activation.get_active_player(), P2, "Player 2 to act")
+    _check_eq(main.hud.order_feedback.text, "Line Squad is not the active player's squad", "and the player is told why")
+    _check(started.is_empty() and resolved.is_empty() and not main.activation.has_activated(line),
+        "no activation was started or spent, and nothing fired")
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "a fresh click is refused too")
+    _check_eq(input.last_activation_refusal, ActivationController.Result.WRONG_PLAYER, "for the same reason")
+    _check(started.is_empty() and resolved.is_empty(), "still nothing spent")
+    main.queue_free()
+    await process_frame
+
+
+func test_pending_shot_dropped_when_another_squad_activates() -> void:
+    var main: Node = await _fixed_main()
+    _deploy_all(main)
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
+    var p: int = main.activation.get_active_player()
+    var line: SquadState = main.battle.get_squad(&"p%d_line_squad" % p)
+    var assault: SquadState = main.battle.get_squad(&"p%d_assault_squad" % p)
+    var enemy: SquadState = main.battle.get_squad(&"p%d_line_squad" % (3 - p))
+    var input: ShootingInteraction = main.shooting_input
+    main.selection.select(line)
+    _check_eq(input.target_clicked(enemy), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending (out of range)")
+    _check_eq(main.activation.activate(assault), ActivationController.Result.OK, "another squad of the player activates")
+    _check(not input.has_pending(), "the pending shot is dropped")
+    _check_eq(main.hud.order_feedback.text, "Another squad is activated: end its activation first", "with the reason")
+    _check(not main.activation.has_activated(line) and not main.activation.is_active_squad(line), "the Line Squad spent nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_confirmation_refused_with_feedback_when_the_squad_cannot_act() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var input: ShootingInteraction = main.shooting_input
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    main.selection.select(line)
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending")
+    # An enemy model comes into base contact with the Line Squad without any
+    # activation-state notification: the pending shot survives to the confirm.
+    var anchor: ModelState = line.get_living_models()[0]
+    main.battle.add_squad(_squad_at(&"p2_guard", P2, [anchor.position + Vector2(-1.0, 0.0)]))
+    _check(input.has_pending(), "still pending")
+    _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "the confirmation re-checks and refuses")
+    _check_eq(input.last_activation_refusal, ActivationController.Result.ENGAGED, "the squad is now engaged")
+    _check_eq(main.hud.order_feedback.text, "Line Squad is engaged: it fights in Assault", "and the player is told why")
+    _check(not input.has_pending() and started.is_empty() and not main.activation.has_activated(line),
+        "the pending shot is gone and nothing was spent")
+    main.queue_free()
+    await process_frame

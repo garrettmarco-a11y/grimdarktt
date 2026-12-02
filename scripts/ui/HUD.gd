@@ -187,6 +187,8 @@ func _on_shot_activation_refused(firing: SquadState, result: ActivationControlle
             order_feedback.text = "%s is engaged: it fights in Assault" % firing.data.display_name
         ActivationController.Result.ACTIVATION_IN_PROGRESS:
             order_feedback.text = "Another squad is activated: end its activation first"
+        ActivationController.Result.NOT_ELIGIBLE:
+            order_feedback.text = "%s can no longer act this phase" % firing.data.display_name
         _:
             order_feedback.text = "%s cannot shoot now" % firing.data.display_name
 

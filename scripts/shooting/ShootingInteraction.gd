@@ -28,6 +28,10 @@ class_name ShootingInteraction
 ## activation state changes so the firing squad can no longer act, when either
 ## squad leaves the battlefield, or when the game ends. A pending target that
 ## has become invalid is never fired at.
+## Every refusal is reported, on the first click and on confirmation alike:
+## activation refusals through activation_refused, target refusals through the
+## ShootingController's usual shot_rejected. A pending shot dropped because its
+## squad can no longer act reports why (activation_refused) after the cancel.
 
 signal pending_changed(firing: SquadState, target: SquadState)
 ## A click was refused because `firing` cannot act now (an
@@ -101,16 +105,7 @@ func target_clicked(target: SquadState) -> Outcome:
         return _fire(firing, pending_target)
     if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
         return Outcome.REFUSED
-    if firing == null or _shooting.is_allocation_pending():
-        _shooting.order_shot(firing, target)  # refused, and reported, as before
-        return Outcome.REFUSED
-    if not _can_act(firing):
-        last_activation_refusal = _activation.can_activate(firing)
-        activation_refused.emit(firing, last_activation_refusal)
-        return Outcome.REFUSED
-    var check := _shooting.check_order(firing, target)
-    if check != ShootingRules.OrderResult.OK:
-        _shooting.report_rejection(firing, target, check)
+    if _refuse_if_blocked(firing, target):
         return Outcome.REFUSED
     if not _activation.is_active_squad(firing) and _shooting.has_weapon_choice(firing) \
             and not _shooting.has_chosen_weapon(firing):
@@ -125,18 +120,40 @@ func target_clicked(target: SquadState) -> Outcome:
 
 
 ## Activates `firing` if needed and orders the shot, re-checking everything
-## first: a target that has become invalid is not fired at.
+## first: a target that has become invalid is not fired at, and the reason is
+## reported as on a first click.
 func _fire(firing: SquadState, target: SquadState) -> Outcome:
-    if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.SHOOTING \
-            or firing == null or target == null or _shooting.is_allocation_pending() \
-            or _shooting.check_order(firing, target) != ShootingRules.OrderResult.OK or not _can_act(firing):
+    if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
+        return Outcome.REFUSED  # a pending shot never outlives these: both cancel it
+    if _refuse_if_blocked(firing, target):
         return Outcome.REFUSED
     if not _activation.is_active_squad(firing):
         last_activation_refusal = _activation.activate(firing)
         if last_activation_refusal != ActivationController.Result.OK:
+            activation_refused.emit(firing, last_activation_refusal)
             return Outcome.REFUSED
     var result := _shooting.order_shot(firing, target)
     return Outcome.FIRED if result == ShootingRules.OrderResult.OK else Outcome.REFUSED
+
+
+## Runs the authoritative checks for `firing` shooting `target` now and, if
+## one refuses, reports it through the usual feedback and returns true:
+## nothing to fire with or wounds pending (order_shot's own rejection), the
+## squad unable to act (activation_refused), or the target refused
+## (check_order, reported as shot_rejected). Changes no game state.
+func _refuse_if_blocked(firing: SquadState, target: SquadState) -> bool:
+    if firing == null or _shooting.is_allocation_pending():
+        _shooting.order_shot(firing, target)  # refused, and reported, as before
+        return true
+    if not _can_act(firing):
+        last_activation_refusal = _activation.can_activate(firing)
+        activation_refused.emit(firing, last_activation_refusal)
+        return true
+    var check := _shooting.check_order(firing, target)
+    if check != ShootingRules.OrderResult.OK:
+        _shooting.report_rejection(firing, target, check)
+        return true
+    return false
 
 
 ## The squad is active, or could activate now.
@@ -152,4 +169,7 @@ func _on_squad_removed(state: SquadState) -> void:
 
 func _on_activation_changed() -> void:
     if _pending_firing and not _can_act(_pending_firing):
+        var firing := _pending_firing
         cancel()
+        last_activation_refusal = _activation.can_activate(firing)
+        activation_refused.emit(firing, last_activation_refusal)

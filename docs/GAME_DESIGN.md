@@ -422,7 +422,10 @@ Non-assault casualties can trigger an ordinary morale test.
     - either squad leaves the battlefield;
     - the game ends.
 
-    A pending target that has become invalid is never fired at.
+    A pending target that has become invalid is never fired at. Every refusal,
+    on the first click or on confirmation, and every pending shot dropped
+    because its squad can no longer act, shows the reason: the usual order
+    message for a target, or why the squad cannot act.
   - **Weapon choice:** a squad with a real choice of weapons must have its
     weapon chosen (with the Weapon button, now also offered for a selected
     squad before it activates) before a target click fires it. The click
@@ -1019,7 +1022,7 @@ The following milestones have been merged into `main` (the last row is in review
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.5 changes, the suite reported **375 tests,
+**Test suite:** with the Refinement 4.5 changes, the suite reported **378 tests,
 0 failed**, with no script errors; every logged error was an expected one.
 Refinement 4.4 on `main` reported 363 tests, 0 failed.
 
