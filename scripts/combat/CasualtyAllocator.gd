@@ -18,8 +18,18 @@ class_name CasualtyAllocator
 ## A strike whose target was already destroyed by an earlier strike in the
 ## queue, or that has no unsaved wounds, needs no allocation: its wounds are
 ## recorded as wasted and the queue moves on.
+##
+## Forced wounds are allocated automatically (a UI convenience, not a rule):
+## whenever exactly one living model may legally take the next unsaved wound
+## (DamageRules.validate_allocation), the wound goes to it through the same
+## path as a defender's choice. `allocation_required` is emitted only when the
+## defender has a real choice (two or more eligible models). This never
+## crosses a damage resolution: each attack, and each queued strike, starts
+## afresh, so its first wound is the defender's choice whenever more than one
+## model is alive.
 
-## The defender must allocate `wounds_left` more unsaved wounds for `result`.
+## The defender must choose where the next of `wounds_left` unsaved wounds for
+## `result` goes: emitted only when two or more models may legally take it.
 signal allocation_required(result: CombatResult, wounds_left: int)
 ## The attack is fully resolved; emitted before the attacker's activation ends.
 signal resolved(result: CombatResult)
@@ -73,7 +83,7 @@ func enqueue(results: Array[CombatResult]) -> bool:
     for i in _queued_all.size():
         _queued_all[i].strike_index = i + 1
         _queued_all[i].strike_count = _queued_all.size()
-    _advance_queue()
+    _continue()
     return true
 
 
@@ -81,6 +91,18 @@ func enqueue(results: Array[CombatResult]) -> bool:
 ## `model_id` now (DamageRules.validate_allocation).
 func can_allocate(model_id: int) -> bool:
     return DamageRules.validate_allocation(_pending, model_id, _wounds_left) == DamageRules.AllocationResult.OK
+
+
+## Ids of the living models that may legally take the next pending unsaved
+## wound (DamageRules.validate_allocation); empty when nothing is pending.
+func get_eligible_model_ids() -> Array[int]:
+    var ids: Array[int] = []
+    if _pending == null:
+        return ids
+    for model in _pending.target_squad.get_living_models():
+        if can_allocate(model.model_id):
+            ids.append(model.model_id)
+    return ids
 
 
 func get_pending_result() -> CombatResult:
@@ -92,25 +114,56 @@ func get_wounds_left() -> int:
 
 
 ## Starts allocation for `result`, whose wounds and saves are already rolled.
-## With nothing to allocate the attack is finished at once.
+## With nothing to allocate the attack is finished at once; forced wounds are
+## allocated at once (see the header).
 func begin(result: CombatResult) -> void:
     _wounds_left = result.get_unsaved_wounds()
     if _wounds_left > 0 and result.target_squad.get_model_count() > 0:
         _pending = result
         _activation.locked = true
-        allocation_required.emit(result, _wounds_left)
+        _continue()
     else:
         _wounds_left = 0
         _finish(result)
 
 
 ## The defender allocates one pending unsaved wound to model `model_id` of the
-## target squad.
+## target squad. Any wounds that then have only one legal recipient follow
+## automatically, before the next choice (if any) is asked for.
 func allocate_wound(model_id: int) -> DamageRules.AllocationResult:
-    var target := _pending.target_squad if _pending else null
     var result := DamageRules.validate_allocation(_pending, model_id, _wounds_left)
     if result != DamageRules.AllocationResult.OK:
         return result
+    if not _apply_wound(model_id):
+        _continue()
+    return result
+
+
+## Drives allocation until the defender has a real choice or nothing is left:
+## allocates every forced wound, starts each queued strike in turn, and asks
+## (allocation_required) only when two or more models are eligible.
+## Iterative; it returns at once after finishing a single attack, whose
+## `resolved` listeners may already have started something new.
+func _continue() -> void:
+    while true:
+        if _pending == null:
+            if not _queue_active or not _start_next_strike():
+                return
+            continue
+        var eligible := get_eligible_model_ids()
+        if eligible.size() != 1:
+            allocation_required.emit(_pending, _wounds_left)
+            return
+        if _apply_wound(eligible[0]):
+            return
+
+
+## Gives the next pending wound to `model_id` (already validated): records it,
+## applies the damage, and completes the attack or strike when no wounds are
+## left. Returns true when that ended a single attack (or the whole queue), so
+## the caller must stop.
+func _apply_wound(model_id: int) -> bool:
+    var target := _pending.target_squad
     var allocation := CombatResult.Allocation.new()
     allocation.model_id = model_id
     allocation.model_name = target.get_model(model_id).get_model_name()
@@ -124,31 +177,34 @@ func allocate_wound(model_id: int) -> DamageRules.AllocationResult:
         _pending.wasted_wounds = _wounds_left
         _wounds_left = 0
     if _wounds_left > 0:
-        allocation_required.emit(_pending, _wounds_left)
-    else:
-        var outcome := _pending
-        _pending = null
-        if _queue_active:
-            _finish_strike(outcome)
-            _advance_queue()
-        else:
-            _finish(outcome)
-    return result
+        return false
+    var outcome := _pending
+    _pending = null
+    if _queue_active:
+        _finish_strike(outcome)
+        return false
+    _finish(outcome)
+    return true
 
 
-## Queue mode: starts the next strike needing allocation, finishing strikes
-## that need none, and ends the queue when none are left.
-func _advance_queue() -> void:
+## Queue mode: makes the next strike needing allocation pending, finishing
+## strikes that need none. When none are left, ends the queue and returns false.
+func _start_next_strike() -> bool:
     while not _queue.is_empty():
         var result: CombatResult = _queue.pop_front()
         var unsaved := result.get_unsaved_wounds()
         if unsaved > 0 and result.target_squad.get_model_count() > 0:
             _pending = result
             _wounds_left = unsaved
-            allocation_required.emit(result, _wounds_left)
-            return
+            return true
         result.wasted_wounds = unsaved
         _finish_strike(result)
+    _end_queue()
+    return false
+
+
+## Queue mode: every strike is done; removes destroyed squads and reports.
+func _end_queue() -> void:
     var results := _queued_all
     _queue_active = false
     _queued_all = []

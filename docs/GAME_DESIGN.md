@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.9 |
+| **Version** | 0.10 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -411,6 +411,14 @@ Non-assault casualties can trigger an ordinary morale test.
   assault alike. The model that must continue is derived from the resolution's
   own allocation record. A refused choice is reported as `MUST_FINISH_MODEL` and
   leaves the wound pending.
+- **Forced wounds are allocated automatically (interface convenience, not a
+  rule):** whenever exactly one living model may legally take the next unsaved
+  wound, the shared `CasualtyAllocator` gives it that wound without asking, by
+  the same path and with the same record as a chosen wound. This covers a squad
+  with one model left and the wounds that must finish an already-wounded model.
+  The defender is asked only when two or more models are eligible. Each damage
+  resolution (each shot, and each assault strike) starts afresh, so its first
+  wound is still the defender's choice whenever more than one model is alive.
 
 ## 7. Morale
 
@@ -850,7 +858,8 @@ rules outcomes.
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
-  panel (it disables the buttons of models the next wound may not go to) and the
+  panel (shown only when the defender has a real choice; it disables the buttons
+  of models the next wound may not go to) and the
   Assault target-declaration panel.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
@@ -944,13 +953,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 2 | Shooting target feedback |
 | Refinement 3 | Double-click activation and display adaptation |
 | Refinement 4.1 | Squad selection and availability feedback |
-| Refinement 4.2 | Battlefield grid and movement feedback (in review, not yet merged) |
+| Refinement 4.2 | Battlefield grid and movement feedback |
+| Refinement 4.3 | Automatic allocation of forced wounds (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.2 changes, the suite reported **351 tests,
+**Test suite:** with the Refinement 4.3 changes, the suite reported **358 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.1 on `main` reported 348 tests, 0 failed.
+Refinement 4.2 on `main` reported 351 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1016,3 +1026,4 @@ playable experience is clearly defined.
 | 0.7 | December 2, 2026 | Double-click activation through the existing activation path; the display scales with the window (expand aspect, centred battlefield, opens maximized). No rules change. |
 | 0.8 | December 2, 2026 | Selection and availability feedback (display only): the selected squad rings every living model; squads unable to act this phase are dimmed. No rules change. |
 | 0.9 | December 2, 2026 | Display only: a coarser battlefield grid (faint lines every 3 units instead of every 1; strong lines still every 6), and the movement range is shown only while the selected squad can be ordered to move. No rules change. |
+| 0.10 | December 2, 2026 | Interface only: an unsaved wound with exactly one legal recipient is allocated automatically; the allocation panel appears only for a real choice. Allocation rules are unchanged. |
