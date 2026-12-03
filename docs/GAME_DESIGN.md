@@ -1085,7 +1085,7 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.4 | Automatic Morale phase |
 | Refinement 4.5 | Shooting: implicit activation and automatic passes |
 | Refinement 4.6 | Charge: implicit activation and maximum-reach preview |
-| Refinement 4.7 | Drag-based movement (not yet reviewed) |
+| Refinement 4.7 | Drag-based movement (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
