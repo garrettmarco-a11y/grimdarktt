@@ -73,6 +73,10 @@ var move_available := Callable()
 var _squad: SquadState
 ## The target of a shot awaiting confirmation (ShootingInteraction), or null.
 var _pending_shot: SquadState
+## The drag preview on show (MovementDragInteraction), and whether releasing
+## would move the squad.
+var _move_preview: MovementController.MovePreview
+var _move_preview_ok := false
 ## The charge preview on show (ChargeInteraction): charger, target and plan.
 var _preview_charger: SquadState
 var _preview_target: SquadState
@@ -102,6 +106,24 @@ func show_pending_shot(_firing: SquadState, target: SquadState) -> void:
 
 func get_pending_shot() -> SquadState:
     return _pending_shot
+
+
+## Shows the drag preview `preview` of `state` (null: none). `refusal` is
+## MovementDragInteraction.Refusal.NONE when releasing would move the squad.
+func show_move_preview(_state: SquadState, preview: MovementController.MovePreview,
+        refusal: MovementDragInteraction.Refusal) -> void:
+    _move_preview = preview
+    _move_preview_ok = preview != null and refusal == MovementDragInteraction.Refusal.NONE
+    queue_redraw()
+
+
+func get_move_preview() -> MovementController.MovePreview:
+    return _move_preview
+
+
+## True if the drag preview shows a move that releasing would order.
+func is_move_preview_valid() -> bool:
+    return _move_preview_ok
 
 
 ## Shows `plan`, the maximum-reach preview of `charger` charging `target`
@@ -235,6 +257,8 @@ func _draw() -> void:
                 var step := TAU / OUT_OF_RANGE_DASHES
                 for i in OUT_OF_RANGE_DASHES:
                     draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, SHOOT_OUT_OF_RANGE_COLOR, 1.5)
+    if _move_preview and phase == TurnManager.Phase.MOVEMENT:
+        _draw_move_preview(board)
     if _preview_plan and phase == TurnManager.Phase.CHARGE:
         _draw_charge_preview(board)
     if _pending_shot and phase == TurnManager.Phase.SHOOTING:
@@ -270,3 +294,37 @@ func _draw_charge_preview(board: GameBoard) -> void:
             var step := TAU / OUT_OF_RANGE_DASHES
             for i in OUT_OF_RANGE_DASHES:
                 draw_arc(end, radius, i * step, (i + 0.5) * step, 4, PREVIEW_SHORT_COLOR, 2.0)
+
+
+## The drag preview: each model's path and projected base in the movement
+## colour, the leader's remaining range around it; or, if releasing would not
+## move the squad, a red line to the destination and a cross there.
+func _draw_move_preview(board: GameBoard) -> void:
+    var state := _move_preview.state
+    var leader := state.get_leader()
+    if leader == null:
+        return
+    var destination := board.units_to_pixels(_move_preview.destination)
+    if not _move_preview_ok or _move_preview.plan == null:
+        draw_line(board.units_to_pixels(leader.position), destination, REJECT_COLOR, 2.0)
+        draw_line(destination + Vector2(-8, -8), destination + Vector2(8, 8), REJECT_COLOR, 3.0)
+        draw_line(destination + Vector2(-8, 8), destination + Vector2(8, -8), REJECT_COLOR, 3.0)
+        return
+    var start := board.units_to_pixels(leader.position)
+    var reach := state.get_remaining_movement() * board.pixels_per_unit
+    draw_circle(start, reach, RANGE_EDGE_COLOR, false, 1.5)
+    for model in state.get_living_models():
+        var path: PackedVector2Array = _move_preview.paths.get(model.model_id, PackedVector2Array())
+        var points := PackedVector2Array()
+        for point in path:
+            points.append(board.units_to_pixels(point))
+        if points.size() >= 2:
+            draw_polyline(points, PATH_COLOR, 2.0)
+        var end := board.units_to_pixels(_move_preview.plan.position_of(model))
+        var radius := model.get_base_radius() * board.pixels_per_unit
+        if _move_preview.plan.reached.get(model.model_id, false):
+            draw_circle(end, radius, PATH_COLOR, false, 2.5)
+        else:
+            var step := TAU / OUT_OF_RANGE_DASHES
+            for i in OUT_OF_RANGE_DASHES:
+                draw_arc(end, radius, i * step, (i + 0.5) * step, 4, PATH_COLOR, 2.0)

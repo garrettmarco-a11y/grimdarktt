@@ -45,6 +45,9 @@ var shooting_input := ShootingInteraction.new()
 ## What a click on an enemy squad means in the Charge phase (implicit
 ## activation, maximum-reach preview, confirmation).
 var charge_input := ChargeInteraction.new()
+## What a drag of the selected squad means in the Movement phase (preview,
+## implicit activation, move order).
+var move_drag := MovementDragInteraction.new()
 ## Round-long engagement commitments, reset at the start of every round.
 var engagements := EngagementTracker.new()
 ## Charge-phase declarations and charge movement.
@@ -119,6 +122,9 @@ func _ready() -> void:
     movement.bind(battle, turn_manager, game_board.board_size)
     movement.activation = activation
     movement.terrain = terrain
+    move_drag.name = "MovementDragInteraction"
+    add_child(move_drag)
+    move_drag.bind(turn_manager, activation, movement, selection, battle)
     casualties.bind(activation, battle)
     shooting.bind(turn_manager, activation, battle, casualties)
     shooting.set_terrain(terrain)
@@ -156,6 +162,7 @@ func _ready() -> void:
     hud.bind_terrain(terrain)
     hud.bind_selection(selection)
     hud.bind_movement(movement)
+    hud.bind_move_drag(move_drag)
     hud.bind_activation(activation, selection)
     hud.bind_shooting(shooting)
     hud.bind_shooting_input(shooting_input)
@@ -176,6 +183,11 @@ func _ready() -> void:
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
     squad_layer.squad_right_clicked.connect(_on_squad_right_clicked)
+    squad_layer.drag_started.connect(move_drag.drag_started)
+    squad_layer.drag_moved.connect(move_drag.drag_moved)
+    squad_layer.drag_released.connect(move_drag.drag_released)
+    squad_layer.drag_cancelled.connect(func(_state): move_drag.cancel())
+    move_drag.preview_changed.connect(movement_overlay.show_move_preview)
     selection.selection_changed.connect(squad_layer.show_selection)
     selection.selection_changed.connect(movement_overlay.show_squad)
     movement.move_rejected.connect(_on_move_rejected)

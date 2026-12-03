@@ -47,7 +47,11 @@ Round 1 begins once all six squads are placed. In play:
 
 - left-click selects a squad, and the panel on the left activates it or ends its
   activation; double-clicking one of your squads also activates it;
-- right-click on the battlefield moves the activated squad;
+- in the Movement phase, drag from a model of your selected squad to move it:
+  the battlefield previews every model's path and final position, releasing
+  orders the move (activating the squad if needed), and a right-click during
+  the drag cancels it. Right-click on the battlefield still moves the activated
+  squad;
 - right-click on an enemy squad shoots it, charges it or names it as an Assault
   target, depending on the phase. In Shooting it also activates your selected
   squad if needed; a target out of reach needs a second right-click to confirm,
