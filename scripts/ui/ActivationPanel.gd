@@ -122,7 +122,7 @@ func refresh() -> void:
             return
         match _activation.get_phase():
             TurnManager.Phase.MOVEMENT:
-                hint_label.text = "Right-click to move"
+                hint_label.text = "Drag a model to move; right-click remains available"
             TurnManager.Phase.SHOOTING:
                 hint_label.text = "Right-click a ringed enemy squad to shoot (not one engaged in combat)"
             TurnManager.Phase.CHARGE:

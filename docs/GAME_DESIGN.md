@@ -1089,7 +1089,7 @@ The following milestones have been merged into `main` (the last row is in review
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.7 changes, the suite reported **400 tests,
+**Test suite:** with the Refinement 4.7 changes, the suite reported **401 tests,
 0 failed**, with no script errors; every logged error was an expected one.
 Refinement 4.6 on `main` reported 388 tests, 0 failed.
 

@@ -9562,3 +9562,21 @@ func test_movement_hint_for_a_selected_available_squad() -> void:
     _check(not main.hud.activation_panel.action_button.disabled, "the Activate button is still offered")
     main.queue_free()
     await process_frame
+
+
+func test_movement_hint_for_the_active_squad() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var panel: ActivationPanel = main.hud.activation_panel
+    main.selection.select(line)
+    panel.action_button.pressed.emit()
+    _check(main.activation.is_active_squad(line), "activated")
+    _check_eq(panel.hint_label.text, "Drag a model to move; right-click remains available", "drag first, right-click still offered")
+    _check_eq(panel.action_button.text, "End activation", "End activation unchanged")
+    # After a drag leg the activation stays open and the hint is unchanged.
+    main.move_drag.drag_started(line, line.get_leader().position)
+    main.move_drag.drag_released(line, line.get_leader().position + Vector2(2.0, 0.0))
+    _check(main.activation.is_active_squad(line), "still active with movement left")
+    _check_eq(panel.hint_label.text, "Drag a model to move; right-click remains available", "still the drag hint")
+    main.queue_free()
+    await process_frame
