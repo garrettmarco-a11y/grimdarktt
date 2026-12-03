@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.13 |
+| **Version** | 0.14 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 1, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -308,6 +308,36 @@ rebased, while surviving models keep their world positions.
   terrain or another squad's model.
 - **Formation slots:** each follower's target is its slot relative to the current
   leader's slot.
+- **Drag orders (interface behaviour, not a rule):**
+  - **Starting a drag:** in the Movement phase the player drags from a model of
+    the squad they had selected *before* pressing. The press only selects, as a
+    click does, and a press that moves less than a few pixels stays a click.
+  - **Destination:** the squad moves by the drag's offset: the leader's
+    destination is where it stands plus (release point − press point).
+  - **Preview:** while dragging, the battlefield shows every model's path and
+    projected base, and the leader's remaining range. Releasing would move the
+    squad exactly there. An invalid destination, or a squad that cannot move
+    now, shows a red line and cross, and the HUD gives the reason. The preview
+    is the same validation and the same SquadMover plan as the order itself,
+    computed without changing anything.
+  - **Release:** the move is checked again. A refused move activates nothing.
+    Otherwise a squad that has not activated is activated through the
+    ordinary activation path, then the order is given through the ordinary
+    move order.
+  - **Further legs:** the squad may take more legs while movement remains.
+    End activation finishes it early. When a drag leaves it with no movement,
+    its activation ends by itself; click orders keep their existing behaviour
+    and never end the activation.
+  - **Broken squads:** a drag does not activate a Broken squad that has not yet
+    tried to rally this turn. Its activation takes the rally test first, which
+    can halve its movement or make it fall back, so no preview could show the
+    move. The player activates it with the button, then drags.
+  - **Cancelling:** a right-click during the drag cancels it, and that
+    right-click is not also taken as an order. A selection or phase change,
+    the squad leaving or the game ending also clear the preview.
+  - **Double-click:** a double-click now takes effect on its release, and not at
+    all if the press became a drag.
+  - **Click orders:** right-click move orders still work as before.
 
 ## 6. Shooting
 
@@ -953,8 +983,11 @@ rules outcomes.
   Assault target-declaration panel.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
-  - left-click selects a squad;
-  - double-click activates one of your squads. It uses the same path as the
+  - left-click selects a squad. In the Movement phase, dragging from a model of
+    the selected squad previews and, on release, orders its move, activating
+    it if needed ([section 5](#5-movement));
+  - double-click activates one of your squads (on release, and not if the press
+    became a drag). It uses the same path as the
     Activate button, so the same checks apply: wrong player, already activated,
     ineligible this phase, deployment and game over all refuse it. Clicks on
     interface panels never reach the battlefield;
@@ -1051,13 +1084,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.3 | Automatic allocation of forced wounds |
 | Refinement 4.4 | Automatic Morale phase |
 | Refinement 4.5 | Shooting: implicit activation and automatic passes |
-| Refinement 4.6 | Charge: implicit activation and maximum-reach preview (in review, not yet merged) |
+| Refinement 4.6 | Charge: implicit activation and maximum-reach preview |
+| Refinement 4.7 | Drag-based movement (not yet reviewed) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.6 changes, the suite reported **388 tests,
+**Test suite:** with the Refinement 4.7 changes, the suite reported **400 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.5 on `main` reported 378 tests, 0 failed.
+Refinement 4.6 on `main` reported 388 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1127,3 +1161,4 @@ playable experience is clearly defined.
 | 0.11 | December 2, 2026 | Morale becomes an automatic procedure phase: ordinary tests are taken without activations, alternating from the priority player, and reported together; then Charge follows. The tests, modifiers and the timing of rally, charged-while-Broken and assault-loss tests are unchanged. |
 | 0.12 | December 2, 2026 | Interface only, Shooting: a right-click on a target activates the selected squad and fires; a target out of reach needs a confirming second click; squads with no useful target pass automatically when their player has nothing else useful. Shooting rules, activation order and counts are unchanged. |
 | 0.13 | December 2, 2026 | Interface only, Charge: a right-click on a target shows a maximum-reach (M + 6) preview of each model's path and projected base, computed by the same function as the real charge; a second right-click activates the squad if needed and declares the charge, rolling the D6 only then. Charge rules are unchanged. |
+| 0.14 | December 3, 2026 | Interface only, Movement: dragging from a model of the selected squad previews every model's path and projected base (the same plan as the order) and, on release, orders the move, activating the squad if needed; a drag that exhausts movement ends the activation. Click orders, movement rules and activation eligibility are unchanged. |

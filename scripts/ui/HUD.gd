@@ -14,6 +14,7 @@ signal new_match_requested
 @onready var allocation_panel: AllocationPanel = $AllocationPanel
 
 var _movement: MovementController
+var _activation_ref: ActivationController
 ## Assault-phase target declarations; created when engagements are bound.
 var target_panel: TargetPanel
 ## Deployment, shown instead of the ActivationPanel while it runs; created when
@@ -137,6 +138,7 @@ func bind_selection(selection: SelectionManager) -> void:
 
 
 func bind_activation(activation: ActivationController, selection: SelectionManager) -> void:
+    _activation_ref = activation
     activation_panel.bind(activation, selection)
 
 
@@ -434,25 +436,73 @@ func _on_move_ordered(state: SquadState, _from: Vector2, _to: Vector2) -> void:
 
 func _on_move_rejected(state: SquadState, destination: Vector2, result: MovementRules.Result) -> void:
     order_feedback.modulate = Color(1.0, 0.45, 0.4)
+    order_feedback.text = move_rejection_text(state, destination, result)
+
+
+## Why a move of `state` to `destination` is refused (`result`), as shown for
+## a click order and for the drag preview alike.
+func move_rejection_text(state: SquadState, destination: Vector2, result: MovementRules.Result) -> String:
     match result:
         MovementRules.Result.NO_SQUAD:
-            order_feedback.text = "Select a squad to move"
+            return "Select a squad to move"
         MovementRules.Result.WRONG_PHASE:
-            order_feedback.text = "Move orders only in the Movement phase"
+            return "Move orders only in the Movement phase"
         MovementRules.Result.NOT_ACTIVATED:
-            order_feedback.text = "Activate %s before moving it" % state.data.display_name
+            return "Activate %s before moving it" % state.data.display_name
         MovementRules.Result.MOVEMENT_COMPLETE:
-            order_feedback.text = "%s has finished moving" % state.data.display_name
+            return "%s has finished moving" % state.data.display_name
         MovementRules.Result.OFF_BOARD:
-            order_feedback.text = "Destination is off the battlefield"
+            return "Destination is off the battlefield"
         MovementRules.Result.OUT_OF_RANGE:
             var cost := _movement.order_cost(state, destination) if _movement \
                 else MovementRules.distance(state.board_position, destination)
-            order_feedback.text = "Out of range: %.1f > %.1f left" % [cost, state.get_remaining_movement()]
+            return "Out of range: %.1f > %.1f left" % [cost, state.get_remaining_movement()]
         MovementRules.Result.IMPASSABLE:
-            order_feedback.text = "Path blocked by impassable terrain"
+            return "Path blocked by impassable terrain"
         MovementRules.Result.BLOCKED_BY_MODEL:
-            order_feedback.text = "Path blocked by another squad's model"
+            return "Path blocked by another squad's model"
+    return ""
+
+
+## Feedback while dragging a squad in the Movement phase.
+func bind_move_drag(drag: MovementDragInteraction) -> void:
+    drag.preview_changed.connect(_on_move_preview_changed)
+    drag.activation_refused.connect(func(state: SquadState, result: ActivationController.Result) -> void:
+        order_feedback.modulate = Color(1.0, 0.45, 0.4)
+        order_feedback.text = activation_refusal_text(state, result, "move"))
+    drag.rally_required.connect(func(state: SquadState) -> void:
+        order_feedback.modulate = Color(1.0, 0.45, 0.4)
+        order_feedback.text = "%s is Broken: activate it first to take its rally test, then drag" \
+            % state.data.display_name)
+
+
+func _on_move_preview_changed(state: SquadState, preview: MovementController.MovePreview,
+        refusal: MovementDragInteraction.Refusal) -> void:
+    if preview == null:
+        return  # the order (or its refusal) reports itself; a cancel leaves the text
+    if refusal == MovementDragInteraction.Refusal.NONE:
+        order_feedback.modulate = Color(1.0, 0.85, 0.5)
+        order_feedback.text = "Release to move %s: %.1f of %.1f left" % [state.data.display_name, preview.cost,
+            state.get_remaining_movement()]
+        if not _activation_is_active(state):
+            order_feedback.text += " (activates it)"
+        return
+    order_feedback.modulate = Color(1.0, 0.45, 0.4)
+    match refusal:
+        MovementDragInteraction.Refusal.INVALID_DESTINATION:
+            order_feedback.text = move_rejection_text(state, preview.destination, preview.result)
+        MovementDragInteraction.Refusal.RALLY_FIRST:
+            order_feedback.text = "%s is Broken: activate it first to take its rally test, then drag" \
+                % state.data.display_name
+        MovementDragInteraction.Refusal.CANNOT_MOVE:
+            order_feedback.text = move_rejection_text(state, preview.destination, MovementRules.Result.MOVEMENT_COMPLETE \
+                if state.movement_complete else MovementRules.Result.NOT_ACTIVATED)
+        _:
+            order_feedback.text = "%s cannot move now" % state.data.display_name
+
+
+func _activation_is_active(state: SquadState) -> bool:
+    return _activation_ref != null and _activation_ref.is_active_squad(state)
 
 
 func _on_attack_resolved(result: CombatResult) -> void:

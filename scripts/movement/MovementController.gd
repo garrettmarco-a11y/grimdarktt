@@ -16,6 +16,21 @@ var terrain: TerrainMap
 ## How the models moved on the last accepted order.
 var last_plan: SquadMover.Plan
 
+
+## A move order checked and planned without being applied (preview_move).
+class MovePreview:
+    extends RefCounted
+    var state: SquadState
+    var destination := Vector2.ZERO
+    ## MovementRules.validate's verdict, judged as if the squad were activated.
+    var result := MovementRules.Result.OK
+    ## The plan order_move would apply (null unless result is OK).
+    var plan: SquadMover.Plan
+    ## model_id -> PackedVector2Array: each model's path as SquadMover steps it.
+    var paths := {}
+    ## Allowance the leader would spend.
+    var cost := 0.0
+
 var _battle: BattleState
 var _turn_manager: TurnManager
 
@@ -41,7 +56,7 @@ func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result
         move_rejected.emit(state, destination, result)
         return result
     var from := state.board_position
-    last_plan = SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size)
+    last_plan = _plan_move(state, destination)
     var leader := state.get_leader()
     var leader_left := state.movement_allowance - leader.movement_used - last_plan.cost_of(leader)
     state.apply_model_moves(last_plan.moves, leader_left <= MovementRules.EPSILON)
@@ -64,6 +79,44 @@ func can_order_move(state: SquadState) -> bool:
         return true
     return activation.is_active_squad(state) \
         and not activation.is_engaged_restricted(state, TurnManager.Phase.MOVEMENT)
+
+
+## Checks and plans a move of `state` to `destination` exactly as order_move
+## would, judged as if `state` were the activated squad, without applying it:
+## the same MovementRules.validate and the same SquadMover plan, plus each
+## model's stepped path. Changes nothing (read-only, for the drag preview).
+## Whether the squad may be activated is for the ActivationController.
+func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
+    var preview := MovePreview.new()
+    preview.state = state
+    preview.destination = destination
+    preview.result = MovementRules.validate(state, destination,
+        _turn_manager.current_phase if _turn_manager else TurnManager.Phase.MOVEMENT, board_size, true, terrain,
+        _battle.get_squads() if _battle else [])
+    if preview.result != MovementRules.Result.OK:
+        return preview
+    preview.cost = order_cost(state, destination)
+    for model in state.get_living_models():
+        preview.paths[model.model_id] = PackedVector2Array([model.position])
+    preview.plan = _plan_move(state, destination, func(current: Dictionary) -> void:
+        for model_id in current:
+            var path: PackedVector2Array = preview.paths[model_id]
+            if path[path.size() - 1] != current[model_id]:
+                path.append(current[model_id])
+                preview.paths[model_id] = path)
+    return preview
+
+
+## Reports a refused move (move_rejected) found by preview_move, with the same
+## feedback as a refused order_move.
+func report_rejection(state: SquadState, destination: Vector2, result: MovementRules.Result) -> void:
+    move_rejected.emit(state, destination, result)
+
+
+## The one movement plan both order_move and preview_move use. `observer` only
+## watches; it never changes the plan.
+func _plan_move(state: SquadState, destination: Vector2, observer := Callable()) -> SquadMover.Plan:
+    return SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer)
 
 
 ## Allowance the leader would spend on a move to `destination`, for feedback.

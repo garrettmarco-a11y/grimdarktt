@@ -7,6 +7,15 @@ class_name SquadLayer
 ## destination_clicked (right button). It reads only clicks no interface
 ## control has taken (_unhandled_input).
 ##
+## Drags: a left press on a squad that was already selected, then a pointer
+## movement of more than DRAG_THRESHOLD screen pixels with the button held,
+## becomes a drag: drag_started (with where the press began), drag_moved as the
+## pointer moves, then drag_released on release, or drag_cancelled on a
+## right-click meanwhile (which then is not a right-click order). A press that
+## never travels that far stays an ordinary click. A double-click is reported
+## (squad_double_clicked) on its release, and only if it did not become a drag.
+## The press still selects as a click does (squad_clicked on press).
+##
 ## Must be a direct child of a GameBoard. Knows nothing about turns or phases
 ## and owns no battlefield or selection state.
 
@@ -18,10 +27,36 @@ signal empty_space_clicked
 signal destination_clicked(board_point: Vector2)
 ## A right-click on a squad's token at `board_point` (board units).
 signal squad_right_clicked(state: SquadState, board_point: Vector2)
+## A drag of the selected squad `state` began; `press_point` is where the press
+## was (board units).
+signal drag_started(state: SquadState, press_point: Vector2)
+## The pointer is at `board_point` (board units) during a drag of `state`.
+signal drag_moved(state: SquadState, board_point: Vector2)
+## The drag of `state` ended with a release at `board_point` (board units).
+signal drag_released(state: SquadState, board_point: Vector2)
+## The drag of `state` was abandoned (a right-click during it).
+signal drag_cancelled(state: SquadState)
+
+## Screen pixels a left press must travel before it counts as a drag.
+const DRAG_THRESHOLD := 8.0
 
 @export var token_scene: PackedScene = preload("res://scenes/units/SquadToken.tscn")
 
 var _tokens: Dictionary = {}
+## The squad under the current left press, while the button is held.
+var _press_state: SquadState
+## True if that squad was already selected when pressed (it may be dragged).
+var _press_armed := false
+var _press_screen := Vector2.ZERO
+var _press_board := Vector2.ZERO
+var _dragging := false
+## A double-click waiting for its release (dropped if it becomes a drag).
+var _double_pending := false
+
+
+## True while a drag is in progress.
+func is_dragging() -> bool:
+    return _dragging
 
 
 ## Shows every squad in `battle` and follows its later additions and removals.
@@ -82,6 +117,11 @@ func _add_token(state: SquadState) -> void:
 
 
 func _remove_token(state: SquadState) -> void:
+    if state == _press_state:
+        var was_dragging := _dragging
+        _end_press()
+        if was_dragging:
+            drag_cancelled.emit(state)
     var token: SquadToken = _tokens.get(state.squad_id)
     if token == null:
         return
@@ -134,10 +174,24 @@ func _sync_token_morale(state: SquadState) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    var motion := event as InputEventMouseMotion
+    if motion:
+        _on_motion(motion)
+        return
     var click := event as InputEventMouseButton
-    if click == null or not click.pressed:
+    if click == null:
+        return
+    if not click.pressed:
+        if click.button_index == MOUSE_BUTTON_LEFT:
+            _on_left_release(click)
         return
     var local_point := get_global_transform_with_canvas().affine_inverse() * click.position
+    if click.button_index == MOUSE_BUTTON_RIGHT and _dragging:
+        var dragged := _press_state
+        _end_press()
+        drag_cancelled.emit(dragged)
+        get_viewport().set_input_as_handled()
+        return
     if click.button_index == MOUSE_BUTTON_RIGHT:
         var board := get_parent() as GameBoard
         if board:
@@ -152,10 +206,58 @@ func _unhandled_input(event: InputEvent) -> void:
     if click.button_index != MOUSE_BUTTON_LEFT:
         return
     var token := token_at(local_point)
+    _end_press()
     if token:
+        _press_state = token.state
+        _press_armed = token.selected
+        _press_screen = click.position
+        _press_board = _board_point(local_point)
+        _double_pending = click.double_click
         squad_clicked.emit(token.state)
-        if click.double_click:
-            squad_double_clicked.emit(token.state)
     else:
         empty_space_clicked.emit()
     get_viewport().set_input_as_handled()
+
+
+func _on_motion(motion: InputEventMouseMotion) -> void:
+    if _press_state == null or not (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
+        return
+    if not _dragging:
+        if not _press_armed or motion.position.distance_to(_press_screen) <= DRAG_THRESHOLD:
+            return
+        _dragging = true
+        _double_pending = false
+        drag_started.emit(_press_state, _press_board)
+        if _press_state == null:
+            return  # a listener ended the drag at once
+    var local_point := get_global_transform_with_canvas().affine_inverse() * motion.position
+    drag_moved.emit(_press_state, _board_point(local_point))
+    get_viewport().set_input_as_handled()
+
+
+func _on_left_release(click: InputEventMouseButton) -> void:
+    var state := _press_state
+    var was_dragging := _dragging
+    var double := _double_pending
+    _end_press()
+    if state == null:
+        return
+    if was_dragging:
+        var local_point := get_global_transform_with_canvas().affine_inverse() * click.position
+        drag_released.emit(state, _board_point(local_point))
+        get_viewport().set_input_as_handled()
+    elif double:
+        squad_double_clicked.emit(state)
+        get_viewport().set_input_as_handled()
+
+
+func _end_press() -> void:
+    _press_state = null
+    _press_armed = false
+    _dragging = false
+    _double_pending = false
+
+
+func _board_point(local_point: Vector2) -> Vector2:
+    var board := get_parent() as GameBoard
+    return board.pixels_to_units(local_point) if board else local_point

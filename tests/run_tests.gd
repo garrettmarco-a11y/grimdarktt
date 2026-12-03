@@ -9249,3 +9249,316 @@ func test_charge_hint_for_a_selected_available_squad() -> void:
         "Right-click an enemy squad to preview a charge by Line Squad, or Activate then End to hold", "the Charge hint")
     main.queue_free()
     await process_frame
+
+
+# --- Refinement 4.7: drag-based movement ---
+
+## Screen position of board point `p` (headless: canvas transform is identity).
+func _screen_of(main: Node, p: Vector2) -> Vector2:
+    return main.game_board.global_position + main.game_board.units_to_pixels(p)
+
+
+## A real left-button drag: press at `from`, `steps` motions to `to`, release
+## there (unless `release` is false). `double` marks the press as a double-click.
+func _drag(from: Vector2, to: Vector2, release := true, double := false, steps := 4) -> void:
+    var press := InputEventMouseButton.new()
+    press.button_index = MOUSE_BUTTON_LEFT
+    press.position = from
+    press.global_position = from
+    press.pressed = true
+    press.double_click = double
+    root.push_input(press, true)
+    for i in range(1, steps + 1):
+        var motion := InputEventMouseMotion.new()
+        motion.position = from.lerp(to, float(i) / steps)
+        motion.global_position = motion.position
+        motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+        root.push_input(motion, true)
+    if release:
+        var up := InputEventMouseButton.new()
+        up.button_index = MOUSE_BUTTON_LEFT
+        up.position = to
+        up.global_position = to
+        up.pressed = false
+        root.push_input(up, true)
+
+
+## The movement state a preview must leave alone.
+func _move_state(main: Node) -> Array:
+    var snapshot := []
+    for squad in main.battle.get_squads():
+        for model in squad.get_models():
+            snapshot.append([model.model_id, model.position, model.movement_used])
+        snapshot.append([squad.squad_id, squad.movement_complete, squad.movement_allowance, squad.board_position,
+            main.activation.has_activated(squad), main.activation.is_active_squad(squad)])
+    snapshot.append([main.turn_manager.state, main.turn_manager.active_player,
+        main.turn_manager.get_remaining_activations(P1), main.turn_manager.get_remaining_activations(P2)])
+    return snapshot
+
+
+func test_drag_preview_changes_nothing_and_matches_the_order() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    var before := _move_state(main)
+    var press := line.get_leader().position
+    main.move_drag.drag_started(line, press)
+    main.move_drag.drag_moved(line, press + Vector2(3.0, 2.0))
+    var preview: MovementController.MovePreview = main.move_drag.get_preview()
+    _check(preview != null and preview.result == MovementRules.Result.OK, "a valid preview")
+    _check_eq(main.movement_overlay.get_move_preview(), preview, "drawn on the battlefield")
+    _check(main.movement_overlay.is_move_preview_valid(), "as a move releasing would order")
+    _check_eq(_move_state(main), before, "previewing changed no position, movement, activation or turn state")
+    for model in line.get_living_models():
+        var path: PackedVector2Array = preview.paths[model.model_id]
+        _check(path[0] == model.position and path[path.size() - 1] == preview.plan.position_of(model),
+            "%s: path from its base to its projected base" % model.get_model_name())
+    var same := SquadMover.plan_move(line, preview.destination, main.battle.get_squads(), main.terrain, main.game_board.board_size)
+    _check(main.move_drag._same_plan(same, preview.plan), "the preview is SquadMover's own plan")
+    var expected := {}
+    for model_id in preview.plan.moves:
+        expected[model_id] = preview.plan.moves[model_id]
+    _check_eq(main.move_drag.drag_released(line, press + Vector2(3.0, 2.0)), MovementDragInteraction.Outcome.MOVED, "released: moved")
+    for model in line.get_living_models():
+        _check(model.position == expected[model.model_id][0], "%s ends where previewed" % model.get_model_name())
+        _check(is_equal_approx(model.movement_used, expected[model.model_id][1]), "%s pays what was previewed" % model.get_model_name())
+    _check(main.move_drag.get_preview() == null and main.movement_overlay.get_move_preview() == null, "preview cleared on release")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_implicitly_activates_and_moves_with_real_input() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    _click(_token_pos(main, &"p1_line_squad"))
+    _check(main.selection.selected_squad == line and main.activation.active_squad == null, "selected, not activated")
+    var start := line.board_position
+    var leader := line.get_leader().position
+    _drag(_screen_of(main, leader), _screen_of(main, leader + Vector2(2.0, 0.0)))
+    _check(main.activation.is_active_squad(line), "the drag activated the Line Squad")
+    _check_eq(started, [P1], "one activation, Player 1's")
+    _check(line.board_position.is_equal_approx(start + Vector2(2.0, 0.0)), "moved by the drag: %s" % line.board_position)
+    _check(not line.movement_complete and main.activation.is_active_squad(line), "movement left: the activation stays open")
+    _check(main.hud.order_feedback.text.begins_with("Line Squad moving"), "the usual move feedback")
+    # A second leg while movement remains (pressed where the model is drawn,
+    # once its token has finished gliding there).
+    var token: SquadToken = main.squad_layer.get_token(&"p1_line_squad")
+    for i in 300:
+        if not token.is_moving():
+            break
+        await process_frame
+    leader = line.get_leader().position
+    _drag(_screen_of(main, leader), _screen_of(main, leader + Vector2(0.0, 2.0)))
+    _check(line.board_position.is_equal_approx(start + Vector2(2.0, 2.0)), "a second leg")
+    _check(main.activation.is_active_squad(line) and is_equal_approx(line.get_leader().movement_used, 4.0),
+        "still active with 2 left")
+    _check_eq(started, [P1], "no second activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_exhausting_movement_ends_the_activation_once() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var ended := []
+    main.turn_manager.activation_ended.connect(func(player, phase): ended.append([player, phase]))
+    main.selection.select(line)
+    var leader := line.get_leader().position
+    main.move_drag.drag_started(line, leader)
+    _check_eq(main.move_drag.drag_released(line, leader + Vector2(6.0, 0.0)), MovementDragInteraction.Outcome.MOVED, "full move")
+    _check(line.movement_complete, "the allowance is spent")
+    _check_eq(ended, [[P1, Phase.MOVEMENT]], "the activation ended once, through the normal path")
+    _check(main.activation.has_activated(line) and main.activation.active_squad == null, "recorded as activated")
+    _check_eq(main.activation.get_active_player(), P2, "Player 2 to act")
+    # A further drag of the spent squad is refused and ends nothing more.
+    main.move_drag.drag_started(line, line.get_leader().position)
+    _check(not main.movement_overlay.is_move_preview_valid(), "previewed as refused")
+    _check_eq(main.move_drag.drag_released(line, line.get_leader().position + Vector2(1.0, 0.0)),
+        MovementDragInteraction.Outcome.REFUSED, "a spent squad cannot be dragged")
+    _check(main.hud.order_feedback.text.contains("already acted"), "with the reason: %s" % main.hud.order_feedback.text)
+    _check_eq(ended.size(), 1, "still ended exactly once")
+    main.queue_free()
+    await process_frame
+
+
+func test_invalid_drag_destination_activates_nothing() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(line)
+    var before := _move_state(main)
+    var leader := line.get_leader().position
+    main.move_drag.drag_started(line, leader)
+    main.move_drag.drag_moved(line, leader + Vector2(10.0, 0.0))
+    _check(not main.movement_overlay.is_move_preview_valid(), "an out-of-range destination is shown as refused")
+    _check(main.hud.order_feedback.text.begins_with("Out of range: 10.0 > 6.0 left"), "with the reason: %s" % main.hud.order_feedback.text)
+    _check_eq(main.move_drag.drag_released(line, leader + Vector2(10.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
+    _check(main.hud.order_feedback.text.begins_with("Out of range"), "reported on release")
+    _check(started.is_empty() and _move_state(main) == before, "nothing activated or moved")
+    main.move_drag.drag_started(line, leader)
+    _check_eq(main.move_drag.drag_released(line, Vector2(-3.0, 16.0)), MovementDragInteraction.Outcome.REFUSED, "off the board")
+    _check_eq(main.hud.order_feedback.text, "Destination is off the battlefield", "with the reason")
+    _check(started.is_empty(), "still nothing activated")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_refused_for_squads_that_cannot_act() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(raider)
+    var at := raider.get_leader().position
+    main.move_drag.drag_started(raider, at)
+    _check_eq(main.move_drag.drag_released(raider, at + Vector2(-2.0, 0.0)), MovementDragInteraction.Outcome.REFUSED,
+        "the other player's squad")
+    _check_eq(main.hud.order_feedback.text, "Raider Squad is not the active player's squad", "reason shown")
+    line.morale_status = SquadState.MoraleStatus.BROKEN
+    main.selection.select(line)
+    at = line.get_leader().position
+    main.move_drag.drag_started(line, at)
+    _check_eq(main.move_drag.refusal(line), MovementDragInteraction.Refusal.RALLY_FIRST, "a Broken squad must rally first")
+    _check_eq(main.move_drag.drag_released(line, at + Vector2(1.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
+    _check(main.hud.order_feedback.text.begins_with("Line Squad is Broken: activate it first"), "with how to proceed")
+    _check(started.is_empty(), "no activation, so no rally test was taken")
+    main.queue_free()
+    await process_frame
+
+
+func test_click_without_drag_still_selects() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    var at := _token_pos(main, &"p1_line_squad")
+    _drag(at, at + Vector2(3.0, 0.0))  # under the drag threshold
+    _check(main.move_drag.get_dragged() == null and main.movement_overlay.get_move_preview() == null, "no drag")
+    _check(main.activation.active_squad == null and line.distance_moved == 0.0, "nothing activated or moved")
+    _click(_token_pos(main, &"p2_raider_squad"))
+    _check_eq(main.selection.selected_squad, main.battle.get_squad(&"p2_raider_squad"), "clicks select as before")
+    main.queue_free()
+    await process_frame
+
+
+func test_dragging_an_unselected_squad_orders_nothing() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    var before := _move_state(main)
+    var at := _token_pos(main, &"p2_raider_squad")
+    _drag(at, at + Vector2(-60.0, 0.0))
+    _check_eq(main.selection.selected_squad, raider, "the press selects the Raiders")
+    _check(main.move_drag.get_dragged() == null, "but a drag needs the squad selected before the press")
+    _check_eq(_move_state(main), before, "neither the Line Squad nor the Raiders were ordered or activated")
+    # The same with an unselected squad that could act: pressing it selects it,
+    # but the drag that follows must not move or activate it.
+    main.selection.select(raider)
+    at = _token_pos(main, &"p1_line_squad")
+    _drag(at, at + Vector2(40.0, 0.0))
+    _check_eq(main.selection.selected_squad, line, "the press selects the Line Squad")
+    _check_eq(_move_state(main), before, "but nothing is ordered or activated")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_never_triggers_double_click_activation() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    _click(_token_pos(main, &"p1_line_squad"))
+    var leader := line.get_leader().position
+    # A double-click press that turns into a drag to an invalid destination.
+    _drag(_screen_of(main, leader), _screen_of(main, leader + Vector2(10.0, 0.0)), true, true)
+    _check(started.is_empty(), "the double-click did not activate the squad, and the refused drag did not either")
+    _double_click(_token_pos(main, &"p1_line_squad"))
+    _check_eq(started, [P1], "a real double-click (no drag) still activates")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_preview_cancelled_and_invalidated() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(line)
+    var before := _move_state(main)
+    var leader := line.get_leader().position
+    # Right-click during a real drag cancels it; the release then orders nothing.
+    _drag(_screen_of(main, leader), _screen_of(main, leader + Vector2(2.0, 0.0)), false)
+    _check(main.movement_overlay.get_move_preview() != null, "previewing")
+    _right_click(_screen_of(main, leader + Vector2(2.0, 0.0)))
+    _check(main.movement_overlay.get_move_preview() == null and main.move_drag.get_dragged() == null, "right-click cancels")
+    _click(_screen_of(main, leader + Vector2(2.0, 0.0)))
+    _check(started.is_empty() and _move_state(main) == before, "nothing ordered, not even by the right-click")
+    main.selection.select(line)
+    main.move_drag.drag_started(line, leader)
+    main.selection.select(main.battle.get_squad(&"p2_raider_squad"))
+    _check(main.movement_overlay.get_move_preview() == null, "a selection change clears it")
+    main.selection.select(line)
+    main.move_drag.drag_started(line, leader)
+    main.battle.remove_squad(&"p2_raider_squad")
+    _check(main.movement_overlay.get_move_preview() != null, "another squad leaving does not")
+    main.battle.remove_squad(&"p1_line_squad")
+    _check(main.movement_overlay.get_move_preview() == null, "the dragged squad leaving clears it")
+    _check(started.is_empty(), "nothing activated throughout")
+    main.queue_free()
+    await process_frame
+
+
+func test_drag_preview_cleared_by_a_phase_change() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(raider)
+    main.move_drag.drag_started(raider, raider.get_leader().position)
+    _check(main.movement_overlay.get_move_preview() != null, "previewing (refused: not Player 2's turn yet)")
+    main.activation.activate(line)
+    main.activation.end_activation()
+    _check(main.movement_overlay.get_move_preview() != null, "activations alone do not clear it")
+    main.activation.activate(raider)
+    main.activation.end_activation()
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the phase changed")
+    _check(main.movement_overlay.get_move_preview() == null and main.move_drag.get_dragged() == null, "and cleared it")
+    main.queue_free()
+    await process_frame
+
+
+func test_click_movement_and_other_phases_unchanged() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    main.activation.activate(line)
+    var start := line.board_position
+    _right_click(_screen_of(main, start + Vector2(6.0, 0.0)))
+    _check(line.board_position.is_equal_approx(start + Vector2(6.0, 0.0)), "a right-click still orders a move")
+    _check(line.movement_complete and main.activation.is_active_squad(line),
+        "and, as before, a click order does not end the activation by itself")
+    main.activation.end_activation()
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "Shooting")
+    main.selection.select(line)
+    var before := _move_state(main)
+    var leader := line.get_leader().position
+    _drag(_screen_of(main, leader), _screen_of(main, leader + Vector2(2.0, 0.0)))
+    _check(main.move_drag.get_dragged() == null and main.movement_overlay.get_move_preview() == null,
+        "no drag preview outside Movement")
+    _check_eq(_move_state(main), before, "and no move or activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_movement_hint_for_a_selected_available_squad() -> void:
+    var main: Node = await _load_main()
+    main.selection.select(main.battle.get_squad(&"p1_line_squad"))
+    _check_eq(main.hud.activation_panel.hint_label.text, "Drag Line Squad to move it (activates it), or Activate",
+        "the Movement hint")
+    _check(not main.hud.activation_panel.action_button.disabled, "the Activate button is still offered")
+    main.queue_free()
+    await process_frame
