@@ -151,6 +151,14 @@ func _ready() -> void:
     engagement.bind(turn_manager, battle, engagements, casualties)
     engagement.terrain = terrain
     engagement.morale = morale
+    # The overlay mirrors the controller's pending declaration, read back from
+    # it whenever its declaration state can have changed.
+    engagement.engagement_started.connect(func(_e, _squads): _show_assault_declaration())
+    engagement.target_declaration_required.connect(func(_squad, _options): _show_assault_declaration())
+    engagement.target_declared.connect(func(_squad, _target): _show_assault_declaration())
+    engagement.strikes_rolled.connect(func(_e, _results): _show_assault_declaration())
+    engagement.assault_completed.connect(_show_assault_declaration)
+    turn_manager.game_ended.connect(func(_turn): _show_assault_declaration())
     consolidation.name = "ConsolidationController"
     add_child(consolidation)
     consolidation.bind(turn_manager, battle, engagements, engagement, game_board.board_size)
@@ -306,8 +314,12 @@ func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
             # Previews the selected squad's charge; a second click confirms.
             charge_input.target_clicked(target)
         TurnManager.Phase.ASSAULT:
-            # A right-click names the declaring squad's target.
-            engagement.declare_target(engagement.get_declaring_squad(), target)
+            # A right-click names the declaring squad's target; a refused one
+            # says why and leaves the declaration pending.
+            var declarer := engagement.get_declaring_squad()
+            if not engagement.declare_target(declarer, target):
+                hud.show_assault_target_refused(declarer, target, engagement.get_target_options(declarer) \
+                    if declarer else [] as Array[SquadState])
         _:
             _on_destination_clicked(board_point)
 
@@ -319,6 +331,15 @@ func _on_move_rejected(_state: SquadState, destination: Vector2, _result: Moveme
 func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
     movement_overlay.set_orders_enabled(phase == TurnManager.Phase.MOVEMENT)
     movement_overlay.phase = phase
+    _show_assault_declaration()
+
+
+## Shows the EngagementController's pending target declaration, if any: the
+## squad that must declare and exactly its get_target_options. Display only.
+func _show_assault_declaration() -> void:
+    var declarer: SquadState = engagement.get_declaring_squad() \
+        if turn_manager.current_phase == TurnManager.Phase.ASSAULT and not turn_manager.is_game_over() else null
+    movement_overlay.show_assault_declaration(declarer, engagement.get_target_options(declarer) if declarer else [])
 
 
 ## The squads `state` may shoot at now: while it is activated to shoot, or,

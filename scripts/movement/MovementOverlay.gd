@@ -37,6 +37,12 @@ const CHARGE_TARGET_COLOR := Color(0.95, 0.45, 0.2, 0.95)
 const SHOOT_TARGET_COLOR := Color(0.45, 0.8, 1.0, 0.95)
 const SHOOT_OUT_OF_RANGE_COLOR := Color(0.45, 0.8, 1.0, 0.4)
 const OUT_OF_RANGE_DASHES := 12
+## Assault target declaration: the squad that must declare now gets a solid
+## violet ring (a colour no other marker uses), and each of its valid targets
+## a dashed mint ring with cross ticks: both outside the token's own rings.
+const DECLARER_COLOR := Color(0.72, 0.45, 1.0, 1.0)
+const DECLARE_TARGET_COLOR := Color(0.4, 1.0, 0.7, 0.95)
+const DECLARATION_MARGIN := 13.0
 ## A charge preview (maximum reach): each model's path, its projected base
 ## (solid where it would reach base contact), and a heavy ring on the target.
 const PREVIEW_PATH_COLOR := Color(0.95, 0.45, 0.2, 0.8)
@@ -73,6 +79,10 @@ var move_available := Callable()
 var _squad: SquadState
 ## The target of a shot awaiting confirmation (ShootingInteraction), or null.
 var _pending_shot: SquadState
+## The Assault declaration on show: the squad that must declare and its valid
+## targets, exactly as the EngagementController gives them (null / empty: none).
+var _declarer: SquadState
+var _declaration_targets: Array[SquadState] = []
 ## The drag preview on show (MovementDragInteraction), and whether releasing
 ## would move the squad.
 var _move_preview: MovementController.MovePreview
@@ -106,6 +116,24 @@ func show_pending_shot(_firing: SquadState, target: SquadState) -> void:
 
 func get_pending_shot() -> SquadState:
     return _pending_shot
+
+
+## Shows `declarer` as the squad that must declare its Assault target and
+## `targets` as its valid targets (the EngagementController's
+## get_target_options; this overlay judges nothing). Null / empty: none.
+func show_assault_declaration(declarer: SquadState, targets: Array) -> void:
+    _declarer = declarer
+    _declaration_targets.assign(targets if declarer else [])
+    queue_redraw()
+
+
+func get_declaring_squad() -> SquadState:
+    return _declarer
+
+
+## The squads ringed as valid declaration targets.
+func get_declaration_targets() -> Array[SquadState]:
+    return _declaration_targets.duplicate()
 
 
 ## Shows the drag preview `preview` of `state` (null: none). `refusal` is
@@ -257,6 +285,8 @@ func _draw() -> void:
                 var step := TAU / OUT_OF_RANGE_DASHES
                 for i in OUT_OF_RANGE_DASHES:
                     draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, SHOOT_OUT_OF_RANGE_COLOR, 1.5)
+    if _declarer:
+        _draw_assault_declaration(board)
     if _move_preview and phase == TurnManager.Phase.MOVEMENT:
         _draw_move_preview(board)
     if _preview_plan and phase == TurnManager.Phase.CHARGE:
@@ -328,3 +358,20 @@ func _draw_move_preview(board: GameBoard) -> void:
             var step := TAU / OUT_OF_RANGE_DASHES
             for i in OUT_OF_RANGE_DASHES:
                 draw_arc(end, radius, i * step, (i + 0.5) * step, 4, PATH_COLOR, 2.0)
+
+
+## The declaring squad (solid violet rings) and its valid targets (dashed mint
+## rings with ticks), living models only.
+func _draw_assault_declaration(board: GameBoard) -> void:
+    for model in _declarer.get_living_models():
+        draw_circle(board.units_to_pixels(model.position),
+            (model.get_base_radius() * board.pixels_per_unit) + DECLARATION_MARGIN, DECLARER_COLOR, false, 3.0)
+    var step := TAU / OUT_OF_RANGE_DASHES
+    for target in _declaration_targets:
+        for model in target.get_living_models():
+            var centre := board.units_to_pixels(model.position)
+            var radius := (model.get_base_radius() * board.pixels_per_unit) + DECLARATION_MARGIN
+            for i in OUT_OF_RANGE_DASHES:
+                draw_arc(centre, radius, i * step, (i + 0.5) * step, 4, DECLARE_TARGET_COLOR, 2.5)
+            for direction in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+                draw_line(centre + direction * (radius - 4.0), centre + direction * (radius + 4.0), DECLARE_TARGET_COLOR, 2.5)

@@ -354,6 +354,26 @@ func _on_target_declaration_required(squad: SquadState, _options: Array) -> void
     order_feedback.text = "Player %d: choose %s's target (right-click or the panel)" % [squad.get_player(), squad.data.display_name]
 
 
+## A right-click in the Assault phase that names no valid target for
+## `declarer` (null: no declaration is pending). The declaration stays pending.
+func show_assault_target_refused(declarer: SquadState, target: SquadState, options: Array) -> void:
+    order_feedback.modulate = Color(1.0, 0.45, 0.4)
+    order_feedback.text = assault_target_refusal_text(declarer, target, options)
+
+
+static func assault_target_refusal_text(declarer: SquadState, target: SquadState, options: Array) -> String:
+    if declarer == null:
+        return "No Assault target to declare now"
+    # Both forces use the same squad names, so say whose squads they are.
+    var names := " or ".join(options.map(func(s): return s.data.display_name))
+    if not options.is_empty():
+        names = "Player %d's %s" % [options[0].get_player(), names]
+    if target != null and target.get_player() == declarer.get_player():
+        return "%s cannot target a friendly squad: choose %s" % [declarer.data.display_name, names]
+    return "%s is not in %s's engagement: choose %s" % [target.data.display_name if target else "That squad",
+        declarer.data.display_name, names]
+
+
 func _on_strikes_rolled(_engagement: EngagementTracker.Engagement, results: Array[CombatResult]) -> void:
     order_feedback.modulate = Color.WHITE
     order_feedback.text = format_strikes(results)
