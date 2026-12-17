@@ -99,6 +99,8 @@ checkout. The second runs the native GDScript test suite in
 
 - [Game Design Document](docs/GAME_DESIGN.md): the living design baseline,
   rules and implementation status.
+- [Playtest Plan](docs/PLAYTEST_PLAN.md): the first structured playtest cycle
+  for both scenarios, with a match record template.
 
 ## Repository structure
 

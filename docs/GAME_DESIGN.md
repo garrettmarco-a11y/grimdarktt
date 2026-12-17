@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.18 |
+| **Version** | 0.19 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 17, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1182,8 +1182,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-except the last, the **force-profile reconciliation**, which is in review on its
-own branch and not yet merged:
+(through PR #35, the force-profile reconciliation):
 
 | Milestone | Scope |
 |---|---|
@@ -1217,13 +1216,12 @@ own branch and not yet merged:
 | Refinement 4.8 | Assault declaration feedback |
 | Refinement 4.9 | On-board action prompt |
 | Scenario 2 | Offset Front, the second playable scenario |
-| Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 (in review, not yet merged) |
+| Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the force-profile reconciliation, the suite reported
-**425 tests, 0 failed**, with no script errors; every logged error was an
-expected one. Scenario 2 on `main` reported 422 tests, 0 failed.
+**Test suite:** on `main` through PR #35, a fresh full run reports **425 tests,
+0 failed**, with no script errors; every logged error is an expected one.
 
 ## 16. Remaining Design and Development Work
 
@@ -1276,7 +1274,8 @@ next planning milestone:
 
 **Candidates for the next milestone.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
-- playtesting and balance of both scenarios;
+- playtesting and balance of both scenarios. A first playtest cycle is planned
+  in [PLAYTEST_PLAN.md](PLAYTEST_PLAN.md); it changes no rules or data;
 - choosing between scenarios in game;
 - army and squad construction;
 - player experience (hot-seat, AI or multiplayer);
@@ -1305,3 +1304,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.16 | December 17, 2026 | Interface only: a one-line action prompt under the battlefield says what the player can do now and with which input, in every phase, read from the controllers; Refinement 4.8 recorded as merged. No rules change. |
 | 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. Sections 1, 15, 16 and 17 brought up to date; an open reconciliation item records a possible conflict between the fixed forces (Line Squad size, Assault Squad Leadership) and an earlier approved baseline, without changing either. No rules change. |
 | 0.18 | December 17, 2026 | Force-profile reconciliation with the approved unit decisions, not a balance pass: the Line Squad has ten models (one file, 1.2 apart, the existing pattern extended), and the Assault Squad's base Leadership is 5 (6 with its sergeant), as the Line and Support Squads'. Nothing else about the forces changes. The open reconciliation item is closed; Scenario 2 recorded as merged. |
+| 0.19 | December 17, 2026 | Status brought up to date: every milestone through PR #35, the force-profile reconciliation, is merged, and `main` reports 425 tests, 0 failed. Links the first playtest plan (`docs/PLAYTEST_PLAN.md`). No rules or data change. |
