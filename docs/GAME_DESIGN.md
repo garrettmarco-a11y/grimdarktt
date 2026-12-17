@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.16 |
+| **Version** | 0.17 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 17, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -53,9 +53,11 @@ Grimdark TT is a 2D, top-down tactical miniatures wargame. It uses a continuous
 battlefield and squad-based alternating activation. Individual models keep
 their own positions and take part in movement and combat individually.
 
-The game is being developed in Godot. The first implementation focuses on a
-complete rules and gameplay foundation. Army construction, scenarios,
-presentation and other player-facing systems come later.
+The game is being developed in Godot. The rules and gameplay foundation is
+implemented, and two fixed scenarios are playable from deployment to the final
+result: the baseline fixed scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions)).
+Army construction, scenario selection, final presentation and other
+player-facing systems come later.
 
 Core design priorities:
 
@@ -147,6 +149,11 @@ They are not yet balance-tested.
 | Line Squad | 5 | 6 | 5+ | 3 | 1 | 5+ | 5 (6 with sergeant) | Standard rifle; Combat blade |
 | Assault Squad | 5 | 8 | 4+ | 3 | 1 | 6+ | 6 (7 with sergeant) | Pistol; Heavy combat blade |
 | Support Squad | 3, larger bases | 4 | 4+ | 3 | 2 | 5+ | 5 (6 with sergeant) | Heavy weapon or Support rifle; Combat blade |
+
+*Open reconciliation item:* the Line Squad's model count and the Assault
+Squad's Leadership above, which match the implemented resources, may conflict
+with an earlier approved baseline. They are recorded unchanged until resolved;
+see [Open reconciliation items](#open-reconciliation-items).
 
 | Weapon | Range | S | AP | Attacks |
 |---|---|---|---|---|
@@ -890,7 +897,7 @@ draw.
 - **Scenario setup:** objectives are scenario data (`ObjectiveSetup` resources in
   the `ScenarioData`), each with a unique ID, a display name, a position and a
   control radius. The fixed scenario places A at (16, 24), B at (24, 16) and C at
-  (32, 24).
+  (32, 24); Offset Front places A at (14, 8), B at (24, 16) and C at (34, 24).
 - **Placement validation:** the whole objective set is rejected, and the game does
   not start, for any of these:
   - an empty or duplicate ID;
@@ -934,6 +941,60 @@ draw.
 **New match:** a new match rebuilds everything from the scenario: both forces,
 model positions and casualties, morale and activation state, objective control
 and scores, the round and phase, deployment, and the game-over state.
+
+### Offset Front (second scenario)
+
+**Status: Implemented** (`data/scenarios/offset_front.tres`, launched from
+`scenes/core/OffsetFront.tscn`).
+
+- **Unchanged from the fixed scenario:** the 48 × 32 battlefield, five rounds,
+  the same two fixed forces, deployment zones (Player 1 in x 0–8, Player 2 in
+  x 40–48, full height, free of terrain), Player 2 deploying first, objective
+  radius 3, and every rule.
+- **Objectives:** an offset diagonal instead of the fixed scenario's row.
+  - A is at (14, 8), B at (24, 16) and C at (34, 24).
+  - The contest runs from the north-west to the south-east, with a central
+    objective and one outer objective nearer each side.
+  - The set is fair by construction: a half turn about the centre (24, 16) maps
+    A onto C and B onto itself, and A and C are each 6 units from the nearer
+    deployment zone.
+  - The suggested coordinates were kept: none sits in impassable terrain, the
+    circles do not overlap and all lie on the board.
+- **Terrain:** deliberately not mirrored, built only from the existing presets,
+  with no footprints overlapping.
+  - **North (y below 16):** the *obstructed* approach. Ruins and a wall shelter
+    A, mud flats slow the middle without giving cover, and a long wall and
+    scrubland break line of sight on Player 2's side.
+  - **South (y above 16):** the *open* approach. Two small craters are the only
+    cover pockets until a large crater and a short wall beside C.
+  - **Routes to B:** a large ruin south-west of B and scrubland north-east of
+    it give two different routes. One is past the ruin, which blocks line of
+    sight and is heavy cover but slow. The other is past the scrubland, which
+    is light cover.
+  - **Comparable routes, not mirrored ones:** each side has a more open route
+    towards the enemy's outer objective, Player 2's through the middle band
+    north of B and Player 1's along the southern lane. Each outer objective has
+    heavy cover beside it and a wall breaking line of sight towards it, but
+    from different pieces: ruins and a short wall at A; a large crater and a
+    short wall at C.
+  - **Not playtested:** the balance has not been tested in play.
+
+| Terrain | Positions | Footprint | Properties |
+|---|---|---|---|
+| Ruins (small) | (17, 4) | 4 × 4 | Heavy cover, difficult, blocks line of sight |
+| Ruins (large) | (19, 20) | 6 × 6 | Heavy cover, difficult, blocks line of sight |
+| Crater (small) | (12, 26), (24, 27) | Radius 1.5, as an octagon | Heavy cover, difficult |
+| Crater (large) | (30, 28) | Radius 3, as an octagon | Heavy cover, difficult |
+| Scrubland (small) | (37, 4), (29, 13) | 4 × 3 | Light cover, difficult |
+| Mud flats | (27, 5) | Irregular, about 8 × 5 | Difficult, no cover |
+| Wall (short) | (11, 13) turned 90°, (37, 20) | 4 × 0.5 | Impassable, blocks line of sight |
+| Wall (long) | (33, 10) | 7 × 0.6 | Impassable, blocks line of sight |
+
+**Launching it:** open `scenes/core/OffsetFront.tscn` in the editor and use
+**Run Current Scene** (F6), or run
+`godot --path . res://scenes/core/OffsetFront.tscn`. The default project scene,
+`scenes/core/Main.tscn`, still plays the fixed scenario. There is no scenario
+selection menu. **New match** stays in the scenario being played.
 
 ## 13. User Interface
 
@@ -1095,6 +1156,10 @@ script errors and has an explicit list of expected errors.
     player, so both players field identical squads.
   - **New match:** `Main.start_new_match()` replaces the whole scene with a fresh
     instance built from the same scenario, so no state can carry over.
+  - **Other scenarios:** a scenario gets its own small scene that inherits
+    `Main.tscn` and only sets `scenario`, for example
+    `scenes/core/OffsetFront.tscn`. New match reloads the scene file in play,
+    so it stays in that scenario.
 - **Test fixture:** the existing tests run on the earlier placeholder setup, now
   `tests/fixtures/legacy_scenario.tres` (two squads already placed, no
   deployment).
@@ -1110,7 +1175,9 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-The following milestones have been merged into `main` (the last row is in review):
+Milestones in the order they were delivered. Every row is merged into `main`
+except the last, **Scenario 2**, which is in review on its own branch and not
+yet merged:
 
 | Milestone | Scope |
 |---|---|
@@ -1142,13 +1209,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.6 | Charge: implicit activation and maximum-reach preview |
 | Refinement 4.7 | Drag-based movement |
 | Refinement 4.8 | Assault declaration feedback |
-| Refinement 4.9 | On-board action prompt (in review, not yet merged) |
+| Refinement 4.9 | On-board action prompt |
+| Scenario 2 | Offset Front, the second playable scenario (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.9 changes, the suite reported **416 tests,
+**Test suite:** with the Scenario 2 changes, the suite reported **422 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.8 on `main` reported 406 tests, 0 failed.
+Refinement 4.9 on `main` reported 416 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1156,7 +1224,8 @@ Refinement 4.8 on `main` reported 406 tests, 0 failed.
 about implemented features:
 
 - Army and squad construction.
-- Scenario design and configuration beyond the single fixed scenario.
+- Scenario design and configuration beyond the two fixed scenarios (the fixed
+  scenario and Offset Front), including a way to choose between scenarios.
 - Deployment variations: formation facing or rotation, alternative zones and
   deployment rules.
 - Player experience direction: hot-seat, AI or multiplayer. In the current
@@ -1180,25 +1249,55 @@ about implemented features:
 
 ### Open design questions
 
-No rules questions are open as of version 0.4. The areas above remain to be
-designed.
+No rules questions are open as of version 0.17, other than the reconciliation
+item below. The areas listed at the top of this section remain to be designed.
+
+### Open reconciliation items
+
+These are recorded for the project lead to resolve. Nothing here has been
+changed in the rules or the data.
+
+- **Line Squad size and Assault Squad Leadership (found during Scenario 2;
+  predates it):**
+  - **Current state:** this document's fixed-forces table
+    ([section 3](#fixed-forces)) and the implemented force resources agree with
+    each other:
+    - the Line Squad has **5 models** (`data/forces/line_squad.tres`: a
+      sergeant and four troopers), Leadership 5, 6 with the sergeant;
+    - the Assault Squad has **Leadership 6**, 7 with the sergeant
+      (`data/forces/assault_squad.tres`).
+  - **Recorded baseline:** the project lead's earlier approved unit decisions
+    give the Line Squad **10 models** and **normalize the Assault Squad's
+    Leadership to the Line Squad's value**.
+  - **To decide:** which is authoritative. If the baseline stands, the
+    resources and this table change together, and the follow-on effects need
+    checking:
+    - formation offsets and deployment space for a 10-model squad;
+    - the tests and deployment points that assume five models;
+    - balance.
+
+    If the current values stand, the baseline record is updated instead.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: In progress.** Task 3.1 provides a fixed roster, deployment, a standard
-scenario setup and a way to start a new match.
+**Status: Complete; next milestone not yet chosen.**
 
-The minimum complete playable scenario should address:
+**The minimum playable milestone is delivered.** It was proposed here as the
+next planning milestone:
+- **Task 3.1:** a fixed roster, deployment, a standard scenario setup, a
+  complete match from setup to final result, and New match.
+- **Refinements 4.1–4.9:** brought the interface to the point where a match can
+  be played without developer intervention.
+- **Scenario 2 (Offset Front):** added a second playable scenario.
 
-- Army and squad selection, or a clearly defined fixed roster.
-- Deployment.
-- A standard scenario setup.
-- A complete match from setup through final result.
-- The minimum UI and player feedback needed to play without developer
-  intervention.
-
-Defer nonessential presentation and infrastructure work until the minimum
-playable experience is clearly defined.
+**Candidates for the next milestone.** The project lead has not chosen one.
+These come from [section 16](#16-remaining-design-and-development-work):
+- resolving the open reconciliation item on the fixed forces;
+- playtesting and balance of both scenarios;
+- choosing between scenarios in game;
+- army and squad construction;
+- player experience (hot-seat, AI or multiplayer);
+- presentation and assets.
 
 ---
 
@@ -1221,3 +1320,4 @@ playable experience is clearly defined.
 | 0.14 | December 3, 2026 | Interface only, Movement: dragging from a model of the selected squad previews every model's path and projected base (the same plan as the order) and, on release, orders the move, activating the squad if needed; a drag that exhausts movement ends the activation. Click orders, movement rules and activation eligibility are unchanged. |
 | 0.15 | December 16, 2026 | Interface only, Assault: the squad that must declare its target is ringed in violet and its valid targets (the EngagementController's options) in dashed mint; the highlights follow each declaration and clear when strikes begin; a right-click on an invalid target explains why and keeps the declaration pending. Refinements 4.1–4.7 recorded as merged. No rules change. |
 | 0.16 | December 17, 2026 | Interface only: a one-line action prompt under the battlefield says what the player can do now and with which input, in every phase, read from the controllers; Refinement 4.8 recorded as merged. No rules change. |
+| 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. Sections 1, 15, 16 and 17 brought up to date; an open reconciliation item records a possible conflict between the fixed forces (Line Squad size, Assault Squad Leadership) and an earlier approved baseline, without changing either. No rules change. |

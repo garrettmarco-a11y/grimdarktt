@@ -7,15 +7,17 @@ compete to control fixed objectives over a set number of rounds.
 
 ## Development status
 
-The game is under active development. One fixed scenario is playable from
-deployment to the final result:
+The game is under active development. Two fixed scenarios are playable from
+deployment to the final result: the baseline *fixed scenario* (symmetrical) and
+*Offset Front* (objectives on an offset diagonal, non-mirrored terrain). Both
+have:
 - two identical fixed forces of three squads (Line, Assault and Support);
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
 - objective scoring over five rounds, and a New match button once a game ends.
 
-The profiles are not yet balance-tested. Army construction, other scenarios,
-AI and network play are not built.
+The profiles are not yet balance-tested. Army construction, a scenario
+selection menu, AI and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in
 the [Game Design Document](docs/GAME_DESIGN.md).
@@ -34,7 +36,15 @@ developed and tested with Godot 4.7.2.
 1. Open Godot 4.7.2 and choose **Import**, then select this repository's
    `project.godot`.
 2. Run the project (**Run Project**, F5). The main scene is
-   `scenes/core/Main.tscn`.
+   `scenes/core/Main.tscn`, which plays the fixed scenario.
+3. To play Offset Front instead, open `scenes/core/OffsetFront.tscn` and use
+   **Run Current Scene** (F6). From the command line:
+
+```bash
+godot --path . res://scenes/core/OffsetFront.tscn
+```
+
+**New match** always starts a fresh match of the scenario being played.
 
 A match starts with deployment:
 
@@ -93,12 +103,14 @@ checkout. The second runs the native GDScript test suite in
 ## Repository structure
 
 - `project.godot`: Godot project definition.
-- `scenes/`: scenes (`core/Main.tscn` is the main scene; `ui/`, `units/`).
+- `scenes/`: scenes (`core/Main.tscn` is the main scene and plays the fixed
+  scenario; `core/OffsetFront.tscn` plays Offset Front; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
   `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
-  - `scenarios/fixed_scenario.tres`, the playable scenario;
+  - `scenarios/fixed_scenario.tres` and `scenarios/offset_front.tres`, the
+    playable scenarios;
   - `forces/`, the fixed squads and their weapons;
   - `terrain/`, terrain presets;
   - `squads/` and `weapons/`, the earlier placeholders used by tests.

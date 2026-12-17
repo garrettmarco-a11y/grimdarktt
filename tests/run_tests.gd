@@ -9910,3 +9910,157 @@ func test_action_prompt_deployment_and_game_over() -> void:
     _check_eq(_prompt(main), "Game over: press New match to play again", "game over: only New match")
     main.queue_free()
     await process_frame
+
+
+# --- Scenario 2: Offset Front ---
+
+const OFFSET_FRONT := "res://data/scenarios/offset_front.tres"
+const OFFSET_FRONT_SCENE := "res://scenes/core/OffsetFront.tscn"
+
+
+## The Offset Front scene, optionally with a shorter round limit.
+func _offset_main(round_limit := 0) -> Node:
+    var main: Node = load(OFFSET_FRONT_SCENE).instantiate()
+    if round_limit > 0:
+        main.scenario = load(OFFSET_FRONT).duplicate()
+        main.scenario.round_limit = round_limit
+    root.add_child(main)
+    await process_frame
+    return main
+
+
+## Every point of every terrain polygon (footprint, line of sight, impassable),
+## in board units.
+func _terrain_points(terrain: TerrainMap) -> Array:
+    var points := []
+    for placed in terrain.get_placed():
+        for polygon in [placed.footprint, placed.los_blocker, placed.impassable_area]:
+            for point in polygon:
+                points.append(point)
+    return points
+
+
+func test_offset_front_configuration_is_valid() -> void:
+    var scenario: ScenarioData = load(OFFSET_FRONT)
+    var fixed: ScenarioData = load(FIXED_SCENARIO)
+    _check_eq(scenario.scenario_name, "Offset Front", "named")
+    _check_eq([scenario.board_size, scenario.round_limit], [Vector2(48.0, 32.0), 5], "48 x 32, five rounds")
+    _check_eq([scenario.player_one_zone, scenario.player_two_zone, scenario.first_deployer],
+        [Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32), TurnManager.PLAYER_TWO], "the existing zones and first deployer")
+    _check(scenario.squad_setups.is_empty(), "nothing is placed before deployment")
+    # The same three squads per player, from the same force resources.
+    var roster := scenario.forces.map(func(e: ForceEntry): return [e.player, String(e.squad_id), e.squad.resource_path])
+    var fixed_roster := fixed.forces.map(func(e: ForceEntry): return [e.player, String(e.squad_id), e.squad.resource_path])
+    _check_eq(roster, fixed_roster, "Line, Assault and Support Squads for each player, as in the fixed scenario")
+    for player in [P1, P2]:
+        _check_eq(scenario.forces.filter(func(e: ForceEntry): return e.player == player).size(), 3, "three squads for player %d" % player)
+    # Objectives: the offset diagonal, radius 3, valid on this terrain.
+    _check_eq(scenario.objective_setups.map(func(o: ObjectiveSetup): return [String(o.objective_id), o.display_name, o.position, o.control_radius]),
+        [["objective_a", "A", Vector2(14, 8), 3.0], ["objective_b", "B", Vector2(24, 16), 3.0], ["objective_c", "C", Vector2(34, 24), 3.0]],
+        "A (14, 8), B (24, 16), C (34, 24), radius 3")
+    var terrain := TerrainMap.new(scenario.terrain_setups)
+    _check(terrain.errors.is_empty(), "terrain valid (no overlapping footprints): %s" % [terrain.errors])
+    _check_eq(terrain.get_placed().size(), 11, "eleven terrain pieces")
+    _check(ObjectiveRules.placement_errors(scenario.objective_setups, scenario.board_size, terrain).is_empty(), "objectives valid")
+    _check(DeploymentRules.setup_errors(scenario, scenario.board_size, terrain).is_empty(), "deployment setup valid")
+    var board := Rect2(Vector2.ZERO, scenario.board_size)
+    for point in _terrain_points(terrain):
+        _check(board.has_point(point) or board.grow(0.001).has_point(point), "terrain on the board: %s" % point)
+        _check(not scenario.player_one_zone.has_point(point) and not scenario.player_two_zone.has_point(point),
+            "no terrain in a deployment zone: %s" % point)
+    for setup in scenario.terrain_setups:
+        _check(setup.piece.resource_path.begins_with("res://data/terrain/"), "existing terrain pieces: %s" % setup.piece.resource_path)
+
+
+func test_offset_front_is_not_a_mirror_of_itself_or_the_fixed_scenario() -> void:
+    var scenario: ScenarioData = load(OFFSET_FRONT)
+    var placements := scenario.terrain_setups.map(func(t: TerrainSetup): return [t.piece.resource_path, t.position, t.rotation_degrees])
+    var mirrored := func(t: Array, transform: Callable) -> bool: return placements.has([t[0], transform.call(t[1]), t[2]])
+    var left_right := placements.filter(func(t): return not mirrored.call(t, func(p): return Vector2(48.0 - p.x, p.y)))
+    var rotated := placements.filter(func(t): return not mirrored.call(t, func(p): return Vector2(48.0 - p.x, 32.0 - p.y)))
+    _check(not left_right.is_empty(), "not a left-right mirror")
+    _check(not rotated.is_empty(), "not a half-turn mirror either")
+    var fixed: ScenarioData = load(FIXED_SCENARIO)
+    _check(scenario.objective_setups.map(func(o): return o.position) != fixed.objective_setups.map(func(o): return o.position),
+        "objectives differ from the fixed scenario")
+    # The objectives themselves are fair: a half turn about the centre maps the
+    # set onto itself (A <-> C, B fixed), and each outer objective is 6 units
+    # from its nearer deployment zone.
+    var objectives := scenario.objective_setups.map(func(o): return o.position)
+    for p in objectives:
+        _check(objectives.has(Vector2(48.0, 32.0) - p), "objective %s has its half-turn counterpart" % p)
+    _check_eq([objectives[0].x - 8.0, 40.0 - objectives[2].x], [6.0, 6.0], "A and C equally far from their zones")
+
+
+func test_fixed_scenario_unchanged() -> void:
+    var fixed: ScenarioData = load(FIXED_SCENARIO)
+    _check_eq([fixed.scenario_name, fixed.board_size, fixed.round_limit, fixed.first_deployer, fixed.player_one_zone, fixed.player_two_zone],
+        ["Fixed Scenario", Vector2(48, 32), 5, TurnManager.PLAYER_TWO, Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32)], "header unchanged")
+    _check_eq(fixed.objective_setups.map(func(o): return [o.display_name, o.position, o.control_radius]),
+        [["A", Vector2(16, 24), 3.0], ["B", Vector2(24, 16), 3.0], ["C", Vector2(32, 24), 3.0]], "objectives unchanged")
+    _check_eq(fixed.terrain_setups.map(func(t): return [t.piece.resource_path.get_file(), t.position, t.rotation_degrees]), [
+        ["ruins_small.tres", Vector2(12, 5), 0.0], ["ruins_small.tres", Vector2(36, 5), 0.0], ["ruins_small.tres", Vector2(12, 29), 0.0],
+        ["ruins_small.tres", Vector2(36, 29), 0.0], ["crater_small.tres", Vector2(10, 17), 0.0], ["crater_small.tres", Vector2(38, 17), 0.0],
+        ["crater_small.tres", Vector2(19, 9), 0.0], ["crater_small.tres", Vector2(29, 9), 0.0], ["scrubland_small.tres", Vector2(15, 16), 0.0],
+        ["scrubland_small.tres", Vector2(33, 16), 0.0], ["wall_short.tres", Vector2(20, 7), 0.0], ["wall_short.tres", Vector2(28, 7), 0.0]],
+        "terrain unchanged")
+    var main: Node = await _fixed_main()
+    _check_eq(main.scene_file_path, "res://scenes/core/Main.tscn", "the default scene still plays it")
+    _check_eq(main.scenario.scenario_name, "Fixed Scenario", "as its scenario")
+    _check(main.terrain_errors.is_empty() and main.objective_errors.is_empty() and main.deployment_errors.is_empty(), "still valid")
+    main.queue_free()
+    await process_frame
+
+
+func test_offset_front_launches_and_deploys() -> void:
+    var main: Node = await _offset_main()
+    _check_eq(main.scenario.scenario_name, "Offset Front", "the Offset Front scene loads its scenario")
+    for errors in [main.terrain_errors, main.layout_errors, main.objective_errors, main.round_limit_errors,
+            main.deployment_errors, main.procedure_errors]:
+        _check(errors.is_empty(), "no setup error: %s" % [errors])
+    _check_eq([main.game_board.board_size, main.turn_manager.round_limit], [Vector2(48, 32), 5], "board and rounds")
+    _check_eq(main.terrain.get_placed().size(), 11, "its terrain is placed")
+    _check_eq(main.objectives.map(func(o): return o.position), [Vector2(14, 8), Vector2(24, 16), Vector2(34, 24)], "its objectives")
+    _check(main.deployment.is_deploying() and main.deployment.current_player == P2, "deployment begins, Player 2 first")
+    for point in DEPLOY_POINTS:
+        _check_eq(main.deployment.place(point), DeploymentRules.Result.OK, "legal placement at %s" % point)
+    _check_eq([main.turn_manager.current_phase, main.turn_manager.turn_number], [Phase.MOVEMENT, 1], "round 1 begins")
+    _check_eq(main.battle.get_squads().size(), 6, "all six squads on the battlefield")
+    main.queue_free()
+    await process_frame
+
+
+func test_offset_front_plays_to_the_end() -> void:
+    var main: Node = await _offset_main()
+    _deploy_all(main)
+    main.morale.dice = DiceRoller.new(31)
+    _play_rounds(main.activation, main.battle, main.turn_manager, 5)
+    _check(main.turn_manager.is_game_over(), "five rounds, then game over")
+    _check_eq(main.turn_manager.turn_number, 5, "after round 5")
+    _check(main.objective_scoring.result != null, "a final result")
+    _check_eq(_prompt(main), "Game over: press New match to play again", "and the usual game-over prompt")
+    main.queue_free()
+    await process_frame
+
+
+func test_offset_front_new_match_rebuilds_it() -> void:
+    var main: Node = await _offset_main()
+    _deploy_all(main)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.activation.activate(line)
+    main.movement.order_move(line, line.board_position + Vector2(3.0, 0.0))
+    main.activation.end_activation()
+    var fresh: Node = main.start_new_match()
+    await process_frame
+    _check_eq(fresh.scene_file_path, OFFSET_FRONT_SCENE, "the same scene")
+    _check_eq(fresh.scenario.scenario_name, "Offset Front", "the same scenario")
+    _check_eq(fresh.terrain.get_placed().size(), 11, "terrain rebuilt")
+    _check_eq(fresh.objectives.map(func(o): return o.position), [Vector2(14, 8), Vector2(24, 16), Vector2(34, 24)], "objectives rebuilt")
+    _check(fresh.battle.get_squads().is_empty() and fresh.deployment.is_deploying(), "forces back in hand, deploying again")
+    _check_eq(fresh.deployment.current_player, P2, "Player 2 first again")
+    _check_eq([fresh.turn_manager.turn_number, fresh.turn_manager.state], [0, TurnManager.State.NOT_STARTED], "round state reset")
+    _check_eq(fresh.objective_scoring.scores, {P1: 0, P2: 0}, "scores reset")
+    _deploy_all(fresh)
+    _check_eq(fresh.battle.get_squad(&"p1_line_squad").board_position, Vector2(4.0, 6.0), "fresh squads, not the moved one")
+    fresh.queue_free()
+    await process_frame
