@@ -53,9 +53,11 @@ Grimdark TT is a 2D, top-down tactical miniatures wargame. It uses a continuous
 battlefield and squad-based alternating activation. Individual models keep
 their own positions and take part in movement and combat individually.
 
-The game is being developed in Godot. The first implementation focuses on a
-complete rules and gameplay foundation. Army construction, scenarios,
-presentation and other player-facing systems come later.
+The game is being developed in Godot. The rules and gameplay foundation is
+implemented, and two fixed scenarios are playable from deployment to the final
+result: the baseline fixed scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions)).
+Army construction, scenario selection, final presentation and other
+player-facing systems come later.
 
 Core design priorities:
 
@@ -147,6 +149,11 @@ They are not yet balance-tested.
 | Line Squad | 5 | 6 | 5+ | 3 | 1 | 5+ | 5 (6 with sergeant) | Standard rifle; Combat blade |
 | Assault Squad | 5 | 8 | 4+ | 3 | 1 | 6+ | 6 (7 with sergeant) | Pistol; Heavy combat blade |
 | Support Squad | 3, larger bases | 4 | 4+ | 3 | 2 | 5+ | 5 (6 with sergeant) | Heavy weapon or Support rifle; Combat blade |
+
+*Open reconciliation item:* the Line Squad's model count and the Assault
+Squad's Leadership above, which match the implemented resources, may conflict
+with an earlier approved baseline. They are recorded unchanged until resolved;
+see [Open reconciliation items](#open-reconciliation-items).
 
 | Weapon | Range | S | AP | Attacks |
 |---|---|---|---|---|
@@ -1168,7 +1175,9 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-The following milestones have been merged into `main` (the last row is in review):
+Milestones in the order they were delivered. Every row is merged into `main`
+except the last, **Scenario 2**, which is in review on its own branch and not
+yet merged:
 
 | Milestone | Scope |
 |---|---|
@@ -1240,25 +1249,55 @@ about implemented features:
 
 ### Open design questions
 
-No rules questions are open as of version 0.4. The areas above remain to be
-designed.
+No rules questions are open as of version 0.17, other than the reconciliation
+item below. The areas listed at the top of this section remain to be designed.
+
+### Open reconciliation items
+
+These are recorded for the project lead to resolve. Nothing here has been
+changed in the rules or the data.
+
+- **Line Squad size and Assault Squad Leadership (found during Scenario 2;
+  predates it):**
+  - **Current state:** this document's fixed-forces table
+    ([section 3](#fixed-forces)) and the implemented force resources agree with
+    each other:
+    - the Line Squad has **5 models** (`data/forces/line_squad.tres`: a
+      sergeant and four troopers), Leadership 5, 6 with the sergeant;
+    - the Assault Squad has **Leadership 6**, 7 with the sergeant
+      (`data/forces/assault_squad.tres`).
+  - **Recorded baseline:** the project lead's earlier approved unit decisions
+    give the Line Squad **10 models** and **normalize the Assault Squad's
+    Leadership to the Line Squad's value**.
+  - **To decide:** which is authoritative. If the baseline stands, the
+    resources and this table change together, and the follow-on effects need
+    checking:
+    - formation offsets and deployment space for a 10-model squad;
+    - the tests and deployment points that assume five models;
+    - balance.
+
+    If the current values stand, the baseline record is updated instead.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: In progress.** Task 3.1 provides a fixed roster, deployment, a standard
-scenario setup and a way to start a new match.
+**Status: Complete; next milestone not yet chosen.**
 
-The minimum complete playable scenario should address:
+**The minimum playable milestone is delivered.** It was proposed here as the
+next planning milestone:
+- **Task 3.1:** a fixed roster, deployment, a standard scenario setup, a
+  complete match from setup to final result, and New match.
+- **Refinements 4.1–4.9:** brought the interface to the point where a match can
+  be played without developer intervention.
+- **Scenario 2 (Offset Front):** added a second playable scenario.
 
-- Army and squad selection, or a clearly defined fixed roster.
-- Deployment.
-- A standard scenario setup.
-- A complete match from setup through final result.
-- The minimum UI and player feedback needed to play without developer
-  intervention.
-
-Defer nonessential presentation and infrastructure work until the minimum
-playable experience is clearly defined.
+**Candidates for the next milestone.** The project lead has not chosen one.
+These come from [section 16](#16-remaining-design-and-development-work):
+- resolving the open reconciliation item on the fixed forces;
+- playtesting and balance of both scenarios;
+- choosing between scenarios in game;
+- army and squad construction;
+- player experience (hot-seat, AI or multiplayer);
+- presentation and assets.
 
 ---
 
@@ -1281,4 +1320,4 @@ playable experience is clearly defined.
 | 0.14 | December 3, 2026 | Interface only, Movement: dragging from a model of the selected squad previews every model's path and projected base (the same plan as the order) and, on release, orders the move, activating the squad if needed; a drag that exhausts movement ends the activation. Click orders, movement rules and activation eligibility are unchanged. |
 | 0.15 | December 16, 2026 | Interface only, Assault: the squad that must declare its target is ringed in violet and its valid targets (the EngagementController's options) in dashed mint; the highlights follow each declaration and clear when strikes begin; a right-click on an invalid target explains why and keeps the declaration pending. Refinements 4.1–4.7 recorded as merged. No rules change. |
 | 0.16 | December 17, 2026 | Interface only: a one-line action prompt under the battlefield says what the player can do now and with which input, in every phase, read from the controllers; Refinement 4.8 recorded as merged. No rules change. |
-| 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. No rules change. |
+| 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. Sections 1, 15, 16 and 17 brought up to date; an open reconciliation item records a possible conflict between the fixed forces (Line Squad size, Assault Squad Leadership) and an earlier approved baseline, without changing either. No rules change. |
