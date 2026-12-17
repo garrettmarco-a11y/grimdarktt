@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.14 |
+| **Version** | 0.15 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 1, 2026 |
+| **Last updated** | December 16, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -791,6 +791,24 @@ followed by ongoing engagements in player-priority and squad-ID order.
   to melee.
 - **Resolution:** an engagement is marked resolved only after scoring and every
   loss test. Then the next engagement begins.
+- **Declaration feedback (interface behaviour, not a rule):**
+  - **What is shown:** while a squad must declare its target, the battlefield
+    rings each of its living models in solid violet. Each of its valid targets
+    gets a dashed mint ring with ticks on every living model.
+
+    Those targets are exactly the EngagementController's `get_target_options`
+    for that squad; the display judges nothing itself. Both colours differ from
+    the selection, active, engagement and morale markers.
+  - **Updating and clearing:** the highlights move to the next declarer after
+    each declaration. They clear when the strikes are rolled, when the Assault
+    phase ends and when the game ends. The declaring squad is not made the
+    selected squad.
+  - **Invalid clicks:** a right-click on a squad that is not a valid target
+    leaves the declaration pending and explains why: a friendly squad, or an
+    enemy outside the engagement, naming the valid choices and their player.
+    The target-declaration panel remains as a fallback.
+  - **Unchanged:** automatic assignment of a single possible target, charge
+    target locks, declaration order and every combat rule.
 
 ## 11. Consolidation
 
@@ -993,12 +1011,15 @@ rules outcomes.
     interface panels never reach the battlefield;
   - right-click on the battlefield orders a move;
   - right-click on an enemy squad targets it when shooting, charging or declaring
-    an Assault target. In the Shooting phase this also activates the selected
+    an Assault target (in Assault, a squad that is not a valid target is
+    explained and the declaration stays pending). In the Shooting phase this also activates the selected
     squad if needed, and a target out of reach needs a second right-click to
     confirm ([section 6](#6-shooting)). In the Charge phase the first right-click
     shows a maximum-reach preview and the second confirms and rolls
     ([section 9](#9-charge-and-engagement)). A right-click elsewhere cancels.
 - **Display:**
+  - During an Assault target declaration, the declaring squad is ringed in
+    solid violet and its valid targets in dashed mint ([section 10](#10-assault)).
   - The interface is laid out for a 1280 × 720 design size and scales with the
     window: canvas-items stretching with the "expand" aspect.
   - At 16:9 sizes (1920 × 1080, 2560 × 1440) it fills the window exactly.
@@ -1085,13 +1106,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.4 | Automatic Morale phase |
 | Refinement 4.5 | Shooting: implicit activation and automatic passes |
 | Refinement 4.6 | Charge: implicit activation and maximum-reach preview |
-| Refinement 4.7 | Drag-based movement (in review, not yet merged) |
+| Refinement 4.7 | Drag-based movement |
+| Refinement 4.8 | Assault declaration feedback (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.7 changes, the suite reported **401 tests,
+**Test suite:** with the Refinement 4.8 changes, the suite reported **406 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.6 on `main` reported 388 tests, 0 failed.
+Refinement 4.7 on `main` reported 401 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1162,3 +1184,4 @@ playable experience is clearly defined.
 | 0.12 | December 2, 2026 | Interface only, Shooting: a right-click on a target activates the selected squad and fires; a target out of reach needs a confirming second click; squads with no useful target pass automatically when their player has nothing else useful. Shooting rules, activation order and counts are unchanged. |
 | 0.13 | December 2, 2026 | Interface only, Charge: a right-click on a target shows a maximum-reach (M + 6) preview of each model's path and projected base, computed by the same function as the real charge; a second right-click activates the squad if needed and declares the charge, rolling the D6 only then. Charge rules are unchanged. |
 | 0.14 | December 3, 2026 | Interface only, Movement: dragging from a model of the selected squad previews every model's path and projected base (the same plan as the order) and, on release, orders the move, activating the squad if needed; a drag that exhausts movement ends the activation. Click orders, movement rules and activation eligibility are unchanged. |
+| 0.15 | December 16, 2026 | Interface only, Assault: the squad that must declare its target is ringed in violet and its valid targets (the EngagementController's options) in dashed mint; the highlights follow each declaration and clear when strikes begin; a right-click on an invalid target explains why and keeps the declaration pending. Refinements 4.1–4.7 recorded as merged. No rules change. |

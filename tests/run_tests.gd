@@ -9580,3 +9580,134 @@ func test_movement_hint_for_the_active_squad() -> void:
     _check_eq(panel.hint_label.text, "Drag a model to move; right-click remains available", "still the drag hint")
     main.queue_free()
     await process_frame
+
+
+# --- Refinement 4.8: Assault declaration feedback ---
+
+## Legacy main scene in the Assault phase with one engagement in which every
+## squad must declare: p1_a and p1_b each in contact with both p2_x and p2_y.
+## The Line Squad (friendly) and the Raiders (enemy) stand apart, unengaged.
+func _declaration_main() -> Node:
+    var main: Node = await _load_main()
+    var h := sqrt(0.75) + 0.00003
+    for squad in [_squad_at(&"p1_a", P1, [Vector2(24.0, 6.0)]), _squad_at(&"p1_b", P1, [Vector2(24.0, 7.0)]),
+            _squad_at(&"p2_x", P2, [Vector2(24.0 + h, 6.5)]), _squad_at(&"p2_y", P2, [Vector2(24.0 - h, 6.5)])]:
+        main.battle.add_squad(squad)
+    main.engagement.dice = DiceRoller.new(21)
+    main.morale.dice = DiceRoller.new(22)
+    main.shooting.dice = DiceRoller.new(23)
+    var guard := 0
+    while main.engagement.get_declaring_squad() == null and guard < 12:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    return main
+
+
+func _sorted_ids(squads: Array) -> Array:
+    var ids := squads.map(func(s): return String(s.squad_id))  # StringNames do not sort by text
+    ids.sort()
+    return ids
+
+
+func test_assault_declaration_shows_declarer_and_exactly_its_options() -> void:
+    var main: Node = await _declaration_main()
+    var overlay: MovementOverlay = main.movement_overlay
+    _check_eq(main.turn_manager.current_phase, Phase.ASSAULT, "Assault, a declaration pending")
+    var declarer: SquadState = main.engagement.get_declaring_squad()
+    _check(declarer != null, "someone must declare")
+    _check_eq(overlay.get_declaring_squad(), declarer, "the declaring squad is shown")
+    _check_eq(_sorted_ids(overlay.get_declaration_targets()), _sorted_ids(main.engagement.get_target_options(declarer)),
+        "exactly the controller's target options are ringed")
+    _check_eq(overlay.get_declaration_targets().size(), 2, "both enemies of its engagement")
+    for id in [&"p1_line_squad", &"p2_raider_squad"]:
+        _check(main.battle.get_squad(id) not in overlay.get_declaration_targets(), "%s (outside the engagement) is not" % id)
+    for squad in overlay.get_declaration_targets():
+        _check(squad.get_player() != declarer.get_player(), "no friendly squad is ringed")
+    _check(main.selection.selected_squad != declarer, "the declarer is not made the selected squad")
+    var colours := [MovementOverlay.DECLARER_COLOR, MovementOverlay.DECLARE_TARGET_COLOR, SquadToken.SELECTION_COLOR,
+        SquadToken.ACTIVE_COLOR, SquadToken.ENGAGED_COLOR, SquadToken.SHAKEN_COLOR, SquadToken.BROKEN_COLOR]
+    for i in 2:
+        for j in range(i + 1, colours.size()):
+            _check(colours[i] != colours[j], "declaration colour %d differs from marker %d" % [i, j])
+    _check(MovementOverlay.DECLARATION_MARGIN > SquadToken.LEADER_RING_MARGIN, "drawn outside the token's own rings")
+    main.queue_free()
+    await process_frame
+
+
+func test_assault_declaration_highlights_follow_each_declaration_then_clear() -> void:
+    var main: Node = await _declaration_main()
+    var overlay: MovementOverlay = main.movement_overlay
+    # What the battlefield shows at the moment the strikes are rolled.
+    var at_strikes := []
+    main.engagement.strikes_rolled.connect(func(_e, _results):
+        at_strikes.append([overlay.get_declaring_squad(), overlay.get_declaration_targets().size()]))
+    var shown := []
+    var guard := 0
+    while main.engagement.get_declaring_squad() != null and guard < 8:
+        guard += 1
+        var declarer: SquadState = main.engagement.get_declaring_squad()
+        _check_eq(overlay.get_declaring_squad(), declarer, "the current declarer is shown (%s)" % declarer.squad_id)
+        _check_eq(_sorted_ids(overlay.get_declaration_targets()), _sorted_ids(main.engagement.get_target_options(declarer)),
+            "with its own options")
+        shown.append(declarer.squad_id)
+        var target: SquadState = main.engagement.get_target_options(declarer)[0]
+        main._on_squad_right_clicked(target, target.board_position)
+    _check_eq(shown.size(), 4, "four declarations, each shown in turn: %s" % [shown])
+    _check_eq(_sorted_ids(shown.map(func(id): return main.battle.get_squad(id))), ["p1_a", "p1_b", "p2_x", "p2_y"],
+        "every squad of the engagement declared")
+    _check(not at_strikes.is_empty() and at_strikes[0] == [null, 0],
+        "already cleared when the strikes are rolled: %s" % [at_strikes])
+    _check(overlay.get_declaring_squad() == null and overlay.get_declaration_targets().is_empty(),
+        "and still clear afterwards")
+    var guard2 := 0
+    while main.turn_manager.current_phase == Phase.ASSAULT and guard2 < 20:
+        guard2 += 1
+        if main.casualties.is_pending():
+            main.casualties.allocate_wound(main.casualties.get_eligible_model_sorted_ids()[0])
+        else:
+            break
+    _check(overlay.get_declaring_squad() == null, "still clear after the Assault")
+    main.queue_free()
+    await process_frame
+
+
+func test_invalid_assault_target_click_keeps_the_declaration() -> void:
+    var main: Node = await _declaration_main()
+    var declarer: SquadState = main.engagement.get_declaring_squad()
+    var options: Array[SquadState] = main.engagement.get_target_options(declarer)
+    var names := "Player %d's %s" % [options[0].get_player(), " or ".join(options.map(func(s): return s.data.display_name))]
+    var declared := []
+    main.engagement.target_declared.connect(func(s, t): declared.append([s, t]))
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var friendly: SquadState = main.battle.get_squad(&"p1_line_squad") if declarer.get_player() == P1 \
+        else main.battle.get_squad(&"p2_raider_squad")
+    var unrelated: SquadState = raider if declarer.get_player() == P1 else main.battle.get_squad(&"p1_line_squad")
+    _right_click(_token_pos(main, unrelated.squad_id))
+    _check_eq(main.hud.order_feedback.text, "%s is not in %s's engagement: choose %s" % [unrelated.data.display_name,
+        declarer.data.display_name, names], "an enemy outside the engagement is explained")
+    _check(main.engagement.get_declaring_squad() == declarer and declared.is_empty(), "the declaration stays pending")
+    _check_eq(main.movement_overlay.get_declaring_squad(), declarer, "and its highlights stay")
+    _right_click(_token_pos(main, friendly.squad_id))
+    _check_eq(main.hud.order_feedback.text, "%s cannot target a friendly squad: choose %s" % [declarer.data.display_name, names],
+        "a friendly squad is explained")
+    _check(main.engagement.get_declaring_squad() == declarer and declared.is_empty(), "still pending")
+    _check(main.hud.target_panel.visible, "the target panel is still offered")
+    _right_click(_token_pos(main, options[0].squad_id))
+    _check_eq(declared, [[declarer, options[0]]], "a valid right-click declares as before")
+    main.queue_free()
+    await process_frame
+
+
+func test_assault_declaration_cleared_on_game_over() -> void:
+    var main: Node = await _declaration_main()
+    _check(main.movement_overlay.get_declaring_squad() != null, "shown")
+    main.turn_manager.state = TurnManager.State.GAME_OVER
+    main.turn_manager.game_ended.emit(main.turn_manager.turn_number)
+    _check(main.movement_overlay.get_declaring_squad() == null and main.movement_overlay.get_declaration_targets().is_empty(),
+        "cleared when the game ends")
+    main.queue_free()
+    await process_frame
+
+
+func test_assault_refusal_text_without_a_pending_declaration() -> void:
+    _check_eq(HUD.assault_target_refusal_text(null, null, []), "No Assault target to declare now", "nothing pending")
