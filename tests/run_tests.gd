@@ -7335,10 +7335,10 @@ func test_fixed_forces_are_identical_and_complete() -> void:
     var support := scenario.forces[2].create_squad_data()
     _check_eq([line.squad_id, line.player, line.display_name], [&"p1_line_squad", P1, "Line Squad"], "the entry's id and player")
     _check_eq(scenario.forces[3].create_squad_data().player, P2, "Player 2's copy")
-    _check_eq([line.models.size(), assault.models.size(), support.models.size()], [5, 5, 3], "5, 5 and 3 models")
+    _check_eq([line.models.size(), assault.models.size(), support.models.size()], [10, 5, 3], "10, 5 and 3 models")
     # M, Q, T, W, Sv, base Ld (the sergeant adds 1).
     _check_eq(_profile_of(line), [6.0, 5, 3, 1, 5, 5], "Line Squad profile")
-    _check_eq(_profile_of(assault), [8.0, 4, 3, 1, 6, 6], "Assault Squad profile")
+    _check_eq(_profile_of(assault), [8.0, 4, 3, 1, 6, 5], "Assault Squad profile (Ld 5, as the Line Squad)")
     _check_eq(_profile_of(support), [4.0, 4, 3, 2, 5, 5], "Support Squad profile")
     for data in [line, assault, support]:
         var bonuses: Array = data.models.map(func(m: SquadModel) -> int: return m.leadership_bonus)
@@ -7383,7 +7383,7 @@ func test_support_squad_is_three_models_with_two_wounds() -> void:
 
 func test_sergeant_leadership_bonus() -> void:
     var scenario: ScenarioData = load(FIXED_SCENARIO)
-    var expected := {"Line Squad": [6, 5], "Assault Squad": [7, 6], "Support Squad": [6, 5]}
+    var expected := {"Line Squad": [6, 5], "Assault Squad": [6, 5], "Support Squad": [6, 5]}
     for i in 3:
         var squad := SquadState.new(scenario.forces[i].create_squad_data())
         var name := squad.data.display_name
@@ -7541,9 +7541,11 @@ func test_deployment_alternates_and_places_in_formation() -> void:
     _check_eq(order, [[P2, "p2_line_squad"], [P1, "p1_line_squad"], [P2, "p2_assault_squad"], [P1, "p1_assault_squad"],
         [P2, "p2_support_squad"], [P1, "p1_support_squad"]], "the players alternate, Player 2 first")
     var line: SquadState = main.battle.get_squad(&"p2_line_squad")
-    _check_eq(line.get_living_models().map(func(m): return m.position),
-        [Vector2(44, 6), Vector2(44, 4.8), Vector2(44, 7.2), Vector2(44, 3.6), Vector2(44, 8.4)],
-        "its models stand in formation around the sergeant")
+    var expected_positions := [Vector2(44, 6), Vector2(44, 4.8), Vector2(44, 7.2), Vector2(44, 3.6), Vector2(44, 8.4),
+        Vector2(44, 2.4), Vector2(44, 9.6), Vector2(44, 1.2), Vector2(44, 10.8), Vector2(44, 12)]
+    var positions: Array = line.get_living_models().map(func(m): return m.position)
+    _check(positions.size() == 10 and range(10).all(func(i): return positions[i].is_equal_approx(expected_positions[i])),
+        "its ten models stand in formation around the sergeant (one file, 1.2 apart): %s" % [positions])
     _check(main.squad_layer.get_token(&"p2_line_squad") != null, "and are drawn")
     _check(ModelPlacement.layout_errors(main.battle.get_squads(), Vector2(48, 32), main.terrain).is_empty(), "a legal layout")
     main.queue_free()
@@ -8066,7 +8068,7 @@ func test_selection_rings_every_living_model() -> void:
     var support: SquadState = main.battle.get_squad(&"p1_support_squad")
     main.selection.select(line)
     var rings: Array = _rings(main, &"p1_line_squad")
-    _check_eq(rings.size(), 5, "all five Line Squad models are ringed, not just the leader")
+    _check_eq(rings.size(), 10, "all ten Line Squad models are ringed, not just the leader")
     _check(rings.all(func(r): return is_equal_approx(r[1], 0.5 * 20.0 + SquadToken.SELECTION_MARGIN)), "rings fit standard bases")
     _check(_rings(main, &"p1_support_squad").is_empty(), "other squads are not ringed")
     main.selection.select(support)
@@ -10064,3 +10066,64 @@ func test_offset_front_new_match_rebuilds_it() -> void:
     _check_eq(fresh.battle.get_squad(&"p1_line_squad").board_position, Vector2(4.0, 6.0), "fresh squads, not the moved one")
     fresh.queue_free()
     await process_frame
+
+
+# --- Unit profile reconciliation: ten-model Line Squad, Assault Squad Ld 5 ---
+
+func test_reconciled_force_profiles() -> void:
+    var line: SquadData = load("res://data/forces/line_squad.tres")
+    var assault: SquadData = load("res://data/forces/assault_squad.tres")
+    var support: SquadData = load("res://data/forces/support_squad.tres")
+    _check_eq(line.models.size(), 10, "the Line Squad has ten models")
+    var names := ["Sergeant"]
+    for i in 9:
+        names.append("Trooper")
+    _check_eq(line.models.map(func(m): return m.model_name), names, "a sergeant and nine troopers")
+    _check(line.models.all(func(m): return m.weapon == line.models[0].weapon and m.melee_weapon == line.models[0].melee_weapon),
+        "every Line model carries the standard rifle and combat blade")
+    var offsets: Array = line.models.map(func(m): return m.formation_offset)
+    var ys: Array = offsets.map(func(o): return o.y)
+    ys.sort()
+    _check(offsets.all(func(o): return o.x == 0.0), "one file, as before")
+    _check(range(1, ys.size()).all(func(i): return is_equal_approx(ys[i] - ys[i - 1], 1.2)), "1.2 apart throughout: %s" % [ys])
+    _check_eq([line.profile.leadership, assault.profile.leadership, support.profile.leadership], [5, 5, 5], "base Ld 5 for all three")
+    for data in [line, assault, support]:
+        _check_eq(data.models[0].leadership_bonus, 1, "%s: the sergeant adds 1" % data.display_name)
+    # Nothing else about the Assault Squad changed.
+    _check_eq([assault.profile.movement, assault.profile.quality, assault.profile.toughness, assault.profile.wounds,
+        assault.profile.armor_save, assault.models.size()], [8.0, 4, 3, 1, 6, 5], "Assault Squad otherwise unchanged")
+
+
+func test_ten_model_line_squad_deployment_band() -> void:
+    # The file reaches 4.8 above and 6.0 below its sergeant: the sergeant can
+    # stand from y 5.3 to 25.5 (bases of radius 0.5 fully on the board).
+    var main: Node = await _fixed_main()
+    _check_eq(String(main.deployment.get_current_squad().squad_id), "p2_line_squad", "Player 2 places the Line Squad first")
+    for case in [[Vector2(44.0, 5.3), true], [Vector2(44.0, 5.2), false], [Vector2(44.0, 25.5), true], [Vector2(44.0, 25.6), false]]:
+        _check_eq(main.deployment.check(case[0]) == DeploymentRules.Result.OK, case[1],
+            "a sergeant at %s is %s" % [case[0], "accepted" if case[1] else "refused (a trooper would be off the board)"])
+    main.queue_free()
+    await process_frame
+
+
+func test_both_scenarios_deploy_and_start_with_the_revised_forces() -> void:
+    for scene_path in ["res://scenes/core/Main.tscn", OFFSET_FRONT_SCENE]:
+        var main: Node = load(scene_path).instantiate()
+        root.add_child(main)
+        await process_frame
+        _deploy_all(main)
+        var label: String = main.scenario.scenario_name
+        _check_eq([main.turn_manager.current_phase, main.turn_manager.turn_number], [Phase.MOVEMENT, 1], "%s: round 1 begins" % label)
+        _check(ModelPlacement.layout_errors(main.battle.get_squads(), main.game_board.board_size, main.terrain).is_empty(),
+            "%s: no overlaps, every base on the board and off impassable terrain" % label)
+        for player in [P1, P2]:
+            var line: SquadState = main.battle.get_squad(StringName("p%d_line_squad" % player))
+            var assault: SquadState = main.battle.get_squad(StringName("p%d_assault_squad" % player))
+            var zone: Rect2 = main.scenario.zone_for(player)
+            _check_eq(line.get_model_count(), 10, "%s: Player %d's Line Squad has ten models" % [label, player])
+            _check(line.get_living_models().all(func(m): return zone.grow(0.001).has_point(m.position)),
+                "%s: all ten inside Player %d's zone" % [label, player])
+            _check_eq([MoraleRules.base_leadership(line), MoraleRules.base_leadership(assault)], [6, 6],
+                "%s: Ld 6 with the sergeant, in play" % label)
+        main.queue_free()
+        await process_frame

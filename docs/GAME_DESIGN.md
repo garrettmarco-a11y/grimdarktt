@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.17 |
+| **Version** | 0.18 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 17, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -146,14 +146,14 @@ They are not yet balance-tested.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
-| Line Squad | 5 | 6 | 5+ | 3 | 1 | 5+ | 5 (6 with sergeant) | Standard rifle; Combat blade |
-| Assault Squad | 5 | 8 | 4+ | 3 | 1 | 6+ | 6 (7 with sergeant) | Pistol; Heavy combat blade |
+| Line Squad | 10 | 6 | 5+ | 3 | 1 | 5+ | 5 (6 with sergeant) | Standard rifle; Combat blade |
+| Assault Squad | 5 | 8 | 4+ | 3 | 1 | 6+ | 5 (6 with sergeant) | Pistol; Heavy combat blade |
 | Support Squad | 3, larger bases | 4 | 4+ | 3 | 2 | 5+ | 5 (6 with sergeant) | Heavy weapon or Support rifle; Combat blade |
 
-*Open reconciliation item:* the Line Squad's model count and the Assault
-Squad's Leadership above, which match the implemented resources, may conflict
-with an earlier approved baseline. They are recorded unchanged until resolved;
-see [Open reconciliation items](#open-reconciliation-items).
+All three squads have base Leadership 5, and their sergeant adds 1 while it is
+alive. The Line Squad's ten models and the Assault Squad's Leadership were
+reconciled with the approved unit decisions in version 0.18. That was a
+force-profile reconciliation, not a balance pass.
 
 | Weapon | Range | S | AP | Attacks |
 |---|---|---|---|---|
@@ -264,6 +264,12 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     existing activation rules refuse every activation.
   - Each squad uses its formation as defined in its data (the fixed forces stand in
     a vertical column). Formations are not rotated.
+  - **The Line Squad's file:** its ten models stand in one file, 1.2 apart
+    (bases 0.2 apart, well inside cohesion). Four stand above the sergeant and
+    five below it: offsets 0, ±1.2, ±2.4, ±3.6, ±4.8 and +6.0. The file is
+    about 12 units long, so the sergeant can be placed between y 5.3 and 25.5.
+    Elsewhere a trooper's base would leave the board, and the placement
+    preview shows red.
   - A deployment zone that overlaps any terrain is rejected at setup, and the game
     does not start.
 - **Terminology:** this document uses *round* throughout. The on-screen banner
@@ -1176,8 +1182,8 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-except the last, **Scenario 2**, which is in review on its own branch and not
-yet merged:
+except the last, the **force-profile reconciliation**, which is in review on its
+own branch and not yet merged:
 
 | Milestone | Scope |
 |---|---|
@@ -1210,13 +1216,14 @@ yet merged:
 | Refinement 4.7 | Drag-based movement |
 | Refinement 4.8 | Assault declaration feedback |
 | Refinement 4.9 | On-board action prompt |
-| Scenario 2 | Offset Front, the second playable scenario (in review, not yet merged) |
+| Scenario 2 | Offset Front, the second playable scenario |
+| Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Scenario 2 changes, the suite reported **422 tests,
-0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.9 on `main` reported 416 tests, 0 failed.
+**Test suite:** with the force-profile reconciliation, the suite reported
+**425 tests, 0 failed**, with no script errors; every logged error was an
+expected one. Scenario 2 on `main` reported 422 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1227,7 +1234,10 @@ about implemented features:
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front), including a way to choose between scenarios.
 - Deployment variations: formation facing or rotation, alternative zones and
-  deployment rules.
+  deployment rules. Facing would also allow a more compact Line Squad, such as
+  two files of five. Without it, a second file would stand behind Player 1's
+  squad but in front of Player 2's, so the ten models keep one long file for
+  now.
 - Player experience direction: hot-seat, AI or multiplayer. In the current
   prototype both players act through the same screen and mouse; there is no AI or
   network play.
@@ -1249,34 +1259,8 @@ about implemented features:
 
 ### Open design questions
 
-No rules questions are open as of version 0.17, other than the reconciliation
-item below. The areas listed at the top of this section remain to be designed.
-
-### Open reconciliation items
-
-These are recorded for the project lead to resolve. Nothing here has been
-changed in the rules or the data.
-
-- **Line Squad size and Assault Squad Leadership (found during Scenario 2;
-  predates it):**
-  - **Current state:** this document's fixed-forces table
-    ([section 3](#fixed-forces)) and the implemented force resources agree with
-    each other:
-    - the Line Squad has **5 models** (`data/forces/line_squad.tres`: a
-      sergeant and four troopers), Leadership 5, 6 with the sergeant;
-    - the Assault Squad has **Leadership 6**, 7 with the sergeant
-      (`data/forces/assault_squad.tres`).
-  - **Recorded baseline:** the project lead's earlier approved unit decisions
-    give the Line Squad **10 models** and **normalize the Assault Squad's
-    Leadership to the Line Squad's value**.
-  - **To decide:** which is authoritative. If the baseline stands, the
-    resources and this table change together, and the follow-on effects need
-    checking:
-    - formation offsets and deployment space for a 10-model squad;
-    - the tests and deployment points that assume five models;
-    - balance.
-
-    If the current values stand, the baseline record is updated instead.
+No rules questions are open as of version 0.18. The areas listed at the top
+of this section remain to be designed.
 
 ## 17. Recommended Next Planning Milestone
 
@@ -1292,7 +1276,6 @@ next planning milestone:
 
 **Candidates for the next milestone.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
-- resolving the open reconciliation item on the fixed forces;
 - playtesting and balance of both scenarios;
 - choosing between scenarios in game;
 - army and squad construction;
@@ -1321,3 +1304,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.15 | December 16, 2026 | Interface only, Assault: the squad that must declare its target is ringed in violet and its valid targets (the EngagementController's options) in dashed mint; the highlights follow each declaration and clear when strikes begin; a right-click on an invalid target explains why and keeps the declaration pending. Refinements 4.1–4.7 recorded as merged. No rules change. |
 | 0.16 | December 17, 2026 | Interface only: a one-line action prompt under the battlefield says what the player can do now and with which input, in every phase, read from the controllers; Refinement 4.8 recorded as merged. No rules change. |
 | 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. Sections 1, 15, 16 and 17 brought up to date; an open reconciliation item records a possible conflict between the fixed forces (Line Squad size, Assault Squad Leadership) and an earlier approved baseline, without changing either. No rules change. |
+| 0.18 | December 17, 2026 | Force-profile reconciliation with the approved unit decisions, not a balance pass: the Line Squad has ten models (one file, 1.2 apart, the existing pattern extended), and the Assault Squad's base Leadership is 5 (6 with its sergeant), as the Line and Support Squads'. Nothing else about the forces changes. The open reconciliation item is closed; Scenario 2 recorded as merged. |

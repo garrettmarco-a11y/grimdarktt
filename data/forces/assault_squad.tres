@@ -12,7 +12,7 @@ movement = 8.0
 quality = 4
 toughness = 3
 wounds = 1
-leadership = 6
+leadership = 5
 armor_save = 6
 
 [sub_resource type="Resource" id="Resource_model_0"]
