@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.15 |
+| **Version** | 0.16 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 16, 2026 |
+| **Last updated** | December 17, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -1017,6 +1017,40 @@ rules outcomes.
     confirm ([section 6](#6-shooting)). In the Charge phase the first right-click
     shows a maximum-reach preview and the second confirms and rolls
     ([section 9](#9-charge-and-engagement)). A right-click elsewhere cancels.
+- **Action prompt (interface behaviour, not a rule):**
+  - **What it is:** one compact line centred in the margin under the
+    battlefield. It says what the player can do now and with which input. It
+    is the at-a-glance instruction, and the activation panel's hint remains the
+    fuller fallback.
+  - **Display only:** it takes no mouse input, holds no state and rules
+    nothing. Everything it says is read from the controllers: the phase and
+    game over, the selection, who may act and why not (the activation checks,
+    in the same words as other refusals), and the pending shot, charge preview,
+    Assault declaration, wound allocation or deployment.
+  - **Updating:** it is recomputed on their signals and changes only when its
+    text does.
+  - **Per phase:**
+    - **Deployment:** the placing player and squad, and the right-click
+      placement.
+    - **Movement:** select a squad; drag a model to move (this activates it),
+      or Activate then right-click; while active, drag again or End activation;
+      a Broken squad that must rally first is told to Activate.
+    - **Shooting:** right-click a ringed enemy (this activates the squad);
+      choose the weapon first where there is a choice; a squad with nothing it
+      can shoot is told so; a pending out-of-reach shot says how to confirm or
+      cancel.
+    - **Charge:** right-click an enemy to preview, then again to charge and roll
+      the D6. The preview is said to be the maximum reach, not the result.
+    - **Assault:** the declaring squad and its player, and that the right-click
+      must name a highlighted target (other squads are refused, and nothing is
+      lost).
+    - **Morale, Consolidation, and Assault with nothing to declare:** resolving
+      automatically.
+    - **Wound allocation:** the allocating player and squad.
+    - **Game over:** New match.
+  - **Squad names:** a squad that cannot act gets its reason, never an action.
+    Pending targets are named with their player, as both forces share squad
+    names.
 - **Display:**
   - During an Assault target declaration, the declaring squad is ringed in
     solid violet and its valid targets in dashed mint ([section 10](#10-assault)).
@@ -1107,13 +1141,14 @@ The following milestones have been merged into `main` (the last row is in review
 | Refinement 4.5 | Shooting: implicit activation and automatic passes |
 | Refinement 4.6 | Charge: implicit activation and maximum-reach preview |
 | Refinement 4.7 | Drag-based movement |
-| Refinement 4.8 | Assault declaration feedback (in review, not yet merged) |
+| Refinement 4.8 | Assault declaration feedback |
+| Refinement 4.9 | On-board action prompt (in review, not yet merged) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** with the Refinement 4.8 changes, the suite reported **406 tests,
+**Test suite:** with the Refinement 4.9 changes, the suite reported **416 tests,
 0 failed**, with no script errors; every logged error was an expected one.
-Refinement 4.7 on `main` reported 401 tests, 0 failed.
+Refinement 4.8 on `main` reported 406 tests, 0 failed.
 
 ## 16. Remaining Design and Development Work
 
@@ -1185,3 +1220,4 @@ playable experience is clearly defined.
 | 0.13 | December 2, 2026 | Interface only, Charge: a right-click on a target shows a maximum-reach (M + 6) preview of each model's path and projected base, computed by the same function as the real charge; a second right-click activates the squad if needed and declares the charge, rolling the D6 only then. Charge rules are unchanged. |
 | 0.14 | December 3, 2026 | Interface only, Movement: dragging from a model of the selected squad previews every model's path and projected base (the same plan as the order) and, on release, orders the move, activating the squad if needed; a drag that exhausts movement ends the activation. Click orders, movement rules and activation eligibility are unchanged. |
 | 0.15 | December 16, 2026 | Interface only, Assault: the squad that must declare its target is ringed in violet and its valid targets (the EngagementController's options) in dashed mint; the highlights follow each declaration and clear when strikes begin; a right-click on an invalid target explains why and keeps the declaration pending. Refinements 4.1–4.7 recorded as merged. No rules change. |
+| 0.16 | December 17, 2026 | Interface only: a one-line action prompt under the battlefield says what the player can do now and with which input, in every phase, read from the controllers; Refinement 4.8 recorded as merged. No rules change. |

@@ -183,6 +183,9 @@ func _ready() -> void:
     hud.bind_objective_scoring(objective_scoring, round_limit)
     hud.bind_deployment(deployment)
     hud.new_match_requested.connect(start_new_match)
+    hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
+        "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
+        "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment})
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
     _board_origin = game_board.position

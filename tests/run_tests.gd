@@ -9711,3 +9711,186 @@ func test_assault_declaration_cleared_on_game_over() -> void:
 
 func test_assault_refusal_text_without_a_pending_declaration() -> void:
     _check_eq(HUD.assault_target_refusal_text(null, null, []), "No Assault target to declare now", "nothing pending")
+
+
+# --- Refinement 4.9: on-board action prompt ---
+
+func _prompt(main: Node) -> String:
+    return main.hud.action_prompt.text
+
+
+func test_action_prompt_is_display_only_and_under_the_board() -> void:
+    var main: Node = await _load_main()
+    var prompt: ActionPrompt = main.hud.action_prompt
+    _check(prompt != null and prompt.is_inside_tree(), "the prompt exists")
+    _check_eq(prompt.mouse_filter, Control.MOUSE_FILTER_IGNORE, "it never takes mouse input")
+    var rect := prompt.get_global_rect()
+    var board_bottom: float = main.game_board.global_position.y + main.game_board.get_board_rect().size.y
+    _check(rect.position.y >= board_bottom - 0.5, "it sits below the battlefield (%.1f >= %.1f)" % [rect.position.y, board_bottom])
+    # A click on the battlefield still selects: the prompt is not in the way.
+    _click(_token_pos(main, &"p1_line_squad"))
+    _check_eq(main.selection.selected_squad, main.battle.get_squad(&"p1_line_squad"), "battlefield clicks still work")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_movement_follows_selection_and_activation() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    _check_eq(_prompt(main), "Player 1: select one of your squads to move", "nothing selected")
+    main.selection.select(line)
+    _check_eq(_prompt(main), "Drag a model of Line Squad to move it (activates it); or Activate, then right-click a point",
+        "a selection updates it at once")
+    main.selection.select(raider)
+    _check_eq(_prompt(main), "Raider Squad is not the active player's squad. Player 1: select one of your squads",
+        "never offers a move the squad cannot make")
+    main.selection.select(line)
+    main.activation.activate(line)
+    _check_eq(_prompt(main), "Line Squad: drag a model to move again (right-click also moves), or End activation to stop",
+        "activation updates it at once")
+    main.movement.order_move(line, line.board_position + Vector2(6.0, 0.0))
+    main.activation.activation_changed.emit()
+    _check_eq(_prompt(main), "Line Squad has finished moving: press End activation", "a click order that spent the move")
+    main.activation.end_activation()
+    _check_eq(_prompt(main), "Line Squad has already acted this phase. Player 2: select one of your squads",
+        "ending the activation updates it")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_movement_for_a_broken_squad() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    line.morale_status = SquadState.MoraleStatus.BROKEN
+    main.selection.select(line)
+    _check_eq(_prompt(main), "Line Squad is Broken: press Activate to take its rally test, then drag to move",
+        "the drag interaction's own rule: rally first")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_shooting_targets_and_confirmation() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    _check_eq(_prompt(main), "Player 1: select one of your squads to shoot", "Shooting, nothing selected")
+    main.selection.select(line)
+    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot (activates it)", "a squad that can shoot")
+    _shift_squad(raider, Vector2(45.0, 16.0))
+    main.shooting_input.target_clicked(raider)
+    _check_eq(_prompt(main), "Right-click Player 2's Raider Squad again to shoot anyway (it is out of reach); right-click elsewhere to cancel",
+        "a pending out-of-range shot")
+    main.shooting_input.cancel()
+    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot (activates it)", "back after cancelling")
+    line.morale_restricted_this_turn = true
+    main.hud.action_prompt.refresh()  # not activation_changed: that would (correctly) auto-pass the squad
+    _check_eq(_prompt(main), "Line Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+        "a squad with nothing to shoot is not told to shoot")
+    line.morale_restricted_this_turn = false
+    main.hud.action_prompt.refresh()
+    main.activation.activate(line)
+    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot, or End activation to hold", "active")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_shooting_wound_allocation() -> void:
+    var main: Node = await _shooting_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.shooting.dice = ScriptedDice.new([6, 6, 6, 6, 6, 6, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1, 6, 1])
+    main.selection.select(line)
+    main.shooting_input.target_clicked(raider)
+    _check(main.casualties.get_pending_result() != null, "wounds await a choice")
+    _check_eq(_prompt(main), "Player 2: allocate the wounds on Raider Squad in the panel", "the allocating player is told")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_weapon_choice_first() -> void:
+    var facts := {"started": true, "phase": TurnManager.Phase.SHOOTING, "player": P1, "squad": "Support Squad",
+        "active": false, "needs_weapon": true}
+    _check_eq(ActionPrompt.compose(facts), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+        "weapon choice before the target")
+    var main: Node = await _fixed_main()
+    _deploy_all(main)
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    var p: int = main.activation.get_active_player()
+    var support: SquadState = main.battle.get_squad(&"p%d_support_squad" % p)
+    main.selection.select(support)
+    _check(main.shooting.has_weapon_choice(support) and not main.shooting.has_chosen_weapon(support), "a real choice, not made")
+    _check_eq(_prompt(main), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+        "the live prompt asks for the weapon first")
+    main.hud.activation_panel.weapon_button.pressed.emit()
+    _check(not _prompt(main).contains("choose its weapon"), "and stops once it is chosen: %s" % _prompt(main))
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_charge_preview_then_confirmation() -> void:
+    var main: Node = await _charge_main([6])
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    main.selection.select(line)
+    _check_eq(_prompt(main), "Line Squad: right-click an enemy squad to preview a charge; a second right-click charges and rolls the D6",
+        "preview first, then the confirming roll")
+    main.charge_input.target_clicked(raider)
+    _check_eq(_prompt(main),
+        "Right-click Player 2's Raider Squad again to charge and roll the D6 (the preview is the maximum reach, not the result); right-click elsewhere to cancel",
+        "the preview is not a promise")
+    main.charge_input.cancel()
+    main.activation.activate(line)
+    _check_eq(_prompt(main), "Line Squad: right-click an enemy squad to preview a charge, or End activation to hold", "active charger")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_automatic_phases() -> void:
+    var main: Node = await _load_main()
+    var seen := {}
+    main.turn_manager.phase_started.connect(func(phase, _t, _p):
+        if phase in [Phase.MORALE, Phase.CONSOLIDATION]:
+            seen[phase] = _prompt(main))
+    main.morale.dice = DiceRoller.new(3)
+    var guard := 0
+    while main.turn_manager.turn_number == 1 and guard < 12:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(seen.get(Phase.MORALE, ""), "Morale tests are resolving automatically", "Morale: no activation asked for")
+    _check_eq(seen.get(Phase.CONSOLIDATION, ""), "Consolidation is resolving automatically", "Consolidation likewise")
+    _check_eq(ActionPrompt.compose({"started": true, "phase": TurnManager.Phase.ASSAULT}), "Assault is resolving automatically",
+        "Assault with no declaration pending asks for nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_assault_declaration() -> void:
+    var main: Node = await _declaration_main()
+    var declarer: SquadState = main.engagement.get_declaring_squad()
+    _check_eq(_prompt(main), "Player %d: right-click a highlighted target for %s (other squads are refused; nothing is lost)" \
+        % [declarer.get_player(), declarer.data.display_name], "names the declarer and its player")
+    main._on_squad_right_clicked(main.engagement.get_target_options(declarer)[0], Vector2.ZERO)
+    var next: SquadState = main.engagement.get_declaring_squad()
+    _check(next != declarer and _prompt(main).contains(next.data.display_name), "follows to the next declarer")
+    main.queue_free()
+    await process_frame
+
+
+func test_action_prompt_deployment_and_game_over() -> void:
+    var main: Node = await _fixed_main(1)
+    var squad: SquadState = main.deployment.get_current_squad()
+    _check_eq(_prompt(main), "Player %d: right-click inside your highlighted zone to place %s" \
+        % [main.deployment.current_player, squad.data.display_name], "deployment")
+    main.deployment.place(DEPLOY_POINTS[0])
+    _check_eq(_prompt(main), "Player %d: right-click inside your highlighted zone to place %s" \
+        % [main.deployment.current_player, main.deployment.get_current_squad().data.display_name], "follows each placement")
+    _deploy_all(main)
+    _check_eq(_prompt(main), "Player %d: select one of your squads to move" % main.activation.get_active_player(), "round 1")
+    var guard := 0
+    while not main.turn_manager.is_game_over() and guard < 40:
+        guard += 1
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(_prompt(main), "Game over: press New match to play again", "game over: only New match")
+    main.queue_free()
+    await process_frame
