@@ -9812,7 +9812,11 @@ func test_action_prompt_weapon_choice_first() -> void:
     var facts := {"started": true, "phase": TurnManager.Phase.SHOOTING, "player": P1, "squad": "Support Squad",
         "active": false, "needs_weapon": true}
     _check_eq(ActionPrompt.compose(facts), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
-        "weapon choice before the target")
+        "weapon choice before the target, when the squad has a target")
+    facts["no_target"] = true
+    _check_eq(ActionPrompt.compose(facts),
+        "Support Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+        "with no target as well, it says there is nothing to shoot rather than asking for a weapon")
     var main: Node = await _fixed_main()
     _deploy_all(main)
     _complete_phase(main.activation, main.battle, main.turn_manager)
@@ -9822,6 +9826,18 @@ func test_action_prompt_weapon_choice_first() -> void:
     _check(main.shooting.has_weapon_choice(support) and not main.shooting.has_chosen_weapon(support), "a real choice, not made")
     _check_eq(_prompt(main), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
         "the live prompt asks for the weapon first")
+    # The same squad with nothing it can shoot (as after regrouping): both facts
+    # hold, and the prompt says there is nothing to shoot.
+    support.morale_restricted_this_turn = true
+    main.hud.action_prompt.refresh()
+    var both: Dictionary = main.hud.action_prompt.gather()
+    _check(both.get("needs_weapon", false) and both.get("no_target", false), "live: weapon unchosen and no target")
+    _check_eq(_prompt(main), "Support Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+        "no target takes precedence over the weapon choice")
+    support.morale_restricted_this_turn = false
+    main.hud.action_prompt.refresh()
+    _check_eq(_prompt(main), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+        "with a target again, the weapon prompt returns")
     main.hud.activation_panel.weapon_button.pressed.emit()
     _check(not _prompt(main).contains("choose its weapon"), "and stops once it is chosen: %s" % _prompt(main))
     main.queue_free()

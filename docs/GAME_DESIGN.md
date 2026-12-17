@@ -1037,7 +1037,7 @@ rules outcomes.
       a Broken squad that must rally first is told to Activate.
     - **Shooting:** right-click a ringed enemy (this activates the squad);
       choose the weapon first where there is a choice; a squad with nothing it
-      can shoot is told so; a pending out-of-reach shot says how to confirm or
+      can shoot is told so, and that takes precedence over the weapon choice; a pending out-of-reach shot says how to confirm or
       cancel.
     - **Charge:** right-click an enemy to preview, then again to charge and roll
       the D6. The preview is said to be the maximum reach, not the result.

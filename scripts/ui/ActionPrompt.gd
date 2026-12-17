@@ -219,11 +219,13 @@ static func compose(facts: Dictionary) -> String:
             if facts.has("pending_target"):
                 return "Right-click %s again to shoot anyway (it is out of reach); right-click elsewhere to cancel" \
                     % facts.pending_target
-            if facts.get("needs_weapon", false):
-                return "%s: choose its weapon with the Weapon button, then right-click a ringed enemy squad" % squad
+            # Nothing to shoot outranks the weapon choice: choosing a weapon
+            # would not give the squad a target.
             if facts.get("no_target", false):
                 return "%s has no enemy squad it can shoot: select another squad, or End activation to hold" % squad \
                     if active else "%s has no enemy squad it can shoot: select another squad, or Activate then End to hold" % squad
+            if facts.get("needs_weapon", false):
+                return "%s: choose its weapon with the Weapon button, then right-click a ringed enemy squad" % squad
             if active:
                 return "%s: right-click a ringed enemy squad to shoot, or End activation to hold" % squad
             return "%s: right-click a ringed enemy squad to shoot (activates it)" % squad
