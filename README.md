@@ -59,6 +59,8 @@ Round 1 begins once all six squads are placed. In play:
   maximum-reach preview and the second charges (rolling the D6);
 - a Support Squad's Weapon button chooses which weapon it fires.
 
+The line under the battlefield always says what you can do next and how.
+
 ## Running tests
 
 From the repository root, with `godot` standing for your Godot 4.7.2

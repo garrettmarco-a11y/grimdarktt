@@ -17,6 +17,8 @@ var _movement: MovementController
 var _activation_ref: ActivationController
 ## Assault-phase target declarations; created when engagements are bound.
 var target_panel: TargetPanel
+## The one-line instruction under the battlefield (built in bind_action_prompt).
+var action_prompt: ActionPrompt
 ## Deployment, shown instead of the ActivationPanel while it runs; created when
 ## deployment is bound.
 var deployment_panel: DeploymentPanel
@@ -48,6 +50,13 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
 ## Deployment: the DeploymentPanel replaces the ActivationPanel while it runs,
 ## the banner names the deploying player, and each placement or refusal is
 ## reported in the order feedback.
+## Shows the at-a-glance action prompt, fed by `sources` (see ActionPrompt.bind).
+func bind_action_prompt(sources: Dictionary) -> void:
+    action_prompt = ActionPrompt.new()
+    add_child(action_prompt)
+    action_prompt.bind(sources)
+
+
 func bind_deployment(deployment: DeploymentController) -> void:
     deployment_panel = DeploymentPanel.new()
     deployment_panel.name = "DeploymentPanel"
