@@ -1277,9 +1277,9 @@ Milestones in the order they were delivered. Every row is merged into `main`
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** on `main` through PR #37 (merge commit `e46a6bd`), a fresh full
-run reports **439 tests, 0 failed**, with no script errors; every logged error
-is an expected one.
+**Test suite:** the current `main` baseline, through PR #37 (merge commit
+`e46a6bd`), is **439 tests, 0 failed** on a fresh full run, with no script
+errors; every logged error is an expected one.
 
 ## 16. Remaining Design and Development Work
 

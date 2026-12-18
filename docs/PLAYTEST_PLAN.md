@@ -13,7 +13,7 @@ rules, profiles, scenarios or code. The rules are in the
 
 ## 1. Purpose
 
-The automated test suite (439 tests on `main`) already checks that the
+The automated test suite (439 tests, 0 failed, on `main`) already checks that the
 software does what the rules say. Playtesting asks different questions:
 
 - Are matches competitive, and do both players have real decisions to make?
