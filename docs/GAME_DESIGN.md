@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.22 |
+| **Version** | 0.23 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 18, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -371,8 +371,13 @@ rebased, while surviving models keep their world positions.
     progress.
   - **Cohesion first:** a model held back by cohesion never detours; it waits,
     as before.
-  - **Slides:** in voluntary moves a slide no longer snaps onto the target, as
-    that jump was not checked.
+  - **Slides:** a slide never snaps onto the target, as that jump was not
+    checked. This holds in every movement procedure, not only voluntary moves:
+    in fall-back a follower whose target lay just inside contact with a base
+    beside its line could be snapped onto it, overlapping that base by up to
+    about 0.002; it now stops in contact, short of its target. Charges and
+    consolidation aim at enemy model centres, which a slide never comes within
+    a step of, so their movement is unchanged.
 - **Cohesion during movement (`SquadMover`):**
   - The solver measures a squad's *cohesion deficit*: the total amount by which
     the links of the shortest chain joining every model exceed 1.0. It is zero
@@ -1414,3 +1419,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.20 | December 18, 2026 | Cohesion is enforced on voluntary moves: a squad in cohesion stays in cohesion, and a squad out of it may close up but not spread further; models wait or stop short rather than break it. The 1.0 distance is unchanged, and charges, fall-back, consolidation and casualties are unchanged. Small-base squads deploy in ranks of five (5×N); the Line Squad becomes two ranks of five. Formation (the preferred arrangement) is distinguished from cohesion (the enforced rule). |
 | 0.21 | December 18, 2026 | Status brought up to date: PR #37 (movement cohesion and the 5×N formation, including its follow-up that keeps cohesion along the whole of every step) is merged, and `main` reports 439 tests, 0 failed. Limitations recorded: Player 2's formations are not mirrored, followers have limited obstruction handling, and the cohesion check is conservative. The playtest plan now covers formation and cohesion. No rules or data change. |
 | 0.22 | December 18, 2026 | Movement congestion (voluntary moves only): followers are matched to the formation's slots by least total squared distance (a squad in formation keeps its own slots); a blocked model may take a few fixed detour steps that bring it closer to its slot, the leader only round its own squad-mates; a model blocked only by moving squad-mates waits instead of stopping; slides and detour steps no longer snap onto the target. Cohesion, allowances, terrain costs, Shaken limits, formation dimensions and charge, fall-back and consolidation movement are unchanged. Causes and remaining limitations recorded in section 5. |
+| 0.23 | December 18, 2026 | Slides never snap onto the target in any movement procedure: a fall-back follower whose target lay just inside contact with a base could be snapped into it (overlap up to about 0.002) and now stops in contact. Charge and consolidation movement are unchanged (the snap could not occur there). |
