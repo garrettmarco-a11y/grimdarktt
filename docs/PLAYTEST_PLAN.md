@@ -4,7 +4,7 @@
 |---|---|
 | **Cycle** | 1 (first structured playtest and balance pass) |
 | **Scenarios** | Fixed Scenario, Offset Front |
-| **Build** | `main` through PR #35 (force-profile reconciliation) |
+| **Build** | `main` through PR #37 (movement cohesion enforcement and 5×N formation), merge commit `e46a6bd` |
 | **Status** | Planned |
 
 This plan sets up a first, practical cycle of manual playtests. It changes no
@@ -13,7 +13,7 @@ rules, profiles, scenarios or code. The rules are in the
 
 ## 1. Purpose
 
-The automated test suite (425 tests on `main`) already checks that the
+The automated test suite (439 tests, 0 failed, on `main`) already checks that the
 software does what the rules say. Playtesting asks different questions:
 
 - Are matches competitive, and do both players have real decisions to make?

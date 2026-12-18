@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.20 |
+| **Version** | 0.21 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 18, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1231,8 +1231,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-(through PR #35, the force-profile reconciliation) except the last, which is
-in review:
+(through PR #37, movement cohesion enforcement and the 5×N formation):
 
 | Milestone | Scope |
 |---|---|
@@ -1267,13 +1266,13 @@ in review:
 | Refinement 4.9 | On-board action prompt |
 | Scenario 2 | Offset Front, the second playable scenario |
 | Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
-| Movement cohesion and 5×N formation (in review) | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
+| Movement cohesion and 5×N formation | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** on `main` through PR #35, a fresh full run reports **425 tests,
-0 failed**, with no script errors; every logged error is an expected one. With
-the cohesion and formation change it reports **439 tests, 0 failed**.
+**Test suite:** the current `main` baseline, through PR #37 (merge commit
+`e46a6bd`), is **439 tests, 0 failed** on a fresh full run, with no script
+errors; every logged error is an expected one.
 
 ## 16. Remaining Design and Development Work
 
@@ -1357,3 +1356,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.18 | December 17, 2026 | Force-profile reconciliation with the approved unit decisions, not a balance pass: the Line Squad has ten models (one file, 1.2 apart, the existing pattern extended), and the Assault Squad's base Leadership is 5 (6 with its sergeant), as the Line and Support Squads'. Nothing else about the forces changes. The open reconciliation item is closed; Scenario 2 recorded as merged. |
 | 0.19 | December 17, 2026 | Status brought up to date: every milestone through PR #35, the force-profile reconciliation, is merged, and `main` reports 425 tests, 0 failed. Links the first playtest plan (`docs/PLAYTEST_PLAN.md`). No rules or data change. |
 | 0.20 | December 18, 2026 | Cohesion is enforced on voluntary moves: a squad in cohesion stays in cohesion, and a squad out of it may close up but not spread further; models wait or stop short rather than break it. The 1.0 distance is unchanged, and charges, fall-back, consolidation and casualties are unchanged. Small-base squads deploy in ranks of five (5×N); the Line Squad becomes two ranks of five. Formation (the preferred arrangement) is distinguished from cohesion (the enforced rule). |
+| 0.21 | December 18, 2026 | Documentation and status reconciliation after PR #37 merged (merge commit `e46a6bd`): every milestone through PR #37 is recorded as merged, and the test-suite baseline on `main` is 439 tests, 0 failed. No rules or data change. |
