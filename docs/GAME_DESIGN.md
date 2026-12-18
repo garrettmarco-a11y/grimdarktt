@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.19 |
+| **Version** | 0.20 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 17, 2026 |
+| **Last updated** | December 18, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -262,14 +262,26 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 - **Deployment mechanics:**
   - The game's turn state stays "not started" throughout deployment, so the
     existing activation rules refuse every activation.
-  - Each squad uses its formation as defined in its data (the fixed forces stand in
-    a vertical column). Formations are not rotated.
-  - **The Line Squad's file:** its ten models stand in one file, 1.2 apart
-    (bases 0.2 apart, well inside cohesion). Four stand above the sergeant and
-    five below it: offsets 0, ±1.2, ±2.4, ±3.6, ±4.8 and +6.0. The file is
-    about 12 units long, so the sergeant can be placed between y 5.3 and 25.5.
-    Elsewhere a trooper's base would leave the board, and the placement
-    preview shows red.
+  - Each squad uses its formation as defined in its data. Formations are not
+    rotated.
+  - **Small-base formation (5×N):** squads of small-based models (base radius
+    0.5) stand in ranks five wide, with as many ranks as they need: five models
+    form one rank of five, ten form two ranks of five, fifteen three. Within a
+    rank the models stand 1.2 apart (bases 0.2 apart, well inside cohesion),
+    the sergeant in the middle, then ±1.2 and ±2.4 along y. Each further rank
+    stands 1.2 behind the one before it along −x. `FormationRules.ranks_of_five`
+    gives the offsets, and the force data uses them: the Assault Squad is one
+    rank of five and the Line Squad two ranks of five. The Support Squad's
+    larger bases keep their own three-model column.
+  - **Line Squad placement:** the formation spans y ±2.9 and x −1.7 to +0.5
+    around the sergeant, so the sergeant can be placed between y 2.9 and 29.1,
+    and between x 41.7 and 47.5 in Player 2's zone (1.7 and 7.5 in Player 1's).
+    Elsewhere a trooper's base would leave the board or its zone, and the
+    placement preview shows red.
+  - **Formation and cohesion are different things.** The formation is only the
+    preferred arrangement: where models are deployed and the slots followers
+    head for when the squad moves. Models may end anywhere around it.
+    Cohesion is the enforced rule ([section 5](#5-movement)).
   - A deployment zone that overlaps any terrain is rejected at setup, and the game
     does not start.
 - **Terminology:** this document uses *round* throughout. The on-screen banner
@@ -304,8 +316,13 @@ assigned slots, may slide once around an obstruction, and then stop if
 blocked. This is not general-purpose pathfinding, and models never teleport.
 
 Cohesion is measured as a connected chain of squad members, with a maximum
-edge-to-edge gap of 1.0 game unit. Cohesion is currently report-only and
-imposes no gameplay penalty itself.
+edge-to-edge gap of 1.0 game unit. A single model is always in cohesion.
+
+A voluntary move may not break cohesion. A squad in cohesion when the order is
+given is still in cohesion when the move ends: a model whose next step would
+leave the chain waits, or stops short, instead. A squad already out of
+cohesion may close up but may not spread further apart. Being out of cohesion
+imposes no other penalty.
 
 If the squad leader is removed, the next surviving model in the original model
 order becomes the leader. The anchor transfers and formation offsets are
@@ -321,6 +338,38 @@ rebased, while surviving models keep their world positions.
   terrain or another squad's model.
 - **Formation slots:** each follower's target is its slot relative to the current
   leader's slot.
+- **Cohesion during movement (`SquadMover`):**
+  - The solver measures a squad's *cohesion deficit*: the total amount by which
+    the links of the shortest chain joining every model exceed 1.0. It is zero
+    exactly when the squad is in cohesion.
+  - The limit is the deficit when the order is given, computed over every
+    living model, moving or not. Every step of every model is kept within it
+    along its whole length, so cohesion holds throughout the move, not only
+    at its end. (The deficit can rise and fall again within one step, as a
+    model's nearest links change, so checking only where a step ends is not
+    enough. Each step is instead checked against fixed spanning trees, whose
+    total is convex along a straight step, so a tree within the limit at
+    both ends of a part of the step is within it all along that part.) A squad in
+    cohesion therefore stays in cohesion; a squad out of cohesion may improve
+    during the order but never ends it worse than it began.
+  - A step that would exceed the limit is shortened to the furthest point that
+    does not. A model held back this way waits rather than stopping, and
+    continues once the rest of the squad catches up; the leader may wait for
+    the squad too. A model blocked by terrain, another model or the board edge
+    still stops, and the others then stop at the edge of cohesion with it.
+  - The move ends when no model can make progress; the squad keeps its
+    remaining allowance for further legs. Path cost, difficult terrain and
+    Shaken halving are unchanged: a model pays only for the path it actually
+    travels.
+  - The order is reported as falling short, with "held back to keep cohesion"
+    when cohesion stopped a model.
+  - Only voluntary moves enforce cohesion. Charges, fall-back moves,
+    consolidation and casualties can still leave a squad out of cohesion, and
+    the next voluntary move may then close it up.
+  - **Limitations:** followers still only slide once around an obstruction, so a
+    squad can stop short of where a player could have arranged it by hand. The
+    leader is not rerouted, and a squad out of cohesion is not moved back
+    together automatically.
 - **Drag orders (interface behaviour, not a rule):**
   - **Starting a drag:** in the Movement phase the player drags from a model of
     the squad they had selected *before* pressing. The press only selects, as a
@@ -1182,7 +1231,8 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-(through PR #35, the force-profile reconciliation):
+(through PR #35, the force-profile reconciliation) except the last, which is
+in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1217,11 +1267,13 @@ Milestones in the order they were delivered. Every row is merged into `main`
 | Refinement 4.9 | On-board action prompt |
 | Scenario 2 | Offset Front, the second playable scenario |
 | Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
+| Movement cohesion and 5×N formation (in review) | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** on `main` through PR #35, a fresh full run reports **425 tests,
-0 failed**, with no script errors; every logged error is an expected one.
+0 failed**, with no script errors; every logged error is an expected one. With
+the cohesion and formation change it reports **439 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -1232,10 +1284,9 @@ about implemented features:
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front), including a way to choose between scenarios.
 - Deployment variations: formation facing or rotation, alternative zones and
-  deployment rules. Facing would also allow a more compact Line Squad, such as
-  two files of five. Without it, a second file would stand behind Player 1's
-  squad but in front of Player 2's, so the ten models keep one long file for
-  now.
+  deployment rules. Formations are not rotated, so a squad's second rank (at
+  −x) stands behind Player 1's front rank but in front of Player 2's. Mirroring
+  formations for Player 2 would fix this; it is undecided.
 - Player experience direction: hot-seat, AI or multiplayer. In the current
   prototype both players act through the same screen and mouse; there is no AI or
   network play.
@@ -1305,3 +1356,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.17 | December 17, 2026 | Offset Front, a second playable scenario: the same board, forces, zones and rules, with objectives on an offset diagonal and a non-mirrored terrain layout, launched from its own scene. Refinement 4.9 recorded as merged. Sections 1, 15, 16 and 17 brought up to date; an open reconciliation item records a possible conflict between the fixed forces (Line Squad size, Assault Squad Leadership) and an earlier approved baseline, without changing either. No rules change. |
 | 0.18 | December 17, 2026 | Force-profile reconciliation with the approved unit decisions, not a balance pass: the Line Squad has ten models (one file, 1.2 apart, the existing pattern extended), and the Assault Squad's base Leadership is 5 (6 with its sergeant), as the Line and Support Squads'. Nothing else about the forces changes. The open reconciliation item is closed; Scenario 2 recorded as merged. |
 | 0.19 | December 17, 2026 | Status brought up to date: every milestone through PR #35, the force-profile reconciliation, is merged, and `main` reports 425 tests, 0 failed. Links the first playtest plan (`docs/PLAYTEST_PLAN.md`). No rules or data change. |
+| 0.20 | December 18, 2026 | Cohesion is enforced on voluntary moves: a squad in cohesion stays in cohesion, and a squad out of it may close up but not spread further; models wait or stop short rather than break it. The 1.0 distance is unchanged, and charges, fall-back, consolidation and casualties are unchanged. Small-base squads deploy in ranks of five (5×N); the Line Squad becomes two ranks of five. Formation (the preferred arrangement) is distinguished from cohesion (the enforced rule). |
