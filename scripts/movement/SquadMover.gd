@@ -380,9 +380,10 @@ static func _advance(mover: _Mover, movers: Array[_Mover], obstacles: Array, ter
         var normal := _blocking_normal(mover, step, movers, obstacles, terrain, board_size)
         if normal != Vector2.ZERO and step.dot(normal) < 0.0:
             var slide := step - normal * step.dot(normal)
-            # A slide does not point at the target, so in voluntary moves it never
-            # snaps onto it (that snap would skip the checks on the jump).
-            _try(mover, slide, movers, obstacles, terrain, board_size, pay_terrain, cohesion, cohesion == null)
+            # A slide does not point at the target, so it never snaps onto it, in
+            # any procedure: that snap would skip the checks on the jump (it could
+            # leave a fall-back model overlapping a base by up to ~0.002).
+            _try(mover, slide, movers, obstacles, terrain, board_size, pay_terrain, cohesion, false)
             if mover.position.distance_to(start) >= MIN_PROGRESS:
                 return
             held = held or mover.cohesion_blocked
@@ -472,7 +473,9 @@ static func _blocked_only_by_mates(mover: _Mover, step: Vector2, movers: Array[_
 ## Advances `mover` as far along `step` as its allowance and every obstacle
 ## allow, paying for the distance travelled.
 ## `may_snap`: a full step that ends within rounding of the target lands
-## exactly on it (only for steps aimed at the target).
+## exactly on it (only for straight steps aimed at the target; never for a
+## slide or a detour, which do not point at it, so the snap would be an
+## unchecked jump).
 static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
         board_size: Vector2, pay_terrain: bool, cohesion = null, may_snap := true) -> void:
     var from := mover.position

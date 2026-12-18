@@ -10773,6 +10773,33 @@ func test_a_slide_never_snaps_past_its_checks() -> void:
     _free_fixture(f)
 
 
+func test_a_fall_back_slide_never_snaps_into_a_base() -> void:
+    # The same for forced moves. The follower's fall-back target lies 0.0003
+    # inside contact with an enemy base beside its line, so it meets that base
+    # nearly tangentially just short of the target and slides. The slide's
+    # snap onto the target skipped the checks and left it overlapping by
+    # 0.0003. (Charges and consolidation aim at enemy model centres, which a
+    # slide can never come within a step of, so their snap cannot fire.)
+    var board := Vector2(48.0, 32.0)
+    var runner := _placed_squad(&"runner", P1, [Vector2(10.0, 10.0), Vector2(10.0, 12.0)],
+        [Vector2.ZERO, Vector2(0.0, 2.0)])
+    var post := _placed_squad(&"post", P2, [Vector2(15.0, 11.0003)])
+    var post_at := post.get_leader().position
+    var overlaps := [0]
+    var observer := func(positions: Dictionary) -> void:
+        for id in positions:
+            if ModelPlacement.bases_overlap(positions[id], 0.5, post_at, 0.5) \
+                    or ModelPlacement.bases_overlap(positions[id], 0.5, positions[1 - id], 0.5):
+                overlaps[0] += 1
+    var plan := SquadMover.plan_shift(runner, Vector2.RIGHT, 5.0, [runner, post], null, board, observer)
+    var follower := runner.get_model(1)
+    _check_eq(overlaps[0], 0, "no intermediate position overlaps a base")
+    var gap := plan.position_of(follower).distance_to(post_at) - 1.0
+    _check(gap >= -ModelPlacement.CONTACT_TOLERANCE, "the follower ends in contact, not overlapping: gap %.7f" % gap)
+    _check(not plan.reached[follower.model_id], "its target is inside contact, so it falls short of it")
+    _check(plan.reached[runner.get_leader().model_id], "the leader's line is clear, and it arrives")
+
+
 func test_a_detour_step_never_snaps_onto_the_target() -> void:
     # A detour step is turned away from the target, so it must not snap onto
     # it either: here that would have jumped a model 0.9 into a squad-mate
