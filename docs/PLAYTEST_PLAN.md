@@ -4,7 +4,7 @@
 |---|---|
 | **Cycle** | 1 (first structured playtest and balance pass) |
 | **Scenarios** | Fixed Scenario, Offset Front |
-| **Build** | `main` through PR #35 (force-profile reconciliation) |
+| **Build** | `main` through PR #37 (movement cohesion and the 5×N formation), merge commit `e46a6bd` |
 | **Status** | Planned |
 
 This plan sets up a first, practical cycle of manual playtests. It changes no
@@ -13,7 +13,7 @@ rules, profiles, scenarios or code. The rules are in the
 
 ## 1. Purpose
 
-The automated test suite (425 tests on `main`) already checks that the
+The automated test suite (439 tests on `main`) already checks that the
 software does what the rules say. Playtesting asks different questions:
 
 - Are matches competitive, and do both players have real decisions to make?
@@ -163,6 +163,15 @@ during the match; label it as such.
 | Did the players have real choices about where to commit their forces? | | |
 | Did one objective or area of the board dominate the match? | | |
 
+**Formation and cohesion**
+
+| Question | Facts (what happened) | Impressions (how it felt) |
+|---|---|---|
+| Moves where the squad stopped short, or models waited for squad-mates, and what the feedback said | | |
+| Moves where cohesion restrictions surprised a player | | |
+| Dispersed squads (after a charge, fall-back, consolidation or casualties) that were moved to close up, and how it went | | |
+| Deployment of the two-rank Line Squad, for each seat | | |
+
 **Rules and interaction**
 
 | Question | Facts (what happened) | Impressions (how it felt) |
@@ -254,13 +263,27 @@ untested. They are **not** hypotheses or expected problems, only places where
 a recorder may want to pay attention. Record what actually happens, even if
 it is unremarkable.
 
-- **The ten-model Line Squad** (reconciled in PR #35): its firepower,
-  staying power and how its two ranks of five move and deploy. Its second rank
-  stands behind Player 1's front rank but in front of Player 2's, because
-  formations are not rotated.
-- **Cohesion during movement:** voluntary moves never break cohesion, so a
-  squad may stop short or leave models behind its leader's intended
-  destination. Note when this surprises the player or feels restrictive.
+- **The ten-model Line Squad** (reconciled in PR #35): its firepower and
+  staying power.
+- **Formation (PR #37):** small-base squads deploy in ranks of five, so the
+  Line Squad stands in two ranks of five. Formations are not mirrored: the
+  second rank stands behind Player 1's front rank but in front of Player 2's.
+  - Does the two-rank Line Squad formation make deployment clearer and more
+    practical?
+  - Does Player 2's unmirrored formation create an awkward deployment or
+    movement arrangement?
+- **Cohesion during movement (PR #37):** voluntary moves never break
+  cohesion. A model that would break it waits for its squad-mates or stops
+  short, the leader may stop short of its destination, and the feedback says
+  "held back to keep cohesion". A squad already out of cohesion may close up
+  but not spread further.
+  - Does cohesion enforcement cause unexpected movement restrictions?
+  - Do models waiting for squad-mates behave intuitively?
+  - Does the squad leader stopping short of the intended destination make
+    sense to the player?
+  - Do players understand the movement feedback explaining that cohesion
+    held the squad back?
+  - Does the ability to close up an already-dispersed squad work as expected?
 - **The Assault Squad at Leadership 5** (6 with its sergeant): how often it
   becomes Shaken or Broken before or after charging.
 - **The Support Squad's weapon choice:** whether the choice between the heavy
