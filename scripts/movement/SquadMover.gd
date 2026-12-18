@@ -30,9 +30,10 @@ class_name SquadMover
 ##     squad's cohesion deficit above what it was when the order began
 ##     (cohesion_deficit: the total edge-to-edge gap beyond
 ##     CohesionRules.MAX_GAP along a minimum spanning tree of its bases, 0
-##     exactly when the squad is in cohesion). A step is cut back to the
-##     furthest point that keeps it. So a squad in cohesion stays in cohesion
-##     at every step, and a squad out of cohesion never ends an order worse
+##     exactly when the squad is in cohesion). This holds along the whole of
+##     every step, not only at its end (cohesive_reach), and a step is cut
+##     back to the furthest point up to which it holds. So a squad in cohesion
+##     stays in cohesion throughout, and a squad out of cohesion never ends an order worse
 ##     than it began it, while it may close up. A model held back only by
 ##     cohesion waits rather than stopping, as others may catch up; the move
 ##     ends when no model can make progress, short of the destination if need
@@ -300,37 +301,158 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles:
     # computed contact, never into the band.
     if not _legal(mover, from, from + step * reach, movers, obstacles, terrain, board_size, ModelPlacement.CONTACT_TOLERANCE):
         reach = _bisect(func(t: float) -> bool: return _legal(mover, from, from + step * t, movers, obstacles, terrain, board_size, 0.0), reach)
-    if cohesion != null and reach > 0.0:
-        # Cohesion: never leave more deficit than the order began with. Any
-        # shorter part of a legal step is legal too, so cutting it back keeps
-        # it legal.
-        var mates: Array = cohesion["mates"]
-        var allowed: float = cohesion["allowed"]
-        var keeps := func(t: float) -> bool: return _deficit_with(mover, from + step * t, movers, mates) <= allowed
-        if not keeps.call(reach):
-            var physical := reach
-            reach = _bisect(keeps, reach)
-            if reach < physical:
-                mover.cohesion_blocked = true
-                if reach * step.length() < MIN_PROGRESS:
-                    return
     if reach <= 0.0:
         return
     var to := from + step * reach
-    if reach >= 1.0 and not mover.cohesion_blocked \
-            and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE:
+    if reach >= 1.0 and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE:
         to = mover.target  # the final step lands exactly on the target
+    if cohesion != null:
+        # Cohesion: never leave more deficit than the order began with, at any
+        # point of the step, not only at its end (see cohesive_reach). Any
+        # shorter part of a legal step is legal too, so cutting it back keeps
+        # it legal.
+        var fixed: Array = (cohesion["mates"] as Array).duplicate()
+        for other in movers:
+            if other != mover:
+                fixed.append([other.position, other.radius])
+        var part := cohesive_reach(from, to, mover.radius, fixed, cohesion["allowed"])
+        if part < 1.0:
+            mover.cohesion_blocked = true
+            to = from.lerp(to, part)
+            if from.distance_to(to) < MIN_PROGRESS:
+                return
     mover.cost += _cost(from, to, terrain, pay_terrain)
     mover.position = to
 
 
-## The squad's cohesion deficit (cohesion_deficit) with `mover` at `at` and
-## every other mover where it stands, plus the non-moving `mates`.
-static func _deficit_with(mover: _Mover, at: Vector2, movers: Array[_Mover], mates: Array) -> float:
-    var bases := mates.duplicate()
-    for other in movers:
-        bases.append([at if other == mover else other.position, other.radius])
-    return cohesion_deficit(bases)
+## How far one base of `radius` may travel along the straight segment
+## `from` -> `to`, as a fraction in [0, 1], with the squad's cohesion deficit
+## at most `allowed` at EVERY point of the travelled part, not only at its end.
+## `fixed` are the squad's other bases ([centre, radius] pairs), which do not
+## move meanwhile. The deficit at `from` must already be within `allowed`.
+##
+## Why not simply bisect on the deficit: it is a minimum over spanning trees,
+## and as the base moves its nearest links change, so the deficit along a
+## segment can be fine, then too large, then fine again (a base can lose its
+## last link to part of the squad and pick up another a little further on).
+## Bisection assumes "fine up to a point, too large beyond", and checking only
+## the end of a step would let a base jump such a gap.
+##
+## What is guaranteed instead: for any ONE fixed spanning tree T, each link's
+## excess, max(|p - q| - radii - threshold, 0), is a convex function of the
+## position p, so it is convex along the segment, and so is T's total. A
+## convex function never exceeds the larger of its two end values on a
+## segment. The deficit is the minimum over all trees, so it is at most T's
+## total everywhere. Hence, if T's total is within `allowed` at both ends of
+## a part of the segment, the deficit is within `allowed` along all of it.
+## For each candidate tree that is within `allowed` at `from`, the parts that
+## qualify form one interval starting at `from` (a convex function's
+## sublevel set), so their union does too, and bisection on "some candidate
+## tree is within `allowed` here" finds its end exactly.
+##
+## The candidate trees, all fixed for the segment: the minimum spanning tree
+## at `from` (the one the deficit itself uses), the minimum spanning tree of
+## the raw gaps at `from` (which prefers the tightest links when several are
+## within reach), and the minimum spanning tree at `to` (which lets a base
+## hand over from one link to another it already reaches). This is
+## conservative: a part is refused only if none of these trees covers it,
+## never accepted unless one does.
+static func cohesive_reach(from: Vector2, to: Vector2, radius: float, fixed: Array, allowed: float) -> float:
+    if fixed.is_empty() or from == to:
+        return 1.0
+    var bases := [[from, radius]]
+    bases.append_array(fixed)
+    # Candidates are built only as needed: usually the first already covers
+    # the whole step.
+    var trees := []
+    for i in 3:
+        var tree: PackedInt32Array
+        match i:
+            0: tree = _spanning_tree(bases, true)
+            1: tree = _spanning_tree(_with_first_at(bases, to), true)
+            _: tree = _spanning_tree(bases, false)
+        var spec := _tree_spec(bases, tree)
+        if _tree_total(spec, from, radius) > allowed:
+            continue
+        if _tree_total(spec, to, radius) <= allowed:
+            return 1.0
+        trees.append(spec)
+    if trees.is_empty():
+        return 0.0  # already beyond `allowed` (rounding): do not move
+    var keeps := func(t: float) -> bool:
+        var at := from.lerp(to, t)
+        for spec in trees:
+            if _tree_total(spec, at, radius) <= allowed:
+                return true
+        return false
+    return _bisect(keeps, 1.0)
+
+
+static func _with_first_at(bases: Array, at: Vector2) -> Array:
+    var moved := bases.duplicate()
+    moved[0] = [at, bases[0][1]]
+    return moved
+
+
+## Excess of one link beyond CohesionRules' threshold (as cohesion_deficit).
+static func _excess(a: Vector2, ra: float, b: Vector2, rb: float) -> float:
+    return maxf(a.distance_to(b) - ra - rb - CohesionRules.MAX_GAP - CohesionRules.EPSILON, 0.0)
+
+
+## Parent index of every base in a minimum spanning tree rooted at base 0
+## (Prim): of the excesses if `clamped`, else of the raw gaps beyond the
+## threshold (negative within it).
+static func _spanning_tree(bases: Array, clamped: bool) -> PackedInt32Array:
+    var n := bases.size()
+    var parent := PackedInt32Array()
+    parent.resize(n)
+    var in_tree := []
+    var best := []
+    in_tree.resize(n)
+    best.resize(n)
+    for i in n:
+        in_tree[i] = false
+        best[i] = INF
+        parent[i] = -1
+    best[0] = -INF
+    for k in n:
+        var pick := -1
+        for i in n:
+            if not in_tree[i] and (pick < 0 or best[i] < best[pick]):
+                pick = i
+        in_tree[pick] = true
+        for i in n:
+            if not in_tree[i]:
+                var w: float = (bases[pick][0] as Vector2).distance_to(bases[i][0]) - bases[pick][1] - bases[i][1] \
+                    - CohesionRules.MAX_GAP - CohesionRules.EPSILON
+                if clamped:
+                    w = maxf(w, 0.0)
+                if w < best[i]:
+                    best[i] = w
+                    parent[i] = pick
+    return parent
+
+
+## A tree as [total excess of the links not touching base 0 (fixed while
+## base 0 moves), [[centre, radius] of each base linked to base 0]].
+static func _tree_spec(bases: Array, parent: PackedInt32Array) -> Array:
+    var fixed_total := 0.0
+    var linked := []
+    for i in range(1, bases.size()):
+        var j := parent[i]
+        if j == 0:
+            linked.append(bases[i])
+        else:
+            fixed_total += _excess(bases[i][0], bases[i][1], bases[j][0], bases[j][1])
+    return [fixed_total, linked]
+
+
+## A tree's total excess with base 0 (of `radius`) at `at`.
+static func _tree_total(spec: Array, at: Vector2, radius: float) -> float:
+    var total: float = spec[0]
+    for base in spec[1]:
+        total += _excess(at, radius, base[0], base[1])
+    return total
 
 
 ## How far `bases` ([centre, radius] pairs) are from one cohesive chain: the
@@ -368,7 +490,9 @@ static func cohesion_deficit(bases: Array) -> float:
 
 
 ## Largest t in [0, upper] for which `ok(t)` holds, assuming ok(0) and that
-## ok is monotone (true up to some point, false beyond).
+## ok is monotone (true up to some point, false beyond). Every caller's
+## predicate is: allowance (cost grows along the path), physical legality (a
+## prefix of a clear swept path is clear) and cohesive_reach (see there).
 static func _bisect(ok: Callable, upper: float) -> float:
     var low := 0.0
     var high := upper

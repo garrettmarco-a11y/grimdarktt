@@ -10370,3 +10370,169 @@ func test_feedback_says_when_cohesion_held_a_squad_back() -> void:
     _check(main.hud.order_feedback.text.ends_with("; held back to keep cohesion"), "the move report says why: %s" % main.hud.order_feedback.text)
     main.queue_free()
     await process_frame
+
+
+# --- Cohesion along a whole step (PR #37 follow-up) ---
+
+## Bases [centre, radius 0.5] at `points` shifted by `origin`.
+func _small_bases(points: Array, origin := Vector2.ZERO) -> Array:
+    return points.map(func(p): return [origin + p, 0.5])
+
+
+## The squad's deficit with one base at `at` and the others `fixed`.
+func _deficit_at(at: Vector2, fixed: Array) -> float:
+    var bases := [[at, 0.5]]
+    bases.append_array(fixed)
+    return SquadMover.cohesion_deficit(bases)
+
+
+## Two groups of models joined only by one moving model M, which walks along
+## y = 0 (local). Upper group: a1 at (0, 1.5) and a2 at (`a2_x`, 1.5), linked
+## to each other only through a3 above them. Lower group: a file at y -1.3 that
+## M stays linked to all the way. M's link to the upper group passes from a1
+## to a2 as it walks: M reaches a1 up to x 1.3244, and a2 from a2_x - 1.3244.
+func _handover_layout(a2_x: float) -> Array:
+    return [Vector2(0.0, 1.5), Vector2(a2_x, 1.5), Vector2(a2_x * 0.5, 2.8),
+        Vector2(-0.6, -1.3), Vector2(0.6, -1.3), Vector2(1.8, -1.3), Vector2(3.0, -1.3)]
+
+
+func test_cohesion_deficit_can_dip_within_one_step() -> void:
+    # With a2 at x 2.8, M reaches neither a1 nor a2 between x 1.3244 and
+    # 1.4756: a gap narrower than one 0.2 step.
+    var fixed := _small_bases(_handover_layout(2.8))
+    var from := Vector2(1.3, 0.0)
+    var to := Vector2(1.5, 0.0)
+    _check_eq(_deficit_at(from, fixed), 0.0, "in cohesion where the step starts (linked to a1)")
+    _check_eq(_deficit_at(to, fixed), 0.0, "and where it ends (linked to a2)")
+    _check(_deficit_at(Vector2(1.4, 0.0), fixed) > 0.04, "but not in between: the deficit is not monotone along the step")
+    var reach := SquadMover.cohesive_reach(from, to, 0.5, fixed, 0.0)
+    var stop := from.lerp(to, reach)
+    _check(stop.x <= 1.3245 and stop.x > 1.32, "the step is cut where a1's link ends, not allowed across the gap (x %.5f)" % stop.x)
+    var worst := 0.0
+    for i in 101:
+        worst = maxf(worst, _deficit_at(from.lerp(stop, i / 100.0), fixed))
+    _check(worst <= 0.00001, "in cohesion all along the part it allows (worst %.6f)" % worst)
+    _check_eq(SquadMover.cohesive_reach(stop, to, 0.5, fixed, 0.0) * stop.distance_to(to) < SquadMover.MIN_PROGRESS, true,
+        "and from there no further progress is allowed along y = 0")
+
+
+func test_cohesive_reach_allows_a_handover_between_links() -> void:
+    # With a2 at x 2.5, M reaches both a1 and a2 between x 1.1756 and 1.3244,
+    # so passing its link from one to the other is legitimate.
+    var fixed := _small_bases(_handover_layout(2.5))
+    var from := Vector2(1.2, 0.0)
+    var to := Vector2(1.4, 0.0)
+    _check(_deficit_at(Vector2(1.4, 0.0), fixed) == 0.0 and _deficit_at(from, fixed) == 0.0, "both ends in cohesion")
+    _check(SquadMover.cohesive_reach(from, Vector2(1.4, 0.0), 0.5, [[Vector2(0.0, 1.5), 0.5]] + fixed.slice(3), 0.0) < 1.0,
+        "(without a2, the same step would be cut: it leaves a1's reach)")
+    _check_eq(SquadMover.cohesive_reach(from, to, 0.5, fixed, 0.0), 1.0, "the whole step is allowed: a2 is already in reach")
+
+
+func test_cohesive_reach_keeps_the_deficit_within_bounds_along_the_whole_step() -> void:
+    # The invariant, on many random layouts and steps: everywhere along the
+    # part of a step that cohesive_reach allows, the deficit stays within the
+    # allowance. Includes layouts out of cohesion and steps longer than STEP.
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 4242
+    var cut := 0
+    var dips := 0
+    for case in 300:
+        var points := [Vector2.ZERO]
+        for i in rng.randi_range(2, 6):
+            var anchor: Vector2 = points[rng.randi_range(0, points.size() - 1)]
+            var p := anchor + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.05, 2.6)
+            if points.all(func(q): return q.distance_to(p) >= 1.0):
+                points.append(p)
+        var fixed := _small_bases(points.slice(1))
+        var from: Vector2 = points[0]
+        var to := from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.05, 0.6)
+        var allowed := _deficit_at(from, fixed)
+        allowed += 0.000001 if allowed > 0.0 else 0.0
+        var reach := SquadMover.cohesive_reach(from, to, 0.5, fixed, allowed)
+        if reach < 1.0:
+            cut += 1
+        var worst := 0.0
+        var dipped := false
+        for i in 201:
+            var at := from.lerp(to, i / 200.0)
+            var d := _deficit_at(at, fixed)
+            if i / 200.0 <= reach:
+                worst = maxf(worst, d - allowed)
+            dipped = dipped or d > allowed + 0.00001
+        if dipped and _deficit_at(to, fixed) <= allowed:
+            dips += 1  # an end-only check would have accepted this step
+        if worst > 0.00001:
+            _check(false, "case %d: deficit %.6f over the allowance inside the allowed part" % [case, worst])
+            return
+    _check(true, "300 random steps: never over the allowance along the allowed part")
+    _check(cut > 20, "the cases include cut steps (%d)" % cut)
+    print("    (random steps cut: %d; steps an end-only check would have let through a dip: %d)" % [cut, dips])
+
+
+## A squad whose followers stand still (their slots are where they stand
+## relative to `destination`), so that only the leader, at `start`, moves.
+func _lone_mover_squad(start: Vector2, followers: Array, destination: Vector2) -> SquadState:
+    var models := [["M0", null, Vector2.ZERO]]
+    for i in followers.size():
+        models.append(["M%d" % (i + 1), null, followers[i] - destination])
+    var squad := _make_shooter(&"p1_handover", P1, start, models)
+    var living := squad.get_living_models()
+    living[0].position = start
+    for i in followers.size():
+        living[i + 1].position = followers[i]
+    return squad
+
+
+## Plans `squad`'s move and checks cohesion at points all along the leader's
+## straight path, not only where each step ends. Returns [plan, worst, leader].
+func _plan_sweeping_cohesion(squad: SquadState, destination: Vector2, f: Dictionary) -> Array:
+    var leader := squad.get_leader()
+    var fixed := []
+    for m in squad.get_living_models():
+        if m != leader:
+            fixed.append([m.position, m.get_base_radius()])
+    var trail := [leader.position]
+    var observer := func(positions: Dictionary) -> void:
+        if positions[leader.model_id] != trail.back():
+            trail.append(positions[leader.model_id])
+    var plan := SquadMover.plan_move(squad, destination, f.battle.get_squads(), null, Vector2(48.0, 32.0), observer)
+    var worst := 0.0
+    for k in range(1, trail.size()):
+        for i in 41:
+            worst = maxf(worst, _deficit_at((trail[k - 1] as Vector2).lerp(trail[k], i / 40.0), fixed))
+    return [plan, worst, plan.position_of(leader)]
+
+
+func test_a_moving_model_cannot_jump_a_gap_in_its_cohesion_links() -> void:
+    # The leader's link to the upper group passes from a1 to a2 with a gap
+    # (x 1.3244 to 1.4756) where it reaches neither. One 0.2 step (1.3 to 1.5)
+    # spans the gap with both ends in cohesion. There is no way round, so it
+    # must stop at the gap's near side.
+    var o := Vector2(20.0, 16.0)
+    var followers := _handover_layout(2.8).map(func(p): return o + p)
+    var squad := _lone_mover_squad(o + Vector2(1.3, 0.0), followers, o + Vector2(2.5, 0.0))
+    var f := _terrain_move_fixture([squad])
+    _check(CohesionRules.is_coherent(squad), "the squad starts in cohesion")
+    var result := _plan_sweeping_cohesion(squad, o + Vector2(2.5, 0.0), f)
+    var stop: Vector2 = result[2] - o
+    _check(stop.x <= 1.3245, "the leader stops before the gap, not past it (x %.4f)" % stop.x)
+    _check(stop.x > 1.32, "but goes right up to it")
+    _check(result[1] <= 0.0001, "in cohesion all along its path (worst %.6f)" % result[1])
+    _check((result[0] as SquadMover.Plan).cohesion_limited, "the plan reports cohesion held it back")
+    _free_fixture(f)
+
+
+func test_a_moving_model_hands_its_cohesion_link_over_when_both_are_in_reach() -> void:
+    # The same, but with a2 at 2.5 M reaches both between x 1.1756 and 1.3244,
+    # so the leader passes from a1's reach to a2's and arrives.
+    var o := Vector2(20.0, 16.0)
+    var followers := _handover_layout(2.5).map(func(p): return o + p)
+    var squad := _lone_mover_squad(o + Vector2(1.0, 0.0), followers, o + Vector2(2.4, 0.0))
+    var f := _terrain_move_fixture([squad])
+    _check(CohesionRules.is_coherent(squad), "the squad starts in cohesion")
+    var result := _plan_sweeping_cohesion(squad, o + Vector2(2.4, 0.0), f)
+    _check((result[2] as Vector2).distance_to(o + Vector2(2.4, 0.0)) <= ModelPlacement.CONTACT_TOLERANCE,
+        "the leader reaches its destination: %s" % (result[2] - o))
+    _check(result[1] <= 0.0001, "in cohesion all along its path (worst %.6f)" % result[1])
+    _check(not (result[0] as SquadMover.Plan).cohesion_limited, "nothing held it back")
+    _free_fixture(f)

@@ -343,8 +343,13 @@ rebased, while surviving models keep their world positions.
     the links of the shortest chain joining every model exceed 1.0. It is zero
     exactly when the squad is in cohesion.
   - The limit is the deficit when the order is given, computed over every
-    living model, moving or not. Every step of every model is kept within it,
-    so cohesion holds throughout the move, not only at its end. A squad in
+    living model, moving or not. Every step of every model is kept within it
+    along its whole length, so cohesion holds throughout the move, not only
+    at its end. (The deficit can rise and fall again within one step, as a
+    model's nearest links change, so checking only where a step ends is not
+    enough. Each step is instead checked against fixed spanning trees, whose
+    total is convex along a straight step, so a tree within the limit at
+    both ends of a part of the step is within it all along that part.) A squad in
     cohesion therefore stays in cohesion; a squad out of cohesion may improve
     during the order but never ends it worse than it began.
   - A step that would exceed the limit is shortened to the furthest point that
@@ -1268,7 +1273,7 @@ Sections 2–14 are implemented as described.
 
 **Test suite:** on `main` through PR #35, a fresh full run reports **425 tests,
 0 failed**, with no script errors; every logged error is an expected one. With
-the cohesion and formation change it reports **434 tests, 0 failed**.
+the cohesion and formation change it reports **439 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
