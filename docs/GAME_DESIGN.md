@@ -366,10 +366,17 @@ rebased, while surviving models keep their world positions.
   - Only voluntary moves enforce cohesion. Charges, fall-back moves,
     consolidation and casualties can still leave a squad out of cohesion, and
     the next voluntary move may then close it up.
-  - **Limitations:** followers still only slide once around an obstruction, so a
-    squad can stop short of where a player could have arranged it by hand. The
-    leader is not rerouted, and a squad out of cohesion is not moved back
-    together automatically.
+  - **Limitations:**
+    - Followers still only slide once around an obstruction, so a squad can
+      stop short of where a player could have arranged it by hand. The leader
+      is not rerouted.
+    - The step check is conservative. It accepts a part of a step only when one
+      of a few fixed spanning trees covers it, so it may stop a model a little
+      earlier than the furthest position that would in theory keep cohesion.
+      The next step checks again from there.
+    - A squad out of cohesion is not moved back together automatically.
+    - Formations are not mirrored for Player 2 (see section 4's deployment
+      notes and [section 16](#16-remaining-design-and-development-work)).
 - **Drag orders (interface behaviour, not a rule):**
   - **Starting a drag:** in the Movement phase the player drags from a model of
     the squad they had selected *before* pressing. The press only selects, as a
@@ -1231,7 +1238,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-(through PR #37, movement cohesion enforcement and the 5×N formation):
+(through PR #37, movement cohesion and the 5×N formation):
 
 | Milestone | Scope |
 |---|---|
@@ -1307,8 +1314,9 @@ about implemented features:
 
 ### Open design questions
 
-No rules questions are open as of version 0.18. The areas listed at the top
-of this section remain to be designed.
+No rules questions are open as of version 0.21. The areas listed at the top
+of this section remain to be designed, including whether to mirror Player 2's
+formations (deployment variations).
 
 ## 17. Recommended Next Planning Milestone
 
@@ -1321,6 +1329,8 @@ next planning milestone:
 - **Refinements 4.1–4.9:** brought the interface to the point where a match can
   be played without developer intervention.
 - **Scenario 2 (Offset Front):** added a second playable scenario.
+- **Movement cohesion and the 5×N formation (PR #37):** voluntary moves keep
+  cohesion, and small-base squads deploy in ranks of five.
 
 **Candidates for the next milestone.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
@@ -1356,4 +1366,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.18 | December 17, 2026 | Force-profile reconciliation with the approved unit decisions, not a balance pass: the Line Squad has ten models (one file, 1.2 apart, the existing pattern extended), and the Assault Squad's base Leadership is 5 (6 with its sergeant), as the Line and Support Squads'. Nothing else about the forces changes. The open reconciliation item is closed; Scenario 2 recorded as merged. |
 | 0.19 | December 17, 2026 | Status brought up to date: every milestone through PR #35, the force-profile reconciliation, is merged, and `main` reports 425 tests, 0 failed. Links the first playtest plan (`docs/PLAYTEST_PLAN.md`). No rules or data change. |
 | 0.20 | December 18, 2026 | Cohesion is enforced on voluntary moves: a squad in cohesion stays in cohesion, and a squad out of it may close up but not spread further; models wait or stop short rather than break it. The 1.0 distance is unchanged, and charges, fall-back, consolidation and casualties are unchanged. Small-base squads deploy in ranks of five (5×N); the Line Squad becomes two ranks of five. Formation (the preferred arrangement) is distinguished from cohesion (the enforced rule). |
-| 0.21 | December 18, 2026 | Documentation and status reconciliation after PR #37 merged (merge commit `e46a6bd`): every milestone through PR #37 is recorded as merged, and the test-suite baseline on `main` is 439 tests, 0 failed. No rules or data change. |
+| 0.21 | December 18, 2026 | Status brought up to date: PR #37 (movement cohesion and the 5×N formation, including its follow-up that keeps cohesion along the whole of every step) is merged, and `main` reports 439 tests, 0 failed. Limitations recorded: Player 2's formations are not mirrored, followers have limited obstruction handling, and the cohesion check is conservative. The playtest plan now covers formation and cohesion. No rules or data change. |
