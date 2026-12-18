@@ -255,8 +255,12 @@ a recorder may want to pay attention. Record what actually happens, even if
 it is unremarkable.
 
 - **The ten-model Line Squad** (reconciled in PR #35): its firepower,
-  staying power and how its long single-file formation moves and deploys. The
-  sergeant can only be placed between y 5.3 and 25.5.
+  staying power and how its two ranks of five move and deploy. Its second rank
+  stands behind Player 1's front rank but in front of Player 2's, because
+  formations are not rotated.
+- **Cohesion during movement:** voluntary moves never break cohesion, so a
+  squad may stop short or leave models behind its leader's intended
+  destination. Note when this surprises the player or feels restrictive.
 - **The Assault Squad at Leadership 5** (6 with its sergeant): how often it
   becomes Shaken or Broken before or after charging.
 - **The Support Squad's weapon choice:** whether the choice between the heavy

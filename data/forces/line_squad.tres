@@ -56,35 +56,35 @@ script = ExtResource("3_model")
 model_name = "Trooper"
 weapon = ExtResource("w_standard_rifle")
 melee_weapon = ExtResource("w_combat_blade")
-formation_offset = Vector2(0, -3.6)
+formation_offset = Vector2(-1.2, 0)
 
 [sub_resource type="Resource" id="Resource_model_6"]
 script = ExtResource("3_model")
 model_name = "Trooper"
 weapon = ExtResource("w_standard_rifle")
 melee_weapon = ExtResource("w_combat_blade")
-formation_offset = Vector2(0, 3.6)
+formation_offset = Vector2(-1.2, -1.2)
 
 [sub_resource type="Resource" id="Resource_model_7"]
 script = ExtResource("3_model")
 model_name = "Trooper"
 weapon = ExtResource("w_standard_rifle")
 melee_weapon = ExtResource("w_combat_blade")
-formation_offset = Vector2(0, -4.8)
+formation_offset = Vector2(-1.2, 1.2)
 
 [sub_resource type="Resource" id="Resource_model_8"]
 script = ExtResource("3_model")
 model_name = "Trooper"
 weapon = ExtResource("w_standard_rifle")
 melee_weapon = ExtResource("w_combat_blade")
-formation_offset = Vector2(0, 4.8)
+formation_offset = Vector2(-1.2, -2.4)
 
 [sub_resource type="Resource" id="Resource_model_9"]
 script = ExtResource("3_model")
 model_name = "Trooper"
 weapon = ExtResource("w_standard_rifle")
 melee_weapon = ExtResource("w_combat_blade")
-formation_offset = Vector2(0, 6.0)
+formation_offset = Vector2(-1.2, 2.4)
 
 [resource]
 script = ExtResource("1_squad")

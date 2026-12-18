@@ -3142,17 +3142,34 @@ func test_squad_movement_through_difficult_terrain() -> void:
     var f := _terrain_move_fixture([squad], terrain)
     _check_cost(MovementRules.leader_cost(squad, Vector2(11.5, 5.0), terrain), 7.0, "leader: 4 + 1.5 doubled = 7")
     _check_eq(f.movement.order_move(squad, Vector2(11.5, 5.0)), MovementRules.Result.OUT_OF_RANGE, "7 > 6: refused")
+    var deficit_before := _deficit_of(squad)
     _check_eq(f.movement.order_move(squad, Vector2(11.0, 5.0)), MovementRules.Result.OK, "leader: 4 + 1 doubled = 6")
     var leader := squad.get_model(0)
     var rear := squad.get_model(1)
-    _check_eq(leader.position, Vector2(11.0, 5.0), "the leader reaches its destination")
-    _check_cost(leader.movement_used, 6.0, "the leader paid 6")
     _check(rear.position.distance_to(Vector2(10.0, 15.0)) < 0.001,
         "the rear model pays 2 + 2 doubled through its own mud and stops with 6 spent: %s" % rear.position)
     _check_cost(rear.movement_used, 6.0, "each model pays from its own budget")
-    _check(f.movement.last_plan.fell_short == [rear], "the rear model is reported short of its slot")
-    _check(squad.movement_complete, "the leader's allowance is spent: movement complete")
+    # The squad starts 9 beyond the cohesion gap; the slowed rear model holds
+    # the leader back so the gap never grows (cohesion enforcement).
+    _check(leader.position.x < 11.0 and leader.position.x > 10.0, "the leader is held level with the slowed rear: %s" % leader.position)
+    _check_cost(leader.movement_used, MovementRules.leader_cost(squad, leader.position, terrain) * 0.0 \
+        + terrain.movement_cost(Vector2(6.0, 5.0), leader.position), "the leader pays only for the path it travelled")
+    _check(_deficit_of(squad) <= deficit_before + 0.001, "the squad is no further out of cohesion than it began")
+    _check(f.movement.last_plan.cohesion_limited, "the plan says cohesion held it back")
+    _check(not squad.movement_complete, "the leader has allowance left: movement not complete")
     _free_fixture(f)
+    # A squad in cohesion crossing the same mud side by side: both pay double,
+    # both arrive, and the leader's allowance is spent.
+    var pair := _squad_at(&"pair", P1, [Vector2(6.0, 5.0), Vector2(6.0, 6.2)])
+    var g := _terrain_move_fixture([pair], terrain)
+    _check(CohesionRules.is_coherent(pair), "the pair starts in cohesion")
+    _check_eq(g.movement.order_move(pair, Vector2(11.0, 5.0)), MovementRules.Result.OK, "4 + 1 doubled = 6")
+    _check_eq(pair.get_model(0).position, Vector2(11.0, 5.0), "the leader reaches its destination")
+    _check(pair.get_model(1).position.distance_to(Vector2(11.0, 6.2)) < 0.001, "and its partner its slot")
+    _check_cost(pair.get_model(0).movement_used, 6.0, "the leader paid 6")
+    _check_cost(pair.get_model(1).movement_used, 6.0, "and so did its partner, from its own budget")
+    _check(pair.movement_complete and CohesionRules.is_coherent(pair), "movement complete, still in cohesion")
+    _free_fixture(g)
 
 
 func test_difficult_terrain_with_shaken_allowance() -> void:
@@ -3187,7 +3204,11 @@ func test_impassable_terrain_blocks_bases() -> void:
         "the leader's path is clear; its follower's crosses the wall")
     _check(squad.get_model(1).position.distance_to(Vector2(9.5, 15.0)) < 0.001,
         "the follower stops with its base in contact with the wall, not through it: %s" % squad.get_model(1).position)
-    _check_eq(f.movement.last_plan.fell_short, [squad.get_model(1)], "and is reported short")
+    _check(absf(squad.get_model(0).position.x - 9.5) < 0.01,
+        "cohesion: the leader may not pull further away from its blocked follower: %s" % squad.get_model(0).position)
+    _check(_deficit_of(squad) <= 9.0 + 0.0001, "the gap (9 beyond cohesion at the start) has not grown")
+    _check_eq(f.movement.last_plan.fell_short, [squad.get_model(0), squad.get_model(1)], "both are reported short")
+    _check(f.movement.last_plan.cohesion_limited, "held back by cohesion")
     _check(not terrain.crosses_impassable(Vector2(8.0, 16.0), Vector2(12.0, 12.0)), "grazing a corner only is not crossing")
     _check(not terrain.crosses_impassable(Vector2(10.0, 12.0), Vector2(10.0, 22.0)), "running along an edge is not crossing")
     var edge_squad := _squad_at(&"e", P1, [Vector2(6.0, 17.0)])
@@ -3792,7 +3813,9 @@ func test_friendly_models_cannot_overlap() -> void:
         "the follower's slot is occupied by a friend: it stops in base contact: %s" % follower.position)
     _check(_no_overlaps([mover, friend]), "no bases overlap")
     _check_eq(friend.board_position, Vector2(14.0, 12.0), "the friendly model is not pushed")
-    _check_eq(f.movement.last_plan.fell_short, [follower], "the follower is reported short")
+    _check(CohesionRules.is_coherent(mover), "the squad ends in cohesion")
+    _check(mover.get_leader().position.x < 14.0, "so the leader stops short of its destination: %s" % mover.get_leader().position)
+    _check_eq(f.movement.last_plan.fell_short, [mover.get_leader(), follower], "both are reported short")
     _free_fixture(f)
 
 
@@ -3968,7 +3991,7 @@ func test_cohesion_connected_chain() -> void:
     _check(ModelPlacement.find_overlaps([chain]).is_empty(), "out of cohesion is not overlap")
 
 
-func test_cohesion_violation_without_overlap_is_reported_not_fixed() -> void:
+func test_cohesion_is_enforced_when_a_model_is_blocked() -> void:
     var wall := _rect_poly(12.0, 13.0, 13.0, 30.0)
     var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
     var squad := _formation(&"p1_s", P1, [Vector2(10.0, 10.0), Vector2(10.0, 12.0), Vector2(10.0, 14.0)])
@@ -3977,9 +4000,13 @@ func test_cohesion_violation_without_overlap_is_reported_not_fixed() -> void:
     _check_eq(f.movement.order_move(squad, Vector2(16.0, 10.0)), MovementRules.Result.OK, "the move is allowed")
     var rear := squad.get_model(2)
     _check(rear.position.distance_to(Vector2(11.5, 14.0)) < 0.001, "the rear model is stopped by the wall: %s" % rear.position)
-    _check(not CohesionRules.is_coherent(squad), "the squad is now out of cohesion")
-    _check(_no_overlaps([squad]), "but no bases overlap")
-    _check(rear.position.distance_to(Vector2(11.5, 14.0)) < 0.001, "nothing moved it to restore cohesion")
+    # Cohesion is now enforced: the others stop short rather than leave it
+    # behind; nothing is teleported, pushed through the wall or overlapped.
+    _check(CohesionRules.is_coherent(squad), "the squad ends in cohesion")
+    _check(squad.get_leader().position.x < 16.0, "so the leader stops short: %s" % squad.get_leader().position)
+    _check(f.movement.last_plan.cohesion_limited, "and the plan says cohesion held it back")
+    _check(_no_overlaps([squad]), "no bases overlap")
+    _check(not squad.movement_complete, "allowance remains: movement not complete")
     _free_fixture(f)
 
 
@@ -7542,10 +7569,10 @@ func test_deployment_alternates_and_places_in_formation() -> void:
         [P2, "p2_support_squad"], [P1, "p1_support_squad"]], "the players alternate, Player 2 first")
     var line: SquadState = main.battle.get_squad(&"p2_line_squad")
     var expected_positions := [Vector2(44, 6), Vector2(44, 4.8), Vector2(44, 7.2), Vector2(44, 3.6), Vector2(44, 8.4),
-        Vector2(44, 2.4), Vector2(44, 9.6), Vector2(44, 1.2), Vector2(44, 10.8), Vector2(44, 12)]
+        Vector2(42.8, 6), Vector2(42.8, 4.8), Vector2(42.8, 7.2), Vector2(42.8, 3.6), Vector2(42.8, 8.4)]
     var positions: Array = line.get_living_models().map(func(m): return m.position)
     _check(positions.size() == 10 and range(10).all(func(i): return positions[i].is_equal_approx(expected_positions[i])),
-        "its ten models stand in formation around the sergeant (one file, 1.2 apart): %s" % [positions])
+        "its ten models stand in two ranks of five around the sergeant, 1.2 apart: %s" % [positions])
     _check(main.squad_layer.get_token(&"p2_line_squad") != null, "and are drawn")
     _check(ModelPlacement.layout_errors(main.battle.get_squads(), Vector2(48, 32), main.terrain).is_empty(), "a legal layout")
     main.queue_free()
@@ -7562,9 +7589,10 @@ func test_invalid_placements_are_refused() -> void:
     _check_eq([d.current_player, d.get_deployed().size()], [P2, 0], "a refusal changes nothing")
     _check_eq(d.place(Vector2(47.5, 16.0)), DeploymentRules.Result.OK, "touching the zone's (and board's) edge is fine")
     d.place(Vector2(4.0, 16.0))
-    _check_eq(d.place(Vector2(47.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "overlapping a placed squad")
-    _check_eq(d.place(Vector2(47.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "however often it is tried")
-    _check_eq(d.place(Vector2(46.5, 16.0)), DeploymentRules.Result.OK, "exactly touching it is fine")
+    # The Line Squad's rear rank stands 1.2 behind its sergeant, at x 46.3.
+    _check_eq(d.place(Vector2(46.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "overlapping a placed squad")
+    _check_eq(d.place(Vector2(46.0, 16.0)), DeploymentRules.Result.OVERLAPS_MODEL, "however often it is tried")
+    _check_eq(d.place(Vector2(45.3, 16.0)), DeploymentRules.Result.OK, "exactly touching its rear rank is fine")
     _check_eq(d.current_player, P1, "a successful placement passes the turn")
     main.queue_free()
     await process_frame
@@ -10082,10 +10110,8 @@ func test_reconciled_force_profiles() -> void:
     _check(line.models.all(func(m): return m.weapon == line.models[0].weapon and m.melee_weapon == line.models[0].melee_weapon),
         "every Line model carries the standard rifle and combat blade")
     var offsets: Array = line.models.map(func(m): return m.formation_offset)
-    var ys: Array = offsets.map(func(o): return o.y)
-    ys.sort()
-    _check(offsets.all(func(o): return o.x == 0.0), "one file, as before")
-    _check(range(1, ys.size()).all(func(i): return is_equal_approx(ys[i] - ys[i - 1], 1.2)), "1.2 apart throughout: %s" % [ys])
+    _check(range(10).all(func(i): return offsets[i].is_equal_approx(FormationRules.ranks_of_five(10)[i])),
+        "two ranks of five (FormationRules): %s" % [offsets])
     _check_eq([line.profile.leadership, assault.profile.leadership, support.profile.leadership], [5, 5, 5], "base Ld 5 for all three")
     for data in [line, assault, support]:
         _check_eq(data.models[0].leadership_bonus, 1, "%s: the sergeant adds 1" % data.display_name)
@@ -10095,13 +10121,15 @@ func test_reconciled_force_profiles() -> void:
 
 
 func test_ten_model_line_squad_deployment_band() -> void:
-    # The file reaches 4.8 above and 6.0 below its sergeant: the sergeant can
-    # stand from y 5.3 to 25.5 (bases of radius 0.5 fully on the board).
+    # Two ranks of five reach 2.4 above and below the sergeant, and the rear
+    # rank stands 1.2 behind it (in -x): in Player 2's zone (x 40-48) the
+    # sergeant can stand from y 2.9 to 29.1 and from x 41.7 to 47.5.
     var main: Node = await _fixed_main()
     _check_eq(String(main.deployment.get_current_squad().squad_id), "p2_line_squad", "Player 2 places the Line Squad first")
-    for case in [[Vector2(44.0, 5.3), true], [Vector2(44.0, 5.2), false], [Vector2(44.0, 25.5), true], [Vector2(44.0, 25.6), false]]:
+    for case in [[Vector2(44.0, 2.9), true], [Vector2(44.0, 2.8), false], [Vector2(44.0, 29.1), true], [Vector2(44.0, 29.2), false],
+            [Vector2(41.7, 16.0), true], [Vector2(41.6, 16.0), false], [Vector2(47.5, 16.0), true], [Vector2(47.6, 16.0), false]]:
         _check_eq(main.deployment.check(case[0]) == DeploymentRules.Result.OK, case[1],
-            "a sergeant at %s is %s" % [case[0], "accepted" if case[1] else "refused (a trooper would be off the board)"])
+            "a sergeant at %s is %s" % [case[0], "accepted" if case[1] else "refused (a model would leave the zone or board)"])
     main.queue_free()
     await process_frame
 
@@ -10127,3 +10155,218 @@ func test_both_scenarios_deploy_and_start_with_the_revised_forces() -> void:
                 "%s: Ld 6 with the sergeant, in play" % label)
         main.queue_free()
         await process_frame
+
+
+## The squad's cohesion deficit (0 when in cohesion), from its living bases.
+func _deficit_of(squad: SquadState) -> float:
+    return SquadMover.cohesion_deficit(squad.get_living_models().map(func(m): return [m.position, m.get_base_radius()]))
+
+
+# --- Movement cohesion enforcement and the 5 x N small-base formation ---
+
+## A small-base squad of `count` models in the default formation
+## (FormationRules) with its sergeant at `at`, Movement 6.
+func _rank_squad(squad_id: StringName, player: int, at: Vector2, count: int) -> SquadState:
+    var offsets := FormationRules.ranks_of_five(count)
+    var models := []
+    for i in count:
+        models.append(["M%d" % i, null, offsets[i]])
+    var state := _make_shooter(squad_id, player, at, models)
+    state.data.profile.movement = 6.0
+    return state
+
+
+## Plans `squad`'s move to `destination` and returns the largest cohesion
+## deficit seen at any intermediate step (with the plan, as [plan, worst]).
+func _plan_watching_cohesion(squad: SquadState, destination: Vector2, f: Dictionary, terrain: TerrainMap = null) -> Array:
+    var radii := {}
+    for m in squad.get_living_models():
+        radii[m.model_id] = m.get_base_radius()
+    var worst := [0.0, 0]
+    var observer := func(positions: Dictionary) -> void:
+        worst[1] += 1
+        var bases := []
+        for id in positions:
+            bases.append([positions[id], radii[id]])
+        worst[0] = maxf(worst[0], SquadMover.cohesion_deficit(bases))
+    var plan := SquadMover.plan_move(squad, destination, f.battle.get_squads(), terrain, Vector2(48.0, 32.0), observer)
+    return [plan, worst[0], worst[1]]
+
+
+func test_formation_rules_ranks_of_five() -> void:
+    _check_eq(FormationRules.ranks_of_five(5), [Vector2(0, 0), Vector2(0, -1.2), Vector2(0, 1.2), Vector2(0, -2.4), Vector2(0, 2.4)] as Array[Vector2],
+        "five: one rank of five, the sergeant at its centre")
+    for count in [5, 10, 15]:
+        var offsets := FormationRules.ranks_of_five(count)
+        var xs := {}
+        for o in offsets:
+            xs[snappedf(o.x, 0.001)] = xs.get(snappedf(o.x, 0.001), 0) + 1
+        _check_eq(xs.size(), count / 5, "%d: %d rank(s)" % [count, count / 5])
+        _check(xs.values().all(func(n): return n == 5), "%d: five in every rank" % count)
+        _check(offsets.all(func(o): return o.x <= 0.0), "%d: further ranks stand behind, in -x" % count)
+        var min_gap := INF
+        for i in offsets.size():
+            for j in range(i + 1, offsets.size()):
+                min_gap = minf(min_gap, offsets[i].distance_to(offsets[j]))
+        _check(is_equal_approx(min_gap, 1.2), "%d: neighbours 1.2 apart, so bases of radius 0.5 never overlap" % count)
+        _check_eq(SquadMover.cohesion_deficit(offsets.map(func(o): return [o, 0.5])), 0.0, "%d: in cohesion" % count)
+    # The fixed forces: small-base squads use the rule; the Support Squad keeps its own.
+    var line: SquadData = load("res://data/forces/line_squad.tres")
+    var assault: SquadData = load("res://data/forces/assault_squad.tres")
+    var support: SquadData = load("res://data/forces/support_squad.tres")
+    for data in [line, assault]:
+        _check(FormationRules.is_small_base(data), "%s is small-base" % data.display_name)
+        var expected := FormationRules.ranks_of_five(data.models.size())
+        _check(range(data.models.size()).all(func(i): return data.models[i].formation_offset.is_equal_approx(expected[i])),
+            "%s stands in ranks of five" % data.display_name)
+    _check(not FormationRules.is_small_base(support), "the Support Squad is on larger bases")
+    _check_eq(support.models.map(func(m): return m.formation_offset), [Vector2(0, 0), Vector2(0, -1.7), Vector2(0, 1.7)],
+        "and keeps its formation unchanged")
+
+
+func test_line_squad_deployment_band_for_player_one() -> void:
+    var squad := SquadState.new(load(FIXED_SCENARIO).forces[0].create_squad_data())
+    var zone := Rect2(0, 0, 8, 32)
+    for case in [[Vector2(1.7, 16.0), true], [Vector2(1.6, 16.0), false], [Vector2(7.5, 16.0), true], [Vector2(7.6, 16.0), false],
+            [Vector2(4.0, 2.9), true], [Vector2(4.0, 2.8), false]]:
+        _check_eq(DeploymentRules.check_placement(squad, case[0], zone, Vector2(48, 32), null, []) == DeploymentRules.Result.OK,
+            case[1], "Player 1's sergeant at %s is %s" % [case[0], "accepted" if case[1] else "refused"])
+
+
+func test_move_keeps_cohesion_at_every_step_around_an_obstacle() -> void:
+    # A block of impassable ground in front of the rank's upper flank.
+    var rock := _rect_poly(12.0, 7.0, 13.0, 8.5)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, rock)])
+    var squad := _rank_squad(&"p1_rank", P1, Vector2(10.0, 10.0), 10)
+    var f := _terrain_move_fixture([squad], terrain)
+    var result := _plan_watching_cohesion(squad, Vector2(15.0, 10.0), f, terrain)
+    _check_eq(result[1], 0.0, "in cohesion at every single step of the move")
+    var plan: SquadMover.Plan = result[0]
+    _check(plan.leader_reached, "the leader still reaches its destination")
+    _check_eq(f.movement.order_move(squad, Vector2(15.0, 10.0)), MovementRules.Result.OK, "the order itself")
+    _check(CohesionRules.is_coherent(squad) and _no_overlaps([squad]), "ends in cohesion, no overlaps")
+    for m in squad.get_living_models():
+        _check(not terrain.base_crosses_impassable(m.position, m.position, m.get_base_radius(), 0.0), "no base inside the rock")
+    _free_fixture(f)
+
+
+func test_blocked_flank_holds_the_squad_in_cohesion() -> void:
+    # A wall across the path of the rank's lowest model only.
+    var wall := _rect_poly(11.0, 11.6, 11.5, 13.5)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
+    var squad := _rank_squad(&"p1_rank", P1, Vector2(10.0, 10.0), 5)
+    var f := _terrain_move_fixture([squad], terrain)
+    var result := _plan_watching_cohesion(squad, Vector2(16.0, 10.0), f, terrain)
+    _check_eq(result[1], 0.0, "never out of cohesion, not even for a step")
+    _check(result[2] < 1000, "and the plan ends once nothing can progress (%d model steps), not after its iteration cap" % result[2])
+    _check_eq(f.movement.order_move(squad, Vector2(16.0, 10.0)), MovementRules.Result.OK, "the order is accepted")
+    _check(CohesionRules.is_coherent(squad), "the squad ends in cohesion")
+    # Not over-restrictive: the blocked model's neighbour gets right out to the
+    # cohesion limit (1.0 edge to edge), no less.
+    var blocked: ModelState = squad.get_model(4)
+    var neighbour: ModelState = squad.get_model(2)
+    var gap := blocked.position.distance_to(neighbour.position) - 1.0
+    _check(gap > 0.99 and gap <= 1.0 + CohesionRules.EPSILON, "its neighbour stops at the 1.0 limit (gap %.4f)" % gap)
+    _check(squad.board_position.x < 16.0, "so the leader stops short of its destination: %s" % squad.board_position)
+    _check(f.movement.last_plan.cohesion_limited, "the plan says cohesion held it back")
+    _check(not squad.movement_complete, "allowance remains")
+    _check(_no_overlaps([squad]), "no bases overlap")
+    _free_fixture(f)
+
+
+func test_board_edge_and_other_squads_constrain_without_breaking_cohesion() -> void:
+    # Along the top edge: the upper models cannot go further up, the rest keep
+    # with them.
+    var squad := _rank_squad(&"p1_rank", P1, Vector2(10.0, 3.0), 10)
+    var blocker := _squad_at(&"p2_block", P2, [Vector2(14.0, 1.2), Vector2(14.0, 2.2)])
+    var f := _terrain_move_fixture([squad, blocker])
+    var result := _plan_watching_cohesion(squad, Vector2(13.0, 2.0), f)
+    _check_eq(result[1], 0.0, "in cohesion at every step")
+    _check_eq(f.movement.order_move(squad, Vector2(13.0, 2.0)), MovementRules.Result.OK, "the order is accepted")
+    _check(CohesionRules.is_coherent(squad), "ends in cohesion")
+    _check(squad.get_living_models().all(func(m): return ModelPlacement.base_on_board(m.position, m.get_base_radius(), Vector2(48, 32))),
+        "every base still on the board")
+    _check(_no_overlaps([squad, blocker]), "and none overlapping the other squad")
+    _free_fixture(f)
+
+
+func test_squad_out_of_cohesion_can_close_up_but_never_get_worse() -> void:
+    # A three-model squad whose third model has strayed 4 units away.
+    var squad := _squad_at(&"p1_s", P1, [Vector2(10.0, 10.0), Vector2(10.0, 11.2), Vector2(10.0, 8.8)])
+    squad.place_models({2: Vector2(6.0, 8.8)})
+    var f := _terrain_move_fixture([squad])
+    var start := _deficit_of(squad)
+    _check(start > 1.0, "it starts out of cohesion (deficit %.2f)" % start)
+    var result := _plan_watching_cohesion(squad, Vector2(12.0, 10.0), f)
+    _check(result[1] <= start + 0.0001, "no step is ever worse than the start (worst %.3f)" % result[1])
+    f.movement.order_move(squad, Vector2(12.0, 10.0))
+    _check(CohesionRules.is_coherent(squad), "the straggler closes up: back in cohesion")
+    _free_fixture(f)
+    # The same squad with its straggler walled in: the others may not pull away.
+    var held := _squad_at(&"p1_h", P1, [Vector2(10.0, 10.0), Vector2(10.0, 11.2), Vector2(10.0, 8.8)])
+    held.place_models({2: Vector2(6.0, 8.8)})
+    var wall := _rect_poly(6.6, 7.0, 7.0, 10.6)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
+    var g := _terrain_move_fixture([held], terrain)
+    var held_start := _deficit_of(held)
+    var held_result := _plan_watching_cohesion(held, Vector2(16.0, 10.0), g, terrain)
+    _check(held_result[1] <= held_start + 0.0001, "moving away from a walled-in straggler never widens the gap")
+    g.movement.order_move(held, Vector2(16.0, 10.0))
+    _check(_deficit_of(held) <= held_start + 0.0001, "and the order ends no worse than it began")
+    _check(held.board_position.x < 16.0, "so the others stop short")
+    _free_fixture(g)
+
+
+func test_move_that_cannot_progress_stops_and_allows_another_order() -> void:
+    # A wall right in front of every model but the leader, which has a gap.
+    var upper := _rect_poly(11.0, 6.0, 11.5, 9.4)
+    var lower := _rect_poly(11.0, 10.6, 11.5, 14.0)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, upper),
+        _piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, lower)])
+    var squad := _rank_squad(&"p1_rank", P1, Vector2(10.0, 10.0), 5)
+    var f := _terrain_move_fixture([squad], terrain)
+    _check_eq(f.movement.order_move(squad, Vector2(16.0, 10.0)), MovementRules.Result.OK, "the leader's own path is clear")
+    _check(CohesionRules.is_coherent(squad), "the move ends (it does not run forever) in cohesion")
+    _check(squad.board_position.x < 13.0, "the leader got only as far as cohesion allows: %s" % squad.board_position)
+    _check(not squad.movement_complete and squad.get_remaining_movement() > 0.0, "allowance remains")
+    var at := squad.board_position
+    _check_eq(f.movement.order_move(squad, at + Vector2(-1.0, 0.0)), MovementRules.Result.OK, "a further order is still possible")
+    _check(CohesionRules.is_coherent(squad), "and keeps cohesion")
+    _free_fixture(f)
+
+
+func test_cohesion_keeps_movement_costs_and_shaken_limits() -> void:
+    # Mud across the whole frontage: every model pays double for it.
+    var mud := _rect_poly(12.0, 0.0, 14.0, 32.0)
+    var terrain := _terrain([_piece(mud, PackedVector2Array(), TerrainPiece.Cover.NONE, true)])
+    var squad := _rank_squad(&"p1_rank", P1, Vector2(10.0, 10.0), 10)
+    var f := _terrain_move_fixture([squad], terrain)
+    _check_cost(MovementRules.leader_cost(squad, Vector2(14.0, 10.0), terrain), 6.0, "2 clear + 2 mud doubled = 6")
+    _check_eq(f.movement.order_move(squad, Vector2(14.0, 10.0)), MovementRules.Result.OK, "the whole allowance")
+    _check(squad.movement_complete and CohesionRules.is_coherent(squad), "complete, in cohesion")
+    for m in squad.get_living_models():
+        _check(m.movement_used <= 6.0 + 0.001, "%s paid at most its allowance (%.3f)" % [m.get_model_name(), m.movement_used])
+    _free_fixture(f)
+    # Shaken: half movement, enforced for every model as before.
+    var shaken := _rank_squad(&"p1_shaken", P1, Vector2(10.0, 20.0), 10)
+    var g := _terrain_move_fixture([shaken])
+    shaken.morale_status = SquadState.MoraleStatus.SHAKEN
+    shaken.begin_turn_movement(MovementRules.allowance_for(shaken.data) * MoraleRules.movement_factor(shaken))
+    _check_eq(shaken.movement_allowance, 3.0, "Shaken: 3")
+    _check_eq(g.movement.order_move(shaken, Vector2(13.1, 20.0)), MovementRules.Result.OUT_OF_RANGE, "3.1 is too far")
+    _check_eq(g.movement.order_move(shaken, Vector2(13.0, 20.0)), MovementRules.Result.OK, "3 is allowed")
+    _check(shaken.movement_complete and CohesionRules.is_coherent(shaken), "complete, in cohesion")
+    _check(shaken.get_living_models().all(func(m): return m.movement_used <= 3.0 + 0.001), "no model exceeded 3")
+    _free_fixture(g)
+
+
+func test_feedback_says_when_cohesion_held_a_squad_back() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var plan := SquadMover.Plan.new()
+    plan.cohesion_limited = true
+    main.movement.last_plan = plan
+    main.hud._on_move_ordered(line, line.board_position, line.board_position)
+    _check(main.hud.order_feedback.text.ends_with("; held back to keep cohesion"), "the move report says why: %s" % main.hud.order_feedback.text)
+    main.queue_free()
+    await process_frame

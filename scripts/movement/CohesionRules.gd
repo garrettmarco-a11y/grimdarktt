@@ -1,8 +1,11 @@
 extends RefCounted
 class_name CohesionRules
-## Squad cohesion, as pure functions. Informational only: being out of
-## cohesion has no rules effect yet, and nothing ever moves a model to restore
-## it. Cohesion is separate from the physical no-overlap rule.
+## Squad cohesion, as pure functions. Cohesion is separate from the physical
+## no-overlap rule. Voluntary movement enforces it (SquadMover.plan_move): a
+## move never leaves a squad less in cohesion than it began, so a squad in
+## cohesion stays in it. Nothing else moves a model to restore it, and other
+## movement (charges, fall-back, consolidation) and casualties can still break
+## it; the UI reports it.
 ##
 ## Rule (approved by the project lead): a squad is in cohesion when its living
 ## models form one connected chain, two models being linked when their bases
