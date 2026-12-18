@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.21 |
+| **Version** | 0.22 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 18, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -311,9 +311,13 @@ including multiple movement legs.
 
 Shaken models have their movement allowance halved.
 
-Formation movement is deliberately limited. Followers step toward their
-assigned slots, may slide once around an obstruction, and then stop if
-blocked. This is not general-purpose pathfinding, and models never teleport.
+Formation movement is deliberately limited. Followers step toward the
+formation's slots, may slide once around an obstruction, and then stop if
+blocked. In a voluntary move, three bounded measures reduce congestion within
+those limits (see the implementation notes): followers are matched to the
+nearest slots, a blocked model may take a few fixed detour steps that bring
+it closer, and a model blocked only by moving squad-mates waits for them.
+This is not general-purpose pathfinding, and models never teleport.
 
 Cohesion is measured as a connected chain of squad members, with a maximum
 edge-to-edge gap of 1.0 game unit. A single model is always in cohesion.
@@ -336,8 +340,39 @@ rebased, while surviving models keep their world positions.
 - **Order validation:** a move order is checked for the leader: its whole base must
   stay on the battlefield, and its straight path must not overlap impassable
   terrain or another squad's model.
-- **Formation slots:** each follower's target is its slot relative to the current
-  leader's slot.
+- **Formation slots:** the formation's slots are each living model's slot
+  relative to the current leader's slot, placed at the leader's destination.
+  The leader always takes its own. In a voluntary move
+  (`SquadMover.assign_slots`), the followers are matched to the other slots so
+  that the total of the squared distances they travel is least (Hungarian
+  algorithm; ties keep the lower model ID on the earlier slot). A squad
+  already standing in its formation that simply moves keeps every model's own
+  slot, because a pure translation is the unique best match. A squad out of
+  formation (after a charge, casualties or a turn) no longer sends models
+  across one another's paths. Charges, fall-back and consolidation are
+  unchanged.
+- **Congestion handling (voluntary moves only):**
+  - **Why squads congested:** each model headed for its own slot, so a squad
+    out of formation crossed itself, and models that arrived first walled off
+    the rest. Any model that could not progress, by its straight step or its
+    one slide, stopped for good, even when its way was blocked only by a
+    squad-mate that was about to move. Models behind it then piled up, and
+    the leader, which may not slide, stopped behind its own squad-mates.
+  - **Detours:** a model whose straight step and slide are both blocked tries
+    steps turned 30°, 60° and 85° to either side, and takes the one that
+    brings it closest to its slot, if any brings it strictly closer. So detours
+    never go back and forth, and every detour step is an ordinary step:
+    obstacles, terrain, the board edge, allowance, path cost and cohesion all
+    apply. A detour step never snaps onto the target.
+  - **The leader** may detour only round its own squad-mates; its ordered line
+    was checked against everything else.
+  - **Waiting:** a model blocked only by squad-mates that are still moving
+    waits for them instead of stopping. The move ends when no model can make
+    progress.
+  - **Cohesion first:** a model held back by cohesion never detours; it waits,
+    as before.
+  - **Slides:** in voluntary moves a slide no longer snaps onto the target, as
+    that jump was not checked.
 - **Cohesion during movement (`SquadMover`):**
   - The solver measures a squad's *cohesion deficit*: the total amount by which
     the links of the shortest chain joining every model exceed 1.0. It is zero
@@ -367,9 +402,17 @@ rebased, while surviving models keep their world positions.
     consolidation and casualties can still leave a squad out of cohesion, and
     the next voluntary move may then close it up.
   - **Limitations:**
-    - Followers still only slide once around an obstruction, so a squad can
-      stop short of where a player could have arranged it by hand. The leader
-      is not rerouted.
+    - Obstruction handling is local: one slide and a few detour steps, each of
+      which must bring the model closer to its slot. A slot behind or under
+      another squad, or behind a cluster of bases that cannot be passed
+      without first moving away, is not reached. Such a model stops in
+      contact, and cohesion may then hold its squad-mates near it. A squad
+      can therefore still stop short of where a player could arrange it by
+      hand.
+    - A model that has reached its slot does not step aside for a squad-mate.
+    - Slot matching ignores obstacles: it can give a model a slot that
+      another squad or terrain makes unreachable.
+    - The leader is not rerouted round other squads or terrain.
     - The step check is conservative. It accepts a part of a step only when one
       of a few fixed spanning trees covers it, so it may stop a model a little
       earlier than the furthest position that would in theory keep cohesion.
@@ -1238,7 +1281,8 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`
-(through PR #37, movement cohesion and the 5×N formation):
+(through PR #37, movement cohesion and the 5×N formation) except the last,
+which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1274,12 +1318,14 @@ Milestones in the order they were delivered. Every row is merged into `main`
 | Scenario 2 | Offset Front, the second playable scenario |
 | Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
 | Movement cohesion and 5×N formation | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
+| Movement congestion (in review) | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the current `main` baseline, through PR #37 (merge commit
 `e46a6bd`), is **439 tests, 0 failed** on a fresh full run, with no script
-errors; every logged error is an expected one.
+errors; every logged error is an expected one. With the movement congestion
+change (in review) it reports **449 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -1367,3 +1413,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.19 | December 17, 2026 | Status brought up to date: every milestone through PR #35, the force-profile reconciliation, is merged, and `main` reports 425 tests, 0 failed. Links the first playtest plan (`docs/PLAYTEST_PLAN.md`). No rules or data change. |
 | 0.20 | December 18, 2026 | Cohesion is enforced on voluntary moves: a squad in cohesion stays in cohesion, and a squad out of it may close up but not spread further; models wait or stop short rather than break it. The 1.0 distance is unchanged, and charges, fall-back, consolidation and casualties are unchanged. Small-base squads deploy in ranks of five (5×N); the Line Squad becomes two ranks of five. Formation (the preferred arrangement) is distinguished from cohesion (the enforced rule). |
 | 0.21 | December 18, 2026 | Status brought up to date: PR #37 (movement cohesion and the 5×N formation, including its follow-up that keeps cohesion along the whole of every step) is merged, and `main` reports 439 tests, 0 failed. Limitations recorded: Player 2's formations are not mirrored, followers have limited obstruction handling, and the cohesion check is conservative. The playtest plan now covers formation and cohesion. No rules or data change. |
+| 0.22 | December 18, 2026 | Movement congestion (voluntary moves only): followers are matched to the formation's slots by least total squared distance (a squad in formation keeps its own slots); a blocked model may take a few fixed detour steps that bring it closer to its slot, the leader only round its own squad-mates; a model blocked only by moving squad-mates waits instead of stopping; slides and detour steps no longer snap onto the target. Cohesion, allowances, terrain costs, Shaken limits, formation dimensions and charge, fall-back and consolidation movement are unchanged. Causes and remaining limitations recorded in section 5. |
