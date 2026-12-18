@@ -25,6 +25,13 @@ class_name SquadMover
 ##     rounding). A follower then tries one slide along the obstacle for that
 ##     step; if that is blocked too it stops where it is. There is no
 ##     pathfinding and no model is ever teleported.
+##   - Congestion (voluntary moves only, plan_move): followers are matched to
+##     the formation's slots by least total squared distance (assign_slots).
+##     A model whose straight step and slide are both blocked may take a
+##     detour step that brings it strictly closer (_detour); the leader only
+##     round its own squad-mates. A model blocked only by squad-mates that are
+##     still moving waits for them rather than stopping. A model held back by
+##     cohesion never detours.
 ##   - A model that runs out of allowance stops where it is.
 ##   - Cohesion (voluntary moves only, plan_move): no step may take the
 ##     squad's cohesion deficit above what it was when the order began
@@ -57,6 +64,10 @@ const BISECTION_STEPS := 32
 ## none: it must stay exactly within CohesionRules' threshold.
 const DEFICIT_TOLERANCE := 0.000001
 const MAX_ITERATIONS := 5000
+## Voluntary moves: the turns from the direct line tried, in this order, when a
+## model's straight step and its slide are both blocked (_detour).
+const DETOUR_ANGLES := [30.0, -30.0, 60.0, -60.0, 85.0, -85.0]
+enum { DETOUR_NONE, DETOURED, DETOUR_HELD }
 
 
 ## How each model of a squad moved.
@@ -105,13 +116,108 @@ class _Mover:
 static func plan_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
         board_size: Vector2, observer := Callable()) -> Plan:
     var leader := squad.get_leader()
-    var targets := {}
-    if leader:
-        for model in squad.get_living_models():
-            targets[model.model_id] = destination + model.get_formation_slot() - leader.get_formation_slot()
+    var targets := assign_slots(squad, destination) if leader else {}
     var direction := (destination - leader.position) if leader else Vector2.ZERO
     return _resolve(squad, targets, direction, others, terrain, board_size, true, squad.movement_allowance, 0.0, observer,
         false, null, false, true)
+
+
+## Voluntary moves: where each living model of `squad` heads when its leader
+## goes to `destination`. The leader takes its own slot. The followers fill
+## the formation's other slots (each living follower's formation slot,
+## relative to the leader's, placed at the destination), matched to them so
+## that the total of the squared distances travelled is least.
+## Why: a squad that is not standing in its formation (after a charge,
+## casualties or a turn) would otherwise send each model to its own slot
+## across the paths of the others, and models that arrive first wall the
+## rest off. With squared distances, models moving in step along straight
+## lines never meet, and a squad already in formation that simply moves keeps
+## every model's own slot (the unique best match for a pure translation).
+## Ties keep the lower model_id on the earlier slot (deterministic).
+static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
+    var leader := squad.get_leader()
+    var targets := {}
+    targets[leader.model_id] = destination
+    var followers: Array[ModelState] = []
+    for model in squad.get_living_models():
+        if model != leader:
+            followers.append(model)
+    followers.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
+    var slots: Array[Vector2] = []
+    for model in followers:
+        slots.append(destination + model.get_formation_slot() - leader.get_formation_slot())
+    var cost := []
+    for model in followers:
+        var row := PackedFloat64Array()
+        for slot in slots:
+            row.append(model.position.distance_squared_to(slot))
+        cost.append(row)
+    var match := _min_cost_matching(cost)
+    for i in followers.size():
+        targets[followers[i].model_id] = slots[match[i]]
+    return targets
+
+
+## Minimum-cost perfect matching of a square cost matrix (rows to columns),
+## by the Hungarian algorithm (O(n^3)). Returns the column of each row.
+static func _min_cost_matching(cost: Array) -> PackedInt32Array:
+    var n := cost.size()
+    var u := PackedFloat64Array()
+    var v := PackedFloat64Array()
+    var p := PackedInt32Array()  # p[j]: row matched to column j (1-based; 0 = none)
+    var way := PackedInt32Array()
+    u.resize(n + 1)
+    v.resize(n + 1)
+    p.resize(n + 1)
+    way.resize(n + 1)
+    u.fill(0.0)
+    v.fill(0.0)
+    p.fill(0)
+    way.fill(0)
+    for i in range(1, n + 1):
+        p[0] = i
+        var j0 := 0
+        var minv := PackedFloat64Array()
+        minv.resize(n + 1)
+        minv.fill(INF)
+        var used := []
+        used.resize(n + 1)
+        used.fill(false)
+        while true:
+            used[j0] = true
+            var i0 := p[j0]
+            var delta := INF
+            var j1 := 0
+            for j in range(1, n + 1):
+                if not used[j]:
+                    var cur: float = cost[i0 - 1][j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j] = cur
+                        way[j] = j0
+                    if minv[j] < delta:
+                        delta = minv[j]
+                        j1 = j
+            for j in n + 1:
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while true:
+            var j1 := way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+    var result := PackedInt32Array()
+    result.resize(n)
+    for j in range(1, n + 1):
+        if p[j] > 0:
+            result[p[j] - 1] = j - 1
+    return result
 
 
 ## Plans a forced move of every living model of `squad` by `distance` in
@@ -274,23 +380,101 @@ static func _advance(mover: _Mover, movers: Array[_Mover], obstacles: Array, ter
         var normal := _blocking_normal(mover, step, movers, obstacles, terrain, board_size)
         if normal != Vector2.ZERO and step.dot(normal) < 0.0:
             var slide := step - normal * step.dot(normal)
-            _try(mover, slide, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
+            # A slide does not point at the target, so in voluntary moves it never
+            # snaps onto it (that snap would skip the checks on the jump).
+            _try(mover, slide, movers, obstacles, terrain, board_size, pay_terrain, cohesion, cohesion == null)
             if mover.position.distance_to(start) >= MIN_PROGRESS:
                 return
             held = held or mover.cohesion_blocked
     # No real progress: stay exactly where it was rather than creep.
     mover.position = start
     mover.cost = start_cost
+    if cohesion != null:
+        # Voluntary moves only: a bounded detour, then waiting on squad-mates.
+        # The leader keeps to its ordered line, except to step round its own
+        # squad-mates (its line was checked against everything else).
+        # Only a model that is physically blocked detours: one held back by
+        # cohesion waits for its squad-mates instead.
+        if not held and (mover.may_slide or _blocked_only_by_mates(mover, step, movers, obstacles, terrain, board_size, false)):
+            var detour := _detour(mover, step, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
+            if detour == DETOURED:
+                return
+            held = held or detour == DETOUR_HELD
+        if not held and _blocked_only_by_mates(mover, step, movers, obstacles, terrain, board_size, true):
+            return  # it waits: the squad-mate in its way may yet move on
     if held:
         mover.ever_cohesion_blocked = true  # it waits: a squad-mate may yet catch up
     else:
         mover.stopped = true
 
 
+## A detour for a model whose straight step and slide are both blocked:
+## steps turned DETOUR_ANGLES from the direct line, keeping whichever brings it
+## closest to its target. One is taken only if it brings the model strictly
+## closer (by MIN_PROGRESS), so detours can never go back and forth. Each is
+## an ordinary _try: obstacles, terrain, the board edge, allowance, path cost
+## and cohesion all apply as to any step. Returns DETOURED (the model moved),
+## DETOUR_HELD (none moved, and cohesion cut at least one) or DETOUR_NONE.
+static func _detour(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
+        board_size: Vector2, pay_terrain: bool, cohesion) -> int:
+    var start := mover.position
+    var start_cost := mover.cost
+    var before := start.distance_to(mover.target)
+    var best_distance := before - MIN_PROGRESS
+    var best_position := start
+    var best_cost := start_cost
+    var held := false
+    for angle in DETOUR_ANGLES:
+        mover.position = start
+        mover.cost = start_cost
+        mover.cohesion_blocked = false
+        # No snap onto the target: a turned step does not point at it.
+        _try(mover, step.rotated(deg_to_rad(angle)), movers, obstacles, terrain, board_size, pay_terrain, cohesion, false)
+        held = held or mover.cohesion_blocked
+        var distance := mover.position.distance_to(mover.target)
+        # Strictly better only: ties keep the earlier angle in the fixed order.
+        if mover.position.distance_to(start) >= MIN_PROGRESS and distance < best_distance:
+            best_distance = distance
+            best_position = mover.position
+            best_cost = mover.cost
+    mover.cohesion_blocked = false
+    mover.position = best_position
+    mover.cost = best_cost
+    if best_position != start:
+        return DETOURED
+    return DETOUR_HELD if held else DETOUR_NONE
+
+
+## True if what blocks `mover`'s straight `step` is only its moving
+## squad-mates: no other squad, no squad-mate that is not moving, no
+## impassable terrain and no board edge. With `still_moving`, only squad-mates
+## that have not stopped (so the way may yet clear) count.
+static func _blocked_only_by_mates(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array,
+        terrain: TerrainMap, board_size: Vector2, still_moving: bool) -> bool:
+    var from := mover.position
+    var to := from + step
+    if not ModelPlacement.base_on_board(to, mover.radius, board_size, 0.0):
+        return false
+    if terrain and terrain.base_crosses_impassable(from, to, mover.radius, 0.0):
+        return false
+    for obstacle in obstacles:
+        if _path_hits(from, to, mover.radius, obstacle[0], obstacle[1], 0.0):
+            return false
+    var blocked := false
+    for other in movers:
+        if other != mover and _path_hits(from, to, mover.radius, other.position, other.radius, 0.0):
+            if still_moving and other.stopped:
+                return false
+            blocked = true
+    return blocked
+
+
 ## Advances `mover` as far along `step` as its allowance and every obstacle
 ## allow, paying for the distance travelled.
+## `may_snap`: a full step that ends within rounding of the target lands
+## exactly on it (only for steps aimed at the target).
 static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
-        board_size: Vector2, pay_terrain: bool, cohesion = null) -> void:
+        board_size: Vector2, pay_terrain: bool, cohesion = null, may_snap := true) -> void:
     var from := mover.position
     var left := mover.budget - mover.cost
     var reach := 1.0
@@ -304,7 +488,7 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles:
     if reach <= 0.0:
         return
     var to := from + step * reach
-    if reach >= 1.0 and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE:
+    if may_snap and reach >= 1.0 and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE:
         to = mover.target  # the final step lands exactly on the target
     if cohesion != null:
         # Cohesion: never leave more deficit than the order began with, at any

@@ -10536,3 +10536,278 @@ func test_a_moving_model_hands_its_cohesion_link_over_when_both_are_in_reach() -
     _check(result[1] <= 0.0001, "in cohesion all along its path (worst %.6f)" % result[1])
     _check(not (result[0] as SquadMover.Plan).cohesion_limited, "nothing held it back")
     _free_fixture(f)
+
+
+# --- Movement congestion: slot matching, detours and waiting on squad-mates ---
+
+## A squad from `positions` (the first is the leader), each model's formation
+## slot given by `slots` (default: the 5 x N ranks), Movement 6.
+func _placed_squad(id: StringName, player: int, positions: Array, slots: Array = []) -> SquadState:
+    var offsets: Array = slots if not slots.is_empty() else FormationRules.ranks_of_five(positions.size())
+    var models := []
+    for i in positions.size():
+        models.append(["M%d" % i, null, offsets[i]])
+    var squad := _make_shooter(id, player, positions[0], models)
+    squad.data.profile.movement = 6.0
+    var living := squad.get_living_models()
+    for i in positions.size():
+        living[i].position = positions[i]
+    return squad
+
+
+## Plans `squad`'s voluntary move and checks every intermediate state: no
+## model jumps more than one step, no base overlaps another (own squad or
+## any other), the cohesion deficit never exceeds its value at the start, and
+## each model's cost is the length of the path it was seen to travel.
+## Returns [plan, list of violations].
+func _plan_checking_steps(squad: SquadState, destination: Vector2, f: Dictionary) -> Array:
+    var radii := {}
+    var prev := {}
+    var travelled := {}
+    for m in squad.get_living_models():
+        radii[m.model_id] = m.get_base_radius()
+        prev[m.model_id] = m.position
+        travelled[m.model_id] = 0.0
+    var others := []
+    for s in f.battle.get_squads():
+        if s != squad:
+            for m in s.get_living_models():
+                others.append([m.position, m.get_base_radius()])
+    var start := _deficit_of(squad)
+    var bad := []
+    var observer := func(positions: Dictionary) -> void:
+        var bases := []
+        for id in positions:
+            var p: Vector2 = positions[id]
+            var jump := p.distance_to(prev[id])
+            if jump > SquadMover.STEP + SquadMover.MIN_PROGRESS + 0.0001:
+                bad.append("model %d jumped %.4f" % [id, jump])
+            travelled[id] += jump
+            prev[id] = p
+            bases.append([p, radii[id]])
+            for o in others:
+                if p.distance_to(o[0]) < radii[id] + o[1] - ModelPlacement.CONTACT_TOLERANCE:
+                    bad.append("model %d overlaps another squad at %s" % [id, o[0]])
+        for i in bases.size():
+            for j in range(i + 1, bases.size()):
+                if (bases[i][0] as Vector2).distance_to(bases[j][0]) < bases[i][1] + bases[j][1] - ModelPlacement.CONTACT_TOLERANCE:
+                    bad.append("squad-mates overlap at %s" % bases[i][0])
+        if SquadMover.cohesion_deficit(bases) > start + 0.000002:
+            bad.append("cohesion deficit rose to %.6f from %.6f" % [SquadMover.cohesion_deficit(bases), start])
+    var plan := SquadMover.plan_move(squad, destination, f.battle.get_squads(), null, Vector2(48.0, 32.0), observer)
+    for m in squad.get_living_models():
+        # A step's straight part and its slide are seen as one straight jump,
+        # so the path paid for may exceed the jumps seen by a hair per step.
+        if plan.cost_of(m) < travelled[m.model_id] - 0.0001 or plan.cost_of(m) > travelled[m.model_id] + 0.01:
+            bad.append("model %d paid %.4f for a path of %.4f" % [m.model_id, plan.cost_of(m), travelled[m.model_id]])
+        if plan.cost_of(m) > squad.movement_allowance + MovementRules.EPSILON:
+            bad.append("model %d paid %.4f, beyond its allowance" % [m.model_id, plan.cost_of(m)])
+    return [plan, bad]
+
+
+func test_slot_matching_keeps_each_model_its_own_slot_in_formation() -> void:
+    # A squad standing in its formation that simply moves: every model keeps
+    # its own slot (a pure translation is the unique best match), so ordinary
+    # moves are unchanged.
+    for player in [P1, P2]:
+        var squad := _rank_squad(&"line", player, Vector2(24.0, 16.0), 10)
+        var leader := squad.get_leader()
+        for angle in range(0, 360, 45):
+            var dest := Vector2(24.0, 16.0) + Vector2.from_angle(deg_to_rad(angle)) * 4.0
+            var targets := SquadMover.assign_slots(squad, dest)
+            var own := squad.get_living_models().all(func(m):
+                return (targets[m.model_id] as Vector2).is_equal_approx(dest + m.get_formation_slot() - leader.get_formation_slot()))
+            _check(own, "player %d, moving at %d degrees: every model keeps its own slot" % [player, angle])
+
+
+func test_slot_matching_fills_every_slot_once_at_least_total_squared_distance() -> void:
+    # Five models scattered: the leader takes the destination, the four
+    # followers fill the four other slots, once each, and no other way of
+    # filling them has a smaller total of squared distances (all 24 checked).
+    var squad := _placed_squad(&"five", P1, [Vector2(20.0, 16.0), Vector2(23.1, 14.9), Vector2(18.2, 17.4),
+        Vector2(21.6, 18.8), Vector2(19.4, 13.7)])
+    var dest := Vector2(22.0, 15.0)
+    var targets := SquadMover.assign_slots(squad, dest)
+    var leader := squad.get_leader()
+    _check_eq(targets[leader.model_id], dest, "the leader heads for its destination")
+    var followers := squad.get_living_models().filter(func(m): return m != leader)
+    var slots := followers.map(func(m): return dest + m.get_formation_slot() - leader.get_formation_slot())
+    var used := followers.map(func(m): return targets[m.model_id])
+    _check(used.all(func(t): return slots.count(t) == 1) and slots.all(func(s): return used.count(s) == 1),
+        "each slot is filled exactly once, and only the formation's slots")
+    var matched := 0.0
+    for m in followers:
+        matched += m.position.distance_squared_to(targets[m.model_id])
+    var best := INF
+    for perm in _permutations([0, 1, 2, 3]):
+        var total := 0.0
+        for i in 4:
+            total += followers[i].position.distance_squared_to(slots[perm[i]])
+        best = minf(best, total)
+    _check(is_equal_approx(matched, best), "the match has the least total of squared distances (%.4f, best %.4f)" % [matched, best])
+    _check_eq(SquadMover.assign_slots(squad, dest), targets, "and the same positions always give the same match")
+
+
+func _permutations(items: Array) -> Array:
+    if items.size() <= 1:
+        return [items]
+    var result := []
+    for i in items.size():
+        var rest := items.duplicate()
+        rest.remove_at(i)
+        for tail in _permutations(rest):
+            result.append([items[i]] + tail)
+    return result
+
+
+func test_a_squad_out_of_formation_no_longer_walls_itself_off() -> void:
+    # Same-squad congestion: a Line Squad standing in a 5 x 2 block (turned
+    # from its 2 x 5 ranks) re-forms as it moves. Each model used to head for
+    # its own slot across the others' paths; those that arrived first walled
+    # the rest off, and the leader stopped behind a squad-mate. Matched to the
+    # nearest slots, the whole squad now arrives.
+    for dest in [Vector2(10.0, 13.0), Vector2(12.0, 12.0)]:
+        var positions := []
+        for i in 10:
+            positions.append(Vector2(10.0 - 1.2 * (i % 5), 10.0 + 1.2 * (i / 5)))
+        var squad := _placed_squad(&"line", P1, positions)
+        var f := _terrain_move_fixture([squad])
+        var result := _plan_checking_steps(squad, dest, f)
+        var plan: SquadMover.Plan = result[0]
+        _check_eq(result[1], [], "to %s: every step legal, in cohesion and paid for" % dest)
+        _check(plan.leader_reached, "to %s: the leader arrives" % dest)
+        _check_eq(plan.fell_short, [] as Array[ModelState], "to %s: every model reaches a slot" % dest)
+        _free_fixture(f)
+
+
+func test_a_model_waits_for_a_squad_mate_in_its_way() -> void:
+    # Movement order: F and M are level along the squad's heading, so F (the
+    # lower id) moves first, straight at M, which stands on F's slot and has
+    # not moved yet. Head-on, F cannot slide. It used to stop for good, and
+    # cohesion then held M back with it. Now F waits a step for M to move on.
+    var squad := _placed_squad(&"trio", P1, [Vector2(10.0, 10.0), Vector2(11.0, 11.0), Vector2(11.0, 12.0)],
+        [Vector2.ZERO, Vector2(0.0, 2.0), Vector2(0.0, 3.2)])
+    var f := _terrain_move_fixture([squad])
+    _check(CohesionRules.is_coherent(squad), "the squad starts in cohesion")
+    var targets := SquadMover.assign_slots(squad, Vector2(11.0, 10.0))
+    _check_eq([targets[1], targets[2]], [Vector2(11.0, 12.0), Vector2(11.0, 13.2)], "F's slot is where M stands")
+    var result := _plan_checking_steps(squad, Vector2(11.0, 10.0), f)
+    var plan: SquadMover.Plan = result[0]
+    _check_eq(result[1], [], "every step legal, in cohesion and paid for")
+    _check_eq(plan.fell_short, [] as Array[ModelState], "F waited for M, then both reached their slots")
+    _check(not plan.cohesion_limited, "nothing was held back by cohesion")
+    _free_fixture(f)
+
+
+func test_the_leader_steps_round_its_own_squad_mate() -> void:
+    # The leader's ordered line is checked against other squads and terrain,
+    # not its own squad. A squad-mate stands across it (it reaches its own
+    # slot at once and stops). The leader cannot slide, so it used to stop in
+    # contact; it may now step round its own squad-mate, and arrives.
+    var squad := _placed_squad(&"pair", P1, [Vector2(10.1, 10.0), Vector2(12.0, 10.3)],
+        [Vector2.ZERO, Vector2(-1.9, 0.3)])
+    var f := _terrain_move_fixture([squad])
+    _check(CohesionRules.is_coherent(squad), "the pair starts in cohesion")
+    _check(ModelPlacement.path_hits_base(Vector2(10.1, 10.0), Vector2(14.0, 10.0), 0.5, Vector2(12.1, 10.3), 0.5, 0.0),
+        "the leader's straight line crosses its squad-mate's slot")
+    _check_eq(f.movement.order_move(squad, Vector2(14.0, 10.0)), MovementRules.Result.OK, "the order is accepted")
+    _check_eq(squad.get_leader().position, Vector2(14.0, 10.0), "the leader arrives, round its squad-mate")
+    _check(_no_overlaps([squad]) and CohesionRules.is_coherent(squad), "no overlap, in cohesion")
+    _free_fixture(f)
+
+
+func test_a_dispersed_squad_beside_an_enemy_re_forms_without_touching_it() -> void:
+    # Opposing-squad case (from the randomized congestion benchmark): a Line
+    # Squad scattered after combat, with an enemy rank just beyond its
+    # destination. It used to leave nine models short, the leader among them.
+    var squad := _placed_squad(&"line", P1, [Vector2(21.90654, 15.71603), Vector2(23.38103, 15.26617),
+        Vector2(20.75991, 16.35859), Vector2(22.87224, 16.86329), Vector2(23.92898, 16.51615), Vector2(24.02057, 14.0783),
+        Vector2(25.10651, 13.18253), Vector2(25.13181, 11.44125), Vector2(22.89901, 14.30218), Vector2(24.83267, 9.908436)])
+    var enemy := _rank_squad(&"enemy", P2, Vector2(27.43147, 15.3759), 5)
+    var f := _terrain_move_fixture([squad, enemy])
+    _check(CohesionRules.is_coherent(squad), "the squad starts in cohesion")
+    var result := _plan_checking_steps(squad, Vector2(24.22923, 16.31688), f)
+    var plan: SquadMover.Plan = result[0]
+    _check_eq(result[1], [], "every step legal (never overlapping the enemy), in cohesion and paid for")
+    _check(plan.leader_reached, "the leader arrives")
+    _check_eq(plan.fell_short, [] as Array[ModelState], "and so does every other model")
+    _free_fixture(f)
+
+
+func test_a_squad_blocked_by_an_enemy_stops_short_in_contact() -> void:
+    # Opposing-squad case that is not improved: an enemy rank stands on part
+    # of the Line Squad's destination, so some slots are behind or under it.
+    # Those models stop in contact; nothing overlaps, cohesion holds, and the
+    # models whose way is clear still arrive.
+    var squad := _rank_squad(&"line", P1, Vector2(10.0, 10.0), 10)
+    var enemy := _rank_squad(&"enemy", P2, Vector2(14.0, 14.0), 5)
+    var f := _terrain_move_fixture([squad, enemy])
+    var result := _plan_checking_steps(squad, Vector2(16.0, 10.0), f)
+    var plan: SquadMover.Plan = result[0]
+    _check_eq(result[1], [], "every step legal, in cohesion and paid for")
+    _check(plan.leader_reached, "the leader's own line is clear, and it arrives")
+    _check(plan.fell_short.size() > 0 and plan.fell_short.size() < 10, "some models fall short (%d), not all" % plan.fell_short.size())
+    for m in plan.fell_short:
+        var p: Vector2 = plan.position_of(m)
+        var touching := enemy.get_living_models().any(func(e): return p.distance_to(e.position) <= 1.0 + 0.01) \
+            or squad.get_living_models().any(func(o): return o != m and p.distance_to(plan.position_of(o)) <= 1.0 + 0.01)
+        _check(touching or plan.cost_of(m) >= 6.0 - 0.01, "model %d stops against something, or with its allowance spent: %s" % [m.model_id, p])
+    _free_fixture(f)
+
+
+func test_a_slide_never_snaps_past_its_checks() -> void:
+    # A slide does not point at the target. Snapping onto the target after a
+    # slide skipped the checks on that jump; with slot matching this left a
+    # squad-mate overlapped by 0.0003 here (from the randomized benchmark).
+    var squad := _placed_squad(&"line", P1, [Vector2(32.37888336, 19.08483124), Vector2(31.69991684, 17.88759804),
+        Vector2(33.43607712, 18.70367432), Vector2(30.77811050, 19.79249191),
+        Vector2(30.51110077, 17.62049484), Vector2(34.85785294, 18.41510963),
+        Vector2(32.66681290, 20.48782539), Vector2(30.22599411, 20.65555000),
+        Vector2(29.70547295, 22.20151901), Vector2(28.99351311, 22.92236328)])
+    var enemy := _placed_squad(&"enemy", P2, [Vector2(37.29217911, 12.49950027), Vector2(37.29217911, 11.29950047),
+        Vector2(37.29217911, 13.69950008), Vector2(37.29217911, 10.09950066),
+        Vector2(37.29217911, 14.89949989)])
+    var f := _terrain_move_fixture([squad, enemy])
+    var result := _plan_checking_steps(squad, Vector2(28.06890488, 14.91924286), f)
+    _check_eq(result[1], [], "every step legal, in cohesion and paid for")
+    _free_fixture(f)
+
+
+func test_a_detour_step_never_snaps_onto_the_target() -> void:
+    # A detour step is turned away from the target, so it must not snap onto
+    # it either: here that would have jumped a model 0.9 into a squad-mate
+    # (from the randomized benchmark: a squad in formation between an enemy
+    # rank and a friendly one).
+    var squad := _placed_squad(&"line", P1, [Vector2(37.05155945, 11.31155777), Vector2(37.05155945, 10.11155796),
+        Vector2(37.05155945, 12.51155758), Vector2(37.05155945, 8.91155815), Vector2(37.05155945, 13.71155739),
+        Vector2(35.85155869, 11.31155777), Vector2(35.85155869, 10.11155796),
+        Vector2(35.85155869, 12.51155758), Vector2(35.85155869, 8.91155815), Vector2(35.85155869, 13.71155739)])
+    var enemy := _placed_squad(&"enemy", P2, [Vector2(30.83870316, 6.10749531), Vector2(30.83870316, 4.90749550), Vector2(30.83870316, 7.30749512),
+        Vector2(30.83870316, 3.70749521), Vector2(30.83870316, 8.50749588)])
+    var friend := _placed_squad(&"friend", P1, [Vector2(30.79624176, 16.86197853), Vector2(30.79624176, 15.66197872),
+        Vector2(30.79624176, 18.06197929), Vector2(30.79624176, 14.46197891),
+        Vector2(30.79624176, 19.26197815)])
+    var f := _terrain_move_fixture([squad, enemy, friend])
+    var result := _plan_checking_steps(squad, Vector2(31.91821098, 9.18743992), f)
+    _check_eq(result[1], [], "every step legal, in cohesion and paid for")
+    _free_fixture(f)
+
+
+func test_preview_and_order_agree_for_a_re_forming_squad() -> void:
+    # Slot matching, detours and waiting are part of the one plan that both
+    # the drag preview and the order use: the preview shows exactly where
+    # each model will end, and changes nothing.
+    var positions := []
+    for i in 10:
+        positions.append(Vector2(10.0 - 1.2 * (i % 5), 10.0 + 1.2 * (i / 5)))
+    var squad := _placed_squad(&"line", P1, positions)
+    var f := _terrain_move_fixture([squad])
+    var preview: MovementController.MovePreview = f.movement.preview_move(squad, Vector2(12.0, 12.0))
+    _check_eq(preview.result, MovementRules.Result.OK, "the preview is valid")
+    _check(squad.get_living_models().all(func(m): return m.position == positions[m.model_id]), "the preview moves nothing")
+    _check_eq(f.movement.order_move(squad, Vector2(12.0, 12.0)), MovementRules.Result.OK, "the order is accepted")
+    for m in squad.get_living_models():
+        _check_eq(m.position, preview.plan.position_of(m), "model %d ends where the preview showed" % m.model_id)
+        var path: PackedVector2Array = preview.paths[m.model_id]
+        _check_eq(path[path.size() - 1], m.position, "and its previewed path ends there too")
+    _free_fixture(f)
