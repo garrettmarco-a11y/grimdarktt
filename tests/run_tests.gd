@@ -10638,6 +10638,109 @@ func test_choose_scenario_returns_to_selection_and_switches() -> void:
     await process_frame
 
 
+## Deep text of a resource's stored properties, sub-resources included, for
+## checking that play never writes to shared scenario data.
+func _resource_snapshot(value, depth := 0) -> String:
+    if depth > 12:
+        return "..."
+    if value is Resource:
+        var parts := []
+        for p in value.get_property_list():
+            if p.usage & PROPERTY_USAGE_STORAGE and not String(p.name).begins_with("resource_") and p.name != "script":
+                parts.append("%s=%s" % [p.name, _resource_snapshot(value.get(p.name), depth + 1)])
+        return "{%s}" % ",".join(parts)
+    if value is Array:
+        return "[%s]" % ",".join(value.map(func(x): return _resource_snapshot(x, depth + 1)))
+    return var_to_str(value)
+
+
+## Deploys `main`, wounds and kills models, breaks and shakes squads and puts
+## a squad on an objective, then plays to game over: a match with real state.
+func _play_hard_match(main: Node) -> void:
+    _deploy_all(main)
+    for squad in main.battle.get_squads():
+        var models: Array = squad.get_living_models()
+        squad.take_wound(models[0].model_id)
+        if models.size() > 2:
+            squad.take_wound(models[1].model_id)
+    main.battle.get_squad(&"p2_line_squad").morale_status = SquadState.MoraleStatus.BROKEN
+    main.battle.get_squad(&"p1_support_squad").morale_status = SquadState.MoraleStatus.SHAKEN
+    main.battle.get_squad(&"p1_assault_squad").board_position = main.objectives[0].position
+    await _play_to_game_over(main)
+    _check(main.objective_scoring.scores[P1] > 0, "%s: a score was earned" % main.scenario.scenario_name)
+
+
+## Checks a match freshly built by Rematch or Start Match: nothing from an
+## earlier match, deploying from scratch, then everything at full strength.
+func _check_fresh_match(main: Node, scenario_path: String, label: String) -> void:
+    _check(main.scenario == load(scenario_path), "%s: %s" % [label, scenario_path.get_file()])
+    _check(current_scene == main, "%s: the current scene" % label)
+    _check(main.deployment.is_deploying() and main.battle.get_squads().is_empty(), "%s: deploying, nothing placed" % label)
+    _check_eq([main.turn_manager.state, main.turn_manager.turn_number], [TurnManager.State.NOT_STARTED, 0], "%s: no round" % label)
+    _check_eq(main.objective_scoring.scores, {P1: 0, P2: 0}, "%s: no score" % label)
+    _check(main.objective_scoring.history.is_empty() and main.objective_scoring.result == null, "%s: no scoring history" % label)
+    _check(main.selection.selected_squad == null and main.activation.active_squad == null, "%s: nothing selected or active" % label)
+    _check(not main.hud.new_match_button.visible and not main.hud.choose_scenario_button.visible,
+        "%s: no game-over buttons" % label)
+    _deploy_all(main)
+    for squad in main.battle.get_squads():
+        _check(squad.get_model_count() == squad.get_models().size() and squad.get_living_models().all(
+            func(m): return m.wounds_remaining == squad.data.profile.wounds), "%s: %s at full strength" % [label, squad.squad_id])
+        _check_eq(squad.morale_status, SquadState.MoraleStatus.STEADY, "%s: %s Steady" % [label, squad.squad_id])
+    _check(main.objectives.all(func(o): return ObjectiveRules.status_of(o, main.battle).control == ObjectiveRules.ControlState.UNCONTROLLED),
+        "%s: no objective control" % label)
+    _check_eq([main.turn_manager.turn_number, main.turn_manager.current_phase], [1, Phase.MOVEMENT], "%s: round 1" % label)
+
+
+## The whole lifecycle, both scenarios, with real casualties, morale and scores:
+## start -> game over -> Rematch -> game over -> Choose scenario -> the other
+## scenario -> game over -> Choose scenario. Each new scene becomes the current
+## scene; a resize right after each swap reaches only the new scene; no
+## viewport connection or orphan node accumulates; the shared scenario
+## resources are never written to.
+func test_match_lifecycle_round_trip_leaves_nothing_behind() -> void:
+    var fixed_before := _resource_snapshot(load(FIXED_SCENARIO))
+    var offset_before := _resource_snapshot(load(OFFSET_FRONT))
+    var selector := await _open_selector()
+    current_scene = selector
+    var connections := root.get_signal_connection_list("size_changed").size()
+    var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+    var main := await _choose_and_start(selector, 0)
+    _check(current_scene == main, "Start Match: the match is the current scene")
+    await _play_hard_match(main)
+    main.hud.new_match_button.pressed.emit()
+    root.size_changed.emit()  # before the old match is freed: it must not react
+    await process_frame
+    main = _root_child("Main")
+    _check_fresh_match(main, FIXED_SCENARIO, "Rematch")
+    await _play_to_game_over(main)
+    main.hud.choose_scenario_button.pressed.emit()
+    root.size_changed.emit()
+    await process_frame
+    selector = _root_child("ScenarioSelect")
+    _check(selector != null and current_scene == selector, "Choose scenario: the selector is the current scene")
+    if selector == null:
+        return
+    _check_eq(selector.selected_index, 0, "Fixed Scenario still selected")
+    main = await _choose_and_start(selector, 1)
+    root.size_changed.emit()
+    _check_fresh_match(main, OFFSET_FRONT, "Offset Front after Fixed Scenario")
+    await _play_hard_match(main)
+    main.hud.choose_scenario_button.pressed.emit()
+    await process_frame
+    selector = _root_child("ScenarioSelect")
+    _check(selector != null and selector.selected_index == 1, "back at the selector with Offset Front selected")
+    await process_frame
+    _check_eq(root.get_signal_connection_list("size_changed").size(), connections, "no viewport connection left behind")
+    _check_eq(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), orphans, "no orphaned nodes left behind")
+    _check(_resource_snapshot(load(FIXED_SCENARIO)) == fixed_before, "fixed_scenario.tres untouched by play")
+    _check(_resource_snapshot(load(OFFSET_FRONT)) == offset_before, "offset_front.tres untouched by play")
+    current_scene = null
+    if selector:
+        selector.queue_free()
+    await process_frame
+
+
 ## The development wrapper still works and its match can also return to selection.
 func test_offset_front_wrapper_can_choose_a_scenario() -> void:
     var main: Node = await _offset_main()
