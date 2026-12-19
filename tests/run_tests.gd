@@ -1599,6 +1599,175 @@ func _mirrored(p: Vector2, mirror: Vector2i) -> Vector2:
     return Vector2(48.0 - p.x if mirror.x else p.x, 32.0 - p.y if mirror.y else p.y)
 
 
+## Shoots with a Player 1 squad of `models` (as for _make_shooter) at (10, 10)
+## at `target`, a Player 2 squad, through the controller's real order path in
+## the Shooting phase, with `terrain_pieces` on the battlefield and `rolls` as
+## the dice. Returns [order result, the CombatResult the HUD would report (the
+## allocation request if wounds are pending, else the resolved shot), its
+## report text].
+func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_pieces := []) -> Array:
+    var battle := BattleState.new()
+    var firing := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), models)
+    battle.add_squad(firing)
+    battle.add_squad(target)
+    var tm := TurnManager.new()
+    var activation := ActivationController.new()
+    activation.bind(battle, tm)
+    var shooting := ShootingController.new()
+    shooting.bind(tm, activation, battle)
+    shooting.set_terrain(_terrain(terrain_pieces))
+    tm.start_game()
+    _complete_phase(activation, battle, tm)
+    _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
+    activation.activate(firing)
+    shooting.dice = ScriptedDice.new(rolls)
+    var reported := []
+    shooting.allocation_required.connect(func(r: CombatResult, _left: int) -> void: reported.append(r))
+    shooting.shot_resolved.connect(func(r: CombatResult) -> void: reported.append(r))
+    var order := shooting.order_shot(firing, target)
+    var result: CombatResult = reported[0] if not reported.is_empty() else null
+    var text := HUD.format_combat_result(result) if result else ""
+    tm.free()
+    activation.free()
+    shooting.free()
+    return [order, result, text]
+
+
+## Checks that `result` judged its models with exactly `eligibility` (one entry
+## per model, in order) and rolled `shots` attack dice in all.
+func _check_resolution(result: CombatResult, eligibility: Array, shots: int, label: String) -> void:
+    if result == null:
+        _check(false, "%s: the shot was resolved" % label)
+        return
+    var judged := []
+    for model in result.model_results:
+        judged.append(model.eligibility)
+    _check_eq(judged, eligibility, "%s: each model's eligibility" % label)
+    _check_eq(result.get_total_attacks(), shots, "%s: attack dice rolled" % label)
+
+
+func test_feedback_when_no_model_has_a_ranged_weapon() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
+    var report := _shot_report([["Brawler", null, Vector2.ZERO, _make_melee(2)],
+        ["Brawler", null, Vector2(1.0, 0.0), _make_melee(2)]], target, [])
+    _check_eq(report[0], ShootingRules.OrderResult.OK, "the order is accepted and spends the activation")
+    var none := CombatResult.Eligibility.NO_RANGED_WEAPON
+    _check_resolution(report[1], [none, none], 0, "no ranged weapon")
+    _check_eq(report[2], "\n".join(["p1_s targeted p2_t", "No shots fired — 2 no ranged weapon",
+        "p2_t: 1 models left"]), "no ranged weapon: report")
+
+
+func test_feedback_when_every_shot_is_out_of_range() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(30.0, 10.0), [["Mark", null, Vector2.ZERO]])
+    var report := _shot_report([["Pistol", _make_weapon(6.0, 1), Vector2.ZERO],
+        ["Rifle", _make_weapon(12.0, 2), Vector2(0.0, 1.0)]], target, [])
+    var out := CombatResult.Eligibility.OUT_OF_RANGE
+    _check_resolution(report[1], [out, out], 0, "out of range")
+    _check_eq(report[2], "\n".join(["p1_s targeted p2_t", "No shots fired — 2 out of range",
+        "p2_t: 1 models left"]), "out of range: report")
+
+
+## A wall between the shooters and the near target model; the far target model
+## is in sight (so the squad may be targeted) but out of every weapon's range.
+func _screened_target() -> SquadState:
+    return _squad_at(&"p2_t", P2, [Vector2(20.0, 10.0), Vector2(10.0, 30.0)])
+
+
+func _wall() -> TerrainPiece:
+    var wall := _rect_poly(14.0, 5.0, 16.0, 15.0)
+    return _piece(wall, wall)
+
+
+func test_feedback_when_every_shot_is_blocked_by_line_of_sight() -> void:
+    var report := _shot_report([["Rifle", _make_weapon(12.0, 1), Vector2.ZERO],
+        ["Rifle", _make_weapon(12.0, 1), Vector2(0.0, -2.0)]], _screened_target(), [], [_wall()])
+    _check_eq(report[0], ShootingRules.OrderResult.OK, "the squad is visible, so the order is accepted")
+    var blocked := CombatResult.Eligibility.NO_LINE_OF_SIGHT
+    _check_resolution(report[1], [blocked, blocked], 0, "line of sight")
+    _check_eq(report[2], "\n".join(["p1_s targeted p2_t", "No shots fired — 2 no line of sight",
+        "p2_t: 2 models left"]), "line of sight: report")
+
+
+func test_feedback_summarises_mixed_reasons_for_not_firing() -> void:
+    var report := _shot_report([["Rifle", _make_weapon(12.0, 1), Vector2.ZERO],
+        ["Rifle", _make_weapon(12.0, 1), Vector2(0.0, -2.0)],
+        ["Pistol", _make_weapon(3.0, 1), Vector2(-1.0, 0.0)],
+        ["Brawler", null, Vector2(-1.0, -2.0), _make_melee(1)]], _screened_target(), [], [_wall()])
+    var e := CombatResult.Eligibility
+    _check_resolution(report[1], [e.NO_LINE_OF_SIGHT, e.NO_LINE_OF_SIGHT, e.OUT_OF_RANGE, e.NO_RANGED_WEAPON],
+        0, "mixed")
+    # Most common reason first; ties in the order the rules list them.
+    _check_eq(report[2], "\n".join(["p1_s targeted p2_t",
+        "No shots fired — 2 no line of sight, 1 no ranged weapon, 1 out of range",
+        "p2_t: 2 models left"]), "mixed: one summary line, no per-model list")
+
+
+func test_feedback_when_every_shot_misses() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
+    # Quality 4: rolls of 1, 2, 3, 3 all miss. The pistol cannot reach.
+    var report := _shot_report([["Rifle", _make_weapon(24.0, 2), Vector2.ZERO],
+        ["Rifle", _make_weapon(24.0, 2), Vector2(0.0, 1.0)],
+        ["Pistol", _make_weapon(3.0, 1), Vector2(-1.0, 0.0)]], target, [1, 2, 3, 3])
+    var e := CombatResult.Eligibility
+    _check_resolution(report[1], [e.ELIGIBLE, e.ELIGIBLE, e.OUT_OF_RANGE], 4, "all miss")
+    if report[1]:
+        _check_eq(report[1].get_hits(), 0, "all miss: no hits resolved")
+    _check_eq(report[2], "\n".join(["p1_s shot p2_t", "No hits — 4 shots missed",
+        "Target: None cover, armour none; hits on 4+", "Fired: 2  Unable: 1 (out of range)",
+        "p2_t: 1 models left"]), "all miss: report")
+    # One shot, one miss, nobody held back.
+    report = _shot_report([["Rifle", _make_weapon(24.0, 1), Vector2.ZERO]],
+        _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]]), [3])
+    _check_resolution(report[1], [e.ELIGIBLE], 1, "single miss")
+    _check_eq(report[2], "\n".join(["p1_s shot p2_t", "No hits — 1 shot missed",
+        "Target: None cover, armour none; hits on 4+", "Fired: 1", "p2_t: 1 models left"]), "single miss: report")
+
+
+func test_feedback_when_a_shot_hits_is_unchanged() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
+    # Hits 6 (hit), 1 (miss); wound 5 (S0 vs T0 wounds on 2+); no armour save.
+    # The lone Mark takes the wound without a choice, so the shot resolves at once.
+    var report := _shot_report([["Rifle", _make_weapon(24.0, 2), Vector2.ZERO],
+        ["Pistol", _make_weapon(3.0, 1), Vector2(-1.0, 0.0)]], target, [6, 1, 5])
+    var e := CombatResult.Eligibility
+    _check_resolution(report[1], [e.ELIGIBLE, e.OUT_OF_RANGE], 2, "a hit")
+    _check_eq(report[2], "\n".join(["p1_s shot p2_t", "Target: None cover, armour none; hits on 4+",
+        "Fired: 1  Unable: 1", "Attacks 2: 1 hit, 1 miss", "Wounds 1: 0 saved, 1 unsaved",
+        "Rifle: 1/2 hit, 1 wnd (2+), 0 saved (no save)", "Pistol: out of range", "Casualties: Mark",
+        "p2_t destroyed"]), "a hit keeps the full per-model report")
+
+
+## The HUD's order feedback shows the summary after a real shot in the main scene.
+func test_no_hit_feedback_in_main_scene() -> void:
+    var main: Node = await _load_main()
+    var layer: SquadLayer = main.get_node("GameBoard/Squads")
+    var activation: ActivationController = main.get_node("ActivationController")
+    var shooting: ShootingController = main.get_node("ShootingController")
+    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
+    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var tm: TurnManager = main.get_node("TurnManager")
+    var resolved := []
+    shooting.shot_resolved.connect(func(r: CombatResult) -> void: resolved.append(r))
+    # Trooper rifles 1, 1; Gunner heavy gun 2, 3, 1: every roll misses on Quality 4.
+    shooting.dice = ScriptedDice.new([1, 1, 2, 3, 1])
+    _complete_phase(activation, main.battle, tm)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    _click(layer.get_token(&"p1_line_squad").global_position)
+    panel.action_button.pressed.emit()
+    _right_click(layer.get_token(&"p2_raider_squad").global_position)
+    _check_eq(resolved.size(), 1, "the shot was resolved")
+    if resolved.size() == 1:
+        var r: CombatResult = resolved[0]
+        _check_eq([r.get_total_attacks(), r.get_hits(), r.get_eligible_count(), r.get_ineligible_count()], [5, 0, 3, 1],
+            "five dice rolled, none hit; the Sergeant's pistol cannot reach")
+    _check_eq(feedback.text, "\n".join(["Line Squad shot Raider Squad", "No hits — 5 shots missed",
+        "Target: None cover, armour 5+; hits on 4+", "Fired: 3  Unable: 1 (out of range)",
+        "Raider Squad: 3 models left"]), "the HUD shows the summary")
+    _check(activation.has_activated(line), "the activation is spent as before")
+    main.queue_free()
+    await process_frame
+
+
 func test_wound_target_table() -> void:
     _check_eq(DamageRules.wound_target(6, 3), 2, "S double T: 2+")
     _check_eq(DamageRules.wound_target(8, 3), 2, "S more than double T: 2+")

@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.23 |
+| **Version** | 0.24 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 18, 2026 |
+| **Last updated** | December 19, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -530,7 +530,8 @@ Non-assault casualties can trigger an ordinary morale test.
 - **Valid targets:** a target squad may be chosen only if at least one living firing
   model has line of sight to one of its living models. The target rings in the
   Shooting phase use the same check as an actual order. Each model's
-  in-range or out-of-range result, shown in the shot report, comes from the same
+  in-range or out-of-range result, shown in the shot report (counted by reason
+  when the shot hits nothing), comes from the same
   authoritative range calculation.
 - **Target feedback (display only):** each offered target's ring shows whether the
   shot would actually reach it. The rings never change which orders are accepted:
@@ -547,6 +548,15 @@ Non-assault casualties can trigger an ordinary morale test.
 - **Refused orders:** an order refused for target reasons (friendly, engaged, not
   visible) does not spend the activation. An accepted order always resolves and
   spends the activation, even if no model can fire.
+- **Shot report (interface behaviour, not a rule):** a shot that hits nothing is
+  summarised in a few lines read from its resolved model results.
+  - **No shots fired:** if no model fired, the report says so and counts the
+    models by reason, most common first. For example: "No shots fired — 2 no
+    line of sight, 1 out of range".
+  - **Shots fired, no hits:** if models fired but every roll missed, the report
+    gives the number of shots, for example "No hits — 5 shots missed". It adds
+    the hit target and how many models fired, with the reasons any could not.
+  - **At least one hit:** the report lists every model, as before.
 - **Shooting interaction (interface behaviour, not a rule):**
   - **Implicit activation:** with one of their squads selected, the player
     right-clicks an enemy squad. If that squad has not yet activated, the click
@@ -1420,3 +1430,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.21 | December 18, 2026 | Status brought up to date: PR #37 (movement cohesion and the 5×N formation, including its follow-up that keeps cohesion along the whole of every step) is merged, and `main` reports 439 tests, 0 failed. Limitations recorded: Player 2's formations are not mirrored, followers have limited obstruction handling, and the cohesion check is conservative. The playtest plan now covers formation and cohesion. No rules or data change. |
 | 0.22 | December 18, 2026 | Movement congestion (voluntary moves only): followers are matched to the formation's slots by least total squared distance (a squad in formation keeps its own slots); a blocked model may take a few fixed detour steps that bring it closer to its slot, the leader only round its own squad-mates; a model blocked only by moving squad-mates waits instead of stopping; slides and detour steps no longer snap onto the target. Cohesion, allowances, terrain costs, Shaken limits, formation dimensions and charge, fall-back and consolidation movement are unchanged. Causes and remaining limitations recorded in section 5. |
 | 0.23 | December 18, 2026 | Slides never snap onto the target in any movement procedure: a fall-back follower whose target lay just inside contact with a base could be snapped into it (overlap up to about 0.002) and now stops in contact. Charge and consolidation movement are unchanged (the snap could not occur there). |
+| 0.24 | December 19, 2026 | Shot report: a shot that hits nothing is summarised instead of listed model by model. It reads "No shots fired" with the reasons counted, or "No hits" with the number of shots that missed. A shot with any hit is reported as before. No rules or data change. |
