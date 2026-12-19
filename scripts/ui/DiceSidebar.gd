@@ -11,7 +11,8 @@ class_name DiceSidebar
 ## as resolution recorded them (rolls and their *_success flags); nothing is
 ## re-judged and no game dice are rolled. The rolling faces come from the
 ## sidebar's own random generator. It never changes the result, and it does not
-## wait for or affect casualty allocation.
+## wait for or affect casualty allocation. It has no title of its own: the
+## order feedback below it begins with the shot ("X shot Y").
 
 const STAGE_NAMES := ["Hits", "Wounds", "Saves"]
 ## Seconds each stage spends rolling before it settles.
@@ -26,7 +27,6 @@ var result: CombatResult
 ## The stages read from `result` (see stages_for).
 var stages: Array = []
 
-var _title: Label
 var _rows: Array[DiceRow] = []
 var _headers: Array[Label] = []
 var _clock := 0.0
@@ -47,14 +47,12 @@ func _init() -> void:
     for side in ["left", "right"]:
         margin.add_theme_constant_override("margin_" + side, 6)
     for side in ["top", "bottom"]:
-        margin.add_theme_constant_override("margin_" + side, 4)
+        margin.add_theme_constant_override("margin_" + side, 3)
     add_child(margin)
     var column := VBoxContainer.new()
     column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    column.add_theme_constant_override("separation", 2)
+    column.add_theme_constant_override("separation", 0)
     margin.add_child(column)
-    _title = _label(12, Color.WHITE)
-    column.add_child(_title)
     for stage_name in STAGE_NAMES:
         var header := _label(11, Color(0.85, 0.85, 0.85))
         header.name = "%sHeader" % stage_name
@@ -69,7 +67,8 @@ func _init() -> void:
 
 ## The stages of `result`, in resolution order, read only from what it recorded:
 ## [{name, faces, success, header}] for Hits, Wounds and Saves; an empty
-## stage's header says why it has no dice. Faces run
+## stage's header says why it has no dice. Headers give the numbers the rolls
+## needed, each different one once in model order ("(4+/3+)"). Faces run
 ## model by model, each model's dice in the order they were rolled.
 static func stages_for(result: CombatResult) -> Array:
     var hit_faces: Array[int] = []
@@ -79,7 +78,13 @@ static func stages_for(result: CombatResult) -> Array:
     var save_faces: Array[int] = []
     var save_ok: Array[bool] = []
     var unsavable := 0
+    var wound_targets := PackedStringArray()
+    var save_targets := PackedStringArray()
     for model in result.model_results:
+        if not model.wound_rolls.is_empty() and not wound_targets.has("%d+" % model.wound_target):
+            wound_targets.append("%d+" % model.wound_target)
+        if not model.save_rolls.is_empty() and not save_targets.has("%d+" % model.save_target):
+            save_targets.append("%d+" % model.save_target)
         hit_faces.append_array(model.rolls)
         hit_ok.append_array(model.hit_success)
         wound_faces.append_array(model.wound_rolls)
@@ -94,8 +99,8 @@ static func stages_for(result: CombatResult) -> Array:
         hits_header = "Hits  %d of %d  (%d+)" % [hit_ok.count(true), hit_faces.size(), result.hit_target]
     var wounds_header := "Wounds: no rolls (no hits)"
     if not wound_faces.is_empty():
-        wounds_header = "Wounds  %d of %d" % [wounds, wound_faces.size()]
-    var saves_header := "Saves  %d of %d saved" % [save_ok.count(true), save_faces.size()]
+        wounds_header = "Wounds  %d of %d  (%s)" % [wounds, wound_faces.size(), "/".join(wound_targets)]
+    var saves_header := "Saves  %d of %d saved  (%s)" % [save_ok.count(true), save_faces.size(), "/".join(save_targets)]
     if wounds == 0:
         saves_header = "Saves: no rolls (no wounds)"
     elif save_faces.is_empty():
@@ -117,7 +122,6 @@ func show_result(shown: CombatResult) -> void:
         return
     result = shown
     stages = stages_for(shown)
-    _title.text = "%s shot %s" % [shown.attacker_squad.data.display_name, shown.target_squad.data.display_name]
     for i in stages.size():
         _rows[i].set_dice(stages[i].faces, stages[i].success)
     _clock = 0.0
@@ -184,10 +188,6 @@ func get_row(index: int) -> DiceRow:
 
 func get_header(index: int) -> Label:
     return _headers[index]
-
-
-func get_title() -> Label:
-    return _title
 
 
 static func _label(size: int, color: Color) -> Label:

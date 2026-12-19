@@ -1454,17 +1454,17 @@ func test_shooting_in_main_scene() -> void:
     _check_eq(raider_token.model_offsets.size(), 2, "token no longer draws the casualty")
     _check(feedback.text.begins_with("Line Squad shot Raider Squad"), "result shown")
     _check(feedback.text.contains("Wounds 1: 0 saved, 1 unsaved"), "wounds and saves summarised")
-    _check(feedback.text.contains("Gunner: 2/3 hit, 1 wnd (3+), 0 saved (6+)"), "Gunner's wound and save detail")
+    _check(not feedback.text.contains("Gunner:"), "no per-model lines: the dice sidebar has the detail")
+    _check_eq(_sidebar_headers(main.hud.dice_sidebar), ["Hits  2 of 5  (4+)", "Wounds  1 of 2  (3+)", "Saves  0 of 1 saved  (6+)"],
+        "the sidebar's tallies and roll targets")
     _check(feedback.text.contains("Casualties: Raider"), "casualty named")
     _check(feedback.text.contains("Raider Squad: 2 models left"), "models remaining")
     # The Sergeant's pistol (12) is out of range. Range is base edge to base
     # edge: the far Trooper stands 24.2 from the nearest Raider centre to
     # centre, but its bases are 23.2 apart, so its rifle (24) fires.
-    _check(feedback.text.contains("Fired: 3  Unable: 1"), "per-model eligibility counted: %s" % feedback.text)
+    _check(feedback.text.contains("Fired: 3  Unable: 1 (out of range)"), "per-model eligibility counted: %s" % feedback.text)
     _check(feedback.text.contains("Attacks 5: 2 hit, 3 miss"), "rolls 1, 1 (rifles), 4, 6, 3 (heavy gun) on Quality 4")
-    _check(feedback.text.contains("Sergeant: out of range"), "Sergeant's reason shown")
-    _check(not feedback.text.contains("Trooper: out of range"), "neither Trooper is out of range")
-    _check(feedback.text.contains("Gunner: 2/3 hit"), "Gunner's hits shown")
+    _check(_recorded_dice(main.hud.dice_sidebar.result)[0][0] == [1, 1, 4, 6, 3], "the dice sidebar has each roll")
     _check(activation.has_activated(line), "activation spent")
     _check_eq(panel.player_label.text, "Player 2 to activate", "control passed")
     main.queue_free()
@@ -1727,7 +1727,9 @@ func test_feedback_when_every_shot_misses() -> void:
         "Target: None cover, armour none; hits on 4+", "Fired: 1", "p2_t: 1 models left"]), "single miss: report")
 
 
-func test_feedback_when_a_shot_hits_is_unchanged() -> void:
+## A shot that hits reports its totals; its dice and the numbers they needed
+## are in the dice sidebar, so no model is listed.
+func test_feedback_when_a_shot_hits() -> void:
     var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
     # Hits 6 (hit), 1 (miss); wound 5 (S0 vs T0 wounds on 2+); no armour save.
     # The lone Mark takes the wound without a choice, so the shot resolves at once.
@@ -1736,9 +1738,8 @@ func test_feedback_when_a_shot_hits_is_unchanged() -> void:
     var e := CombatResult.Eligibility
     _check_resolution(report[1], [e.ELIGIBLE, e.OUT_OF_RANGE], 2, "a hit")
     _check_eq(report[2], "\n".join(["p1_s shot p2_t", "Target: None cover, armour none; hits on 4+",
-        "Fired: 1  Unable: 1", "Attacks 2: 1 hit, 1 miss", "Wounds 1: 0 saved, 1 unsaved",
-        "Rifle: 1/2 hit, 1 wnd (2+), 0 saved (no save)", "Pistol: out of range", "Casualties: Mark",
-        "p2_t destroyed"]), "a hit keeps the full per-model report")
+        "Fired: 1  Unable: 1 (out of range)", "Attacks 2: 1 hit, 1 miss", "Wounds 1: 0 saved, 1 unsaved",
+        "Casualties: Mark", "p2_t destroyed"]), "a hit: totals only")
 
 
 ## The dice the sidebar shows once settled, per stage: [faces, success flags].
@@ -1813,8 +1814,7 @@ func test_dice_sidebar_shows_the_recorded_dice() -> void:
         _check_eq(_sidebar_dice(sidebar), _recorded_dice(result), "exactly the rolls and outcomes the result recorded")
         _check_eq([result.get_hits(), result.get_wounds(), result.get_saves()], [3, 2, 1],
             "the recorded totals agree")
-    _check_eq(_sidebar_headers(sidebar), ["Hits  3 of 5  (4+)", "Wounds  2 of 3", "Saves  1 of 2 saved"], "stage tallies")
-    _check_eq(sidebar.get_title().text, "p1_s shot p2_t", "titled with both squads")
+    _check_eq(_sidebar_headers(sidebar), ["Hits  3 of 5  (4+)", "Wounds  2 of 3  (2+)", "Saves  1 of 2 saved  (4+)"], "stage tallies")
     _check_eq(report[0], ShootingRules.OrderResult.OK, "the shot itself resolved as usual")
     sidebar.queue_free()
 
@@ -1906,7 +1906,7 @@ func test_dice_sidebar_in_main_scene() -> void:
     _check(sidebar.is_settled(), "settled on its own (%d frames)" % frames)
     _check_eq(_sidebar_dice(sidebar), _recorded_dice(shot), "the Raiders' recorded dice, saves included, before allocation")
     _check_eq(_sidebar_dice(sidebar)[2], [[2, 4], [false, true]], "the saves: one failed, one held")
-    _check_eq(_sidebar_headers(sidebar), ["Hits  4 of 5  (5+)", "Wounds  2 of 4", "Saves  1 of 2 saved"], "tallies")
+    _check_eq(_sidebar_headers(sidebar), ["Hits  4 of 5  (5+)", "Wounds  2 of 4  (4+)", "Saves  1 of 2 saved  (4+)"], "tallies")
     await process_frame
     var side_rect := sidebar.get_global_rect()
     var board_rect: Rect2 = main.game_board.get_global_transform_with_canvas() * main.game_board.get_board_rect()
@@ -1915,6 +1915,11 @@ func test_dice_sidebar_in_main_scene() -> void:
     _check(not side_rect.intersects(main.hud.squad_info_panel.get_global_rect()), "clear of the squad info")
     _check(not side_rect.intersects(allocation.get_global_rect()), "clear of the allocation panel")
     _check(main.hud.order_feedback.get_global_rect().position.y >= side_rect.end.y, "the order feedback below it")
+    var feedback: Label = main.hud.order_feedback
+    var lines := feedback.get_line_count()
+    var feedback_end := feedback.get_global_rect().position.y + lines * feedback.get_line_height() \
+        + (lines - 1) * feedback.get_theme_constant("line_spacing")
+    _check(feedback_end <= 720.0, "the whole shot report fits on screen below it (ends at %s)" % feedback_end)
     _check(not side_rect.intersects(board_rect), "clear of the board: %s" % board_rect)
     _check_eq(sidebar.mouse_filter, Control.MOUSE_FILTER_IGNORE, "never takes the pointer")
     # Allocating changes nothing in the sidebar.
@@ -2438,11 +2443,9 @@ func test_hud_shooting_report() -> void:
     _check_eq(HUD.format_combat_result(result), "\n".join([
         "Shooters shot Targets",
         "Target: Heavy cover, armour none; hits on 5+",
-        "Fired: 1  Unable: 1",
+        "Fired: 1  Unable: 1 (out of range)",
         "Attacks 2: 1 hit, 1 miss",
         "Wounds 1: 0 saved, 1 unsaved",
-        "Gunner: 1/2 hit, 1 wnd (3+), 0 saved (7+, unsavable)",
-        "Pistol: out of range",
         "Casualties: T",
         "Targets destroyed",
     ]), "full report")
@@ -4193,8 +4196,8 @@ func test_shooting_mixed_terrain_in_main_scene() -> void:
     _check(feedback.text.contains("Target: Heavy cover, armour 5+; hits on 5+"), "cover and armour reported")
     _check(feedback.text.contains("Attacks 6: 4 hit, 2 miss"), "heavy cover hit penalty")
     _check(feedback.text.contains("Wounds 2: 1 saved, 1 unsaved"), "saves include the cover bonus")
-    _check(feedback.text.contains("Sergeant: 1/1 hit, 1 wnd (4+), 1 saved (4+)"), "save target 4+ in cover")
-    _check(feedback.text.contains("Gunner: 2/3 hit, 1 wnd (3+), 0 saved (5+)"), "AP1 and cover")
+    _check_eq(_sidebar_headers(main.hud.dice_sidebar).slice(1), ["Wounds  2 of 4  (4+/3+)", "Saves  1 of 2 saved  (4+/5+)"],
+        "wound targets by Strength; save 4+ in cover, 5+ against the Gunner's AP1")
     _check_eq(allocation.title_label.text, "Player 2: allocate 1 wound to Raider Squad", "only unsaved wounds allocated")
     allocation.get_button(2).pressed.emit()
     _check(raider.get_model(2).removed, "defender chose the Raider outside cover")
