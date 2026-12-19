@@ -54,17 +54,24 @@ func _ready() -> void:
     add_child(dice_sidebar)
     squad_info_panel.resized.connect(_place_order_feedback)
     dice_sidebar.resized.connect(_place_order_feedback)
+    # A later attack with fewer dice shrinks the content without resizing the
+    # sidebar (its offsets hold the old height), so follow its minimum size too.
+    dice_sidebar.minimum_size_changed.connect(_place_order_feedback)
     dice_sidebar.visibility_changed.connect(_place_order_feedback)
     _place_order_feedback()
 
 
+## Stacks the right-hand column: the dice sidebar just below the squad info
+## panel, as tall as its content, then the order feedback below whichever is
+## lower. Runs again whenever either panel's size or content changes.
 func _place_order_feedback() -> void:
     var below_info := squad_info_panel.get_rect().end.y + 8.0
+    var sidebar_height := dice_sidebar.get_combined_minimum_size().y if dice_sidebar.visible else 0.0
     dice_sidebar.offset_top = below_info
-    dice_sidebar.offset_bottom = below_info
+    dice_sidebar.offset_bottom = below_info + sidebar_height
     var top := maxf(_feedback_top, below_info)
     if dice_sidebar.visible:
-        top = maxf(top, below_info + dice_sidebar.get_combined_minimum_size().y + 8.0)
+        top = maxf(top, dice_sidebar.offset_bottom + 8.0)
     order_feedback.offset_top = top
 
 

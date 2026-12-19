@@ -1915,6 +1915,8 @@ func test_dice_sidebar_in_main_scene() -> void:
     _check(not side_rect.intersects(main.hud.squad_info_panel.get_global_rect()), "clear of the squad info")
     _check(not side_rect.intersects(allocation.get_global_rect()), "clear of the allocation panel")
     _check(main.hud.order_feedback.get_global_rect().position.y >= side_rect.end.y, "the order feedback below it")
+    _check(not side_rect.intersects(main.hud.order_feedback.get_global_rect()), "clear of the order feedback")
+    _check_sidebar_box(sidebar, "the Raiders' shot")
     var feedback: Label = main.hud.order_feedback
     var lines := feedback.get_line_count()
     var feedback_end := feedback.get_global_rect().position.y + lines * feedback.get_line_height() \
@@ -1926,10 +1928,33 @@ func test_dice_sidebar_in_main_scene() -> void:
     allocation.get_button(line.get_living_models()[1].model_id).pressed.emit()
     _check(not main.casualties.is_pending(), "allocated")
     _check(sidebar.result == shot and _sidebar_dice(sidebar) == _recorded_dice(shot), "the sidebar still shows the shot")
+    # Showing an attack with fewer dice shrinks the sidebar to fit, and the
+    # feedback follows it up.
+    sidebar.show_result(rolled[0])
+    sidebar.settle()
+    await process_frame
+    _check_sidebar_box(sidebar, "the smaller first shot")
+    _check(sidebar.get_global_rect().size.y < side_rect.size.y, "shorter than before: %s" % sidebar.get_global_rect())
+    _check_eq(main.hud.order_feedback.offset_top, sidebar.offset_bottom + 8.0, "the feedback just below it")
     _check_eq(ScriptedDice.exhausted_count, exhausted, "no scripted die ran out")
     main.queue_free()
     root.size = window_size
     await process_frame
+
+
+## The sidebar's own rectangle, from its offsets, is exactly as tall as its
+## content (not zero high and left to the engine to stretch), and every
+## dice row it draws lies inside it.
+func _check_sidebar_box(sidebar: DiceSidebar, label: String) -> void:
+    var rect := sidebar.get_global_rect()
+    _check(rect.size.y > 0.0, "%s: the sidebar has a height: %s" % [label, rect])
+    _check_eq(sidebar.offset_bottom - sidebar.offset_top, sidebar.get_combined_minimum_size().y,
+        "%s: its offsets span its content" % label)
+    _check_eq(rect.size.y, sidebar.get_combined_minimum_size().y, "%s: its rectangle is that tall" % label)
+    for i in 3:
+        var row := sidebar.get_row(i)
+        _check(rect.encloses(row.get_global_rect()) and rect.encloses(sidebar.get_header(i).get_global_rect()),
+            "%s: stage %d drawn inside it (%s in %s)" % [label, i, row.get_global_rect(), rect])
 
 
 ## A charge and an Assault, with their own dice and casualty allocation,
