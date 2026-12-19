@@ -290,6 +290,15 @@ func _on_squad_double_clicked(state: SquadState) -> void:
     activation.activate(state)
 
 
+## A match taken out of the tree (Rematch, Choose scenario) stops following the
+## viewport at once. It is only freed at the end of the frame, and a resize
+## before then must not reach it.
+func _exit_tree() -> void:
+    var viewport := get_viewport()
+    if viewport and viewport.size_changed.is_connected(_layout_board):
+        viewport.size_changed.disconnect(_layout_board)
+
+
 ## Keeps the battlefield centred in whatever space the window gives beyond the
 ## project's design size (with the "expand" stretch aspect the visible area
 ## grows with the window's shape). Board units, sizes and scale are unchanged.
