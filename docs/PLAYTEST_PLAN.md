@@ -51,8 +51,9 @@ unless they distorted a match.
   concentrate. If there is no recorder, the players fill in the record
   together straight after the match.
 - **After a match:** **Rematch** starts the same scenario again from
-  deployment. **Choose scenario** returns to the selection screen for the next
-  scenario in the sequence. Both appear only once the game is over.
+  deployment. **Choose scenario** returns to the selection screen, where
+  either scenario can be chosen for the next match. Both appear only once the
+  game is over.
 
 ### What the game shows, and what must be noted by hand
 
