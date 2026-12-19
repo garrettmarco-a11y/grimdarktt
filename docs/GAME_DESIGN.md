@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.26 |
+| **Version** | 0.27 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 19, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1194,6 +1194,25 @@ rules outcomes.
   model on the battlefield in cyan until the pointer leaves the button or the
   options change, without affecting the choice) and the
   Assault target-declaration panel.
+- **Ranged dice sidebar (interface behaviour, not a rule):** after a ranged
+  attack is rolled, a panel in the right-hand column, between the squad info
+  panel and the order feedback, shows its dice as D6 faces in three stages:
+  Hits (every attack die of the firing models), Wounds (one die per hit) and
+  Saves (one die per wound that could be saved).
+  - Each stage's dice appear together, roll for about a third of a second and
+    settle on their actual results; the stages follow one another
+    automatically, with no pauses or buttons. Successes are pale dice and
+    failures dark, outlined dice.
+  - Settled stages stay while the next one rolls. The whole attack stays until
+    the next ranged attack replaces it, through allocation and later phases.
+  - A stage without dice says why (no model could fire, no hits, no wounds, or
+    no save possible) rather than showing any.
+  - The faces and outcomes are the ones resolution recorded. The sidebar rolls
+    no game dice and judges nothing. It appears as soon as the dice are rolled,
+    so the saves show while the defender is still allocating wounds; it neither
+    waits for nor affects the allocation.
+  - The order feedback keeps its text report. Assault dice are not shown, and
+    there is no step-by-step or paused presentation.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
   - left-click selects a squad. In the Movement phase, dragging from a model of
@@ -1451,3 +1470,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.24 | December 19, 2026 | Shot report: a shot that hits nothing is summarised instead of listed model by model. It reads "No shots fired" with the reasons counted, or "No hits" with the number of shots that missed. A shot with any hit is reported as before. No rules or data change. |
 | 0.25 | December 19, 2026 | Interface only: hovering a model's button in the wound-allocation panel rings that model on the battlefield in cyan. The ring clears when the pointer leaves, the options change or the allocation ends. It sits apart from the selection, activation and morale markers and changes none of them. Allocation is unchanged. |
 | 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |
+| 0.27 | December 19, 2026 | Interface only: a ranged dice sidebar in the right-hand column shows the last ranged attack's hit, wound and save dice, as resolution recorded them, stage by stage with a brief roll. It stays until the next ranged attack. Resolution now records whether each roll succeeded, for display. No rules change; Assault dice are not shown. |
