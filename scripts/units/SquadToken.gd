@@ -26,6 +26,8 @@ const ACTIVE_COLOR := Color(1.0, 1.0, 1.0)
 const ENGAGED_COLOR := Color(0.95, 0.35, 0.2)
 const SHAKEN_COLOR := Color(1.0, 0.65, 0.15)
 const BROKEN_COLOR := Color(0.95, 0.15, 0.15)
+## The temporary ring round the model a wound-allocation option points at.
+const HOVER_COLOR := Color(0.4, 0.9, 1.0)
 ## Extra click margin around each base, in pixels.
 const CLICK_MARGIN := 2.0
 
@@ -43,6 +45,9 @@ const UNAVAILABLE_DISPLAYS := [ActivationDisplay.SPENT, ActivationDisplay.ENGAGE
 ## shooting-target ring (4 px) drawn beneath tokens.
 const SELECTION_MARGIN := 6.5
 ## Active and engaged rings around the leader, outside the selection ring.
+## Gap between a model's base and its allocation hover ring (pixels); smaller
+## than SELECTION_MARGIN so the two rings stay apart.
+const HOVER_MARGIN := 3.5
 const LEADER_RING_MARGIN := 10.5
 
 ## Glide speed toward `target_position`, in pixels per second.
@@ -81,6 +86,13 @@ var model_offsets: Array[Vector2] = []:
             _shown_offsets = value.duplicate()
         model_offsets = value
         set_process(is_moving())
+        queue_redraw()
+## The living model the hovered wound-allocation option names (its model_id),
+## or -1. A temporary marker of its own: it changes no other display flag, so
+## clearing it leaves the token exactly as it was.
+var hovered_model_id := -1:
+    set(value):
+        hovered_model_id = value
         queue_redraw()
 ## Base radius of each living model in pixels, in the same order.
 var model_radii: Array[float] = []:
@@ -153,6 +165,18 @@ func selection_highlights() -> Array:
     return rings
 
 
+## Where the hover ring goes: [offset, ring radius] round the drawn model whose
+## id is hovered_model_id, or empty if no living model has it. For drawing and tests.
+func hover_highlight() -> Array:
+    if hovered_model_id < 0 or state == null:
+        return []
+    var models := state.get_living_models()
+    for i in mini(models.size(), _shown_offsets.size()):
+        if models[i].model_id == hovered_model_id:
+            return [_shown_offsets[i], _radius_of(i) + HOVER_MARGIN]
+    return []
+
+
 func get_player() -> int:
     return state.get_player() if state else 0
 
@@ -184,6 +208,10 @@ func _draw() -> void:
     draw_circle(leader, maxf(radius - 4.0, 1.0), color.lightened(0.35), false, 2.0)
     for ring in selection_highlights():
         draw_circle(ring[0], ring[1], SELECTION_COLOR, false, 2.0)
+    var hover := hover_highlight()
+    if not hover.is_empty():
+        # Inside the selection ring's radius, so both show on a selected squad.
+        draw_circle(hover[0], hover[1], HOVER_COLOR, false, 3.0)
     if activation_display == ActivationDisplay.ACTIVE:
         draw_circle(leader, radius + LEADER_RING_MARGIN, ACTIVE_COLOR, false, 2.0)
     elif activation_display == ActivationDisplay.ENGAGED:

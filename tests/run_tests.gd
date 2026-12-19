@@ -1768,6 +1768,106 @@ func test_no_hit_feedback_in_main_scene() -> void:
     await process_frame
 
 
+## Moves the pointer to `position` (viewport coordinates), as _click does for clicks.
+func _hover(position: Vector2) -> void:
+    var motion := InputEventMouseMotion.new()
+    motion.position = position
+    motion.global_position = position
+    root.push_input(motion, true)
+
+
+## The display flags a token draws from, for checking they survive a hover.
+func _token_look(token: SquadToken) -> Array:
+    return [token.selected, token.activation_display, token.morale_status, token.is_dimmed(),
+        token.selection_highlights()]
+
+
+## Hovering a wound-allocation option rings that model on the battlefield;
+## another option moves the ring, leaving the options or finishing the
+## allocation removes it, and nothing else about the tokens or the allocation
+## changes. Driven by real pointer motion and clicks on the panel's buttons.
+func test_allocation_option_hover_highlights_the_model() -> void:
+    var main: Node = await _load_main()
+    var layer: SquadLayer = main.get_node("GameBoard/Squads")
+    var board: GameBoard = main.get_node("GameBoard")
+    var activation: ActivationController = main.get_node("ActivationController")
+    var shooting: ShootingController = main.get_node("ShootingController")
+    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
+    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
+    var tm: TurnManager = main.get_node("TurnManager")
+    # Rifles 1, 1 miss; heavy gun 4, 6 hit, 3 misses; wounds 5, 5; saves (6+) 3, 3 fail: two unsaved.
+    shooting.dice = ScriptedDice.new([1, 1, 4, 6, 3, 5, 5, 3, 3])
+    _complete_phase(activation, main.battle, tm)
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var raider_token := layer.get_token(&"p2_raider_squad")
+    var line_token := layer.get_token(&"p1_line_squad")
+    _click(line_token.global_position)
+    panel.action_button.pressed.emit()
+    _right_click(raider_token.global_position)
+    _check(allocation.visible, "the defender is asked to allocate")
+    _check_eq(allocation.model_buttons.get_child_count(), 3, "one option per living Raider")
+    # A selected target too, so the hover ring must sit alongside the selection rings.
+    raider_token.selected = true
+    await process_frame
+    var raider_before := _token_look(raider_token)
+    var line_before := _token_look(line_token)
+    var options_before := []
+    for button in allocation.model_buttons.get_children():
+        options_before.append([button.get_meta("model_id"), button.text, button.disabled])
+    var ids: Array = options_before.map(func(o: Array) -> int: return o[0])
+    var shown := func(token: SquadToken) -> int: return token.hovered_model_id
+
+    _hover(allocation.get_button(ids[1]).get_global_rect().get_center())
+    _check_eq(raider_token.hovered_model_id, ids[1], "hovering the second option rings that Raider")
+    var ring := raider_token.hover_highlight()
+    _check(not ring.is_empty(), "a hover ring is drawn")
+    if not ring.is_empty():
+        var ringed := board.pixels_to_units(raider_token.position + ring[0])
+        var actual := raider.get_model_position(raider.get_model(ids[1]))
+        _check(ringed.is_equal_approx(actual), "the ring is on that model: %s vs %s" % [ringed, actual])
+    _check_eq(layer.get_tokens().map(shown).filter(func(id: int) -> bool: return id >= 0).size(), 1,
+        "exactly one model ringed on the battlefield")
+    _check_eq(_token_look(raider_token), raider_before, "the Raider token's own display is untouched")
+    _check_eq(_token_look(line_token), line_before, "the shooter's token is untouched")
+
+    _hover(allocation.get_button(ids[2]).get_global_rect().get_center())
+    _check_eq(raider_token.hovered_model_id, ids[2], "the ring moves to the newly hovered option's model")
+
+    _hover(board.get_global_transform_with_canvas() * board.units_to_pixels(Vector2(24.0, 2.0)))
+    _check_eq(layer.get_tokens().map(shown), layer.get_tokens().map(func(_t): return -1),
+        "leaving the options clears the ring")
+    _check(raider_token.hover_highlight().is_empty(), "and nothing is drawn")
+    _check_eq(_token_look(raider_token), raider_before, "the Raider token looks as it did before")
+
+    var options_after := []
+    for button in allocation.model_buttons.get_children():
+        options_after.append([button.get_meta("model_id"), button.text, button.disabled])
+    _check_eq(options_after, options_before, "hovering changed no option")
+    _check_eq(main.casualties.get_wounds_left(), 2, "and allocated nothing")
+    _check_eq(raider.get_model_count(), 3, "and removed no model")
+
+    # Clicking a hovered option still allocates; the rebuilt options start unhovered.
+    var first := allocation.get_button(ids[0]).get_global_rect().get_center()
+    _hover(first)
+    _check_eq(raider_token.hovered_model_id, ids[0], "hovering the first option rings it")
+    _click(first)
+    _check(raider.get_model(ids[0]).removed, "the click allocated the wound to that Raider")
+    _check_eq(main.casualties.get_wounds_left(), 1, "one wound left")
+    _check_eq(raider_token.hovered_model_id, -1, "the ring goes with the allocated option")
+    _hover(allocation.get_button(ids[2]).get_global_rect().get_center() + Vector2(0.0, 1.0))
+    await process_frame
+    _hover(allocation.get_button(ids[2]).get_global_rect().get_center())
+    _check_eq(raider_token.hovered_model_id, ids[2], "a remaining option can be hovered again")
+    _click(allocation.get_button(ids[2]).get_global_rect().get_center())
+    _check(not allocation.visible, "allocation finished")
+    _check(raider.get_model(ids[2]).removed, "the second wound went to the clicked Raider")
+    _check_eq(layer.get_tokens().map(shown), layer.get_tokens().map(func(_t): return -1),
+        "finishing the allocation clears the ring")
+    _check_eq(raider_token.selected, true, "the token's selection is as it was")
+    main.queue_free()
+    await process_frame
+
+
 func test_wound_target_table() -> void:
     _check_eq(DamageRules.wound_target(6, 3), 2, "S double T: 2+")
     _check_eq(DamageRules.wound_target(8, 3), 2, "S more than double T: 2+")
