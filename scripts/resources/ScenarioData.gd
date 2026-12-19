@@ -6,6 +6,9 @@ class_name ScenarioData
 ## battle from it, and a new match is built from it afresh.
 
 @export var scenario_name := ""
+## One or two sentences for the scenario-selection screen: what the battlefield
+## is like. Descriptive only; it decides nothing.
+@export_multiline var description := ""
 ## Battlefield size in board units.
 @export var board_size := Vector2(48.0, 32.0)
 ## Rounds the battle lasts: objectives are scored at the end of every round's

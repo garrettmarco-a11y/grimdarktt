@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.25 |
+| **Version** | 0.26 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 19, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -56,8 +56,8 @@ their own positions and take part in movement and combat individually.
 The game is being developed in Godot. The rules and gameplay foundation is
 implemented, and two fixed scenarios are playable from deployment to the final
 result: the baseline fixed scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions)).
-Army construction, scenario selection, final presentation and other
-player-facing systems come later.
+The game opens on a scenario-selection screen offering both. Army construction,
+final presentation and other player-facing systems come later.
 
 Core design priorities:
 
@@ -1034,8 +1034,9 @@ draw.
   begin. Each objective scores at most once per checkpoint, and a checkpoint never
   changes an earlier score.
 - **Game end:** after the final round's checkpoint, the game is over: no further
-  round, phase or activation can begin, and it cannot be restarted. A **New match**
-  button then starts a fresh match of the same scenario.
+  round, phase or activation can begin, and it cannot be restarted. A **Rematch**
+  button then starts a fresh match of the same scenario, and a **Choose
+  scenario** button returns to the scenario-selection screen.
 
 ### The fixed scenario
 
@@ -1058,14 +1059,14 @@ draw.
 | Scrubland | (15, 16), (33, 16) | 4 × 3 | Light cover, difficult |
 | Walls | (20, 7), (28, 7) | 4 × 0.5 | Impassable, blocks line of sight |
 
-**New match:** a new match rebuilds everything from the scenario: both forces,
+**Rematch:** a rematch rebuilds everything from the scenario: both forces,
 model positions and casualties, morale and activation state, objective control
 and scores, the round and phase, deployment, and the game-over state.
 
 ### Offset Front (second scenario)
 
-**Status: Implemented** (`data/scenarios/offset_front.tres`, launched from
-`scenes/core/OffsetFront.tscn`).
+**Status: Implemented** (`data/scenarios/offset_front.tres`, chosen on the
+scenario-selection screen).
 
 - **Unchanged from the fixed scenario:** the 48 × 32 battlefield, five rounds,
   the same two fixed forces, deployment zones (Player 1 in x 0–8, Player 2 in
@@ -1110,11 +1111,10 @@ and scores, the round and phase, deployment, and the game-over state.
 | Wall (short) | (11, 13) turned 90°, (37, 20) | 4 × 0.5 | Impassable, blocks line of sight |
 | Wall (long) | (33, 10) | 7 × 0.6 | Impassable, blocks line of sight |
 
-**Launching it:** open `scenes/core/OffsetFront.tscn` in the editor and use
-**Run Current Scene** (F6), or run
-`godot --path . res://scenes/core/OffsetFront.tscn`. The default project scene,
-`scenes/core/Main.tscn`, still plays the fixed scenario. There is no scenario
-selection menu. **New match** stays in the scenario being played.
+**Launching it:** run the project and choose **Offset Front** on the
+scenario-selection screen. For development, `scenes/core/OffsetFront.tscn`
+still opens it directly (**Run Current Scene**, F6), skipping the selection
+screen. **Rematch** stays in the scenario being played.
 
 ## 13. User Interface
 
@@ -1137,6 +1137,18 @@ rules outcomes.
 
 *Implementation notes (current prototype):*
 
+- **Scenario selection:** the application opens on a scenario-selection screen
+  (`scenes/core/ScenarioSelect.tscn`).
+  - **Entries:** one per scenario, showing its name, a short description and a
+    summary read from its data (objectives, terrain pieces, rounds). The selected
+    entry has a yellow border and name.
+  - **Choices:** clicking an entry selects it; **Start Match** starts a match of
+    the selected scenario, which begins with deployment as usual.
+  - **Offered scenarios:** the Fixed Scenario and Offset Front, listed explicitly
+    in the scene. There is no file discovery.
+  - **Returning to it:** only after a game ends, through **Choose scenario**. The
+    scenario just played is selected to begin with. There is no way to leave a
+    match in progress.
 - **Deployment:**
   - The banner reads "Deployment - Player N".
   - A deployment panel replaces the activation panel. It shows the placing player,
@@ -1151,7 +1163,7 @@ rules outcomes.
 - **Activation panel:** shows who may activate and the active squad, with
   Activate / End activation and Regroup buttons. In the Shooting phase it shows a
   Weapon button for a squad that has a choice of weapons. After the game ends it
-  shows "Game over", and a New match button appears.
+  shows "Game over", and Rematch and Choose scenario buttons appear beneath it.
 - **Battlefield grid (display only):** faint lines every 3 board units and stronger
   lines every 6, aligned to the board's coordinates. It never constrains positions
   or changes any distance.
@@ -1230,7 +1242,7 @@ rules outcomes.
     - **Morale, Consolidation, and Assault with nothing to declare:** resolving
       automatically.
     - **Wound allocation:** the allocating player and squad.
-    - **Game over:** New match.
+    - **Game over:** Rematch or Choose scenario.
   - **Squad names:** a squad that cannot act gets its reason, never an action.
     Pending targets are named with their player, as both forces share squad
     names.
@@ -1276,12 +1288,16 @@ script errors and has an explicit list of expected errors.
     (`DeploymentController`, rules in `DeploymentRules`) before starting round 1.
   - A force entry (`ForceEntry`) gives a shared squad template its own ID and
     player, so both players field identical squads.
-  - **New match:** `Main.start_new_match()` replaces the whole scene with a fresh
+  - **Rematch:** `Main.start_new_match()` replaces the whole scene with a fresh
     instance built from the same scenario, so no state can carry over.
-  - **Other scenarios:** a scenario gets its own small scene that inherits
-    `Main.tscn` and only sets `scenario`, for example
-    `scenes/core/OffsetFront.tscn`. New match reloads the scene file in play,
-    so it stays in that scenario.
+  - **Scenario selection:** `ScenarioSelect` hands the chosen `ScenarioData`
+    resource to the one shared match scene, `Main.tscn`. It keeps no copy of the
+    scenario and builds nothing itself. `Main.return_to_scenario_selection()`
+    swaps the match for the selection screen. Every swap goes through
+    `Main.replace_scene()`.
+  - **Development wrapper:** `scenes/core/OffsetFront.tscn` inherits `Main.tscn`
+    and only sets `scenario`. It is kept for opening Offset Front directly; its
+    Rematch reloads it, and Choose scenario works from it as from any match.
 - **Test fixture:** the existing tests run on the earlier placeholder setup, now
   `tests/fixtures/legacy_scenario.tres` (two squads already placed, no
   deployment).
@@ -1351,7 +1367,7 @@ about implemented features:
 
 - Army and squad construction.
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
-  scenario and Offset Front), including a way to choose between scenarios.
+  scenario and Offset Front). Choosing between those two is implemented.
 - Deployment variations: formation facing or rotation, alternative zones and
   deployment rules. Formations are not rotated, so a squad's second rank (at
   −x) stands behind Player 1's front rank but in front of Player 2's. Mirroring
@@ -1372,8 +1388,8 @@ about implemented features:
   this document calls a round.
 - **Weapon type keywords:** Assault, Pistol, Heavy and Melee have no rules effect
   yet; they are recorded only as attack counts.
-- **New match timing:** the New match button appears only after a game ends. There
-  is no mid-game reset.
+- **Rematch timing:** the Rematch and Choose scenario buttons appear only after a
+  game ends. There is no mid-game reset or return to scenario selection.
 
 ### Open design questions
 
@@ -1434,3 +1450,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.23 | December 18, 2026 | Slides never snap onto the target in any movement procedure: a fall-back follower whose target lay just inside contact with a base could be snapped into it (overlap up to about 0.002) and now stops in contact. Charge and consolidation movement are unchanged (the snap could not occur there). |
 | 0.24 | December 19, 2026 | Shot report: a shot that hits nothing is summarised instead of listed model by model. It reads "No shots fired" with the reasons counted, or "No hits" with the number of shots that missed. A shot with any hit is reported as before. No rules or data change. |
 | 0.25 | December 19, 2026 | Interface only: hovering a model's button in the wound-allocation panel rings that model on the battlefield in cyan. The ring clears when the pointer leaves, the options change or the allocation ends. It sits apart from the selection, activation and morale markers and changes none of them. Allocation is unchanged. |
+| 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |

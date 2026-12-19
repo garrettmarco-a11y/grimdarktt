@@ -3,9 +3,12 @@ class_name HUD
 ## Displays game state. Reads from the turn manager, selection, activation,
 ## movement, shooting, charge, engagement, consolidation and morale controllers,
 ## the casualty allocator, the objective scoring and deployment through signals
-## only. Its New match button asks Main for a fresh match (new_match_requested).
+## only. After the game ends, its Rematch button asks Main for a fresh match of
+## the same scenario (new_match_requested) and its Choose scenario button for
+## the scenario-selection screen (choose_scenario_requested).
 
 signal new_match_requested
+signal choose_scenario_requested
 
 @onready var phase_banner: PhaseBanner = $PhaseBanner
 @onready var squad_info_panel: SquadInfoPanel = $SquadInfoPanel
@@ -22,8 +25,10 @@ var action_prompt: ActionPrompt
 ## Deployment, shown instead of the ActivationPanel while it runs; created when
 ## deployment is bound.
 var deployment_panel: DeploymentPanel
-## Starts a fresh match of the same scenario; shown once the game is over.
+## Rematch: starts a fresh match of the same scenario; shown once the game is over.
 var new_match_button: Button
+## Returns to the scenario-selection screen; shown once the game is over.
+var choose_scenario_button: Button
 ## The order feedback as the last scoring checkpoint left it, and what it showed
 ## before that checkpoint's summary was added.
 var _scoring_feedback := ""
@@ -50,7 +55,7 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
     turn_manager.game_ended.connect(func(_turn: int) -> void: activation_panel.show_game_over())
     new_match_button = Button.new()
     new_match_button.name = "NewMatchButton"
-    new_match_button.text = "New match"
+    new_match_button.text = "Rematch"
     new_match_button.visible = false
     new_match_button.offset_left = 4.0
     new_match_button.offset_top = 300.0
@@ -59,6 +64,17 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
     new_match_button.pressed.connect(func() -> void: new_match_requested.emit())
     add_child(new_match_button)
     turn_manager.game_ended.connect(func(_turn: int) -> void: new_match_button.visible = true)
+    choose_scenario_button = Button.new()
+    choose_scenario_button.name = "ChooseScenarioButton"
+    choose_scenario_button.text = "Choose scenario"
+    choose_scenario_button.visible = false
+    choose_scenario_button.offset_left = 4.0
+    choose_scenario_button.offset_top = 338.0
+    choose_scenario_button.offset_right = 152.0
+    choose_scenario_button.offset_bottom = 370.0
+    choose_scenario_button.pressed.connect(func() -> void: choose_scenario_requested.emit())
+    add_child(choose_scenario_button)
+    turn_manager.game_ended.connect(func(_turn: int) -> void: choose_scenario_button.visible = true)
 
 
 ## Deployment: the DeploymentPanel replaces the ActivationPanel while it runs,

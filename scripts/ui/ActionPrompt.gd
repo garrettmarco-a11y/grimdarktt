@@ -179,7 +179,7 @@ static func compose(facts: Dictionary) -> String:
     if facts.get("deploying", false):
         return "Player %d: right-click inside your highlighted zone to place %s" % [facts.deploy_player, facts.deploy_squad]
     if facts.get("game_over", false):
-        return "Game over: press New match to play again"
+        return "Game over: press Rematch to play again, or Choose scenario"
     if not facts.get("started", false):
         return ""
     if facts.has("allocating_player"):

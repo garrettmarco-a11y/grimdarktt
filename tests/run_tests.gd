@@ -8066,7 +8066,7 @@ func test_new_match_restores_the_initial_state() -> void:
         _complete_phase(main.activation, main.battle, main.turn_manager)
     _check(main.turn_manager.is_game_over(), "the one-round game is over")
     _check(main.objective_scoring.scores[P1] > 0, "with a score")
-    _check(main.hud.new_match_button.visible, "the New match button appears")
+    _check(main.hud.new_match_button.visible, "the Rematch button appears")
     var parent := main.get_parent()
     main.hud.new_match_button.pressed.emit()
     await process_frame
@@ -8079,7 +8079,7 @@ func test_new_match_restores_the_initial_state() -> void:
     _check(fresh.battle.get_squads().is_empty(), "no squad carried over")
     _check_eq(fresh.objective_scoring.scores, {P1: 0, P2: 0}, "scores reset")
     _check(fresh.objective_scoring.history.is_empty() and fresh.objective_scoring.result == null, "no scoring history or result")
-    _check(not fresh.hud.new_match_button.visible, "the New match button is hidden again")
+    _check(not fresh.hud.new_match_button.visible, "the Rematch button is hidden again")
     _deploy_all(fresh)
     for squad in fresh.battle.get_squads():
         _check(squad.get_model_count() == squad.get_models().size() and squad.get_living_models().all(
@@ -10334,7 +10334,7 @@ func test_action_prompt_deployment_and_game_over() -> void:
     while not main.turn_manager.is_game_over() and guard < 40:
         guard += 1
         _complete_phase(main.activation, main.battle, main.turn_manager)
-    _check_eq(_prompt(main), "Game over: press New match to play again", "game over: only New match")
+    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "game over: only Rematch or Choose scenario")
     main.queue_free()
     await process_frame
 
@@ -10465,7 +10465,7 @@ func test_offset_front_plays_to_the_end() -> void:
     _check(main.turn_manager.is_game_over(), "five rounds, then game over")
     _check_eq(main.turn_manager.turn_number, 5, "after round 5")
     _check(main.objective_scoring.result != null, "a final result")
-    _check_eq(_prompt(main), "Game over: press New match to play again", "and the usual game-over prompt")
+    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "and the usual game-over prompt")
     main.queue_free()
     await process_frame
 
@@ -10490,6 +10490,163 @@ func test_offset_front_new_match_rebuilds_it() -> void:
     _deploy_all(fresh)
     _check_eq(fresh.battle.get_squad(&"p1_line_squad").board_position, Vector2(4.0, 6.0), "fresh squads, not the moved one")
     fresh.queue_free()
+    await process_frame
+
+
+# --- Scenario selection ---
+
+const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
+
+
+## The scenario-selection screen, opened as the application opens it.
+func _open_selector() -> ScenarioSelect:
+    var selector: ScenarioSelect = load(SCENARIO_SELECT_SCENE).instantiate()
+    root.add_child(selector)
+    await process_frame
+    return selector
+
+
+## The one node of `type_name` ("Main" or "ScenarioSelect") among the root's children, or null.
+func _root_child(type_name: String) -> Node:
+    var found: Node = null
+    for child in root.get_children():
+        if child.is_queued_for_deletion():
+            continue
+        if (type_name == "Main" and child is Main) or (type_name == "ScenarioSelect" and child is ScenarioSelect):
+            _check(found == null, "only one %s" % type_name)
+            found = child
+    return found
+
+
+## Clicks entry `index`, then Start Match, with real pointer clicks. Returns the match started.
+func _choose_and_start(selector: ScenarioSelect, index: int) -> Node:
+    _click(selector.get_entry(index).get_global_rect().get_center())
+    _check_eq(selector.selected_index, index, "entry %d selected by clicking it" % index)
+    _click(selector.start_button.get_global_rect().get_center())
+    await process_frame
+    return _root_child("Main")
+
+
+## Plays `main` to the end of its last round.
+func _play_to_game_over(main: Node) -> void:
+    _deploy_all(main)
+    main.morale.dice = DiceRoller.new(31)
+    _play_rounds(main.activation, main.battle, main.turn_manager, main.round_limit)
+    _check(main.turn_manager.is_game_over(), "the match is over")
+
+
+func test_application_starts_at_scenario_selection() -> void:
+    _check_eq(ProjectSettings.get_setting("application/run/main_scene"), SCENARIO_SELECT_SCENE,
+        "the project opens the scenario-selection screen")
+    var selector := await _open_selector()
+    _check(_root_child("Main") == null, "no match is running yet")
+    _check_eq(selector.scenarios.map(func(s: ScenarioData) -> String: return s.resource_path),
+        [FIXED_SCENARIO, OFFSET_FRONT], "both existing scenarios are offered, from their resources")
+    _check_eq(selector.entries_box.get_child_count(), 2, "one entry each")
+    for i in 2:
+        var data: ScenarioData = selector.scenarios[i]
+        var entry := selector.get_entry(i)
+        _check_eq((entry.find_child("Name", true, false) as Label).text, data.scenario_name, "%s: name" % data.scenario_name)
+        var description := (entry.find_child("Description", true, false) as Label).text
+        _check(not description.is_empty() and description == data.description, "%s: its description" % data.scenario_name)
+        _check_eq((entry.find_child("Summary", true, false) as Label).text, ScenarioSelect.summary_text(data),
+            "%s: summary read from its data" % data.scenario_name)
+    _check_eq(ScenarioSelect.summary_text(selector.scenarios[0]), "3 objectives · 12 terrain pieces · 5 rounds", "Fixed Scenario summary")
+    _check_eq(ScenarioSelect.summary_text(selector.scenarios[1]), "3 objectives · 11 terrain pieces · 5 rounds", "Offset Front summary")
+    _check_eq(selector.selected_index, 0, "Fixed Scenario selected to begin with")
+    _check_eq([selector.get_entry(0).button_pressed, selector.get_entry(1).button_pressed], [true, false], "shown selected")
+    _click(selector.get_entry(1).get_global_rect().get_center())
+    _check_eq(selector.selected_index, 1, "clicking Offset Front selects it")
+    _check_eq([selector.get_entry(0).button_pressed, selector.get_entry(1).button_pressed], [false, true], "only it shown selected")
+    _click(selector.get_entry(1).get_global_rect().get_center())
+    _check_eq(selector.selected_index, 1, "clicking the selected entry again keeps it selected")
+    _check(_root_child("Main") == null, "selecting starts nothing")
+    selector.queue_free()
+    await process_frame
+
+
+func test_each_scenario_starts_its_match_in_deployment() -> void:
+    for case in [[0, FIXED_SCENARIO], [1, OFFSET_FRONT]]:
+        var selector := await _open_selector()
+        var main := await _choose_and_start(selector, case[0])
+        _check(main != null, "a match started")
+        if main == null:
+            continue
+        var data: ScenarioData = load(case[1])
+        _check_eq(main.scene_file_path, ScenarioSelect.MAIN_SCENE, "%s: the shared match scene" % data.scenario_name)
+        _check(main.scenario == data, "%s: built from %s" % [data.scenario_name, case[1]])
+        _check(_root_child("ScenarioSelect") == null, "%s: the selector is gone" % data.scenario_name)
+        _check_eq(main.terrain.get_placed().size(), data.terrain_setups.size(), "%s: its terrain" % data.scenario_name)
+        _check_eq(main.objectives.map(func(o): return o.position), data.objective_setups.map(func(o): return o.position),
+            "%s: its objectives" % data.scenario_name)
+        _check(main.deployment.is_deploying() and main.deployment.current_player == P2,
+            "%s: deployment begins, Player 2 first" % data.scenario_name)
+        _check_eq([main.turn_manager.state, main.turn_manager.turn_number], [TurnManager.State.NOT_STARTED, 0],
+            "%s: no round yet" % data.scenario_name)
+        _deploy_all(main)
+        _check_eq([main.turn_manager.turn_number, main.turn_manager.current_phase], [1, Phase.MOVEMENT],
+            "%s: round 1 follows deployment" % data.scenario_name)
+        main.queue_free()
+        await process_frame
+
+
+func test_rematch_restarts_the_same_scenario_from_selection() -> void:
+    var selector := await _open_selector()
+    var main := await _choose_and_start(selector, 1)
+    await _play_to_game_over(main)
+    _check(main.objective_scoring.result != null, "a result")
+    _check(main.hud.new_match_button.visible and main.hud.choose_scenario_button.visible, "Rematch and Choose scenario appear")
+    _check_eq(main.hud.new_match_button.text, "Rematch", "labelled Rematch")
+    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "the prompt names both")
+    var played := main
+    main.hud.new_match_button.pressed.emit()
+    await process_frame
+    var fresh := _root_child("Main")
+    _check(fresh != null and fresh != played, "a fresh match")
+    _check(_root_child("ScenarioSelect") == null, "not the selection screen")
+    if fresh:
+        _check(fresh.scenario == load(OFFSET_FRONT), "still Offset Front")
+        _check(fresh.battle.get_squads().is_empty() and fresh.deployment.is_deploying(), "forces back in hand, deploying")
+        _check_eq(fresh.deployment.current_player, P2, "Player 2 first again")
+        _check_eq([fresh.turn_manager.state, fresh.turn_manager.turn_number], [TurnManager.State.NOT_STARTED, 0], "round state reset")
+        _check_eq(fresh.objective_scoring.scores, {P1: 0, P2: 0}, "scores reset")
+        _check(fresh.objective_scoring.result == null, "no result")
+        _check(not fresh.hud.new_match_button.visible and not fresh.hud.choose_scenario_button.visible, "the buttons are hidden again")
+        fresh.queue_free()
+    await process_frame
+
+
+func test_choose_scenario_returns_to_selection_and_switches() -> void:
+    var selector := await _open_selector()
+    var main := await _choose_and_start(selector, 1)
+    await _play_to_game_over(main)
+    main.hud.choose_scenario_button.pressed.emit()
+    await process_frame
+    _check(_root_child("Main") == null, "the match is gone")
+    selector = _root_child("ScenarioSelect")
+    _check(selector != null, "back at the selection screen")
+    if selector == null:
+        return
+    await process_frame
+    _check_eq(selector.selected_index, 1, "the scenario just played is selected to begin with")
+    var next := await _choose_and_start(selector, 0)
+    _check(next != null and next.scenario == load(FIXED_SCENARIO), "the newly chosen Fixed Scenario is loaded")
+    if next:
+        _check(next.deployment.is_deploying() and next.battle.get_squads().is_empty(), "a fresh deployment")
+        _check_eq(next.objective_scoring.scores, {P1: 0, P2: 0}, "nothing carried over")
+        next.queue_free()
+    await process_frame
+
+
+## The development wrapper still works and its match can also return to selection.
+func test_offset_front_wrapper_can_choose_a_scenario() -> void:
+    var main: Node = await _offset_main()
+    _check(main.scenario == load(OFFSET_FRONT), "the wrapper plays Offset Front")
+    var selector: Node = main.return_to_scenario_selection()
+    await process_frame
+    _check(selector is ScenarioSelect and selector.is_inside_tree(), "the selection screen replaces it")
+    _check_eq(selector.selected_index, 1, "with Offset Front selected")
+    selector.queue_free()
     await process_frame
 
 

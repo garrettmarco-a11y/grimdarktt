@@ -6,7 +6,11 @@ class_name Main
 ## and deployment views, selection, movement, shooting, charges, engagements,
 ## consolidation, morale and HUD together, runs deployment if the scenario has
 ## forces to place, and then starts the game. start_new_match() replaces it
-## with a fresh match of the same scenario.
+## with a fresh match of the same scenario (Rematch), and
+## return_to_scenario_selection() with the scenario-selection screen.
+
+## The scenario-selection screen (the application's entry point).
+const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
 
 ## The scenario this match is built from. Never changed by play.
 @export var scenario: ScenarioData
@@ -184,6 +188,7 @@ func _ready() -> void:
     hud.bind_objective_scoring(objective_scoring, round_limit)
     hud.bind_deployment(deployment)
     hud.new_match_requested.connect(start_new_match)
+    hud.choose_scenario_requested.connect(return_to_scenario_selection)
     hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
         "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
         "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment})
@@ -243,15 +248,30 @@ func _ready() -> void:
 func start_new_match() -> Node:
     var fresh: Node = load(scene_file_path).instantiate()
     fresh.scenario = scenario
-    var parent := get_parent()
-    var index := get_index()
-    var was_current := is_inside_tree() and get_tree().current_scene == self
-    parent.remove_child(self)
+    return replace_scene(self, fresh)
+
+
+## Replaces this match with the scenario-selection screen, this match's
+## scenario selected to begin with. Returns the screen.
+func return_to_scenario_selection() -> Node:
+    var selector: Node = load(SCENARIO_SELECT_SCENE).instantiate()
+    selector.initial_scenario = scenario
+    return replace_scene(self, selector)
+
+
+## Puts `fresh` where `old` is in the tree (same parent and position, and the
+## current scene if `old` was), then frees `old`. Returns `fresh`. Shared by
+## the match and the scenario-selection screen so each swap is the same.
+static func replace_scene(old: Node, fresh: Node) -> Node:
+    var parent := old.get_parent()
+    var index := old.get_index()
+    var was_current := old.is_inside_tree() and old.get_tree().current_scene == old
+    parent.remove_child(old)
     parent.add_child(fresh)
     parent.move_child(fresh, index)
     if was_current:
         fresh.get_tree().current_scene = fresh
-    queue_free()
+    old.queue_free()
     return fresh
 
 
