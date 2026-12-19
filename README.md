@@ -17,7 +17,8 @@ have:
 - objective scoring over five rounds, with Rematch and Choose scenario buttons
   once a game ends.
 
-The game opens on a scenario-selection screen. The profiles are not yet
+The game opens on a scenario-selection screen. A dice sidebar shows the hit,
+wound and save dice of the last ranged attack. The profiles are not yet
 balance-tested. Army construction, AI and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in

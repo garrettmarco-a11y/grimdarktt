@@ -35,18 +35,44 @@ var _scoring_feedback := ""
 var _feedback_before_scoring := ""
 ## Where the order feedback starts when the squad info panel above it is short.
 var _feedback_top := 0.0
+## The dice of the last ranged attack, between the squad info panel and the
+## order feedback in the right-hand column (shown from the first shot on).
+var dice_sidebar: DiceSidebar
 
 
 func _ready() -> void:
     # The info panel wraps its lines to stay in its column beside the board, so
     # it grows downwards; the feedback below it starts under it.
+    # The dice sidebar sits under it, and the feedback under whichever is lower.
     _feedback_top = order_feedback.offset_top
+    dice_sidebar = DiceSidebar.new()
+    dice_sidebar.anchor_left = 1.0
+    dice_sidebar.anchor_right = 1.0
+    dice_sidebar.offset_left = order_feedback.offset_left
+    dice_sidebar.offset_right = order_feedback.offset_right
+    dice_sidebar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    add_child(dice_sidebar)
     squad_info_panel.resized.connect(_place_order_feedback)
+    dice_sidebar.resized.connect(_place_order_feedback)
+    # A later attack with fewer dice shrinks the content without resizing the
+    # sidebar (its offsets hold the old height), so follow its minimum size too.
+    dice_sidebar.minimum_size_changed.connect(_place_order_feedback)
+    dice_sidebar.visibility_changed.connect(_place_order_feedback)
     _place_order_feedback()
 
 
+## Stacks the right-hand column: the dice sidebar just below the squad info
+## panel, as tall as its content, then the order feedback below whichever is
+## lower. Runs again whenever either panel's size or content changes.
 func _place_order_feedback() -> void:
-    order_feedback.offset_top = maxf(_feedback_top, squad_info_panel.get_rect().end.y + 8.0)
+    var below_info := squad_info_panel.get_rect().end.y + 8.0
+    var sidebar_height := dice_sidebar.get_combined_minimum_size().y if dice_sidebar.visible else 0.0
+    dice_sidebar.offset_top = below_info
+    dice_sidebar.offset_bottom = below_info + sidebar_height
+    var top := maxf(_feedback_top, below_info)
+    if dice_sidebar.visible:
+        top = maxf(top, dice_sidebar.offset_bottom + 8.0)
+    order_feedback.offset_top = top
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
@@ -196,6 +222,7 @@ func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
     shooting.shot_rejected.connect(_on_shot_rejected)
     shooting.squad_auto_passed.connect(_on_squad_auto_passed)
+    shooting.shot_rolled.connect(dice_sidebar.show_result)
 
 
 ## Feedback for a click on an enemy squad in the Shooting phase.
@@ -604,27 +631,32 @@ func _on_allocation_required(result: CombatResult, _wounds_left: int) -> void:
 static func format_combat_result(result: CombatResult) -> String:
     var melee := result.attack_type == CombatResult.AttackType.MELEE
     # A shot that rolled nothing, or hit nothing, is summarised in a few lines
-    # (see format_shot_without_hits); any other report lists every model.
+    # (see format_shot_without_hits). A shot that hit gives its totals; its
+    # dice and the numbers they needed are in the dice sidebar. An assault,
+    # whose dice are not shown, lists every model.
     if not melee and result.get_hits() == 0:
         return format_shot_without_hits(result)
     var lines := PackedStringArray()
     lines.append("%s %s %s" % [result.attacker_squad.data.display_name, "assaulted" if melee else "shot",
         result.target_squad.data.display_name])
     lines.append(target_line(result))
-    lines.append("%s: %d  Unable: %d" % ["Fought" if melee else "Fired", result.get_eligible_count(),
-        result.get_ineligible_count()])
+    if melee:
+        lines.append("Fought: %d  Unable: %d" % [result.get_eligible_count(), result.get_ineligible_count()])
+    else:
+        lines.append(fired_line(result))
     lines.append("Attacks %d: %d hit, %d miss" % [result.get_total_attacks(), result.get_hits(), result.get_misses()])
     lines.append("Wounds %d: %d saved, %d unsaved" % [result.get_wounds(), result.get_saves(), result.get_unsaved_wounds()])
     if result.get_eligible_count() == 0:
         lines.append("No model could %s" % ("fight" if melee else "fire"))
-    for model in result.model_results:
-        if not model.is_eligible():
-            lines.append("%s: %s" % [model.model_name, eligibility_text(model.eligibility)])
-        elif model.hits == 0:
-            lines.append("%s: %d/%d hit" % [model.model_name, model.hits, model.rolls.size()])
-        else:
-            lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [model.model_name, model.hits,
-                model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
+    if melee:
+        for model in result.model_results:
+            if not model.is_eligible():
+                lines.append("%s: %s" % [model.model_name, eligibility_text(model.eligibility)])
+            elif model.hits == 0:
+                lines.append("%s: %d/%d hit" % [model.model_name, model.hits, model.rolls.size()])
+            else:
+                lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [model.model_name, model.hits,
+                    model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
     lines.append(target_status_text(result))
@@ -649,15 +681,21 @@ static func format_shot_without_hits(result: CombatResult) -> String:
         lines.append("%s shot %s" % [attacker, target])
         lines.append("No hits — %d %s missed" % [shots, "shot" if shots == 1 else "shots"])
         lines.append(target_line(result))
-        var fired := "Fired: %d" % result.get_eligible_count()
-        var unable := result.get_ineligible_count()
-        if unable > 0:
-            var reasons := _ineligibility_counts(result)
-            fired += "  Unable: %d (%s)" % [unable, eligibility_text(reasons[0][0]) if reasons.size() == 1 \
-                else ineligibility_summary(result)]
-        lines.append(fired)
+        lines.append(fired_line(result))
     lines.append(target_status_text(result))
     return "\n".join(lines)
+
+
+## How many models fired, and why any could not: "Fired: 3  Unable: 1 (out of
+## range)", or "Fired: 3" when every model fired.
+static func fired_line(result: CombatResult) -> String:
+    var fired := "Fired: %d" % result.get_eligible_count()
+    var unable := result.get_ineligible_count()
+    if unable > 0:
+        var reasons := _ineligibility_counts(result)
+        fired += "  Unable: %d (%s)" % [unable, eligibility_text(reasons[0][0]) if reasons.size() == 1 \
+            else ineligibility_summary(result)]
+    return fired
 
 
 ## Models that could not attack, counted by reason, most common first:

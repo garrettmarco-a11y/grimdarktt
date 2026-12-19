@@ -27,6 +27,14 @@ class ModelResult:
     var save_target := 0
     var save_rolls: Array[int] = []
     var saves := 0
+    ## Whether each roll above succeeded, recorded as it was judged, one entry
+    ## per roll in the same order: hit_success for `rolls` (ranged attacks
+    ## only; melee leaves it empty), wound_success for `wound_rolls`,
+    ## save_success for `save_rolls`. For presentation; the counts above stay
+    ## the authoritative totals.
+    var hit_success: Array[bool] = []
+    var wound_success: Array[bool] = []
+    var save_success: Array[bool] = []
 
     func is_eligible() -> bool:
         return eligibility == CombatResult.Eligibility.ELIGIBLE
