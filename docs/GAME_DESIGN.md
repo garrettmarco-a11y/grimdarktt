@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.24 |
+| **Version** | 0.25 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 19, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1178,7 +1178,9 @@ rules outcomes.
   both colours), independently of the score.
 - **Other panels:** the squad info panel, order-feedback text, the wound-allocation
   panel (shown only when the defender has a real choice; it disables the buttons
-  of models the next wound may not go to) and the
+  of models the next wound may not go to; hovering a model's button rings that
+  model on the battlefield in cyan until the pointer leaves the button or the
+  options change, without affecting the choice) and the
   Assault target-declaration panel.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand;
@@ -1431,3 +1433,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.22 | December 18, 2026 | Movement congestion (voluntary moves only): followers are matched to the formation's slots by least total squared distance (a squad in formation keeps its own slots); a blocked model may take a few fixed detour steps that bring it closer to its slot, the leader only round its own squad-mates; a model blocked only by moving squad-mates waits instead of stopping; slides and detour steps no longer snap onto the target. Cohesion, allowances, terrain costs, Shaken limits, formation dimensions and charge, fall-back and consolidation movement are unchanged. Causes and remaining limitations recorded in section 5. |
 | 0.23 | December 18, 2026 | Slides never snap onto the target in any movement procedure: a fall-back follower whose target lay just inside contact with a base could be snapped into it (overlap up to about 0.002) and now stops in contact. Charge and consolidation movement are unchanged (the snap could not occur there). |
 | 0.24 | December 19, 2026 | Shot report: a shot that hits nothing is summarised instead of listed model by model. It reads "No shots fired" with the reasons counted, or "No hits" with the number of shots that missed. A shot with any hit is reported as before. No rules or data change. |
+| 0.25 | December 19, 2026 | Interface only: hovering a model's button in the wound-allocation panel rings that model on the battlefield in cyan. The ring clears when the pointer leaves, the options change or the allocation ends. It sits apart from the selection, activation and morale markers and changes none of them. Allocation is unchanged. |

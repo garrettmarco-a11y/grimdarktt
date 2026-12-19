@@ -5,11 +5,21 @@ class_name AllocationPanel
 ## (once a model is wounded in a resolution, it takes the rest until destroyed). Shown only while wounds await allocation, from shooting
 ## or assault. It sends each choice to the CasualtyAllocator and never changes
 ## game state itself.
+##
+## Hovering a model's button reports that model (model_hovered), so the
+## battlefield can ring it; leaving the button, or any change to the options
+## (an allocation made, the allocation finished), reports none.
+
+## The model whose option the pointer is over: `squad` and its `model_id`, or
+## null and -1 for none.
+signal model_hovered(squad: SquadState, model_id: int)
 
 @onready var title_label: Label = %TitleLabel
 @onready var model_buttons: VBoxContainer = %ModelButtons
 
 var _allocator: CasualtyAllocator
+## The model_id of the option under the pointer, or -1.
+var hovered_model_id := -1
 
 
 func bind(allocator: CasualtyAllocator) -> void:
@@ -22,6 +32,8 @@ func bind(allocator: CasualtyAllocator) -> void:
 
 
 func refresh() -> void:
+    # The options are rebuilt (or removed), so no old option stays hovered.
+    _set_hovered(null, -1)
     for child in model_buttons.get_children():
         model_buttons.remove_child(child)
         child.queue_free()
@@ -42,7 +54,21 @@ func refresh() -> void:
         button.set_meta("model_id", model.model_id)
         button.disabled = not _allocator.can_allocate(model.model_id)
         button.pressed.connect(_allocator.allocate_wound.bind(model.model_id))
+        button.mouse_entered.connect(_set_hovered.bind(target, model.model_id))
+        button.mouse_exited.connect(_on_option_exited.bind(model.model_id))
         model_buttons.add_child(button)
+
+
+func _on_option_exited(model_id: int) -> void:
+    if hovered_model_id == model_id:
+        _set_hovered(null, -1)
+
+
+func _set_hovered(squad: SquadState, model_id: int) -> void:
+    if model_id == hovered_model_id:
+        return
+    hovered_model_id = model_id
+    model_hovered.emit(squad, model_id)
 
 
 ## The button for model `model_id`, or null.

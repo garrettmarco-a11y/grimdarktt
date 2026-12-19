@@ -79,6 +79,14 @@ func get_token(squad_id: StringName) -> SquadToken:
     return _tokens.get(squad_id)
 
 
+## Rings model `model_id` of `squad` as the one a wound-allocation option points
+## at, clearing that ring from every other token; a null squad or a model_id of
+## -1 clears it everywhere. Display only.
+func highlight_model(squad: SquadState, model_id: int) -> void:
+    for token in get_tokens():
+        token.hovered_model_id = model_id if squad != null and token.state == squad else -1
+
+
 ## The topmost token under `local_point` (this layer's local pixels), or null.
 func token_at(local_point: Vector2) -> SquadToken:
     var tokens := get_tokens()

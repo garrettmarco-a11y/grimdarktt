@@ -175,6 +175,7 @@ func _ready() -> void:
     hud.bind_shooting(shooting)
     hud.bind_shooting_input(shooting_input)
     hud.bind_casualties(casualties)
+    hud.allocation_panel.model_hovered.connect(squad_layer.highlight_model)
     hud.bind_morale(morale)
     hud.bind_charge(charge)
     hud.bind_charge_input(charge_input)
