@@ -586,12 +586,15 @@ func _on_allocation_required(result: CombatResult, _wounds_left: int) -> void:
 
 
 static func format_combat_result(result: CombatResult) -> String:
-    var lines := PackedStringArray()
     var melee := result.attack_type == CombatResult.AttackType.MELEE
+    # A shot that rolled nothing, or hit nothing, is summarised in a few lines
+    # (see format_shot_without_hits); any other report lists every model.
+    if not melee and result.get_hits() == 0:
+        return format_shot_without_hits(result)
+    var lines := PackedStringArray()
     lines.append("%s %s %s" % [result.attacker_squad.data.display_name, "assaulted" if melee else "shot",
         result.target_squad.data.display_name])
-    lines.append("Target: %s cover, armour %s; hits on %d+" % [TerrainPiece.cover_name(result.target_cover),
-        "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target])
+    lines.append(target_line(result))
     lines.append("%s: %d  Unable: %d" % ["Fought" if melee else "Fired", result.get_eligible_count(),
         result.get_ineligible_count()])
     lines.append("Attacks %d: %d hit, %d miss" % [result.get_total_attacks(), result.get_hits(), result.get_misses()])
@@ -608,14 +611,77 @@ static func format_combat_result(result: CombatResult) -> String:
                 model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
+    lines.append(target_status_text(result))
+    return "\n".join(lines)
+
+
+## A shot that hit nothing, read from its resolved model results: either no
+## model fired, and why (e.g. "No shots fired — 3 out of range, 1 no line of
+## sight"), or the shots it rolled all missed ("No hits — 5 shots missed"),
+## with the models that could not fire summarised by reason. No wounds,
+## saves or casualties can follow, so none are listed.
+static func format_shot_without_hits(result: CombatResult) -> String:
+    var lines := PackedStringArray()
+    var attacker := result.attacker_squad.data.display_name
+    var target := result.target_squad.data.display_name
+    var shots := result.get_total_attacks()
+    if shots == 0:
+        lines.append("%s targeted %s" % [attacker, target])
+        var reasons := ineligibility_summary(result)
+        lines.append("No shots fired — %s" % (reasons if not reasons.is_empty() else "no model could fire"))
+    else:
+        lines.append("%s shot %s" % [attacker, target])
+        lines.append("No hits — %d %s missed" % [shots, "shot" if shots == 1 else "shots"])
+        lines.append(target_line(result))
+        var fired := "Fired: %d" % result.get_eligible_count()
+        var unable := result.get_ineligible_count()
+        if unable > 0:
+            var reasons := _ineligibility_counts(result)
+            fired += "  Unable: %d (%s)" % [unable, eligibility_text(reasons[0][0]) if reasons.size() == 1 \
+                else ineligibility_summary(result)]
+        lines.append(fired)
+    lines.append(target_status_text(result))
+    return "\n".join(lines)
+
+
+## Models that could not attack, counted by reason, most common first:
+## "3 out of range, 1 no line of sight".
+static func ineligibility_summary(result: CombatResult) -> String:
+    var parts := PackedStringArray()
+    for entry in _ineligibility_counts(result):
+        parts.append("%d %s" % [entry[1], eligibility_text(entry[0])])
+    return ", ".join(parts)
+
+
+## [eligibility, count] for each reason models could not attack, most common
+## first (ties in the order CombatResult.Eligibility lists them).
+static func _ineligibility_counts(result: CombatResult) -> Array:
+    var counts := {}
+    for model in result.model_results:
+        if not model.is_eligible():
+            counts[model.eligibility] = counts.get(model.eligibility, 0) + 1
+    var entries := []
+    for reason in CombatResult.Eligibility.values():
+        if counts.has(reason):
+            entries.append([reason, counts[reason]])
+    entries.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1] or (a[1] == b[1] and a[0] < b[0]))
+    return entries
+
+
+## The target's cover and armour, and what the attackers need to hit it.
+static func target_line(result: CombatResult) -> String:
+    return "Target: %s cover, armour %s; hits on %d+" % [TerrainPiece.cover_name(result.target_cover),
+        "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target]
+
+
+## The target's state after the attack: destroyed, awaiting allocation, or its models left.
+static func target_status_text(result: CombatResult) -> String:
     var target := result.target_squad.data.display_name
     if result.target_destroyed:
-        lines.append("%s destroyed" % target)
-    elif result.get_unsaved_wounds() > result.allocations.size():
-        lines.append("%s: allocating wounds" % target)
-    else:
-        lines.append("%s: %d models left" % [target, result.models_remaining])
-    return "\n".join(lines)
+        return "%s destroyed" % target
+    if result.get_unsaved_wounds() > result.allocations.size():
+        return "%s: allocating wounds" % target
+    return "%s: %d models left" % [target, result.models_remaining]
 
 
 static func format_morale_result(result: MoraleResult) -> String:
