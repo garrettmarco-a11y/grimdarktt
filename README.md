@@ -14,10 +14,11 @@ have:
 - two identical fixed forces of three squads (Line, Assault and Support);
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
-- objective scoring over five rounds, and a New match button once a game ends.
+- objective scoring over five rounds, with Rematch and Choose scenario buttons
+  once a game ends.
 
-The profiles are not yet balance-tested. Army construction, a scenario
-selection menu, AI and network play are not built.
+The game opens on a scenario-selection screen. The profiles are not yet
+balance-tested. Army construction, AI and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in
 the [Game Design Document](docs/GAME_DESIGN.md).
@@ -35,16 +36,14 @@ developed and tested with Godot 4.7.2.
 
 1. Open Godot 4.7.2 and choose **Import**, then select this repository's
    `project.godot`.
-2. Run the project (**Run Project**, F5). The main scene is
-   `scenes/core/Main.tscn`, which plays the fixed scenario.
-3. To play Offset Front instead, open `scenes/core/OffsetFront.tscn` and use
-   **Run Current Scene** (F6). From the command line:
+2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
+   scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
+3. Click **Fixed Scenario** or **Offset Front**, then **Start Match**.
 
-```bash
-godot --path . res://scenes/core/OffsetFront.tscn
-```
-
-**New match** always starts a fresh match of the scenario being played.
+After a game ends, **Rematch** starts a fresh match of the same scenario, and
+**Choose scenario** returns to the selection screen. For development,
+`scenes/core/Main.tscn` (fixed scenario) and `scenes/core/OffsetFront.tscn`
+still open a match directly with **Run Current Scene** (F6).
 
 A match starts with deployment:
 

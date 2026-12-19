@@ -144,6 +144,7 @@ squad_id = &"p2_support_squad"
 [resource]
 script = ExtResource("1_scenario")
 scenario_name = "Fixed Scenario"
+description = "A comparatively symmetrical battlefield: terrain broadly mirrored between the two sides, with three objectives across the centre and south."
 board_size = Vector2(48, 32)
 round_limit = 5
 terrain_setups = Array[ExtResource("2_terrain_setup")]([SubResource("Terrain_0"), SubResource("Terrain_1"), SubResource("Terrain_2"), SubResource("Terrain_3"), SubResource("Terrain_4"), SubResource("Terrain_5"), SubResource("Terrain_6"), SubResource("Terrain_7"), SubResource("Terrain_8"), SubResource("Terrain_9"), SubResource("Terrain_10"), SubResource("Terrain_11")])

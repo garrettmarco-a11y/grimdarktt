@@ -43,15 +43,17 @@ unless they distorted a match.
 ## 3. Setup
 
 - **Software:** Godot 4.7.2, opened on this repository, on the agreed commit.
-- **Fixed Scenario:** run the project (F5), which opens `scenes/core/Main.tscn`.
-- **Offset Front:** open `scenes/core/OffsetFront.tscn` and use **Run Current
-  Scene** (F6). From the command line:
-  `godot --path . res://scenes/core/OffsetFront.tscn`.
+- **Choosing the scenario:** run the project (F5, or `godot --path .`). It opens
+  the scenario-selection screen. Click **Fixed Scenario** or **Offset Front**,
+  then **Start Match**.
 - **Players:** two players share one screen (hot-seat).
 - **Recorder (recommended):** a third person takes notes so the players can
   concentrate. If there is no recorder, the players fill in the record
   together straight after the match.
-- **New match:** the **New match** button starts the same scenario again.
+- **After a match:** **Rematch** starts the same scenario again from
+  deployment. **Choose scenario** returns to the selection screen, where
+  either scenario can be chosen for the next match. Both appear only once the
+  game is over.
 
 ### What the game shows, and what must be noted by hand
 
