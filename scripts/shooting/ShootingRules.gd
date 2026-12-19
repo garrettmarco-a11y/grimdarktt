@@ -202,7 +202,9 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         if model_result.is_eligible():
             model_result.rolls = roll_attacks(weapon.attacks, dice)
             for roll in model_result.rolls:
-                if is_hit(roll, quality):
+                var hit := is_hit(roll, quality)
+                model_result.hit_success.append(hit)
+                if hit:
                     model_result.hits += 1
         result.model_results.append(model_result)
     return result

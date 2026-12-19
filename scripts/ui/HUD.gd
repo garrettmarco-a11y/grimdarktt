@@ -35,18 +35,37 @@ var _scoring_feedback := ""
 var _feedback_before_scoring := ""
 ## Where the order feedback starts when the squad info panel above it is short.
 var _feedback_top := 0.0
+## The dice of the last ranged attack, between the squad info panel and the
+## order feedback in the right-hand column (shown from the first shot on).
+var dice_sidebar: DiceSidebar
 
 
 func _ready() -> void:
     # The info panel wraps its lines to stay in its column beside the board, so
     # it grows downwards; the feedback below it starts under it.
+    # The dice sidebar sits under it, and the feedback under whichever is lower.
     _feedback_top = order_feedback.offset_top
+    dice_sidebar = DiceSidebar.new()
+    dice_sidebar.anchor_left = 1.0
+    dice_sidebar.anchor_right = 1.0
+    dice_sidebar.offset_left = order_feedback.offset_left
+    dice_sidebar.offset_right = order_feedback.offset_right
+    dice_sidebar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+    add_child(dice_sidebar)
     squad_info_panel.resized.connect(_place_order_feedback)
+    dice_sidebar.resized.connect(_place_order_feedback)
+    dice_sidebar.visibility_changed.connect(_place_order_feedback)
     _place_order_feedback()
 
 
 func _place_order_feedback() -> void:
-    order_feedback.offset_top = maxf(_feedback_top, squad_info_panel.get_rect().end.y + 8.0)
+    var below_info := squad_info_panel.get_rect().end.y + 8.0
+    dice_sidebar.offset_top = below_info
+    dice_sidebar.offset_bottom = below_info
+    var top := maxf(_feedback_top, below_info)
+    if dice_sidebar.visible:
+        top = maxf(top, below_info + dice_sidebar.get_combined_minimum_size().y + 8.0)
+    order_feedback.offset_top = top
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
@@ -196,6 +215,7 @@ func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
     shooting.shot_rejected.connect(_on_shot_rejected)
     shooting.squad_auto_passed.connect(_on_squad_auto_passed)
+    shooting.shot_rolled.connect(dice_sidebar.show_result)
 
 
 ## Feedback for a click on an enemy squad in the Shooting phase.

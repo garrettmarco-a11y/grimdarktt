@@ -1605,7 +1605,8 @@ func _mirrored(p: Vector2, mirror: Vector2i) -> Vector2:
 ## the dice. Returns [order result, the CombatResult the HUD would report (the
 ## allocation request if wounds are pending, else the resolved shot), its
 ## report text].
-func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_pieces := []) -> Array:
+func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_pieces := [],
+        sidebar: DiceSidebar = null) -> Array:
     var battle := BattleState.new()
     var firing := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), models)
     battle.add_squad(firing)
@@ -1621,16 +1622,19 @@ func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_
     _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
     activation.activate(firing)
     shooting.dice = ScriptedDice.new(rolls)
+    if sidebar:
+        shooting.shot_rolled.connect(sidebar.show_result)
     var reported := []
     shooting.allocation_required.connect(func(r: CombatResult, _left: int) -> void: reported.append(r))
     shooting.shot_resolved.connect(func(r: CombatResult) -> void: reported.append(r))
     var order := shooting.order_shot(firing, target)
     var result: CombatResult = reported[0] if not reported.is_empty() else null
     var text := HUD.format_combat_result(result) if result else ""
+    var unused: int = shooting.dice.rolls.size()
     tm.free()
     activation.free()
     shooting.free()
-    return [order, result, text]
+    return [order, result, text, unused]
 
 
 ## Checks that `result` judged its models with exactly `eligibility` (one entry
@@ -1735,6 +1739,222 @@ func test_feedback_when_a_shot_hits_is_unchanged() -> void:
         "Fired: 1  Unable: 1", "Attacks 2: 1 hit, 1 miss", "Wounds 1: 0 saved, 1 unsaved",
         "Rifle: 1/2 hit, 1 wnd (2+), 0 saved (no save)", "Pistol: out of range", "Casualties: Mark",
         "p2_t destroyed"]), "a hit keeps the full per-model report")
+
+
+## The dice the sidebar shows once settled, per stage: [faces, success flags].
+func _sidebar_dice(sidebar: DiceSidebar) -> Array:
+    sidebar.settle()
+    var shown := []
+    for i in 3:
+        var row := sidebar.get_row(i)
+        shown.append([row.drawn_faces().duplicate(), row.success.duplicate()])
+    return shown
+
+
+## Every roll `result` recorded, per stage, as [faces, success flags], model
+## by model in order: what the sidebar must show.
+func _recorded_dice(result: CombatResult) -> Array:
+    var recorded := [[[], []], [[], []], [[], []]]
+    for model in result.model_results:
+        recorded[0][0].append_array(model.rolls)
+        recorded[0][1].append_array(model.hit_success)
+        recorded[1][0].append_array(model.wound_rolls)
+        recorded[1][1].append_array(model.wound_success)
+        recorded[2][0].append_array(model.save_rolls)
+        recorded[2][1].append_array(model.save_success)
+    return recorded
+
+
+func _sidebar_headers(sidebar: DiceSidebar) -> Array:
+    sidebar.settle()
+    return [sidebar.get_header(0).text, sidebar.get_header(1).text, sidebar.get_header(2).text]
+
+
+## The sidebar shows exactly the dice the shot rolled, each with the outcome
+## resolution recorded for it, and the stages roll in order (Hits, then
+## Wounds, then Saves) before settling; no game die is used for the display.
+func test_dice_sidebar_shows_the_recorded_dice() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0),
+        [["A", null, Vector2.ZERO], ["B", null, Vector2(0.0, 1.0)], ["C", null, Vector2(0.0, 2.0)]])
+    target.data.profile.armor_save = 4
+    var sidebar := DiceSidebar.new()
+    root.add_child(sidebar)
+    var exhausted := ScriptedDice.exhausted_count
+    # Quality 4. Hits: Rifle 6, 2, 4 (two hits); Carbine 5, 1 (one hit). The pistol
+    # cannot reach. Wounds (2+): Rifle 3, 1 (one); its save (4+) 5 holds.
+    # Carbine wound 6; its save 2 fails: one unsaved wound, the defender's choice.
+    var rolls: Array[int] = [6, 2, 4, 5, 1, 3, 1, 5, 6, 2]
+    var report := _shot_report([["Rifle", _make_weapon(24.0, 3), Vector2.ZERO],
+        ["Carbine", _make_weapon(24.0, 2), Vector2(0.0, 1.0)],
+        ["Pistol", _make_weapon(3.0, 1), Vector2(-1.0, 0.0)]], target, rolls, [], sidebar)
+    var result: CombatResult = report[1]
+    _check(result != null and sidebar.result == result, "the sidebar shows the shot")
+    _check(sidebar.visible, "shown once a ranged attack is rolled")
+    _check_eq([report[3], ScriptedDice.exhausted_count], [0, exhausted], "exactly the ten scripted dice were used")
+    # Animation: the Hits dice roll first, then Wounds, then Saves; each settles on its actual faces.
+    _check_eq(sidebar.get_row(0).show, DiceRow.Show.ROLLING, "the Hits dice roll first")
+    _check_eq([sidebar.get_row(1).show, sidebar.get_row(2).show], [DiceRow.Show.WAITING, DiceRow.Show.WAITING],
+        "Wounds and Saves wait")
+    _check_eq(sidebar.get_header(0).text, "Hits", "no tally until the dice settle")
+    _check(not sidebar.is_settled(), "still rolling")
+    sidebar.advance(DiceSidebar.ROLL_TIME)
+    _check_eq(sidebar.get_row(0).drawn_faces(), [6, 2, 4, 5, 1], "the Hits dice settle on their rolls")
+    _check_eq(sidebar.get_header(0).text, "Hits  3 of 5  (4+)", "with their tally")
+    sidebar.advance(DiceSidebar.STAGE_GAP - DiceSidebar.ROLL_TIME)
+    _check_eq([sidebar.get_row(0).show, sidebar.get_row(1).show, sidebar.get_row(2).show],
+        [DiceRow.Show.SETTLED, DiceRow.Show.ROLLING, DiceRow.Show.WAITING], "the Hits stay while the Wounds roll")
+    sidebar.advance(DiceSidebar.STAGE_GAP)
+    _check_eq(sidebar.get_row(2).show, DiceRow.Show.ROLLING, "then the Saves roll")
+    sidebar.advance(DiceSidebar.ROLL_TIME)
+    _check(sidebar.is_settled(), "and everything settles")
+    _check_eq(_sidebar_dice(sidebar), [[[6, 2, 4, 5, 1], [true, false, true, true, false]],
+        [[3, 1, 6], [true, false, true]], [[5, 2], [true, false]]], "each stage's faces and outcomes")
+    if result:
+        _check_eq(_sidebar_dice(sidebar), _recorded_dice(result), "exactly the rolls and outcomes the result recorded")
+        _check_eq([result.get_hits(), result.get_wounds(), result.get_saves()], [3, 2, 1],
+            "the recorded totals agree")
+    _check_eq(_sidebar_headers(sidebar), ["Hits  3 of 5  (4+)", "Wounds  2 of 3", "Saves  1 of 2 saved"], "stage tallies")
+    _check_eq(sidebar.get_title().text, "p1_s shot p2_t", "titled with both squads")
+    _check_eq(report[0], ShootingRules.OrderResult.OK, "the shot itself resolved as usual")
+    sidebar.queue_free()
+
+
+## Stages without dice say why, and no dice are invented for them.
+func test_dice_sidebar_empty_stages() -> void:
+    var sidebar := DiceSidebar.new()
+    root.add_child(sidebar)
+    var mark := func(armour: int) -> SquadState:
+        var squad := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
+        squad.data.profile.armor_save = armour
+        return squad
+    # Every attack misses.
+    var report := _shot_report([["Rifle", _make_weapon(24.0, 3), Vector2.ZERO]], mark.call(4), [1, 2, 3] as Array[int], [], sidebar)
+    _check_eq(_sidebar_dice(sidebar), [[[1, 2, 3], [false, false, false]], [[], []], [[], []]],
+        "no hits: the attack dice and nothing else")
+    _check_eq(_sidebar_headers(sidebar), ["Hits  0 of 3  (4+)", "Wounds: no rolls (no hits)", "Saves: no rolls (no wounds)"],
+        "no hits: the empty stages say why")
+    _check_eq(report[3], 0, "no hits: no dice left over")
+    # A hit that fails to wound.
+    report = _shot_report([["Rifle", _make_weapon(24.0, 1), Vector2.ZERO]], mark.call(4), [5, 1] as Array[int], [], sidebar)
+    _check_eq(_sidebar_dice(sidebar), [[[5], [true]], [[1], [false]], [[], []]], "a hit, no wound: an empty save stage")
+    _check_eq(_sidebar_headers(sidebar)[2], "Saves: no rolls (no wounds)", "no wounds: no saves")
+    # A wound with no save possible (no armour, no cover).
+    report = _shot_report([["Rifle", _make_weapon(24.0, 1), Vector2.ZERO]], mark.call(0), [5, 4] as Array[int], [], sidebar)
+    _check_eq(_sidebar_dice(sidebar), [[[5], [true]], [[4], [true]], [[], []]], "an unsavable wound rolls no save")
+    _check_eq(_sidebar_headers(sidebar)[2], "Saves: none possible, 1 unsaved", "said so")
+    _check_eq(report[3], 0, "unsavable: no dice left over")
+    # No model can fire: the shot still resolves (and spends the activation) with no dice.
+    report = _shot_report([["Pistol", _make_weapon(3.0, 1), Vector2.ZERO]], mark.call(4), [] as Array[int], [], sidebar)
+    _check_eq(_sidebar_dice(sidebar), [[[], []], [[], []], [[], []]], "nothing fired: no dice at all")
+    _check_eq(_sidebar_headers(sidebar), ["Hits: no attack dice (no model could fire)", "Wounds: no rolls (no hits)",
+        "Saves: no rolls (no wounds)"], "nothing fired: each stage says why")
+    sidebar.queue_free()
+
+
+## In the main scene: the sidebar sits in the right-hand column clear of the
+## board, the squad info and the allocation panel; it shows a real shot's
+## saves while the defender is still allocating, keeps them after, and the
+## next ranged attack replaces them.
+func test_dice_sidebar_in_main_scene() -> void:
+    # The 1280 x 720 design size, where the right-hand column is tightest.
+    var window_size := root.size
+    root.size = Vector2i(1280, 720)
+    var main: Node = await _load_main()
+    await process_frame
+    var layer: SquadLayer = main.get_node("GameBoard/Squads")
+    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
+    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
+    var sidebar: DiceSidebar = main.hud.dice_sidebar
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    raider.board_position = Vector2(26.0, 16.0)
+    layer.get_token(&"p2_raider_squad").snap_to_target()
+    var at := func(squad: SquadState) -> Vector2:
+        return main.game_board.get_global_transform_with_canvas() * main.game_board.units_to_pixels(squad.board_position)
+    var exhausted := ScriptedDice.exhausted_count
+    _check(not sidebar.visible, "hidden before any ranged attack")
+    var rolled := []
+    main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: rolled.append(r))
+    # Line Squad: every die misses (rifles 1, 1; heavy gun 2, 3, 1; pistol 1).
+    main.shooting.dice = ScriptedDice.new([1, 1, 2, 3, 1, 1])
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _click(at.call(line))
+    panel.action_button.pressed.emit()
+    _right_click(at.call(raider))
+    _check_eq(rolled.size(), 1, "Line Squad shot")
+    _check(rolled.size() == 1 and sidebar.result == rolled[0], "the sidebar shows it")
+    _check_eq(main.shooting.dice.rolls.size(), 0, "every scripted die used, none extra")
+    var first_dice := _sidebar_dice(sidebar)
+    _check_eq(first_dice.slice(1), [[[], []], [[], []]], "no hits: no wound or save dice")
+    # Raiders (hit on 5+): Boss's pistol 6; carbines 6, 2 and 6, 6. Wounds (S3 v T3, 4+)
+    # and saves (4+) model by model: Boss wound 4, save 2 fails; first carbine wound
+    # 1; second carbine wounds 5, 3, save 4 holds. One unsaved wound to allocate.
+    main.shooting.dice = ScriptedDice.new([6, 6, 2, 6, 6, 4, 2, 1, 5, 3, 4])
+    _click(at.call(raider))
+    panel.action_button.pressed.emit()
+    _right_click(at.call(line))
+    _check_eq(rolled.size(), 2, "the Raiders shot")
+    _check_eq(main.shooting.dice.rolls.size(), 0, "every scripted die used, none extra")
+    var shot: CombatResult = rolled.back()
+    _check(sidebar.result == shot, "the new ranged attack replaced the first")
+    _check(allocation.visible and main.casualties.is_pending(), "the defender is still to allocate")
+    # Real time: the animation settles by itself within a second without any input.
+    var frames := 0
+    while not sidebar.is_settled() and frames < 240:
+        await process_frame
+        frames += 1
+    _check(sidebar.is_settled(), "settled on its own (%d frames)" % frames)
+    _check_eq(_sidebar_dice(sidebar), _recorded_dice(shot), "the Raiders' recorded dice, saves included, before allocation")
+    _check_eq(_sidebar_dice(sidebar)[2], [[2, 4], [false, true]], "the saves: one failed, one held")
+    _check_eq(_sidebar_headers(sidebar), ["Hits  4 of 5  (5+)", "Wounds  2 of 4", "Saves  1 of 2 saved"], "tallies")
+    await process_frame
+    var side_rect := sidebar.get_global_rect()
+    var board_rect: Rect2 = main.game_board.get_global_transform_with_canvas() * main.game_board.get_board_rect()
+    _check(side_rect.position.x >= 1120.0 and side_rect.end.x <= 1280.0, "in the right-hand column: %s" % side_rect)
+    _check(side_rect.end.y <= 720.0, "on screen: %s" % side_rect)
+    _check(not side_rect.intersects(main.hud.squad_info_panel.get_global_rect()), "clear of the squad info")
+    _check(not side_rect.intersects(allocation.get_global_rect()), "clear of the allocation panel")
+    _check(main.hud.order_feedback.get_global_rect().position.y >= side_rect.end.y, "the order feedback below it")
+    _check(not side_rect.intersects(board_rect), "clear of the board: %s" % board_rect)
+    _check_eq(sidebar.mouse_filter, Control.MOUSE_FILTER_IGNORE, "never takes the pointer")
+    # Allocating changes nothing in the sidebar.
+    allocation.get_button(line.get_living_models()[1].model_id).pressed.emit()
+    _check(not main.casualties.is_pending(), "allocated")
+    _check(sidebar.result == shot and _sidebar_dice(sidebar) == _recorded_dice(shot), "the sidebar still shows the shot")
+    _check_eq(ScriptedDice.exhausted_count, exhausted, "no scripted die ran out")
+    main.queue_free()
+    root.size = window_size
+    await process_frame
+
+
+## A charge and an Assault, with their own dice and casualty allocation,
+## leave the last ranged attack in the sidebar.
+func test_dice_sidebar_ignores_assault() -> void:
+    var main: Node = await _load_main()
+    var sidebar: DiceSidebar = main.hud.dice_sidebar
+    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
+    var shown: CombatResult = _shot_report([["Rifle", _make_weapon(24.0, 2), Vector2.ZERO]], target, [6, 1, 5] as Array[int])[1]
+    sidebar.show_result(shown)
+    var before := _sidebar_dice(sidebar)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    raider.board_position = Vector2(21.0, 16.0)
+    main.charge.dice = ScriptedDice.new([6])
+    # As test_charge_in_main_scene: the Assault leaves an unsaved wound to allocate.
+    main.engagement.dice = ScriptedDice.new([6, 4, 3, 1, 4, 1, 6, 6, 6, 6, 2, 4, 2, 5, 2])
+    main.morale.dice = ScriptedDice.new([])
+    main.shooting.dice = ScriptedDice.new([])
+    for i in 2:
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    main.activation.activate(line)
+    main._on_squad_right_clicked(raider, raider.board_position)
+    main._on_squad_right_clicked(raider, raider.board_position)
+    _check(main.charge.last_result.succeeded, "the charge went in")
+    _check_eq(main.turn_manager.current_phase, Phase.ASSAULT, "the Assault was fought")
+    _check(main.casualties.is_pending(), "its wounds wait for allocation")
+    _check(sidebar.result == shown and _sidebar_dice(sidebar) == before, "the sidebar still shows the ranged attack")
+    main.queue_free()
+    await process_frame
 
 
 ## The HUD's order feedback shows the summary after a real shot in the main scene.

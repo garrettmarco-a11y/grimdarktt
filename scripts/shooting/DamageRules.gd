@@ -79,14 +79,18 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
         for i in model.hits:
             var roll := dice.roll_d6()
             model.wound_rolls.append(roll)
-            if is_wound(roll, model.wound_target):
+            var wounded := is_wound(roll, model.wound_target)
+            model.wound_success.append(wounded)
+            if wounded:
                 model.wounds += 1
         if not can_be_saved(model.save_target):
             continue
         for i in model.wounds:
             var save := dice.roll_d6()
             model.save_rolls.append(save)
-            if is_saved(save, model.save_target):
+            var saved := is_saved(save, model.save_target)
+            model.save_success.append(saved)
+            if saved:
                 model.saves += 1
 
 
