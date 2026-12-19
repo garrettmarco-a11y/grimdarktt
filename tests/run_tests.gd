@@ -1471,6 +1471,134 @@ func test_shooting_in_main_scene() -> void:
     await process_frame
 
 
+## Board-edge shooting: the information panels beside the battlefield must not
+## cover it or take its clicks. The squad info panel used to widen to fit its
+## longest line ("Models 10/10, 10 W left") and, anchored right, grow left over
+## the board's right edge, where it swallowed right-clicks on squads there.
+func test_info_panel_leaves_board_edge_targets_clickable() -> void:
+    # At the 1280 x 720 design size the board fills the height, so the panel's
+    # top-right corner meets the board's (the headless window is square).
+    var window_size := root.size
+    root.size = Vector2i(1280, 720)
+    await process_frame
+    var main: Node = await _load_main()
+    var layer: SquadLayer = main.get_node("GameBoard/Squads")
+    var board: GameBoard = main.get_node("GameBoard")
+    var activation: ActivationController = main.get_node("ActivationController")
+    var tm: TurnManager = main.get_node("TurnManager")
+    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
+    var info: Control = main.get_node("HUD/SquadInfoPanel")
+    var feedback: Control = main.get_node("HUD/OrderFeedback")
+    _complete_phase(activation, main.battle, tm)
+    _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    _click(layer.get_token(&"p1_line_squad").global_position)
+    panel.action_button.pressed.emit()
+    _check(activation.is_active_squad(line), "Line Squad activated")
+    var board_rect := board.get_global_transform_with_canvas() * board.get_board_rect()
+    # Whichever squad it shows, the panel stays in its column beside the board.
+    for state in main.battle.get_squads():
+        main.selection.select(state)
+        await process_frame
+        _check(not info.get_global_rect().intersects(board_rect),
+            "info panel %s clear of the board %s showing %s" % [info.get_global_rect(), board_rect, state.squad_id])
+        _check(not info.get_global_rect().intersects(feedback.get_global_rect()),
+            "order feedback %s starts below the info panel showing %s" % [feedback.get_global_rect(), state.squad_id])
+    main.selection.select(line)
+    await process_frame
+    # A Raider pressed into the top-right corner, under where the panel spread.
+    var models := raider.get_living_models()
+    raider.place_models({models[0].model_id: Vector2(47.5, 0.5), models[1].model_id: Vector2(47.5, 2.0),
+        models[2].model_id: Vector2(46.0, 0.5)})
+    layer.get_token(&"p2_raider_squad").snap_to_target()
+    await process_frame
+    var clicked := []
+    layer.squad_right_clicked.connect(func(state: SquadState, _point: Vector2): clicked.append(state))
+    for model in models:
+        clicked.clear()
+        var at := board.get_global_transform_with_canvas() * board.units_to_pixels(raider.get_model_position(model))
+        _right_click(at)
+        _check_eq(clicked, [raider], "right-click on the Raider at %s reaches the battlefield" % raider.get_model_position(model))
+    main.queue_free()
+    root.size = window_size
+    await process_frame
+
+
+## Board-edge shooting rules: range (base edge to base edge), line of sight
+## (centre to centre) and terrain judge squads at the board's edges and corners
+## exactly as anywhere else, and the target preview (check_order,
+## target_feedback) agrees with what resolve() then does. Each geometry is
+## checked as given, mirrored left-right, mirrored top-bottom and rotated a half
+## turn, and with shooter and target swapped.
+func test_shooting_at_board_edges_and_corners() -> void:
+    var can := ShootingRules.ShotOutlook.CAN_FIRE
+    var out := ShootingRules.ShotOutlook.OUT_OF_RANGE
+    var cannot := ShootingRules.ShotOutlook.CANNOT_FIRE
+    # [case, shooter centre, target centre, weapon range, LOS blocker rect or null, expected].
+    # Bases have radius 0.5, so base-edge distance is centre distance - 1.
+    var cases := [
+        ["target in a corner, in range", Vector2(10, 8), Vector2(0.5, 0.5), 12.0, null, can],
+        ["target in a corner, out of range", Vector2(10, 8), Vector2(0.5, 0.5), 11.0, null, out],
+        ["target on an edge, in range", Vector2(24, 10), Vector2(24, 0.5), 9.0, null, can],
+        ["target on an edge, out of range", Vector2(24, 10), Vector2(24, 0.5), 8.0, null, out],
+        ["shooter on an edge, at exactly its range", Vector2(0.5, 16), Vector2(20.5, 16), 19.0, null, can],
+        ["shooter on an edge, just short", Vector2(0.5, 16), Vector2(20.5, 16), 18.99, null, out],
+        ["both on the same edge, open", Vector2(4, 0.5), Vector2(24, 0.5), 24.0, null, can],
+        ["both on the same edge, ruin between", Vector2(4, 0.5), Vector2(24, 0.5), 24.0, Rect2(13, 0, 2, 3), cannot],
+        ["both on the same edge, ruin beside the line", Vector2(4, 0.5), Vector2(24, 0.5), 24.0, Rect2(13, 1.2, 2, 3), can],
+        ["opposite edges, in range", Vector2(24, 0.5), Vector2(24, 31.5), 30.0, null, can],
+        ["opposite edges, out of range", Vector2(24, 0.5), Vector2(24, 31.5), 24.0, null, out],
+        ["opposite corners, in range", Vector2(0.5, 0.5), Vector2(47.5, 31.5), 60.0, null, can],
+        ["opposite corners, ruin at the centre", Vector2(0.5, 0.5), Vector2(47.5, 31.5), 60.0, Rect2(22, 14, 4, 4), cannot],
+    ]
+    var feedback_for := {can: ShootingController.TargetFeedback.IN_RANGE,
+        out: ShootingController.TargetFeedback.OUT_OF_RANGE, cannot: ShootingController.TargetFeedback.NONE}
+    var eligibility_for := {can: CombatResult.Eligibility.ELIGIBLE,
+        out: CombatResult.Eligibility.OUT_OF_RANGE, cannot: CombatResult.Eligibility.NO_LINE_OF_SIGHT}
+    for c in cases:
+        for mirror in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+            for swapped in [false, true]:
+                var a: Vector2 = _mirrored(c[1], mirror)
+                var b: Vector2 = _mirrored(c[2], mirror)
+                if swapped:
+                    var t := a
+                    a = b
+                    b = t
+                var label := "%s (mirror %s%s)" % [c[0], mirror, ", swapped" if swapped else ""]
+                var gun := _make_weapon(c[3], 2)
+                var firing := _make_shooter(&"p1_edge", P1, a, [["Gunner", gun, Vector2.ZERO]])
+                var target := _make_shooter(&"p2_edge", P2, b, [["Mark", _make_weapon(c[3], 2), Vector2.ZERO]])
+                var f := _battle_fixture([firing, target])
+                var pieces := []
+                if c[4] != null:
+                    var r: Rect2 = c[4]
+                    var p := _mirrored(r.position, mirror)
+                    var q := _mirrored(r.end, mirror)
+                    var poly := _rect_poly(minf(p.x, q.x), minf(p.y, q.y), maxf(p.x, q.x), maxf(p.y, q.y))
+                    pieces.append(_piece(poly, poly))
+                f.shooting.set_terrain(_terrain(pieces))
+                var expected: ShootingRules.ShotOutlook = c[5]
+                var los: LineOfSight = f.shooting.line_of_sight
+                _check_eq(ShootingRules.shot_outlook(firing, target, los), expected, "%s: outlook" % label)
+                _check_eq(f.shooting.target_feedback(firing, target), feedback_for[expected], "%s: indicator" % label)
+                _check_eq(f.shooting.check_order(firing, target),
+                    ShootingRules.OrderResult.NO_VISIBLE_TARGET if expected == cannot else ShootingRules.OrderResult.OK,
+                    "%s: order check" % label)
+                _check_eq(target in f.shooting.valid_targets(firing), expected != cannot, "%s: offered as a target" % label)
+                var result := ShootingRules.resolve(firing, target, los, DiceRoller.new(1), f.shooting.terrain)
+                _check_eq(result.model_results.size(), 1, "%s: one model judged" % label)
+                if result.model_results.size() == 1:
+                    _check_eq(result.model_results[0].eligibility, eligibility_for[expected], "%s: resolution agrees" % label)
+                    _check_eq(result.model_results[0].rolls.size(), 2 if expected == can else 0, "%s: dice rolled only if it fires" % label)
+                _free_battle_fixture(f)
+
+
+## `p` reflected across the 48 x 32 board's vertical (mirror.x) and horizontal (mirror.y) centre lines.
+func _mirrored(p: Vector2, mirror: Vector2i) -> Vector2:
+    return Vector2(48.0 - p.x if mirror.x else p.x, 32.0 - p.y if mirror.y else p.y)
+
+
 func test_wound_target_table() -> void:
     _check_eq(DamageRules.wound_target(6, 3), 2, "S double T: 2+")
     _check_eq(DamageRules.wound_target(8, 3), 2, "S more than double T: 2+")

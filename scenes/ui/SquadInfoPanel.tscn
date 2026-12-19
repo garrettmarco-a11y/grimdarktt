@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/SquadInfoPanel.gd" id="1_panel"]
 
 [node name="SquadInfoPanel" type="PanelContainer"]
+mouse_filter = 2
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
@@ -14,6 +15,7 @@ grow_horizontal = 0
 script = ExtResource("1_panel")
 
 [node name="Margin" type="MarginContainer" parent="."]
+mouse_filter = 2
 layout_mode = 2
 theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 6
@@ -21,6 +23,7 @@ theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 6
 
 [node name="Rows" type="VBoxContainer" parent="Margin"]
+mouse_filter = 2
 layout_mode = 2
 
 [node name="NameLabel" type="Label" parent="Margin/Rows"]
@@ -34,8 +37,10 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = "-"
+autowrap_mode = 3
 
 [node name="StatsGrid" type="GridContainer" parent="Margin/Rows"]
+mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 columns = 6
@@ -129,6 +134,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = "-"
+autowrap_mode = 3
 
 [node name="StatusLabel" type="Label" parent="Margin/Rows"]
 unique_name_in_owner = true
@@ -148,9 +154,11 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = "-"
+autowrap_mode = 3
 
 [node name="MovementLabel" type="Label" parent="Margin/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 text = "-"
+autowrap_mode = 3

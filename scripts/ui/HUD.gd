@@ -28,6 +28,20 @@ var new_match_button: Button
 ## before that checkpoint's summary was added.
 var _scoring_feedback := ""
 var _feedback_before_scoring := ""
+## Where the order feedback starts when the squad info panel above it is short.
+var _feedback_top := 0.0
+
+
+func _ready() -> void:
+    # The info panel wraps its lines to stay in its column beside the board, so
+    # it grows downwards; the feedback below it starts under it.
+    _feedback_top = order_feedback.offset_top
+    squad_info_panel.resized.connect(_place_order_feedback)
+    _place_order_feedback()
+
+
+func _place_order_feedback() -> void:
+    order_feedback.offset_top = maxf(_feedback_top, squad_info_panel.get_rect().end.y + 8.0)
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
