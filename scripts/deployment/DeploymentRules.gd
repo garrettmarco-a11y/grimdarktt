@@ -14,27 +14,98 @@ class_name DeploymentRules
 ##     other base or impassable terrain.
 ##   - Deployment zones lie on the battlefield and are free of terrain: no
 ##     footprint, line-of-sight or impassable geometry overlaps them.
+##   - Before placing, the player may rotate the formation as a whole about its
+##     centre in 15 degree steps (ROTATION_STEP_DEGREES). Rotation keeps every
+##     model's position relative to the others. A rotation that takes models
+##     out of the zone or onto terrain is allowed, but those models are flagged
+##     (flagged_models) and the placement is refused until they are clear.
+##     The squad's facing records the rotation; it is visual only for now.
 
 enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
 
 
-## Where `squad`'s living models would stand with its leader at `anchor`:
-## model -> position, keeping their formation.
-static func formation_positions(squad: SquadState, anchor: Vector2) -> Dictionary:
+## One rotation step, in degrees.
+const ROTATION_STEP_DEGREES := 15
+## Rotation steps in a full turn.
+const STEPS_PER_TURN := 360 / ROTATION_STEP_DEGREES
+
+
+## `steps` rotation steps reduced to one turn: 0 to STEPS_PER_TURN - 1.
+static func normalize_steps(steps: int) -> int:
+    return posmod(steps, STEPS_PER_TURN)
+
+
+## The facing, in degrees (0 to 345, clockwise on screen from +x), that
+## `steps` rotation steps give.
+static func facing_degrees(steps: int) -> int:
+    return normalize_steps(steps) * ROTATION_STEP_DEGREES
+
+
+## Where `squad`'s living models would stand: model -> position, keeping their
+## formation. Unrotated, the leader stands at `anchor`. `rotation_steps` turns
+## the whole formation about its centre (the mean of its living models'
+## slots), clockwise on screen; a whole number of turns is exactly unrotated.
+static func formation_positions(squad: SquadState, anchor: Vector2, rotation_steps := 0) -> Dictionary:
     var positions := {}
     var leader := squad.get_leader()
     var leader_slot := leader.get_formation_slot() if leader else Vector2.ZERO
-    for model in squad.get_living_models():
-        positions[model] = anchor + model.get_formation_slot() - leader_slot
+    var models := squad.get_living_models()
+    for model in models:
+        positions[model] = model.get_formation_slot() - leader_slot
+    var steps := normalize_steps(rotation_steps)
+    if steps != 0 and not models.is_empty():
+        var center := Vector2.ZERO
+        for model in models:
+            center += positions[model]
+        center /= models.size()
+        var angle := deg_to_rad(facing_degrees(steps))
+        for model in models:
+            positions[model] = center + (positions[model] - center).rotated(angle)
+    for model in models:
+        positions[model] += anchor
     return positions
 
 
-## Whether `squad` may be placed with its leader at `anchor` inside `zone`, on
-## a battlefield of `board_size` with `terrain` (none if null), given the
-## squads already `placed`.
+## The living models of `squad` that could not stand where they would with its
+## leader at `anchor` and `rotation_steps` (see formation_positions): model ->
+## Result (OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL or IMPASSABLE, the first that
+## applies in that order). Empty when every model is clear. For highlighting.
+static func flagged_models(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
+        terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Dictionary:
+    var flagged := {}
+    var positions := formation_positions(squad, anchor, rotation_steps)
+    for key in positions:
+        var model: ModelState = key
+        var at: Vector2 = positions[model]
+        var radius := model.get_base_radius()
+        if not base_in_zone(at, radius, zone):
+            flagged[model] = Result.OUTSIDE_ZONE
+        elif not ModelPlacement.base_on_board(at, radius, board_size):
+            flagged[model] = Result.OFF_BOARD
+        elif _overlaps_placed(squad, at, radius, placed):
+            flagged[model] = Result.OVERLAPS_MODEL
+        elif terrain and terrain.base_crosses_impassable(at, at, radius):
+            flagged[model] = Result.IMPASSABLE
+    return flagged
+
+
+static func _overlaps_placed(squad: SquadState, at: Vector2, radius: float, placed: Array) -> bool:
+    for other in placed:
+        if other == squad:
+            continue
+        for model in other.get_living_models():
+            if ModelPlacement.bases_overlap(at, radius, model.position, model.get_base_radius()):
+                return true
+    return false
+
+
+## Whether `squad` may be placed with its leader at `anchor` (and its
+## formation turned by `rotation_steps`) inside `zone`, on a battlefield of
+## `board_size` with `terrain` (none if null), given the squads already
+## `placed`.
 static func check_placement(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
-        terrain: TerrainMap, placed: Array) -> Result:
-    var positions := formation_positions(squad, anchor)
+        terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Result:
+    var positions := formation_positions(squad, anchor, rotation_steps)
     for model in positions:
         if not base_in_zone(positions[model], model.get_base_radius(), zone):
             return Result.OUTSIDE_ZONE

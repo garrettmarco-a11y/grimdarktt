@@ -262,8 +262,27 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 - **Deployment mechanics:**
   - The game's turn state stays "not started" throughout deployment, so the
     existing activation rules refuse every activation.
-  - Each squad uses its formation as defined in its data. Formations are not
-    rotated.
+  - Each squad uses its formation as defined in its data.
+  - **Formation rotation:** before placing, the deploying player may rotate
+    the squad's whole formation about its centre (the mean of its models'
+    slots) in 15° steps: Q/E turn it 15° counter-clockwise/clockwise,
+    Shift+Q/Shift+E 90°, and the deployment panel has the same four buttons.
+    Every model keeps its position relative to the others, and a full turn
+    returns every model exactly. Unrotated, the sergeant stands at the chosen
+    point, as before. Each player has their own rotation, which carries over to
+    their next squad; nothing is mirrored. Rotating is always allowed: models
+    it takes out of the zone, off the board, onto another model or onto
+    impassable terrain are drawn red (the squad's other models amber), and the
+    placement is refused until they are clear. The preview shows the facing as
+    an arrow from the formation's centre.
+  - **Facing:** each placed squad stores the rotation as its facing
+    (`SquadState.facing_degrees`, clockwise on screen from +x, the way an
+    unrotated front rank faces). It is visual only for now; no rule reads it.
+    Future vehicle-tagged units will use it.
+  - **Known limitation:** movement still uses the unrotated formation slots,
+    so a rotated squad's followers head for unrotated slots when it first
+    moves. Movement is unchanged by this feature; whether movement should
+    respect facing is undecided.
   - **Small-base formation (5×N):** squads of small-based models (base radius
     0.5) stand in ranks five wide, with as many ranks as they need: five models
     form one rank of five, ten form two ranks of five, fifteen three. Within a
@@ -1396,10 +1415,10 @@ about implemented features:
 - Army and squad construction.
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front). Choosing between those two is implemented.
-- Deployment variations: formation facing or rotation, alternative zones and
-  deployment rules. Formations are not rotated, so a squad's second rank (at
-  −x) stands behind Player 1's front rank but in front of Player 2's. Mirroring
-  formations for Player 2 would fix this; it is undecided.
+- Deployment variations: alternative zones and deployment rules. Whole-formation
+  rotation is implemented (section 4); automatic mirroring for Player 2 was
+  decided against. Whether movement keeps a rotated formation's slots is
+  undecided.
 - Player experience direction: hot-seat, AI or multiplayer. In the current
   prototype both players act through the same screen and mouse; there is no AI or
   network play.
