@@ -108,7 +108,8 @@ class _Mover:
 
 
 ## Plans a voluntary move: the leader of `squad` to `destination`, each
-## follower to its formation slot relative to the leader's destination.
+## follower to its formation slot relative to the leader's destination, the
+## formation turned to the squad's facing.
 ## `others` are the other squads on the battlefield (their living models are
 ## obstacles). The caller has validated the leader's own path.
 ## `observer`, if valid, is called after every single model advance with a
@@ -134,6 +135,8 @@ static func plan_move(squad: SquadState, destination: Vector2, others: Array, te
 ## lines never meet, and a squad already in formation that simply moves keeps
 ## every model's own slot (the unique best match for a pure translation).
 ## Ties keep the lower model_id on the earlier slot (deterministic).
+## The formation is turned to the squad's facing (formation_offset), so a squad
+## rotated at deployment keeps that orientation when it moves.
 static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
     var leader := squad.get_leader()
     var targets := {}
@@ -145,7 +148,7 @@ static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
     followers.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
     var slots: Array[Vector2] = []
     for model in followers:
-        slots.append(destination + model.get_formation_slot() - leader.get_formation_slot())
+        slots.append(destination + formation_offset(squad, model))
     var cost := []
     for model in followers:
         var row := PackedFloat64Array()
@@ -156,6 +159,18 @@ static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
     for i in followers.size():
         targets[followers[i].model_id] = slots[match[i]]
     return targets
+
+
+## Where `model` stands in `squad`'s formation relative to its leader, with
+## the formation turned to the squad's facing (clockwise on screen, as at
+## deployment: DeploymentRules.formation_positions). Turning about the leader
+## or about the formation's centre gives the same relative layout. A facing of
+## 0 is exactly the unrotated offset.
+static func formation_offset(squad: SquadState, model: ModelState) -> Vector2:
+    var offset := model.get_formation_slot() - squad.get_leader().get_formation_slot()
+    if squad.facing_degrees % 360 == 0:
+        return offset
+    return offset.rotated(deg_to_rad(squad.facing_degrees))
 
 
 ## Minimum-cost perfect matching of a square cost matrix (rows to columns),
