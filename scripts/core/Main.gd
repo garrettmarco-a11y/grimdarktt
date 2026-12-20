@@ -318,6 +318,28 @@ static func board_origin_for(design_origin: Vector2, design: Vector2, visible: V
     return design_origin + ((visible - design) / 2.0).max(Vector2.ZERO)
 
 
+## Deployment rotation keys: Q/E turn the formation 15 degrees counter-
+## clockwise/clockwise, with Shift 90 degrees. Ignored outside deployment.
+func _unhandled_input(event: InputEvent) -> void:
+    var steps := deployment_rotation_steps(event)
+    if steps != 0 and deployment.rotate(steps):
+        get_viewport().set_input_as_handled()
+
+
+## The rotation steps a key event asks for in deployment (0 for none).
+static func deployment_rotation_steps(event: InputEvent) -> int:
+    var key := event as InputEventKey
+    if key == null or not key.pressed:
+        return 0
+    var big := 90 / DeploymentRules.ROTATION_STEP_DEGREES
+    match key.keycode:
+        KEY_Q:
+            return -big if key.shift_pressed else -1
+        KEY_E:
+            return big if key.shift_pressed else 1
+    return 0
+
+
 func _on_destination_clicked(board_point: Vector2) -> void:
     if deployment.is_deploying():
         deployment.place(board_point)

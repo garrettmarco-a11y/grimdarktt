@@ -2,8 +2,11 @@ extends Node2D
 class_name DeploymentLayer
 ## Draws deployment while it runs: both players' deployment zones (the placing
 ## player's in their colour, the other's dimmed) and a preview of the squad in
-## hand under the mouse, its bases green where the placement would be accepted
-## and red where it would be refused. Visual only: whether a placement is valid
+## hand under the mouse, turned by the player's formation rotation: its bases
+## green where the placement would be accepted, and otherwise the models that
+## stand out of the zone, off the board, on another model or on impassable
+## terrain red (the rest amber), with an arrow from the formation's centre
+## showing its facing. Visual only: whether a placement is valid
 ## comes from the DeploymentController. Draws nothing once deployment is over.
 ## Must be a direct child of a GameBoard.
 
@@ -11,6 +14,9 @@ const ZONE_FILL_ALPHA := 0.16
 const ZONE_DIM_ALPHA := 0.05
 const VALID_COLOR := Color(0.4, 0.95, 0.45, 0.9)
 const INVALID_COLOR := Color(1.0, 0.3, 0.25, 0.9)
+## A model that is clear itself while others in the squad are flagged.
+const BLOCKED_COLOR := Color(1.0, 0.75, 0.3, 0.9)
+const FACING_COLOR := Color(1.0, 1.0, 1.0, 0.85)
 
 var _deployment: DeploymentController
 
@@ -38,6 +44,16 @@ func preview_result(point: Vector2) -> DeploymentRules.Result:
     return _deployment.check(point) if _deployment else DeploymentRules.Result.NOT_DEPLOYING
 
 
+## The colour the preview gives `model`, given the placement's `result` and
+## the `flagged` models: VALID_COLOR when the
+## placement would be accepted, INVALID_COLOR for a flagged model, and
+## BLOCKED_COLOR for a clear model of a refused placement.
+func model_color(model: ModelState, result: DeploymentRules.Result, flagged: Dictionary) -> Color:
+    if result == DeploymentRules.Result.OK:
+        return VALID_COLOR
+    return INVALID_COLOR if flagged.has(model) else BLOCKED_COLOR
+
+
 func _draw() -> void:
     var board := get_parent() as GameBoard
     if board == null or _deployment == null or not _deployment.is_deploying():
@@ -55,11 +71,27 @@ func _draw() -> void:
     if squad == null or not board.get_board_rect().has_point(mouse):
         return
     var anchor := board.pixels_to_units(mouse)
-    var color := VALID_COLOR if preview_result(anchor) == DeploymentRules.Result.OK else INVALID_COLOR
-    var positions := DeploymentRules.formation_positions(squad, anchor)
+    var result := preview_result(anchor)
+    var flagged := _deployment.flagged_models(anchor)
+    var positions := _deployment.preview_positions(anchor)
+    var middle := Vector2.ZERO
+    var reach := 0.0
+    for key in positions:
+        middle += positions[key]
+    middle /= maxi(positions.size(), 1)
     for key in positions:
         var model: ModelState = key
+        var color := model_color(model, result, flagged)
         var center := board.units_to_pixels(positions[model])
         var radius := model.get_base_radius() * board.pixels_per_unit
         draw_circle(center, radius, Color(color, 0.25))
         draw_circle(center, radius, color, false, 1.5)
+        reach = maxf(reach, positions[model].distance_to(middle) + model.get_base_radius())
+    # Facing arrow from the formation's centre, just past its edge.
+    var direction := Vector2.RIGHT.rotated(deg_to_rad(_deployment.get_facing_degrees()))
+    var start := board.units_to_pixels(middle)
+    var tip := board.units_to_pixels(middle + direction * (reach + 0.8))
+    draw_line(start, tip, FACING_COLOR, 2.0)
+    var side := direction.orthogonal() * 0.35 * board.pixels_per_unit
+    var back := tip - direction * 0.5 * board.pixels_per_unit
+    draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), FACING_COLOR)

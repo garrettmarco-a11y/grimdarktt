@@ -11,6 +11,11 @@ class_name DeploymentController
 ##   - The player may place any of their remaining squads; the one in hand is
 ##     their first remaining squad in roster order until they choose another.
 ##   - A refused placement changes nothing; the same player tries again.
+##   - Each player has their own formation rotation (in DeploymentRules steps),
+##     which applies to whichever of their squads is in hand and carries over
+##     to their next one. Rotating is always allowed; models it takes out of
+##     the zone or onto terrain are flagged and block placement until fixed.
+##     A placed squad keeps the rotation as its facing.
 
 signal deployment_changed
 signal squad_deployed(state: SquadState)
@@ -28,6 +33,8 @@ var _pending := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
 var _selected := {}
 var _deployed: Array[SquadState] = []
 var _started := false
+## Rotation steps per player (see DeploymentRules.ROTATION_STEP_DEGREES).
+var _rotation := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
 
 
 ## `squads` (not yet on `battle`) are deployed by their players into `zones`
@@ -105,16 +112,58 @@ func select_next_squad() -> void:
     select_squad(pending[(index + 1) % pending.size()])
 
 
-## Whether the squad in hand may be placed with its leader at `point`.
+## Turns the current player's formation by `steps` rotation steps (positive
+## clockwise on screen): 1 for 15 degrees, 6 for 90. Never refused while
+## deploying; returns false otherwise.
+func rotate(steps: int) -> bool:
+    if not is_deploying():
+        return false
+    _rotation[current_player] = DeploymentRules.normalize_steps(_rotation[current_player] + steps)
+    deployment_changed.emit()
+    return true
+
+
+## `player`'s current formation rotation, in steps (0 to STEPS_PER_TURN - 1).
+func get_rotation_steps(player: int) -> int:
+    return _rotation.get(player, 0)
+
+
+## The current player's formation facing, in degrees.
+func get_facing_degrees() -> int:
+    return DeploymentRules.facing_degrees(get_rotation_steps(current_player))
+
+
+## Where the squad in hand's models would stand for `point`, with the current
+## player's rotation: model -> position. Empty outside deployment.
+func preview_positions(point: Vector2) -> Dictionary:
+    var squad := get_current_squad()
+    if squad == null:
+        return {}
+    return DeploymentRules.formation_positions(squad, point, get_rotation_steps(current_player))
+
+
+## The squad in hand's models that could not stand where they would for
+## `point` (see DeploymentRules.flagged_models).
+func flagged_models(point: Vector2) -> Dictionary:
+    var squad := get_current_squad()
+    if squad == null:
+        return {}
+    return DeploymentRules.flagged_models(squad, point, zone_for(current_player), _board_size, _terrain,
+        _battle.get_squads(), get_rotation_steps(current_player))
+
+
+## Whether the squad in hand may be placed for `point` with the current
+## player's rotation (unrotated, its leader stands at `point`).
 func check(point: Vector2) -> DeploymentRules.Result:
     var squad := get_current_squad()
     if squad == null:
         return DeploymentRules.Result.NOT_DEPLOYING
     return DeploymentRules.check_placement(squad, point, zone_for(current_player), _board_size, _terrain,
-        _battle.get_squads())
+        _battle.get_squads(), get_rotation_steps(current_player))
 
 
-## Places the squad in hand with its leader at `point`. Only an OK placement
+## Places the squad in hand for `point` (see check), turned by the current
+## player's rotation, and records that as its facing. Only an OK placement
 ## changes anything: the squad joins the battle and play passes on.
 func place(point: Vector2) -> DeploymentRules.Result:
     var squad := get_current_squad()
@@ -122,7 +171,15 @@ func place(point: Vector2) -> DeploymentRules.Result:
     if result != DeploymentRules.Result.OK:
         placement_rejected.emit(squad, point, result)
         return result
+    var steps := get_rotation_steps(current_player)
     squad.board_position = point
+    if steps != 0:
+        var positions := {}
+        var rotated := DeploymentRules.formation_positions(squad, point, steps)
+        for model in rotated:
+            positions[model.model_id] = rotated[model]
+        squad.place_models(positions)
+    squad.facing_degrees = DeploymentRules.facing_degrees(steps)
     _pending[current_player].erase(squad)
     _deployed.append(squad)
     _battle.add_squad(squad)

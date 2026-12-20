@@ -7,7 +7,7 @@ class_name FormationRules
 ## (CohesionRules), which movement enforces, is what keeps a squad together.
 ##
 ## Each rank runs along the y axis, as every formation in the game does
-## (formations are not rotated): the sergeant at the centre of the first rank,
+## (unrotated; deployment may turn the whole formation, see DeploymentRules): the sergeant at the centre of the first rank,
 ## then alternately above and below it, 1.2 apart. Each further rank stands
 ## 1.2 behind the one before, in -x, in the same order. With bases of radius
 ## 0.5 that leaves 0.2 between neighbours, well inside cohesion.

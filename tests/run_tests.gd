@@ -8264,6 +8264,162 @@ func test_player_may_choose_which_squad_to_place() -> void:
     await process_frame
 
 
+# --- Formation rotation in deployment ---
+
+## Living models' positions keyed by model id, for comparing previews.
+func _positions_by_id(positions: Dictionary) -> Dictionary:
+    var by_id := {}
+    for model in positions:
+        by_id[model.model_id] = positions[model]
+    return by_id
+
+
+func test_rotating_a_full_turn_returns_every_model_exactly() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    var point := Vector2(44.0, 16.0)
+    for squad in d.get_pending(P2):
+        d.select_squad(squad)
+        var start := _positions_by_id(d.preview_positions(point))
+        for i in DeploymentRules.STEPS_PER_TURN:
+            d.rotate(1)
+        _check_eq(d.get_rotation_steps(P2), 0, "%s: 24 steps of 15° are a whole turn" % squad.squad_id)
+        _check_eq(_positions_by_id(d.preview_positions(point)), start, "%s: every model back exactly (15° steps)" % squad.squad_id)
+        for i in 4:
+            d.rotate(-6)
+        _check_eq(_positions_by_id(d.preview_positions(point)), start, "%s: and with four 90° steps back" % squad.squad_id)
+    main.queue_free()
+    await process_frame
+
+
+func test_rotation_turns_the_whole_formation_about_its_centre() -> void:
+    var squad := SquadState.new(load(FIXED_SCENARIO).forces[0].create_squad_data())  # a Line Squad
+    var anchor := Vector2(4.0, 16.0)
+    var base := DeploymentRules.formation_positions(squad, anchor)
+    _check_eq(base, DeploymentRules.formation_positions(squad, anchor, 0), "no rotation: the formation as before")
+    _check_eq(base[squad.get_leader()], anchor, "unrotated, the sergeant stands at the point")
+    var center := Vector2.ZERO
+    for model in base:
+        center += base[model]
+    center /= base.size()
+    var models: Array = base.keys()
+    for steps in range(1, DeploymentRules.STEPS_PER_TURN):
+        var turned := DeploymentRules.formation_positions(squad, anchor, steps)
+        var turned_center := Vector2.ZERO
+        for model in turned:
+            turned_center += turned[model]
+        turned_center /= turned.size()
+        _check(turned_center.is_equal_approx(center), "%d steps: the centre stays put" % steps)
+        for i in models.size():
+            for j in range(i + 1, models.size()):
+                var before: float = base[models[i]].distance_to(base[models[j]])
+                var after: float = turned[models[i]].distance_to(turned[models[j]])
+                if absf(before - after) > 0.0001:
+                    _failures.append("%d steps: models %d and %d moved relative to each other (%f -> %f)" \
+                        % [steps, i, j, before, after])
+    var quarter := DeploymentRules.formation_positions(squad, anchor, 6)
+    for model in models:
+        var offset: Vector2 = base[model] - center
+        _check(quarter[model].is_equal_approx(center + Vector2(-offset.y, offset.x)),
+            "6 steps turn model %d 90° clockwise on screen" % model.model_id)
+    _check_eq([DeploymentRules.facing_degrees(6), DeploymentRules.facing_degrees(-1), DeploymentRules.facing_degrees(24)],
+        [90, 345, 0], "facing in degrees")
+
+
+func test_rotation_out_of_the_zone_is_flagged_and_blocks_placement() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    var point := Vector2(46.0, 16.0)
+    _check_eq([d.check(point), d.flagged_models(point).size()], [DeploymentRules.Result.OK, 0], "unrotated it fits")
+    _check(d.rotate(6), "rotating is allowed even though models will leave the zone")
+    _check_eq(d.get_facing_degrees(), 90, "the formation faces 90°")
+    # Turned 90° about its centre (x 45.4), the Line Squad spans x 42.5 to 48.3.
+    var flagged := d.flagged_models(point)
+    _check(not flagged.is_empty() and flagged.size() < d.get_current_squad().get_model_count(), "some models are flagged, not all")
+    _check(flagged.values().all(func(r): return r == DeploymentRules.Result.OUTSIDE_ZONE), "for leaving the zone")
+    for model in flagged:
+        _check_eq(main.deployment_layer.model_color(model, d.check(point), flagged), DeploymentLayer.INVALID_COLOR,
+            "flagged model %d is drawn red" % model.model_id)
+    _check_eq(main.deployment_layer.preview_result(point), DeploymentRules.Result.OUTSIDE_ZONE, "the preview refuses it")
+    _check_eq(d.place(point), DeploymentRules.Result.OUTSIDE_ZONE, "placement is blocked until fixed")
+    _check_eq([d.current_player, d.get_deployed().size(), d.get_facing_degrees()], [P2, 0, 90], "and nothing changes")
+    var fixed := Vector2(44.0, 16.0)
+    _check_eq([d.check(fixed), d.flagged_models(fixed).size()], [DeploymentRules.Result.OK, 0], "moved inwards it fits")
+    var expected := _positions_by_id(d.preview_positions(fixed))
+    var squad := d.get_current_squad()
+    _check_eq(d.place(fixed), DeploymentRules.Result.OK, "and is placed")
+    _check_eq(squad.facing_degrees, 90, "the squad keeps the rotation as its facing")
+    for model in squad.get_living_models():
+        _check_eq(model.position, expected[model.model_id], "model %d stands where the preview showed" % model.model_id)
+    main.queue_free()
+    await process_frame
+
+
+func test_rotation_onto_impassable_terrain_is_flagged() -> void:
+    var squad := SquadState.new(load(FIXED_SCENARIO).forces[1].create_squad_data())  # Player 1's Line Squad
+    var wall := _rect_poly(0.0, 14.5, 1.2, 15.5)
+    var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
+    var zone := Rect2(0, 0, 8, 32)
+    var anchor := Vector2(4.0, 15.0)
+    _check_eq(DeploymentRules.check_placement(squad, anchor, zone, Vector2(48, 32), terrain, []), DeploymentRules.Result.OK,
+        "unrotated, clear of the wall")
+    _check(DeploymentRules.flagged_models(squad, anchor, zone, Vector2(48, 32), terrain, []).is_empty(), "nothing flagged")
+    var flagged := DeploymentRules.flagged_models(squad, anchor, zone, Vector2(48, 32), terrain, [], 6)
+    _check(not flagged.is_empty() and flagged.values().all(func(r): return r == DeploymentRules.Result.IMPASSABLE),
+        "turned 90°, the models on the wall are flagged: %s" % [flagged.values()])
+    _check_eq(DeploymentRules.check_placement(squad, anchor, zone, Vector2(48, 32), terrain, [], 6),
+        DeploymentRules.Result.IMPASSABLE, "and the placement is refused")
+
+
+func test_each_player_rotates_independently() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    d.rotate(12)
+    _check_eq(d.place(Vector2(44.0, 16.0)), DeploymentRules.Result.OK, "Player 2 places a squad turned 180°")
+    _check_eq([d.current_player, d.get_rotation_steps(P1), d.get_facing_degrees()], [P1, 0, 0], "Player 1's formation is not turned")
+    var p1_squad := d.get_current_squad()
+    _check_eq(d.place(Vector2(4.0, 16.0)), DeploymentRules.Result.OK, "Player 1 places unrotated")
+    _check_eq(p1_squad.facing_degrees, 0, "facing 0")
+    _check_eq(p1_squad.board_position, Vector2(4.0, 16.0), "with its sergeant at the point, as before")
+    _check_eq([d.current_player, d.get_facing_degrees()], [P2, 180], "Player 2's rotation carries over to their next squad")
+    _check(not d.rotate(1) or d.get_rotation_steps(P1) == 0, "rotating on Player 2's turn leaves Player 1's alone")
+    _deploy_all(main)
+    _check(not d.rotate(1), "no rotation once deployment is over")
+    main.queue_free()
+    await process_frame
+
+
+func test_rotation_controls() -> void:
+    var main: Node = await _fixed_main()
+    var d: DeploymentController = main.deployment
+    var key := func(code: Key, shift: bool) -> InputEventKey:
+        var event := InputEventKey.new()
+        event.keycode = code
+        event.shift_pressed = shift
+        event.pressed = true
+        return event
+    _check_eq([Main.deployment_rotation_steps(key.call(KEY_Q, false)), Main.deployment_rotation_steps(key.call(KEY_E, false)),
+        Main.deployment_rotation_steps(key.call(KEY_Q, true)), Main.deployment_rotation_steps(key.call(KEY_E, true)),
+        Main.deployment_rotation_steps(key.call(KEY_W, false))], [-1, 1, -6, 6, 0], "Q/E 15°, Shift+Q/E 90°, other keys nothing")
+    var released: InputEventKey = key.call(KEY_E, false)
+    released.pressed = false
+    _check_eq(Main.deployment_rotation_steps(released), 0, "a key release does nothing")
+    Input.parse_input_event(key.call(KEY_E, true))
+    await process_frame
+    _check_eq(d.get_facing_degrees(), 90, "Shift+E turns the formation 90° clockwise")
+    var panel: DeploymentPanel = main.hud.deployment_panel
+    _check_eq(panel.facing_label.text, "Facing: 90°", "the panel shows the facing")
+    panel.rotate_buttons[0].pressed.emit()
+    _check_eq(d.get_facing_degrees(), 75, "the -15° button")
+    panel.rotate_buttons[3].pressed.emit()
+    _check_eq(d.get_facing_degrees(), 165, "the +90° button")
+    panel.rotate_buttons[2].pressed.emit()
+    panel.rotate_buttons[1].pressed.emit()
+    _check_eq(d.get_facing_degrees(), 90, "the -90° and +15° buttons")
+    main.queue_free()
+    await process_frame
+
+
 func test_no_ordinary_activation_during_deployment() -> void:
     var main: Node = await _fixed_main()
     for i in 5:
