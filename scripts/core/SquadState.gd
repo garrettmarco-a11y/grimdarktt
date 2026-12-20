@@ -86,8 +86,9 @@ var morale_restricted_this_turn := false:
 var rally_attempted_this_turn := false
 ## Which way the squad faces, in degrees clockwise on screen from +x (the
 ## direction its formation's front rank faces unrotated). Set from the
-## formation rotation at deployment. Visual only for now: no rule reads it
-## (future vehicle-tagged units will).
+## formation rotation at deployment. No rule reads it (future vehicle-tagged
+## units will); voluntary movement turns the formation slots to it, so the
+## squad keeps its deployed orientation when it moves (SquadMover.assign_slots).
 var facing_degrees := 0
 
 var _squad_id: StringName

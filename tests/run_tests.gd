@@ -11681,6 +11681,72 @@ func test_slot_matching_keeps_each_model_its_own_slot_in_formation() -> void:
             _check(own, "player %d, moving at %d degrees: every model keeps its own slot" % [player, angle])
 
 
+## A Line Squad of `count` models deployed with its formation turned by
+## `steps` rotation steps, as DeploymentController.place leaves it.
+func _deployed_rank_squad(squad_id: StringName, player: int, at: Vector2, count: int, steps: int) -> SquadState:
+    var squad := _rank_squad(squad_id, player, at, count)
+    var positions := DeploymentRules.formation_positions(squad, at, steps)
+    for model in positions:
+        model.position = positions[model]
+    squad.facing_degrees = DeploymentRules.facing_degrees(steps)
+    return squad
+
+
+func test_slot_matching_keeps_a_rotated_formation_turned() -> void:
+    # A squad turned at deployment heads for its formation turned the same
+    # way: at every facing, every model keeps its own place relative to the
+    # leader, so a pure move is still a pure translation.
+    for steps in DeploymentRules.STEPS_PER_TURN:
+        var squad := _deployed_rank_squad(&"line", P1, Vector2(24.0, 16.0), 10, steps)
+        var leader := squad.get_leader()
+        var bad := []
+        for angle in range(0, 360, 45):
+            var dest := leader.position + Vector2.from_angle(deg_to_rad(angle)) * 4.0
+            var targets := SquadMover.assign_slots(squad, dest)
+            for m in squad.get_living_models():
+                if not (targets[m.model_id] as Vector2).is_equal_approx(dest + m.position - leader.position):
+                    bad.append("model %d at %d degrees" % [m.model_id, angle])
+        _check_eq(bad, [], "facing %d: every model keeps its place relative to the leader" % squad.facing_degrees)
+
+
+func test_formation_offset_is_unchanged_at_facing_zero() -> void:
+    # Unrotated squads (facing 0, or a whole turn) move exactly as before.
+    var squad := _rank_squad(&"line", P1, Vector2(24.0, 16.0), 10)
+    var leader := squad.get_leader()
+    for facing in [0, 360]:
+        squad.facing_degrees = facing
+        var same := squad.get_living_models().all(func(m):
+            return SquadMover.formation_offset(squad, m) == m.get_formation_slot() - leader.get_formation_slot())
+        _check(same, "facing %d: the formation offsets are exactly the unrotated ones" % facing)
+
+
+func test_a_rotated_squad_keeps_its_orientation_when_it_moves() -> void:
+    # The bug this fixes: a squad turned at deployment re-formed unrotated on
+    # its first move. It now arrives in the same layout it stood in, turned
+    # to its facing, every step legal and in cohesion. Nothing else changes:
+    # the leader still pays the same distance for the same order.
+    for steps in [3, 6, 12, 18]:  # 45, 90, 180 and 270 degrees
+        var squad := _deployed_rank_squad(&"line", P1, Vector2(24.0, 16.0), 10, steps)
+        var leader := squad.get_leader()
+        var before := {}
+        for m in squad.get_living_models():
+            before[m.model_id] = m.position - leader.position
+        var dest := leader.position + Vector2(3.0, 1.0)
+        var f := _terrain_move_fixture([squad])
+        var result := _plan_checking_steps(squad, dest, f)
+        var plan: SquadMover.Plan = result[0]
+        var facing := squad.facing_degrees
+        _check_eq(result[1], [], "facing %d: every step legal, in cohesion and paid for" % facing)
+        _check(plan.leader_reached, "facing %d: the leader arrives" % facing)
+        _check_eq(plan.fell_short, [] as Array[ModelState], "facing %d: every model reaches its slot" % facing)
+        _check(is_equal_approx(plan.cost_of(leader), Vector2(3.0, 1.0).length()), "facing %d: the leader pays its straight path" % facing)
+        var kept := squad.get_living_models().all(func(m):
+            return (plan.position_of(m) - plan.position_of(leader)).distance_to(before[m.model_id]) <= ModelPlacement.CONTACT_TOLERANCE)
+        _check(kept, "facing %d: the squad keeps its turned layout after the move" % facing)
+        _check_eq(squad.facing_degrees, facing, "facing %d: the move does not change the facing" % facing)
+        _free_fixture(f)
+
+
 func test_slot_matching_fills_every_slot_once_at_least_total_squared_distance() -> void:
     # Five models scattered: the leader takes the destination, the four
     # followers fill the four other slots, once each, and no other way of
