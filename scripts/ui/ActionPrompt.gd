@@ -28,6 +28,7 @@ var _charge_input: ChargeInteraction
 var _engagement: EngagementController
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
+var _computer: ComputerController
 
 
 func _init() -> void:
@@ -63,6 +64,7 @@ func bind(sources: Dictionary) -> void:
     _engagement = sources.get("engagement")
     _casualties = sources.get("casualties")
     _deployment = sources.get("deployment")
+    _computer = sources.get("computer")
     if _tm:
         _tm.phase_changed.connect(func(_p, _t): refresh())
         _tm.game_ended.connect(func(_t): refresh())
@@ -89,6 +91,8 @@ func bind(sources: Dictionary) -> void:
     if _deployment:
         _deployment.deployment_changed.connect(refresh)
         _deployment.deployment_completed.connect(refresh)
+    if _computer:
+        _computer.choosing_changed.connect(refresh)
     refresh()
 
 
@@ -103,6 +107,12 @@ func refresh() -> void:
 ## The facts the prompt is built from, read from the controllers now.
 func gather() -> Dictionary:
     var facts := {}
+    if _computer and _computer.is_choosing() and not (_tm and _tm.is_game_over()):
+        var choosing := _computer.decisions.choosing_player()
+        facts["computer"] = "Player %d, %s" % [choosing, SeatSettings.SEAT_NAMES[_computer.seats.get_seat(choosing)]]
+        if _activation and _activation.active_squad and _activation.active_squad.get_player() == choosing:
+            facts["computer_squad"] = _activation.active_squad.data.display_name
+        return facts
     if _deployment and _deployment.is_deploying():
         var squad := _deployment.get_current_squad()
         facts["deploying"] = true
@@ -176,6 +186,8 @@ static func _verb(phase: TurnManager.Phase) -> String:
 
 ## The prompt for `facts` (see gather). Pure.
 static func compose(facts: Dictionary) -> String:
+    if facts.has("computer"):
+        return "%s: %s" % [facts.computer, "playing %s" % facts.computer_squad if facts.has("computer_squad") else "choosing"]
     if facts.get("deploying", false):
         return "Player %d: right-click inside your highlighted zone to place %s" % [facts.deploy_player, facts.deploy_squad]
     if facts.get("game_over", false):

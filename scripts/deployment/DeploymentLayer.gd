@@ -18,6 +18,9 @@ const INVALID_COLOR := Color(1.0, 0.3, 0.25, 0.9)
 const BLOCKED_COLOR := Color(1.0, 0.75, 0.3, 0.9)
 const FACING_COLOR := Color(1.0, 1.0, 1.0, 0.85)
 
+## Who plays each seat: the computer's squad in hand has no preview.
+var seats := SeatSettings.new()
+
 var _deployment: DeploymentController
 
 
@@ -68,7 +71,7 @@ func _draw() -> void:
             draw_rect(rect, Color(SquadToken.PLAYER_COLORS[player], 0.9), false, 2.0)
     var squad := _deployment.get_current_squad()
     var mouse := get_local_mouse_position()
-    if squad == null or not board.get_board_rect().has_point(mouse):
+    if squad == null or seats.is_computer(_deployment.current_player) or not board.get_board_rect().has_point(mouse):
         return
     var anchor := board.pixels_to_units(mouse)
     var result := preview_result(anchor)

@@ -18,6 +18,7 @@ var rotate_buttons: Array[Button] = []
 var hint_label: Label
 
 var _deployment: DeploymentController
+var _seats := SeatSettings.new()
 
 
 func _init() -> void:
@@ -64,6 +65,12 @@ func bind(deployment: DeploymentController) -> void:
     refresh()
 
 
+## The computer places its own squads: the panel then offers no buttons.
+func bind_seats(seats: SeatSettings) -> void:
+    _seats = seats
+    refresh()
+
+
 func refresh() -> void:
     visible = _deployment != null and _deployment.is_deploying()
     if not visible:
@@ -71,7 +78,7 @@ func refresh() -> void:
     var player := _deployment.current_player
     var squad := _deployment.get_current_squad()
     var zone := _deployment.zone_for(player)
-    player_label.text = "Deployment: Player %d to place" % player
+    player_label.text = "Deployment: %s to place" % _seats.label(player)
     squad_label.text = "Placing: %s (%d models)" % [squad.data.display_name, squad.get_model_count()]
     zone_label.text = "Zone: x %s-%s" % [_number(zone.position.x), _number(zone.end.x)]
     switch_button.visible = _deployment.get_pending(player).size() > 1
@@ -80,6 +87,13 @@ func refresh() -> void:
     for state in _deployment.get_deployed():
         names.append("P%d %s" % [state.get_player(), state.data.display_name])
     deployed_label.text = "Placed: %s" % (", ".join(names) if not names.is_empty() else "none")
+    var computers := _seats.is_computer(player)
+    switch_button.disabled = computers
+    for button in rotate_buttons:
+        button.disabled = computers
+    if computers:
+        hint_label.text = "The computer is placing a squad"
+        return
     hint_label.text = "Right-click inside your zone to place the squad (its sergeant at the point). " \
         + "Q/E rotate 15°, Shift+Q/E 90°; red models must be moved before placing"
 

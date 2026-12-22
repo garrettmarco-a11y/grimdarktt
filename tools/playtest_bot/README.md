@@ -5,7 +5,8 @@ what happened. It finds crashes, stuck turns and broken rules, and gives rough
 numbers on seats, scoring and scenarios.
 
 It is a development tool. The game never loads it, and it changes nothing in
-the game. It gives orders straight to the game's controllers, so it does not
+the game. The objective and aggressive players are the game's own computer
+opponent (`scripts/computer/`), so a change there changes the bot's results. It gives orders straight to the game's controllers, so it does not
 test the mouse, dragging or button layout, and it cannot judge whether a match
 is fun. Its matches do not count towards the
 [playtest plan](../../docs/PLAYTEST_PLAN.md)'s cycles.
@@ -39,6 +40,19 @@ Each batch writes `matches.jsonl` (one line of data per match) and `summary.md`.
 The exit code is 0 if every match finished, 1 if any was stuck or failed, and 2
 for a bad option.
 
+## Checking the computer opponent in the game
+
+`run_bot.gd` asks the players directly. `run_game.gd` instead plays through the
+game's `ComputerController`, without its waits, and reports any match that got
+stuck or logged an error, such as a refused order:
+
+```bash
+godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=10 --seed=1
+```
+
+It plays that many matches of both scenarios with every mix of the two styles.
+Add `--people` to include seats played by random orders in place of a person.
+
 ## The players
 
 - **random** picks any legal order. It reaches odd positions, but rarely charges.
@@ -70,7 +84,7 @@ from here; the last seed printed is the match that caused it.
 
 ## Adding a player
 
-A player is a script that extends `BotPlayer.gd` and overrides
+A player is a script that extends `scripts/computer/BotPlayer.gd` and overrides
 `choose(decision)`. It receives a `BotDecision` (who must choose, what about,
 the legal options and the match to read) and returns the index of one option.
 Add it to `PLAYERS` in `BotMatch.gd`. Movement and deployment offer a sample of

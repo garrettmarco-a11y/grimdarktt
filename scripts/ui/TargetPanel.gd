@@ -10,6 +10,7 @@ var title_label: Label
 var target_buttons: VBoxContainer
 
 var _controller: EngagementController
+var _seats := SeatSettings.new()
 
 
 func _init() -> void:
@@ -41,6 +42,12 @@ func bind(controller: EngagementController) -> void:
     refresh()
 
 
+## The computer declares its own squads' targets: its options are only shown.
+func bind_seats(seats: SeatSettings) -> void:
+    _seats = seats
+    refresh()
+
+
 func refresh() -> void:
     for child in target_buttons.get_children():
         target_buttons.remove_child(child)
@@ -49,11 +56,12 @@ func refresh() -> void:
     visible = squad != null
     if squad == null:
         return
-    title_label.text = "Player %d: choose %s's target" % [squad.get_player(), squad.data.display_name]
+    title_label.text = "%s: choose %s's target" % [_seats.label(squad.get_player()), squad.data.display_name]
     for target in _controller.get_target_options(squad):
         var button := Button.new()
         button.text = target.data.display_name
         button.set_meta("squad_id", target.squad_id)
+        button.disabled = _seats.is_computer(squad.get_player())
         button.pressed.connect(_controller.declare_target.bind(squad, target))
         target_buttons.add_child(button)
 

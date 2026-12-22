@@ -7,13 +7,20 @@ class_name Main
 ## consolidation, morale and HUD together, runs deployment if the scenario has
 ## forces to place, and then starts the game. start_new_match() replaces it
 ## with a fresh match of the same scenario (Rematch), and
-## return_to_scenario_selection() with the scenario-selection screen.
+## return_to_scenario_selection() with the scenario-selection screen; both pass
+## on who plays each seat. A ComputerController gives the computer's orders, and
+## while a choice is the computer's, mouse and keyboard orders are ignored.
 
 ## The scenario-selection screen (the application's entry point).
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
 
 ## The scenario this match is built from. Never changed by play.
 @export var scenario: ScenarioData
+
+## Who plays each seat; two people unless the selection screen says otherwise.
+var seats := SeatSettings.new()
+## Gives the orders of the seats the computer plays.
+var computer := ComputerController.new()
 
 ## The scenario's round limit (see ScenarioData.round_limit).
 var round_limit := 0
@@ -187,11 +194,18 @@ func _ready() -> void:
     hud.bind_consolidation(consolidation)
     hud.bind_objective_scoring(objective_scoring, round_limit)
     hud.bind_deployment(deployment)
+    computer.name = "ComputerController"
+    add_child(computer)
+    computer.bind(self, seats)
+    deployment_layer.seats = seats
+    hud.bind_seats(seats, computer)
+    hud.leave_match_requested.connect(return_to_scenario_selection)
     hud.new_match_requested.connect(start_new_match)
     hud.choose_scenario_requested.connect(return_to_scenario_selection)
     hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
         "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
-        "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment})
+        "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment,
+        "computer": computer})
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
     _board_origin = game_board.position
@@ -200,7 +214,7 @@ func _ready() -> void:
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
     squad_layer.squad_right_clicked.connect(_on_squad_right_clicked)
-    squad_layer.drag_started.connect(move_drag.drag_started)
+    squad_layer.drag_started.connect(_on_drag_started)
     squad_layer.drag_moved.connect(move_drag.drag_moved)
     squad_layer.drag_released.connect(move_drag.drag_released)
     squad_layer.drag_cancelled.connect(func(_state): move_drag.cancel())
@@ -243,11 +257,12 @@ func _ready() -> void:
 
 
 ## Replaces this match with a fresh one of the same scenario: new squads,
-## positions, morale, objectives, scores, round, phase and deployment. Returns
-## the new Main.
+## positions, morale, objectives, scores, round, phase and deployment, with the
+## same players in the same seats. Returns the new Main.
 func start_new_match() -> Node:
     var fresh: Node = load(scene_file_path).instantiate()
     fresh.scenario = scenario
+    fresh.seats = seats
     return replace_scene(self, fresh)
 
 
@@ -256,6 +271,7 @@ func start_new_match() -> Node:
 func return_to_scenario_selection() -> Node:
     var selector: Node = load(SCENARIO_SELECT_SCENE).instantiate()
     selector.initial_scenario = scenario
+    selector.seats = seats
     return replace_scene(self, selector)
 
 
@@ -287,6 +303,8 @@ static func required_procedure_errors(tm: TurnManager) -> PackedStringArray:
 ## so every existing check applies (phase, player, eligibility, deployment,
 ## game over); a refused activation changes nothing.
 func _on_squad_double_clicked(state: SquadState) -> void:
+    if computer.is_choosing():
+        return
     activation.activate(state)
 
 
@@ -322,6 +340,8 @@ static func board_origin_for(design_origin: Vector2, design: Vector2, visible: V
 ## clockwise/clockwise, with Shift 90 degrees. Ignored outside deployment.
 func _unhandled_input(event: InputEvent) -> void:
     var steps := deployment_rotation_steps(event)
+    if computer.is_choosing():
+        return
     if steps != 0 and deployment.rotate(steps):
         get_viewport().set_input_as_handled()
 
@@ -340,7 +360,14 @@ static func deployment_rotation_steps(event: InputEvent) -> int:
     return 0
 
 
+func _on_drag_started(state: SquadState, press_point: Vector2) -> void:
+    if not computer.is_choosing():
+        move_drag.drag_started(state, press_point)
+
+
 func _on_destination_clicked(board_point: Vector2) -> void:
+    if computer.is_choosing():
+        return
     if deployment.is_deploying():
         deployment.place(board_point)
         return
@@ -358,6 +385,8 @@ func _on_destination_clicked(board_point: Vector2) -> void:
 ## A right-click on a squad targets it in the Shooting and Assault phases;
 ## otherwise it is a move destination, as before.
 func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
+    if computer.is_choosing():
+        return
     if deployment.is_deploying():
         deployment.place(board_point)  # refused: a squad already stands there
         return

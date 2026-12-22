@@ -9,6 +9,8 @@ class_name HUD
 
 signal new_match_requested
 signal choose_scenario_requested
+## Leave match was pressed and confirmed.
+signal leave_match_requested
 
 @onready var phase_banner: PhaseBanner = $PhaseBanner
 @onready var squad_info_panel: SquadInfoPanel = $SquadInfoPanel
@@ -16,6 +18,7 @@ signal choose_scenario_requested
 @onready var activation_panel: ActivationPanel = $ActivationPanel
 @onready var allocation_panel: AllocationPanel = $AllocationPanel
 
+var _turn_manager: TurnManager
 var _movement: MovementController
 var _activation_ref: ActivationController
 ## Assault-phase target declarations; created when engagements are bound.
@@ -29,6 +32,13 @@ var deployment_panel: DeploymentPanel
 var new_match_button: Button
 ## Returns to the scenario-selection screen; shown once the game is over.
 var choose_scenario_button: Button
+## Leaves the match for the scenario-selection screen, after a confirmation;
+## shown until the game is over.
+var leave_match_button: Button
+var leave_match_dialog: ConfirmationDialog
+## Cycles the computer's speed; shown in a match with a computer in it.
+var speed_button: Button
+var _seats := SeatSettings.new()
 ## The order feedback as the last scoring checkpoint left it, and what it showed
 ## before that checkpoint's summary was added.
 var _scoring_feedback := ""
@@ -76,6 +86,7 @@ func _place_order_feedback() -> void:
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
+    _turn_manager = turn_manager
     turn_manager.phase_changed.connect(phase_banner.show_phase)
     turn_manager.game_ended.connect(phase_banner.show_game_over)
     turn_manager.game_ended.connect(func(_turn: int) -> void: activation_panel.show_game_over())
@@ -103,6 +114,57 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
     turn_manager.game_ended.connect(func(_turn: int) -> void: choose_scenario_button.visible = true)
 
 
+## Shows who plays each seat, and builds the Leave match and speed buttons in
+## the top left corner. Call it after the panels it reaches are bound.
+func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
+    _seats = seats
+    activation_panel.bind_seats(seats)
+    allocation_panel.bind_seats(seats)
+    target_panel.bind_seats(seats)
+    deployment_panel.bind_seats(seats)
+    computer.choosing_changed.connect(activation_panel.refresh)
+    leave_match_button = _corner_button("LeaveMatchButton", 4.0, 108.0)
+    leave_match_button.text = "Leave match"
+    leave_match_dialog = ConfirmationDialog.new()
+    leave_match_dialog.title = "Leave match"
+    leave_match_dialog.dialog_text = "Leave this match? It cannot be resumed."
+    leave_match_dialog.ok_button_text = "Leave"
+    leave_match_dialog.cancel_button_text = "Stay"
+    leave_match_dialog.confirmed.connect(func() -> void: leave_match_requested.emit())
+    add_child(leave_match_dialog)
+    leave_match_button.pressed.connect(leave_match_dialog.popup_centered)
+    speed_button = _corner_button("SpeedButton", 114.0, 238.0)
+    speed_button.tooltip_text = "How fast the computer plays; applies from its next order"
+    speed_button.pressed.connect(seats.next_speed)
+    seats.speed_changed.connect(_show_speed)
+    _show_speed()
+    _turn_manager.game_ended.connect(func(_turn: int) -> void: _hide_match_buttons())
+
+
+func _show_speed() -> void:
+    speed_button.visible = _seats.has_computer()
+    speed_button.text = "Speed: %s" % SeatSettings.SPEED_NAMES[_seats.speed]
+
+
+func _corner_button(button_name: String, left: float, right: float) -> Button:
+    var button := Button.new()
+    button.name = button_name
+    button.focus_mode = Control.FOCUS_NONE  # keys go to the board, not the button
+    button.offset_left = left
+    button.offset_top = 6.0
+    button.offset_right = right
+    button.offset_bottom = 38.0
+    add_child(button)
+    return button
+
+
+## The game is over: Choose scenario takes over from Leave match.
+func _hide_match_buttons() -> void:
+    leave_match_dialog.hide()
+    leave_match_button.visible = false
+    speed_button.visible = false
+
+
 ## Deployment: the DeploymentPanel replaces the ActivationPanel while it runs,
 ## the banner names the deploying player, and each placement or refusal is
 ## reported in the order feedback.
@@ -121,12 +183,12 @@ func bind_deployment(deployment: DeploymentController) -> void:
     var update := func() -> void:
         activation_panel.visible = not deployment.is_deploying()
         if deployment.is_deploying():
-            phase_banner.show_deployment(deployment.current_player)
+            phase_banner.show_deployment(_seats.label(deployment.current_player))
     deployment.deployment_changed.connect(update)
     update.call()
     deployment.squad_deployed.connect(func(state: SquadState) -> void:
         order_feedback.modulate = Color.WHITE
-        order_feedback.text = "Player %d placed %s" % [state.get_player(), state.data.display_name])
+        order_feedback.text = "%s placed %s" % [_seats.label(state.get_player()), state.data.display_name])
     deployment.placement_rejected.connect(func(state: SquadState, _point: Vector2, result: DeploymentRules.Result) -> void:
         order_feedback.modulate = Color(1.0, 0.45, 0.4)
         order_feedback.text = "Cannot place %s there: %s" % [state.data.display_name if state else "a squad",

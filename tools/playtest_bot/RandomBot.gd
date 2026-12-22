@@ -1,4 +1,4 @@
-extends "BotPlayer.gd"
+extends "res://scripts/computer/BotPlayer.gd"
 ## Picks any legal order: first a type of option, then one of that type, both
 ## evenly, so that a single "end" or "regroup" is not drowned out by dozens of
 ## possible moves.
