@@ -9,13 +9,14 @@ extends RefCounted
 ## replay the same match.
 
 const BotChecks := preload("BotChecks.gd")
-const BotDecision := preload("BotDecision.gd")
-const BotPlayer := preload("BotPlayer.gd")
+const BotDecision := preload("res://scripts/computer/BotDecision.gd")
+const BotPlayer := preload("res://scripts/computer/BotPlayer.gd")
+const MatchDecisions := preload("res://scripts/computer/MatchDecisions.gd")
 const MATCH_SCENE := "res://scenes/core/Main.tscn"
 const PLAYERS := {
     "random": preload("RandomBot.gd"),
-    "objective": preload("ObjectiveBot.gd"),
-    "aggressive": preload("AggressiveBot.gd"),
+    "objective": preload("res://scripts/computer/ObjectiveBot.gd"),
+    "aggressive": preload("res://scripts/computer/AggressiveBot.gd"),
 }
 
 ## Frames with nothing to decide before the match counts as stuck (the game
@@ -23,13 +24,6 @@ const PLAYERS := {
 const STUCK_FRAMES := 10
 ## Far more decisions than any real match needs (about 100 a round at most).
 const MAX_DECISIONS := 5000
-## Move orders one squad may be given in an activation.
-const MAX_MOVE_ORDERS := 4
-## Random positions offered for a move, besides those towards something.
-const MOVE_SAMPLES := 24
-## Legal placements offered per squad in deployment, and tries to find them.
-const DEPLOY_SAMPLES := 12
-const DEPLOY_TRIES := 400
 const CONDITIONS := ["steady", "shaken", "broken"]
 
 
@@ -55,11 +49,10 @@ var trace := PackedStringArray()
 
 var _game: Main
 var _players := {}
-var _sampler := RandomNumberGenerator.new()
+var _decisions: MatchDecisions
 var _errors := ErrorLog.new()
 var _record := {}
 var _problems := PackedStringArray()
-var _move_orders := 0
 var _fingerprint := ""
 
 
@@ -73,10 +66,11 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
             "charges": 0, "charges_successful": 0}}
     _players = {TurnManager.PLAYER_ONE: _new_player(p1, match_seed, "p1"),
         TurnManager.PLAYER_TWO: _new_player(p2, match_seed, "p2")}
-    _sampler.seed = _derived_seed(match_seed, "positions")
     _game = load(MATCH_SCENE).instantiate()
     _game.scenario = scenario
     tree.root.add_child(_game)
+    _decisions = MatchDecisions.new(_game)
+    _decisions.sampler.seed = _derived_seed(match_seed, "positions")
     var dice := DiceRoller.new(_derived_seed(match_seed, "dice"))
     for controller in [_game.shooting, _game.charge, _game.engagement, _game.morale]:
         controller.dice = dice
@@ -96,7 +90,7 @@ func _run(tree: SceneTree) -> void:
     var idle_frames := 0
     _find_problems()
     while _record.status == "finished" and not _game.turn_manager.is_game_over():
-        var decision := _next_decision()
+        var decision := _decisions.next_decision()
         if decision == null or decision.options.is_empty():
             idle_frames += 1
             if idle_frames > STUCK_FRAMES:
@@ -130,7 +124,7 @@ func _give_order(decision: BotDecision, option: Dictionary) -> void:
         BotDecision.describe(option)]
     trace.append(line)
     _record.decisions += 1
-    var refusal := _apply(decision, option)
+    var refusal := _give_and_count(decision, option)
     if refusal:
         _problems.append("the game refused a legal order (%s): %s" % [refusal, line])
     if after_order.is_valid():
@@ -139,176 +133,31 @@ func _give_order(decision: BotDecision, option: Dictionary) -> void:
     _fingerprint = (_fingerprint + line + _state_text()).sha256_text()
 
 
-# --- Decisions ---
+# --- Watching the match ---
 
-## The decision the match is waiting for, or null if it is waiting for none.
-func _next_decision() -> BotDecision:
-    var decision := BotDecision.new()
-    decision.game = _game
-    var squads := _game.battle.get_squads()
-    if _game.deployment.is_deploying():
-        decision.kind = BotDecision.Kind.DEPLOY
-        decision.player = _game.deployment.current_player
-        decision.options = _deploy_options()
-        return decision
-    if _game.casualties.is_pending():
-        decision.kind = BotDecision.Kind.ALLOCATE
-        decision.squad = _game.casualties.get_pending_result().target_squad
-        decision.player = decision.squad.get_player()
-        for id in _game.casualties.get_eligible_model_ids():
-            decision.options.append({"type": "wound", "model_id": id})
-        return decision
-    if _game.engagement.get_declaring_squad():
-        decision.kind = BotDecision.Kind.ASSAULT_TARGET
-        decision.squad = _game.engagement.get_declaring_squad()
-        decision.player = decision.squad.get_player()
-        for target in _game.engagement.get_target_options(decision.squad):
-            decision.options.append({"type": "target", "target": target})
-        return decision
-    if _game.activation.active_squad:
-        decision.squad = _game.activation.active_squad
-        decision.player = decision.squad.get_player()
-        decision.options.append({"type": "end"})
-        match _game.turn_manager.current_phase:
-            TurnManager.Phase.MOVEMENT:
-                decision.kind = BotDecision.Kind.MOVE
-                decision.options.append_array(_move_options(decision.squad))
-            TurnManager.Phase.SHOOTING:
-                decision.kind = BotDecision.Kind.SHOOT
-                decision.options.append_array(_shoot_options(decision.squad))
-            TurnManager.Phase.CHARGE:
-                decision.kind = BotDecision.Kind.CHARGE
-                for target in ChargeRules.valid_targets(decision.squad, squads, _game.engagements):
-                    decision.options.append({"type": "charge", "target": target})
-        return decision
-    if _game.turn_manager.state == TurnManager.State.IN_PHASE:
-        decision.kind = BotDecision.Kind.ACTIVATE
-        decision.player = _game.turn_manager.active_player
-        for state in squads:
-            if _game.activation.can_activate(state) == ActivationController.Result.OK:
-                decision.options.append({"type": "activate", "squad": state})
-        return decision
-    return null
-
-
-## Legal placements for each squad the player has left. Half the tries use
-## quarter turns, which fit the zones best.
-func _deploy_options() -> Array[Dictionary]:
-    var options: Array[Dictionary] = []
-    var player := _game.deployment.current_player
-    var zone := _game.deployment.zone_for(player)
-    for state in _game.deployment.get_pending(player):
-        var found := 0
-        for i in DEPLOY_TRIES:
-            var at := Vector2(_sampler.randf_range(zone.position.x, zone.end.x),
-                _sampler.randf_range(zone.position.y, zone.end.y))
-            var steps := _sampler.randi_range(0, DeploymentRules.STEPS_PER_TURN - 1)
-            if i % 2 == 0:
-                steps -= steps % (90 / DeploymentRules.ROTATION_STEP_DEGREES)
-            if DeploymentRules.check_placement(state, at, zone, _game.game_board.board_size, _game.terrain,
-                    _game.battle.get_squads(), steps) == DeploymentRules.Result.OK:
-                options.append({"type": "place", "squad": state, "to": at, "steps": steps})
-                found += 1
-                if found == DEPLOY_SAMPLES:
-                    break
-    return options
-
-
-## Legal destinations: a spread of random ones, and some straight towards every
-## objective and enemy squad.
-func _move_options(state: SquadState) -> Array[Dictionary]:
-    var options: Array[Dictionary] = []
-    if _game.morale.can_regroup(state) == MoraleController.RegroupResult.OK:
-        options.append({"type": "regroup"})
-    var reach := state.get_remaining_movement()
-    if not _game.movement.can_order_move(state) or _move_orders >= MAX_MOVE_ORDERS or reach < 0.1:
-        return options
-    var from := state.board_position
-    var points: Array[Vector2] = []
-    var landmarks: Array[Vector2] = []
-    for objective in _game.objectives:
-        landmarks.append(objective.position)
-    for other in _game.battle.get_squads():
-        if other.get_player() != state.get_player():
-            landmarks.append(other.board_position)
-    for landmark in landmarks:
-        for share in [1.0, 0.75, 0.5]:
-            points.append(from + (landmark - from).limit_length(reach * share))
-    for i in MOVE_SAMPLES:
-        points.append(from + Vector2.from_angle(_sampler.randf() * TAU) * reach * sqrt(_sampler.randf()))
-    for point in points:
-        if from.distance_to(point) >= 0.1 and MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT,
-                _game.game_board.board_size, true, _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
-            options.append({"type": "move", "to": point})
-    return options
-
-
-func _shoot_options(state: SquadState) -> Array[Dictionary]:
-    var options: Array[Dictionary] = []
-    var weapons := _game.shooting.weapon_options(state)
-    if not _game.shooting.has_weapon_choice(state):
-        weapons = weapons.slice(0, 1)
-    for target in _game.shooting.valid_targets(state):
-        for weapon in weapons:
-            options.append({"type": "shoot", "target": target, "weapon": weapon,
-                "in_range": ShootingRules.shot_outlook(state, target, _game.shooting.line_of_sight, weapon) \
-                    == ShootingRules.ShotOutlook.CAN_FIRE})
-    return options
-
-
-# --- Orders ---
-
-## Gives the order through the game's controllers. Returns why the game refused
-## it, or "".
-func _apply(decision: BotDecision, option: Dictionary) -> String:
+## Gives the order and counts it. Returns why the game refused it, or "".
+func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
     var state := decision.squad
     var stats: Dictionary = _record.stats
     match option.type:
-        "place":
-            var deployment := _game.deployment
-            deployment.select_squad(option.squad)
-            deployment.rotate(option.steps - deployment.get_rotation_steps(decision.player))
-            return _refusal(DeploymentRules.Result, deployment.place(option.to))
-        "activate":
-            _move_orders = 0
-            return _refusal(ActivationController.Result, _game.activation.activate(option.squad))
         "end":
             if decision.kind == BotDecision.Kind.SHOOT:
                 stats.shooting_passes += 1
-            return "" if _game.activation.end_activation() else "the activation did not end"
         "regroup":
             stats.regroups += 1
-            return _refusal(MoraleController.RegroupResult, _game.morale.regroup(state))
-        "move":
-            _move_orders += 1
-            stats.moves += 1
-            var was_coherent := CohesionRules.is_coherent(state)
-            var result := _game.movement.order_move(state, option.to)
-            if state.board_position.distance_to(option.to) > MovementRules.EPSILON:
-                stats.moves_short += 1
-            if was_coherent and not CohesionRules.is_coherent(state):
-                _problems.append("an ordinary move broke %s's cohesion" % state.squad_id)
-            return _refusal(MovementRules.Result, result)
         "shoot":
             stats.shots[option.weapon.weapon_name] = stats.shots.get(option.weapon.weapon_name, 0) + 1
-            if not _game.shooting.select_weapon(state, option.weapon):
-                return "the weapon could not be chosen"
-            return _refusal(ShootingRules.OrderResult, _game.shooting.order_shot(state, option.target))
-        "charge":
-            return _refusal(ChargeRules.Result, _game.charge.declare_charge(state, option.target))
-        "target":
-            return "" if _game.engagement.declare_target(state, option.target) else "the target was not accepted"
-        "wound":
-            return _refusal(DamageRules.AllocationResult, _game.casualties.allocate_wound(option.model_id))
-    return "unknown option type %s" % option.type
+    if option.type != "move":
+        return _decisions.apply(decision, option)
+    stats.moves += 1
+    var was_coherent := CohesionRules.is_coherent(state)
+    var refusal := _decisions.apply(decision, option)
+    if state.board_position.distance_to(option.to) > MovementRules.EPSILON:
+        stats.moves_short += 1
+    if was_coherent and not CohesionRules.is_coherent(state):
+        _problems.append("an ordinary move broke %s's cohesion" % state.squad_id)
+    return refusal
 
-
-## The name of `result` in `results` (an enum whose 0 is OK), or "" for OK.
-static func _refusal(results: Dictionary, result: int) -> String:
-    return "" if result == 0 else String(results.find_key(result))
-
-
-# --- Watching the match ---
 
 func _follow_events() -> void:
     var stats: Dictionary = _record.stats

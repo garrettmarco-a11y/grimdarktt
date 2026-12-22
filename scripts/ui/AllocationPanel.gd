@@ -18,6 +18,7 @@ signal model_hovered(squad: SquadState, model_id: int)
 @onready var model_buttons: VBoxContainer = %ModelButtons
 
 var _allocator: CasualtyAllocator
+var _seats := SeatSettings.new()
 ## The model_id of the option under the pointer, or -1.
 var hovered_model_id := -1
 
@@ -28,6 +29,12 @@ func bind(allocator: CasualtyAllocator) -> void:
     allocator.resolved.connect(func(_result): refresh())
     allocator.strike_allocated.connect(func(_result): refresh())
     allocator.queue_resolved.connect(func(_results): refresh())
+    refresh()
+
+
+## The computer allocates its own squads' wounds: its options are only shown.
+func bind_seats(seats: SeatSettings) -> void:
+    _seats = seats
     refresh()
 
 
@@ -43,7 +50,7 @@ func refresh() -> void:
         return
     var target := result.target_squad
     var left := _allocator.get_wounds_left()
-    title_label.text = "Player %d: allocate %d wound%s to %s" % [result.get_allocating_player(), left,
+    title_label.text = "%s: allocate %d wound%s to %s" % [_seats.label(result.get_allocating_player()), left,
         "" if left == 1 else "s", target.data.display_name]
     if result.strike_count > 0:
         # Queued simultaneous strikes: say which strike these wounds come from.
@@ -52,7 +59,8 @@ func refresh() -> void:
         var button := Button.new()
         button.text = "%s (%d W)" % [model.get_model_name(), model.wounds_remaining]
         button.set_meta("model_id", model.model_id)
-        button.disabled = not _allocator.can_allocate(model.model_id)
+        button.disabled = _seats.is_computer(result.get_allocating_player()) \
+            or not _allocator.can_allocate(model.model_id)
         button.pressed.connect(_allocator.allocate_wound.bind(model.model_id))
         button.mouse_entered.connect(_set_hovered.bind(target, model.model_id))
         button.mouse_exited.connect(_on_option_exited.bind(model.model_id))

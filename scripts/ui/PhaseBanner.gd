@@ -11,8 +11,9 @@ func show_phase(phase: TurnManager.Phase, turn: int) -> void:
     label.text = "Turn %d - %s" % [turn, TurnManager.phase_to_string(phase)]
 
 
-func show_deployment(player: int) -> void:
-    label.text = "Deployment - Player %d" % player
+## `player_name` as SeatSettings.label gives it.
+func show_deployment(player_name: String) -> void:
+    label.text = "Deployment - %s" % player_name
 
 
 func show_game_over(turn: int) -> void:

@@ -4697,6 +4697,29 @@ func test_tokens_draw_individual_models() -> void:
     await process_frame
 
 
+## A glide's last step is worked out in board pixels, where a small offset from
+## the leader is lost to rounding; the glide must end all the same, as the
+## computer waits for it.
+func test_every_glide_ends() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 5
+    var unfinished := 0
+    for i in 500:
+        var token := SquadToken.new()
+        var start := Vector2(rng.randf_range(100.0, 1100.0), rng.randf_range(50.0, 650.0))
+        token.position = start
+        token.target_position = start
+        token.model_offsets = [Vector2.ZERO, Vector2(20.0, 0.0)] as Array[Vector2]
+        token.target_position = start + Vector2(rng.randf_range(-100.0, 100.0), rng.randf_range(-100.0, 100.0))
+        token.model_offsets = [Vector2.ZERO, Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-60.0, 60.0))] as Array[Vector2]
+        for frame in 120:  # two seconds: more than any of these takes
+            token.advance(1.0 / 60.0)
+        if token.is_moving():
+            unfinished += 1
+        token.free()
+    _check_eq(unfinished, 0, "every glide ends")
+
+
 # --- Task 2.2 follow-up: contact precision ---
 
 func test_contact_tolerance_is_only_float_rounding() -> void:
@@ -12140,3 +12163,343 @@ func test_playtest_bot_margin_of_error() -> void:
     _check(absf(even[0] - 0.431) < 0.001 and absf(even[1] - 0.569) < 0.001, "100 of 200: %s" % str(even))
     var never := BotReport.interval(0, 10)
     _check(never[0] == 0.0 and absf(never[1] - 0.278) < 0.001, "0 of 10 is not certainty: %s" % str(never))
+
+
+# --- Computer opponent ---
+
+const Seat := SeatSettings.Seat
+const Speed := SeatSettings.Speed
+const RandomBot := preload("res://tools/playtest_bot/RandomBot.gd")
+const ObjectiveBot := preload("res://scripts/computer/ObjectiveBot.gd")
+const AggressiveBot := preload("res://scripts/computer/AggressiveBot.gd")
+const BotDecision := preload("res://scripts/computer/BotDecision.gd")
+
+
+func _seats(p1: Seat, p2: Seat) -> SeatSettings:
+    var seats := SeatSettings.new()
+    seats.set_seat(P1, p1)
+    seats.set_seat(P2, p2)
+    return seats
+
+
+## A match of the scenario at `path` (its round limit changed to `rounds` if
+## given) with these seats. The computer's _process is left to the test.
+func _computer_match(path: String, p1: Seat, p2: Seat, rounds := 0) -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(path).duplicate()
+    if rounds > 0:
+        main.scenario.round_limit = rounds
+    main.seats = _seats(p1, p2)
+    root.add_child(main)
+    main.computer.set_process(false)
+    main.computer.instant = true
+    main.computer.decisions.sampler.seed = 11
+    return main
+
+
+## Gives one order for the person who must choose now, through the game's
+## controllers. Returns false if no person must choose.
+func _order_for_person(main: Main, person: RandomBot) -> bool:
+    if main.computer.is_choosing():
+        return false
+    var decision := main.computer.decisions.next_decision()
+    if decision == null or decision.options.is_empty():
+        return false
+    var refusal := main.computer.decisions.apply(decision, decision.options[person.choose(decision)])
+    _check_eq(refusal, "", "a person's legal order is accepted")
+    return true
+
+
+## Runs `main` until `stop` returns true or the game ends; the computer plays
+## its seats and `person` any others. Returns false if it got stuck.
+func _run_computer_match(main: Main, person: RandomBot, stop := Callable()) -> bool:
+    var idle := 0
+    while not main.turn_manager.is_game_over():
+        if stop.is_valid() and stop.call():
+            return true
+        var given := [false]
+        var note := func(_d: BotDecision, _o: Dictionary) -> void: given[0] = true
+        main.computer.order_given.connect(note, CONNECT_ONE_SHOT)
+        main.computer._process(0.0)
+        if main.computer.order_given.is_connected(note):
+            main.computer.order_given.disconnect(note)
+        if given[0] or _order_for_person(main, person):
+            idle = 0
+            continue
+        idle += 1
+        if idle > 10:
+            return false
+        await process_frame
+    return true
+
+
+func test_computer_plays_every_mix_of_seats_to_a_result() -> void:
+    var person := RandomBot.new()
+    person.rng.seed = 5
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        for p1 in SeatSettings.SEAT_NAMES.size():
+            for p2 in SeatSettings.SEAT_NAMES.size():
+                var what := "%s, %s against %s" % [path.get_file(), SeatSettings.SEAT_NAMES[p1], SeatSettings.SEAT_NAMES[p2]]
+                var main := _computer_match(path, p1 as Seat, p2 as Seat, 1)
+                _check(await _run_computer_match(main, person), "%s: never stuck" % what)
+                _check(main.objective_scoring.result != null, "%s: there is a result" % what)
+                main.queue_free()
+                await process_frame
+
+
+func test_seats_start_as_people_and_reach_the_match() -> void:
+    var selector := await _open_selector()
+    for player in [P1, P2]:
+        _check_eq(selector.seat_options[player].selected, Seat.PERSON, "player %d starts as a person" % player)
+        _check_eq(selector.seat_options[player].item_count, 3, "player %d: three choices" % player)
+    selector.seat_options[P2].select(Seat.AGGRESSIVE)
+    selector.seat_options[P2].item_selected.emit(Seat.AGGRESSIVE)
+    var main: Main = await _choose_and_start(selector, 1)
+    _check_eq([main.seats.get_seat(P1), main.seats.get_seat(P2)], [Seat.PERSON, Seat.AGGRESSIVE], "the match has the seats")
+    main.hud.speed_button.pressed.emit()
+    _check_eq(main.seats.speed, Speed.FAST, "Normal, then Fast")
+    _check_eq(main.hud.speed_button.text, "Speed: Fast", "the button says so")
+    var again: Main = main.start_new_match()
+    await process_frame
+    _check_eq([again.seats.get_seat(P2), again.seats.speed], [Seat.AGGRESSIVE, Speed.FAST], "Rematch keeps seats and speed")
+    _check_eq(again.hud.speed_button.text, "Speed: Fast", "and shows the speed")
+    selector = again.return_to_scenario_selection()
+    await process_frame
+    _check_eq(selector.seat_options[P2].selected, Seat.AGGRESSIVE, "Choose scenario still has the seat selected")
+    _check_eq(selector.seats.speed, Speed.FAST, "and the speed")
+    selector.queue_free()
+    await process_frame
+
+
+func test_a_match_between_people_shows_no_computer() -> void:
+    var main: Main = await _fixed_main()
+    _check(not main.computer.is_processing(), "nothing runs for the computer")
+    _check(not main.hud.speed_button.visible, "no speed button")
+    _check(main.hud.leave_match_button.visible, "Leave match is offered")
+    _check_eq(main.hud.phase_banner.label.text, "Deployment - Player 2", "seats are not labelled")
+    main.queue_free()
+    await process_frame
+
+
+## Everything a person could order with, tried while the choice is the computer's.
+func _try_every_order(main: Main, squad: SquadState, enemy: SquadState) -> void:
+    var layer := main.squad_layer
+    var at := squad.board_position
+    layer.squad_double_clicked.emit(squad)
+    layer.destination_clicked.emit(at + Vector2(1, 1))
+    layer.squad_right_clicked.emit(enemy, enemy.board_position)
+    layer.squad_right_clicked.emit(enemy, enemy.board_position)
+    layer.drag_started.emit(squad, at)
+    layer.drag_moved.emit(squad, at + Vector2(1, 1))
+    layer.drag_released.emit(squad, at + Vector2(1, 1))
+    main.hud.activation_panel.action_button.pressed.emit()
+    main.hud.activation_panel.regroup_button.pressed.emit()
+    main.hud.activation_panel.weapon_button.pressed.emit()
+    var key := InputEventKey.new()
+    key.keycode = KEY_E
+    key.pressed = true
+    root.push_input(key)
+
+
+func test_people_cannot_order_while_the_computer_chooses() -> void:
+    var person := RandomBot.new()
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.OBJECTIVE)
+    var panel := main.hud.deployment_panel
+    _check(main.computer.is_choosing(), "the computer deploys first")
+    _check(panel.switch_button.disabled and panel.rotate_buttons.all(func(b: Button) -> bool: return b.disabled),
+        "its deployment buttons are off")
+    var steps := main.deployment.get_rotation_steps(P2)
+    var key := InputEventKey.new()
+    key.keycode = KEY_E
+    key.pressed = true
+    root.push_input(key)
+    main.squad_layer.destination_clicked.emit(main.deployment.zone_for(P2).get_center())
+    _check_eq(main.deployment.get_rotation_steps(P2), steps, "its formation cannot be turned")
+    _check_eq(main.deployment.get_deployed().size(), 0, "its squad cannot be placed")
+    for phase in [Phase.MOVEMENT, Phase.SHOOTING]:
+        for active in [false, true]:
+            var stop := func() -> bool:
+                return main.turn_manager.turn_number > 0 and main.turn_manager.current_phase == phase \
+                    and main.computer.is_choosing() and (main.activation.active_squad != null) == active \
+                    and not main.casualties.is_pending()
+            _check(await _run_computer_match(main, person, stop), "reaches the moment")
+            _check(stop.call(), "phase %d, active %s" % [phase, active])
+            var squad := main.activation.active_squad
+            var enemy: SquadState = null
+            for state in main.battle.get_squads():
+                if state.get_player() == P1:
+                    enemy = state
+                elif squad == null:
+                    squad = state
+            main.selection.select(squad)
+            _check(main.selection.selected_squad == squad, "its squads can still be selected")
+            _check(main.hud.activation_panel.action_button.disabled, "Activate/End is off")
+            _check(main.hud.action_prompt.text.begins_with("Player 2, Computer (Objective)"), "the prompt says who plays")
+            var before := [main.activation.active_squad, squad.board_position, main.turn_manager.active_player,
+                main.activation.get_activated_squads(), enemy.get_model_count()]
+            _try_every_order(main, squad, enemy)
+            _check_eq([main.activation.active_squad, squad.board_position, main.turn_manager.active_player,
+                main.activation.get_activated_squads(), enemy.get_model_count()], before, "nothing was ordered")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_waits_for_a_person_to_remove_casualties() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.AGGRESSIVE)
+    var person := RandomBot.new()
+    var stop := func() -> bool:
+        return main.casualties.is_pending() and main.casualties.get_pending_result().target_squad.get_player() == P1 \
+            and main.activation.active_squad != null and main.activation.active_squad.get_player() == P2
+    await _run_computer_match(main, person, stop)
+    _check(stop.call(), "the computer shot a person's squad")
+    if not stop.call():
+        main.queue_free()
+        return
+    var orders := [0]
+    main.computer.order_given.connect(func(_d: BotDecision, _o: Dictionary) -> void: orders[0] += 1)
+    var left := main.casualties.get_wounds_left()
+    for i in 50:
+        main.computer._process(1.0)
+    _check_eq([orders[0], main.casualties.get_wounds_left()], [0, left], "it gives no order meanwhile")
+    var id: int = main.casualties.get_eligible_model_ids()[0]
+    var button := main.hud.allocation_panel.get_button(id)
+    _check(not button.disabled, "the person can choose")
+    button.pressed.emit()
+    _check(not main.casualties.is_pending() or main.casualties.get_wounds_left() < left, "their choice counts")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_removes_its_own_casualties() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.OBJECTIVE, Seat.OBJECTIVE)
+    var stop := func() -> bool: return main.casualties.is_pending()
+    await _run_computer_match(main, RandomBot.new(), stop)
+    _check(stop.call(), "a squad has casualties to remove")
+    for button in main.hud.allocation_panel.model_buttons.get_children():
+        _check(button.disabled, "a person cannot choose them")
+    var left := main.casualties.get_wounds_left()
+    main.computer._process(0.0)
+    _check(not main.casualties.is_pending() or main.casualties.get_wounds_left() < left, "the computer does")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_paces_its_orders() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.OBJECTIVE, Seat.AGGRESSIVE)
+    main.computer.instant = false
+    var orders := [0]
+    main.computer.order_given.connect(func(_d: BotDecision, _o: Dictionary) -> void: orders[0] += 1)
+    # Thinking takes a few calls, which pass no time here.
+    var think := func() -> void:
+        for i in 200:
+            main.computer._process(0.0)
+    think.call()
+    main.computer._process(0.9)
+    _check_eq(orders[0], 0, "Normal: nothing before a second has passed")
+    main.computer._process(0.2)
+    _check_eq(orders[0], 1, "then its first order")
+    main.computer._process(0.0)  # the wait for the second begins
+    main.seats.speed = Speed.FAST
+    think.call()
+    main.computer._process(0.3)
+    _check_eq(orders[0], 1, "the wait already begun keeps its speed")
+    main.computer._process(0.8)
+    _check_eq(orders[0], 2, "the second order")
+    think.call()
+    main.computer._process(0.3)
+    _check_eq(orders[0], 3, "Fast from the next order")
+    var token := main.squad_layer.get_tokens()[0]
+    token.target_position += Vector2(50, 0)
+    think.call()
+    main.computer._process(5.0)
+    _check_eq(orders[0], 3, "it waits for models to finish moving")
+    token.snap_to_target()
+    main.computer._process(0.0)
+    _check_eq(orders[0], 4, "and then goes on")
+    main.queue_free()
+    await process_frame
+
+
+## The other matches here skip the computer's waits; this one keeps them.
+func test_computer_finishes_a_match_with_its_waits() -> void:
+    var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.OBJECTIVE, 2)
+    main.computer.instant = false
+    main.seats.speed = Speed.FAST
+    var idle := [0]
+    main.computer.order_given.connect(func(_d: BotDecision, _o: Dictionary) -> void: idle[0] = 0)
+    # A minute of match time without an order is a match that is stuck.
+    while not main.turn_manager.is_game_over() and idle[0] < 1200:
+        idle[0] += 1
+        main.computer._process(0.05)
+        for token in main.squad_layer.get_tokens():
+            token.advance(0.05)
+        main.hud.dice_sidebar.advance(0.05)
+        if not main.computer.is_choosing():
+            await process_frame
+    _check(main.turn_manager.is_game_over(), "the match reaches its end")
+    main.queue_free()
+    await process_frame
+
+
+func test_leaving_a_match_while_the_computer_thinks() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.AGGRESSIVE, Seat.OBJECTIVE)
+    await _run_computer_match(main, RandomBot.new(), func() -> bool: return main.turn_manager.turn_number > 0)
+    main.computer.instant = false
+    main.computer.set_process(true)
+    await process_frame
+    main.hud.leave_match_button.pressed.emit()
+    _check(main.hud.leave_match_dialog.visible, "it asks first")
+    _check(main.is_inside_tree(), "and has not left yet")
+    var orders := [0]
+    main.computer.order_given.connect(func(_d: BotDecision, _o: Dictionary) -> void: orders[0] += 1)
+    main.hud.leave_match_dialog.confirmed.emit()
+    var selector: ScenarioSelect = _root_child("ScenarioSelect")
+    _check(selector != null and _root_child("Main") == null, "the selection screen replaces the match")
+    var next: Main = selector.start_match()
+    next.computer.set_process(false)
+    for i in 5:
+        await process_frame
+    _check_eq(orders[0], 0, "the match left gives no more orders")
+    _check_eq(next.deployment.get_deployed().size(), 0, "none reach the next match")
+    next.queue_free()
+    await process_frame
+
+
+func test_leave_match_gives_way_to_choose_scenario() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.OBJECTIVE, Seat.OBJECTIVE, 1)
+    await _run_computer_match(main, RandomBot.new())
+    _check(not main.hud.leave_match_button.visible and not main.hud.speed_button.visible, "both buttons go at the end")
+    _check(main.hud.choose_scenario_button.visible, "Choose scenario is there instead")
+    _check(main.hud.action_prompt.text.begins_with("Game over"), "the prompt says the game is over")
+    main.queue_free()
+    await process_frame
+
+
+## Thinking in small steps must choose what choosing at once would.
+func test_thinking_in_steps_changes_no_choice() -> void:
+    var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.AGGRESSIVE)
+    var compared := {}
+    while not main.turn_manager.is_game_over():
+        var decision := main.computer.decisions.next_decision()
+        if decision == null or decision.options.is_empty():
+            await process_frame
+            continue
+        for style in [ObjectiveBot, AggressiveBot]:
+            var stepped = style.new()
+            var best := 0
+            var best_score := -INF
+            for i in decision.options.size():
+                while not stepped.prepare(decision, decision.options[i]):
+                    compared["steps"] = true
+                var score: float = stepped.score_option(decision, decision.options[i])
+                if score > best_score:
+                    best = i
+                    best_score = score
+            var at_once: int = style.new().choose(decision)
+            if best != at_once:
+                _check_eq(best, at_once, BotDecision.kind_name(decision.kind))
+            compared[decision.kind] = true
+        main.computer.decisions.apply(decision, decision.options[AggressiveBot.new().choose(decision)])
+    _check(compared.has("steps") and compared.has(BotDecision.Kind.CHARGE), "charges were planned in steps")
+    main.queue_free()
+    await process_frame

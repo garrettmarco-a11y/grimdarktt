@@ -1177,9 +1177,9 @@ rules outcomes.
     the selected scenario, which begins with deployment as usual.
   - **Offered scenarios:** the Fixed Scenario and Offset Front, listed explicitly
     in the scene. There is no file discovery.
-  - **Returning to it:** only after a game ends, through **Choose scenario**. The
-    scenario just played is selected to begin with. There is no way to leave a
-    match in progress.
+  - **Returning to it:** through **Choose scenario** after a game ends, or
+    **Leave match** during one (see Computer opponent below). The scenario just
+    played is selected to begin with.
 - **Deployment:**
   - The banner reads "Deployment - Player N".
   - A deployment panel replaces the activation panel. It shows the placing player,
@@ -1311,6 +1311,31 @@ rules outcomes.
   - The window opens maximized and can be resized.
   - Display scaling never changes board units, model sizes or any distance.
 
+### Computer opponent
+
+**Status: In review.** The computer can play either seat, or both. It follows
+the same rules as a person, gets no bonuses and cannot see dice in advance.
+
+- **Choosing it:** the scenario-selection screen sets each seat to Person,
+  Computer (Objective) or Computer (Aggressive). Both start as Person. Rematch
+  and Choose scenario keep the choices.
+- **Styles:** Objective moves to take and hold objectives, and charges only when
+  it expects to come out ahead. Aggressive closes with the enemy and charges
+  when it would arrive on a 4 or more. They are styles, not difficulty levels.
+  Both look one order ahead.
+- **Pacing:** its orders play automatically. The speed button (Slow, Normal,
+  Fast) sets the wait between them to 2, 1 or 0.25 seconds. It also waits for
+  models to finish moving and dice to finish rolling. There is no pause or step.
+- **Orders:** while a choice is the computer's, the mouse and keyboard give no
+  orders, but squads can still be selected. Each side removes its own
+  casualties, whoever's turn it is.
+- **Who is acting:** in a match with a computer, the activation, deployment and
+  allocation panels name each seat as person or computer, and the prompt under
+  the battlefield names the computer's style and the squad it is playing.
+- **Leave match:** in every match, a button in the top left corner returns to
+  the scenario-selection screen after a confirmation. Once the game is over,
+  Choose scenario takes its place.
+
 ## 14. Technical Architecture and Testing
 
 **Status: Implemented.**
@@ -1349,6 +1374,12 @@ script errors and has an explicit list of expected errors.
     scenario and builds nothing itself. `Main.return_to_scenario_selection()`
     swaps the match for the selection screen. Every swap goes through
     `Main.replace_scene()`.
+  - **Computer opponent (in review):** `SeatSettings` (who plays each seat, and
+    the speed) is handed from the selection screen to the match and on to each
+    rematch. `ComputerController` gives the computer's orders. `MatchDecisions`
+    finds the legal options and gives orders through the game's controllers; the
+    styles score those options. All are in `scripts/computer/`, and the playtest
+    bot uses the same code. Thinking is spread over frames.
   - **Development wrapper:** `scenes/core/OffsetFront.tscn` inherits `Main.tscn`
     and only sets `scenario`. It is kept for opening Offset Front directly; its
     Rematch reloads it, and Choose scenario works from it as from any match.
@@ -1426,9 +1457,8 @@ about implemented features:
   rotation is implemented (section 4); automatic mirroring for Player 2 was
   decided against. Whether movement keeps a rotated formation's slots is
   undecided.
-- Player experience direction: hot-seat, AI or multiplayer. In the current
-  prototype both players act through the same screen and mouse; there is no AI or
-  network play.
+- Player experience direction: beyond hot-seat and the computer opponent (in
+  review, section 13), difficulty levels and network play are not designed.
 - Additional rules and balance iteration.
 - Art, animation, audio and presentation. Everything on screen is currently drawn
   procedurally; the files in `assets/` are not yet used.
@@ -1442,8 +1472,8 @@ about implemented features:
   this document calls a round.
 - **Weapon type keywords:** Assault, Pistol, Heavy and Melee have no rules effect
   yet; they are recorded only as attack counts.
-- **Rematch timing:** the Rematch and Choose scenario buttons appear only after a
-  game ends. There is no mid-game reset or return to scenario selection.
+- **Rematch timing:** the Rematch button appears only after a game ends. Leave
+  match (in review) returns to scenario selection at any time.
 
 ### Open design questions
 
@@ -1507,4 +1537,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |
 | 0.27 | December 19, 2026 | Interface only: a ranged dice sidebar in the right-hand column shows the last ranged attack's hit, wound and save dice, as resolution recorded them, stage by stage with a brief roll. It stays until the next ranged attack. Resolution now records whether each roll succeeded, for display. The text report of a shot that hits no longer lists each model (the sidebar shows the dice and the numbers they needed), so it fits below the sidebar; Assault reports are unchanged. No rules change; Assault dice are not shown. |
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
-| 0.29 | December 22, 2026 | Rules decision: a squad freed from combat during the Movement phase gains its own activation in that phase. Bug fix: until now it could act, but used up a teammate's activation. |
+| 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |

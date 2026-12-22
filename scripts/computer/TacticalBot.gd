@@ -1,10 +1,14 @@
 extends "BotPlayer.gd"
-## Shared play of the Objective and Aggressive bots: scores every option and
+## Shared play of the Objective and Aggressive styles: scores every option and
 ## takes the best (the first, on a tie). Both shoot what they expect to hurt
 ## most; subclasses decide where to stand and when to charge or regroup.
 
 ## A charge has a fair chance if it arrives on this roll or better (4+: half).
 const FAIR_CHARGE_ROLL := 4
+
+## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
+var _charge_plans := {}
+var _prepared_for: BotDecision
 
 
 func choose(decision: BotDecision) -> int:
@@ -16,6 +20,31 @@ func choose(decision: BotDecision) -> int:
             best = i
             best_score = score
     return best
+
+
+## Only planning a charge is slow.
+func prepare(decision: BotDecision, option: Dictionary) -> bool:
+    if decision != _prepared_for:
+        _prepared_for = decision
+        _charge_plans.clear()
+    var game := decision.game
+    var squad: SquadState
+    var targets: Array[SquadState] = []
+    if option.type == "charge":
+        squad = decision.squad
+        targets = [option.target]
+    elif option.type == "activate" and game.turn_manager.current_phase == TurnManager.Phase.CHARGE:
+        squad = option.squad
+        targets = ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements)
+    for target in targets:
+        if not wants_charge(game, squad, target) or not _in_fair_reach(squad, target):
+            continue
+        var key := [squad, target]
+        if not _charge_plans.has(key):
+            _charge_plans[key] = _begin_fair_charge(game, squad, target)
+        if not _charge_plans[key].advance():
+            return false
+    return true
 
 
 func score_option(decision: BotDecision, option: Dictionary) -> float:
@@ -62,6 +91,11 @@ func wants_regroup(_game: Main, _squad: SquadState) -> bool:
     return true
 
 
+## Whether charging `target` is worth it if the charge arrives.
+func wants_charge(_game: Main, _squad: SquadState, _target: SquadState) -> bool:
+    return true
+
+
 ## Above 0.01 to charge.
 func charge_score(_game: Main, _squad: SquadState, _target: SquadState) -> float:
     return 0.0
@@ -105,12 +139,25 @@ func best_shot(game: Main, squad: SquadState) -> float:
 
 ## Whether the charge would arrive on a roll of FAIR_CHARGE_ROLL.
 func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
-    var distance := ChargeRules.charge_distance(squad, FAIR_CHARGE_ROLL)
-    # Planning a charge is slow, so skip those too far even in a straight line.
-    if ChargeRules.closest_edge_distance(squad, target) > distance + 0.01:
+    if not _in_fair_reach(squad, target):
         return false
-    return ChargePlan.compute(squad, target, distance,
-        game.battle.get_squads(), game.terrain, game.game_board.board_size).succeeds()
+    var plan: ChargePlan = _charge_plans.get([squad, target])
+    if plan == null:
+        plan = _begin_fair_charge(game, squad, target)
+    while not plan.advance():
+        pass
+    return plan.succeeds()
+
+
+## Planning a charge is slow, so skip those too far even in a straight line.
+func _in_fair_reach(squad: SquadState, target: SquadState) -> bool:
+    return ChargeRules.closest_edge_distance(squad, target) \
+        <= ChargeRules.charge_distance(squad, FAIR_CHARGE_ROLL) + 0.01
+
+
+func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> ChargePlan:
+    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, FAIR_CHARGE_ROLL),
+        game.battle.get_squads(), game.terrain, game.game_board.board_size)
 
 
 func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, target: SquadState) -> float:
