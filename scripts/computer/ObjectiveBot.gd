@@ -22,9 +22,17 @@ func wants_regroup(game: Main, squad: SquadState) -> bool:
     return best_shot(game, squad) <= 0.0
 
 
+func wants_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
+    return _charge_gain(game, squad, target) > 0.0
+
+
 func charge_score(game: Main, squad: SquadState, target: SquadState) -> float:
-    var gain := melee_damage(game, squad, target) - melee_damage(game, target, squad)
+    var gain := _charge_gain(game, squad, target)
     return gain if gain > 0.0 and has_fair_charge(game, squad, target) else 0.0
+
+
+func _charge_gain(game: Main, squad: SquadState, target: SquadState) -> float:
+    return melee_damage(game, squad, target) - melee_damage(game, target, squad)
 
 
 ## The objective worth going for from `from`: near, not already being held by

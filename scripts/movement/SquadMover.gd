@@ -131,6 +131,99 @@ class _Mover:
         ever_cohesion_blocked = false
 
 
+## A plan being worked out, one round of steps at a time (see begin_charge).
+class Resolution:
+    extends RefCounted
+    var movers: Array[_Mover] = []
+    var obstacles := []
+    var leader: ModelState
+    var heading := Vector2.ZERO
+    var terrain: TerrainMap
+    var board_size := Vector2.ZERO
+    var pay_terrain := true
+    ## The cohesion context (see _advance), or null if cohesion is not kept.
+    var cohesion = null
+    var observer := Callable()
+    ## Living models of the player's other squads ([centre, radius] pairs).
+    var friends := []
+    var _iterations := 0
+    ## Times the move has been worked out so far (see _make_friends_solid).
+    var _attempts := 1
+    ## What the observer is to be told, kept until it is known that this
+    ## attempt stands.
+    var _observed: Array[Dictionary] = []
+
+    ## Steps every model still moving once. Returns true when there is nothing
+    ## left to do.
+    func advance() -> bool:
+        if not _step():
+            return false
+        if not SquadMover._make_friends_solid(movers, friends):
+            for positions in _observed:
+                observer.call(positions)
+            _observed.clear()
+            return true
+        # A model would end on a friendly one: work the move out again.
+        _attempts += 1
+        if _attempts > MAX_ATTEMPTS:
+            # Never needed in practice: every friendly model in the way,
+            # which cannot leave an overlap.
+            for mover in movers:
+                mover.solid_friends = friends.duplicate()
+        for mover in movers:
+            mover.restart()
+        _iterations = 0
+        _observed.clear()
+        return false
+
+    ## One round of steps. Returns true when no model can make progress.
+    func _step() -> bool:
+        if _iterations >= MAX_ITERATIONS:
+            return true
+        _iterations += 1
+        var active := movers.filter(func(m: _Mover) -> bool: return not m.stopped)
+        if active.is_empty():
+            return true
+        active.sort_custom(func(a: _Mover, b: _Mover) -> bool:
+            var da := a.position.dot(heading)
+            var db := b.position.dot(heading)
+            if da != db:
+                return da > db
+            return a.model.model_id < b.model.model_id)
+        var progressed := false
+        for mover in active:
+            var before: Vector2 = mover.position
+            SquadMover._advance(mover, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
+            progressed = progressed or mover.position != before
+            if observer.is_valid():
+                var positions := {}
+                for m in movers:
+                    positions[m.model.model_id] = m.position
+                _observed.append(positions)
+        # With cohesion kept, no progress means every model is stopped, or
+        # waiting on cohesion with nothing left to wait for.
+        return cohesion != null and not progressed
+
+    ## The plan, once advance() has returned true.
+    func finish() -> Plan:
+        var plan := Plan.new()
+        for mover in movers:
+            plan.moves[mover.model.model_id] = [mover.position, mover.cost]
+            var reached := mover.position.distance_to(mover.target) <= ModelPlacement.CONTACT_TOLERANCE
+            plan.reached[mover.model.model_id] = reached
+            if not reached:
+                plan.fell_short.append(mover.model)
+                plan.cohesion_limited = plan.cohesion_limited or mover.ever_cohesion_blocked
+                if mover.model == leader:
+                    plan.leader_reached = false
+        return plan
+
+    func run() -> Plan:
+        while not advance():
+            pass
+        return finish()
+
+
 ## Plans a voluntary move: the leader of `squad` to `destination`, each
 ## follower to its formation slot relative to the leader's destination, the
 ## formation turned to the squad's facing.
@@ -288,6 +381,14 @@ static func plan_shift(squad: SquadState, direction: Vector2, distance: float, o
 ## than the target cannot be brought into base contact at all.
 static func plan_charge(squad: SquadState, target: SquadState, distance: float, others: Array,
         terrain: TerrainMap, board_size: Vector2, observer := Callable()) -> Plan:
+    return begin_charge(squad, target, distance, others, terrain, board_size, observer).run()
+
+
+## plan_charge, prepared but not yet worked out: call advance() until it
+## returns true, then finish(). It gives the same plan, in small pieces, so
+## that a long plan need not hold up a frame.
+static func begin_charge(squad: SquadState, target: SquadState, distance: float, others: Array,
+        terrain: TerrainMap, board_size: Vector2, observer := Callable()) -> Resolution:
     var targets := {}
     var heading := Vector2.ZERO
     for model in squad.get_living_models():
@@ -296,7 +397,7 @@ static func plan_charge(squad: SquadState, target: SquadState, distance: float, 
     var leader := squad.get_leader()
     if leader:
         heading = targets[leader.model_id] - leader.position
-    return _resolve(squad, targets, heading, others, terrain, board_size, true, -1.0, distance, observer, false, target)
+    return _begin(squad, targets, heading, others, terrain, board_size, true, -1.0, distance, observer, false, target)
 
 
 ## Plans consolidation for `squad` after an engagement: every model listed in
@@ -322,6 +423,15 @@ static func _resolve(squad: SquadState, targets: Dictionary, direction: Vector2,
         terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, allowance: float,
         fixed_budget: float, observer: Callable, leader_leaves := false, charge_target: SquadState = null,
         all_slide := false, keep_cohesion := false) -> Plan:
+    return _begin(squad, targets, direction, others, terrain, board_size, pay_terrain, allowance, fixed_budget, observer,
+        leader_leaves, charge_target, all_slide, keep_cohesion).run()
+
+
+## Everything a plan needs before its first step.
+static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, others: Array,
+        terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, allowance: float,
+        fixed_budget: float, observer: Callable, leader_leaves := false, charge_target: SquadState = null,
+        all_slide := false, keep_cohesion := false) -> Resolution:
     var leader := squad.get_leader()
     var movers: Array[_Mover] = []
     var models := squad.get_living_models()
@@ -368,60 +478,18 @@ static func _resolve(squad: SquadState, targets: Dictionary, direction: Vector2,
             start.append([mover.position, mover.radius])
         var start_deficit := cohesion_deficit(start)
         cohesion = {"mates": mates, "allowed": start_deficit + (DEFICIT_TOLERANCE if start_deficit > 0.0 else 0.0)}
-    for attempt in MAX_ATTEMPTS + 1:
-        if attempt == MAX_ATTEMPTS:
-            # Never needed in practice: every friendly model in the way again,
-            # which cannot leave an overlap.
-            for mover in movers:
-                mover.solid_friends = friends.duplicate()
-        var steps := _run(movers, obstacles, heading, terrain, board_size, pay_terrain, cohesion, observer.is_valid())
-        if not _make_friends_solid(movers, friends):
-            for positions in steps:
-                observer.call(positions)
-            break
-        for mover in movers:
-            mover.restart()
-    var plan := Plan.new()
-    for mover in movers:
-        plan.moves[mover.model.model_id] = [mover.position, mover.cost]
-        var reached := mover.position.distance_to(mover.target) <= ModelPlacement.CONTACT_TOLERANCE
-        plan.reached[mover.model.model_id] = reached
-        if not reached:
-            plan.fell_short.append(mover.model)
-            plan.cohesion_limited = plan.cohesion_limited or mover.ever_cohesion_blocked
-            if mover.model == leader:
-                plan.leader_reached = false
-    return plan
-
-
-## Steps every mover until none can make progress. With `record`, returns
-## model_id -> position after every single model advance, else nothing.
-static func _run(movers: Array[_Mover], obstacles: Array, heading: Vector2, terrain: TerrainMap,
-        board_size: Vector2, pay_terrain: bool, cohesion, record: bool) -> Array[Dictionary]:
-    var steps: Array[Dictionary] = []
-    for iteration in MAX_ITERATIONS:
-        var active := movers.filter(func(m: _Mover) -> bool: return not m.stopped)
-        if active.is_empty():
-            break
-        active.sort_custom(func(a: _Mover, b: _Mover) -> bool:
-            var da := a.position.dot(heading)
-            var db := b.position.dot(heading)
-            if da != db:
-                return da > db
-            return a.model.model_id < b.model.model_id)
-        var progressed := false
-        for mover in active:
-            var before: Vector2 = mover.position
-            _advance(mover, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
-            progressed = progressed or mover.position != before
-            if record:
-                var positions := {}
-                for m in movers:
-                    positions[m.model.model_id] = m.position
-                steps.append(positions)
-        if cohesion != null and not progressed:
-            break  # every model is stopped, or waiting on cohesion with nothing left to wait for
-    return steps
+    var resolution := Resolution.new()
+    resolution.movers = movers
+    resolution.obstacles = obstacles
+    resolution.friends = friends
+    resolution.leader = leader
+    resolution.heading = heading
+    resolution.terrain = terrain
+    resolution.board_size = board_size
+    resolution.pay_terrain = pay_terrain
+    resolution.cohesion = cohesion
+    resolution.observer = observer
+    return resolution
 
 
 ## For every mover that ended on friendly models of other squads, puts those
