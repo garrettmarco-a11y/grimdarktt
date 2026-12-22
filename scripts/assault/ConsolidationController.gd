@@ -18,7 +18,8 @@ class_name ConsolidationController
 ##     its turn order; models in the mover's deterministic order.
 ##   - Each living model may move up to DISTANCE (fixed, not a share of
 ##     Movement), with difficult terrain ignored and impassable terrain, the
-##     board edge and every base blocking. A model that was in base contact
+##     board edge and bases blocking (friendly squads' models may be passed
+##     through, never ended on: SquadMover). A model that was in base contact
 ##     with an enemy model when the phase began stays where it is; which
 ##     models those are is fixed once, at the start of the phase, before any
 ##     Broken squad falls back or any squad consolidates. A model in contact

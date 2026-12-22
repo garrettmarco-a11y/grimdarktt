@@ -4450,7 +4450,7 @@ func test_friendly_models_cannot_overlap() -> void:
     var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(10.0, 12.0)])
     var friend := _formation(&"p1_b", P1, [Vector2(14.0, 12.0)])
     var f := _terrain_move_fixture([mover, friend])
-    _check_eq(f.movement.order_move(mover, Vector2(14.0, 12.0)), MovementRules.Result.BLOCKED_BY_MODEL,
+    _check_eq(f.movement.order_move(mover, Vector2(14.0, 12.0)), MovementRules.Result.ENDS_ON_FRIEND,
         "a leader cannot be ordered onto a friendly model of another squad")
     _check_eq(f.movement.order_move(mover, Vector2(14.0, 10.0)), MovementRules.Result.OK,
         "the leader's own path is clear")
@@ -12074,6 +12074,137 @@ func test_preview_and_order_agree_for_a_re_forming_squad() -> void:
         var path: PackedVector2Array = preview.paths[m.model_id]
         _check_eq(path[path.size() - 1], m.position, "and its previewed path ends there too")
     _free_fixture(f)
+
+
+# --- Moving through friendly squads ---
+
+const BOARD := Vector2(48.0, 32.0)
+
+
+func _rank(id: StringName, player: int, x: float) -> SquadState:
+    var points := []
+    for i in 9:
+        points.append(Vector2(x, 6.0 + i))
+    return _formation(id, player, points)
+
+
+func test_squad_moves_through_a_friendly_squad() -> void:
+    var squad := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(10.0, 11.2), Vector2(8.8, 10.0), Vector2(8.8, 11.2)])
+    var friend := _rank(&"p1_b", P1, 12.0)
+    var f := _terrain_move_fixture([squad, friend])
+    var preview: MovementController.MovePreview = f.movement.preview_move(squad, Vector2(15.0, 10.0))
+    _check_eq(f.movement.order_move(squad, Vector2(15.0, 10.0)), MovementRules.Result.OK, "the line through a friendly squad is legal")
+    _check(f.movement.last_plan.fell_short.is_empty(), "every model gets through to its slot")
+    for m in squad.get_living_models():
+        _check(absf(m.movement_used - 5.0) < 0.001, "model %d pays for the distance, no more: %s" % [m.model_id, m.movement_used])
+        _check_eq(preview.plan.position_of(m), m.position, "as previewed")
+        var path: PackedVector2Array = preview.paths[m.model_id]
+        _check_eq(path[path.size() - 1], m.position, "along the previewed path")
+    _check(CohesionRules.is_coherent(squad) and _no_overlaps([squad, friend]), "in cohesion, overlapping nobody")
+    _check_eq(friend.board_position, Vector2(12.0, 6.0), "the friendly squad does not move")
+    _free_fixture(f)
+
+
+func test_no_model_may_end_on_a_friendly_model() -> void:
+    var squad := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var friend := _rank(&"p1_b", P1, 12.0)
+    var f := _terrain_move_fixture([squad, friend])
+    _check_eq(f.movement.order_move(squad, Vector2(12.5, 10.0)), MovementRules.Result.ENDS_ON_FRIEND, "not onto a friendly model")
+    _check_eq(squad.board_position, Vector2(10.0, 10.0), "a refused order moves nothing")
+    _check_eq(f.movement.order_move(squad, Vector2(13.0, 10.0)), MovementRules.Result.OK, "but up against its far side")
+    _check_eq(squad.board_position, Vector2(13.0, 10.0), "it arrives")
+    _free_fixture(f)
+    # A move that cannot get clear stops at the near side: 2.2 lands on them.
+    var runner := _formation(&"p1_r", P1, [Vector2(10.0, 10.0)])
+    var plan := SquadMover.plan_shift(runner, Vector2.RIGHT, 2.2, [friend], null, BOARD)
+    _check(plan.position_of(runner.get_leader()).distance_to(Vector2(11.0, 10.0)) < 0.001,
+        "it stops in contact, at the last free spot: %s" % plan.position_of(runner.get_leader()))
+    _check(not plan.leader_reached, "and is reported short")
+
+
+func test_first_friend_passed_second_friend_stops() -> void:
+    var runner := _formation(&"p1_r", P1, [Vector2(10.0, 10.0)])
+    var near := _rank(&"p1_b", P1, 12.0)
+    var far := _rank(&"p1_c", P1, 15.0)
+    var plan := SquadMover.plan_shift(runner, Vector2.RIGHT, 5.5, [near, far], null, BOARD)
+    _check(plan.position_of(runner.get_leader()).distance_to(Vector2(14.0, 10.0)) < 0.001,
+        "through the first, stopped by the one it would end on: %s" % plan.position_of(runner.get_leader()))
+
+
+func test_charge_fall_back_and_consolidation_pass_through_friends() -> void:
+    var squad := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(10.0, 11.5)])
+    var friend := _rank(&"p1_b", P1, 11.0)
+    var enemy := _formation(&"p2_e", P2, [Vector2(13.0, 10.0), Vector2(13.0, 11.5)])
+    var squads := [squad, friend, enemy]
+    var charge := SquadMover.plan_charge(squad, enemy, 7.0, squads, null, BOARD)
+    var consolidation := SquadMover.plan_consolidate(squad, squad.get_living_models(), enemy, 2.0, squads, null, BOARD)
+    for m in squad.get_living_models():
+        _check(absf(charge.position_of(m).x - 12.0) < 0.001, "charge: model %d reaches the enemy" % m.model_id)
+        _check(absf(consolidation.position_of(m).x - 12.0) < 0.001, "consolidation: model %d too" % m.model_id)
+    var shift := SquadMover.plan_shift(squad, Vector2.RIGHT, 5.0, [squad, friend], null, BOARD)
+    _check(shift.fell_short.is_empty(), "fall-back: the whole squad gets through")
+    var behind := _rank(&"p1_c", P1, 2.0)
+    var leaving := SquadMover.plan_shift(squad, Vector2.LEFT, 12.0, [squad, behind], null, BOARD, Callable(), Vector2(0.0, 10.0))
+    _check(leaving.leader_reached, "a leader fleeing the battlefield is not stopped by a friendly squad")
+
+
+func test_enemies_among_friends_still_block() -> void:
+    var squad := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var friend := _rank(&"p1_b", P1, 12.0)
+    var enemy := _rank(&"p2_e", P2, 14.0)
+    var f := _terrain_move_fixture([squad, friend, enemy])
+    _check_eq(f.movement.order_move(squad, Vector2(15.5, 10.0)), MovementRules.Result.BLOCKED_BY_MODEL, "not through the enemy behind")
+    _free_fixture(f)
+
+
+func test_random_moves_among_friends_stay_legal() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 21
+    var bad := []
+    var passed := 0
+    for n in 60:
+        var origin := Vector2(rng.randf_range(12.0, 30.0), rng.randf_range(10.0, 20.0))
+        var positions := []
+        for i in 10:
+            positions.append(origin + Vector2(-1.2 * (i / 5), 1.2 * (i % 5)))
+        var squad := _placed_squad(&"line", P1, positions)
+        var squads := [squad]
+        # Scattered models of a friendly squad and an enemy one.
+        for id in [&"p1_b", &"p2_e"]:
+            var spots := []
+            for t in 200:
+                var at := origin + Vector2(rng.randf_range(-3.0, 9.0), rng.randf_range(-3.0, 8.0))
+                var taken: Array = positions + spots
+                for s in squads.slice(1):
+                    taken = taken + s.get_living_models().map(func(m: ModelState) -> Vector2: return m.position)
+                if spots.size() < 6 and taken.all(func(p: Vector2) -> bool: return p.distance_to(at) >= 1.0):
+                    spots.append(at)
+            squads.append(_placed_squad(id, P1 if id == &"p1_b" else P2, spots))
+        var f := _terrain_move_fixture(squads)
+        var to := origin + Vector2(rng.randf_range(2.0, 6.0), 0.0).rotated(rng.randf_range(-0.6, 0.6))
+        var plans := {
+            "charge": SquadMover.plan_charge(squad, squads[2], 7.0, squads, null, BOARD),
+            "fall-back": SquadMover.plan_shift(squad, Vector2.RIGHT, 6.0, squads, null, BOARD),
+            "consolidation": SquadMover.plan_consolidate(squad, squad.get_living_models(), squads[2], 2.0, squads, null, BOARD),
+        }
+        if f.movement.preview_move(squad, to).result == MovementRules.Result.OK:
+            plans["move"] = SquadMover.plan_move(squad, to, squads, null, BOARD)
+        for kind in plans:
+            var plan: SquadMover.Plan = plans[kind]
+            for m in squad.get_living_models():
+                m.position = plan.position_of(m)
+                for o in squads[1].get_living_models():
+                    if TerrainGeometry.distance_to_segment(o.position, positions[m.model_id], m.position) < 0.9:
+                        passed += 1
+            if not _no_overlaps(squads):
+                bad.append("%d %s: overlap" % [n, kind])
+            if kind == "move" and not CohesionRules.is_coherent(squad):
+                bad.append("%d: move broke cohesion" % n)
+            for i in positions.size():
+                squad.get_living_models()[i].position = positions[i]
+        _free_fixture(f)
+    _check_eq(bad, [], "no overlaps, and moves keep cohesion")
+    _check(passed > 100, "with plenty of models passing through friends: %d" % passed)
 
 
 # --- Playtest bot (tools/playtest_bot) ---

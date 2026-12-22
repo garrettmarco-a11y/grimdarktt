@@ -2,8 +2,9 @@ extends RefCounted
 class_name SquadMover
 ## Resolves how a squad's models actually move: the leader goes to its
 ## destination and every follower heads for its formation slot, all advancing
-## together in small steps so no model ever overlaps another, passes through
-## one, or enters impassable terrain. Pure: it reads states and returns a plan;
+## together in small steps so no model ever enters impassable terrain, or
+## overlaps or passes through another, except that it may pass through (never
+## end on) a friendly model of another squad. Pure: it reads states and returns a plan;
 ## SquadState.apply_model_moves applies it.
 ##
 ## Rules (approved by the project lead):
@@ -17,6 +18,15 @@ class_name SquadMover
 ##     occupant will move later. Paths are swept continuously, not just checked
 ##     at their ends. The result therefore depends only on positions, ids and
 ##     the order, never on the order models happen to be stored in.
+##   - Friendly models of other squads, in every procedure: a model may pass
+##     through them, but may not end its move overlapping one. The move is
+##     first worked out as if they were not there. If a model then ends on some
+##     of them, those are put in its way (only its own, and only those) and the
+##     whole move is worked out again, until no model ends on one. So such a
+##     model stops at them or slides round them, as at any other base, while
+##     still passing through the friendly models it can clear. "Every other
+##     living base" above therefore means enemies, the model's own squad and
+##     the friendly models in its way.
 ##   - Each model pays for the path it actually travels, from its own
 ##     remaining allowance (difficult terrain doubled along its centre path,
 ##     unless `pay_terrain` is false, as for fall-back).
@@ -64,6 +74,9 @@ const BISECTION_STEPS := 32
 ## none: it must stay exactly within CohesionRules' threshold.
 const DEFICIT_TOLERANCE := 0.000001
 const MAX_ITERATIONS := 5000
+## Most times a move is worked out with friendly models added one by one to
+## those in the way, before all of them are.
+const MAX_ATTEMPTS := 20
 ## Voluntary moves: the turns from the direct line tried, in this order, when a
 ## model's straight step and its slide are both blocked (_detour).
 const DETOUR_ANGLES := [30.0, -30.0, 60.0, -60.0, 85.0, -85.0]
@@ -105,6 +118,17 @@ class _Mover:
     ## The last step was cut short (or prevented) to keep cohesion.
     var cohesion_blocked := false
     var ever_cohesion_blocked := false
+    ## Friendly models of other squads that this model may not pass through,
+    ## because it would end on them ([centre, radius] pairs).
+    var solid_friends := []
+
+    ## Back to where it stood, to work the move out again.
+    func restart() -> void:
+        position = model.position
+        cost = 0.0
+        stopped = false
+        cohesion_blocked = false
+        ever_cohesion_blocked = false
 
 
 ## A plan being worked out, one round of steps at a time (see begin_charge).
@@ -120,11 +144,40 @@ class Resolution:
     ## The cohesion context (see _advance), or null if cohesion is not kept.
     var cohesion = null
     var observer := Callable()
+    ## Living models of the player's other squads ([centre, radius] pairs).
+    var friends := []
     var _iterations := 0
+    ## Times the move has been worked out so far (see _make_friends_solid).
+    var _attempts := 1
+    ## What the observer is to be told, kept until it is known that this
+    ## attempt stands.
+    var _observed: Array[Dictionary] = []
 
     ## Steps every model still moving once. Returns true when there is nothing
     ## left to do.
     func advance() -> bool:
+        if not _step():
+            return false
+        if not SquadMover._make_friends_solid(movers, friends):
+            for positions in _observed:
+                observer.call(positions)
+            _observed.clear()
+            return true
+        # A model would end on a friendly one: work the move out again.
+        _attempts += 1
+        if _attempts > MAX_ATTEMPTS:
+            # Never needed in practice: every friendly model in the way,
+            # which cannot leave an overlap.
+            for mover in movers:
+                mover.solid_friends = friends.duplicate()
+        for mover in movers:
+            mover.restart()
+        _iterations = 0
+        _observed.clear()
+        return false
+
+    ## One round of steps. Returns true when no model can make progress.
+    func _step() -> bool:
         if _iterations >= MAX_ITERATIONS:
             return true
         _iterations += 1
@@ -146,7 +199,7 @@ class Resolution:
                 var positions := {}
                 for m in movers:
                     positions[m.model.model_id] = m.position
-                observer.call(positions)
+                _observed.append(positions)
         # With cohesion kept, no progress means every model is stopped, or
         # waiting on cohesion with nothing left to wait for.
         return cohesion != null and not progressed
@@ -323,7 +376,8 @@ static func plan_shift(squad: SquadState, direction: Vector2, distance: float, o
 ## most `distance` and paying double inside difficult terrain, from a fresh
 ## budget that ignores Movement-phase use. Models stop on contact with the
 ## target; every model may slide once per step around an obstacle; impassable
-## terrain, the board edge and every base still block, and enemy squads other
+## terrain, the board edge and bases still block (friendly squads' models only
+## where a model would end on one), and enemy squads other
 ## than the target cannot be brought into base contact at all.
 static func plan_charge(squad: SquadState, target: SquadState, distance: float, others: Array,
         terrain: TerrainMap, board_size: Vector2, observer := Callable()) -> Plan:
@@ -351,7 +405,7 @@ static func begin_charge(squad: SquadState, target: SquadState, distance: float,
 ## nearest-model rule, fixed for the move) up to `distance`, ignoring
 ## difficult terrain; squad-mates not listed (those already in base contact)
 ## stay where they are and block like any base. Impassable terrain, the board
-## edge and every base still block, every moving model may slide once per
+## edge and bases still block (as for a charge), every moving model may slide once per
 ## step, and models stop on contact. Contact with any enemy is allowed.
 static func plan_consolidate(squad: SquadState, moving: Array, target: SquadState, distance: float, others: Array,
         terrain: TerrainMap, board_size: Vector2, observer := Callable()) -> Plan:
@@ -383,6 +437,8 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     var models := squad.get_living_models()
     models.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
     var obstacles := []
+    # Living models of the player's other squads.
+    var friends := []
     # Cohesion: the squad-mates that are not moving still count towards it.
     var mates := []
     for model in models:
@@ -408,8 +464,10 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         var keep_out := 0.0
         if charge_target != null and other != charge_target and other.get_player() != squad.get_player():
             keep_out = CHARGE_KEEP_OUT
+        # Friendly models of other squads may be passed through (see the header).
+        var into := friends if other.get_player() == squad.get_player() else obstacles
         for model in other.get_living_models():
-            obstacles.append([model.position, model.get_base_radius() + keep_out])
+            into.append([model.position, model.get_base_radius() + keep_out])
     var heading := direction.normalized() if direction.length() > EPSILON else Vector2.ZERO
     # Cohesion context: the non-moving squad-mates, and the most deficit any
     # step may leave (the squad's deficit when the order began).
@@ -423,6 +481,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     var resolution := Resolution.new()
     resolution.movers = movers
     resolution.obstacles = obstacles
+    resolution.friends = friends
     resolution.leader = leader
     resolution.heading = heading
     resolution.terrain = terrain
@@ -433,11 +492,29 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     return resolution
 
 
+## For every mover that ended on friendly models of other squads, puts those
+## models in its way (_Mover.solid_friends). Returns whether there were any:
+## the move must then be worked out again. Each attempt adds at least one, so
+## this ends.
+static func _make_friends_solid(movers: Array[_Mover], friends: Array) -> bool:
+    var found := false
+    for mover in movers:
+        for friend in friends:
+            if friend not in mover.solid_friends \
+                    and ModelPlacement.bases_overlap(mover.position, mover.radius, friend[0], friend[1]):
+                mover.solid_friends.append(friend)
+                found = true
+    return found
+
+
 ## Moves one model one step toward its target (or stops it).
+## `solid` are the bases in every mover's way; the mover's solid_friends are in
+## its way too.
 ## `cohesion` (null: cohesion not kept) is {mates: the squad's non-moving
 ## bases, allowed: the most deficit a step may leave}.
-static func _advance(mover: _Mover, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
+static func _advance(mover: _Mover, movers: Array[_Mover], solid: Array, terrain: TerrainMap,
         board_size: Vector2, pay_terrain: bool, cohesion = null) -> void:
+    var obstacles := solid + mover.solid_friends
     var to_target := mover.target - mover.position
     if to_target.length() <= ModelPlacement.CONTACT_TOLERANCE or mover.budget - mover.cost <= EPSILON:
         mover.stopped = true
