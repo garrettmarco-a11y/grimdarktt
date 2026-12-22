@@ -1,0 +1,77 @@
+# Playtest bot
+
+Plays complete matches between scripted players, without a screen, and reports
+what happened. It finds crashes, stuck turns and broken rules, and gives rough
+numbers on seats, scoring and scenarios.
+
+It is a development tool. The game never loads it, and it changes nothing in
+the game. It gives orders straight to the game's controllers, so it does not
+test the mouse, dragging or button layout, and it cannot judge whether a match
+is fun. Its matches do not count towards the
+[playtest plan](../../docs/PLAYTEST_PLAN.md)'s cycles.
+
+## Running it
+
+From the repository root, with `godot` standing for your Godot 4.7.2 executable
+(after the one-time `--import` described in the main README):
+
+```bash
+godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=both --p1=objective --p2=objective --matches=20 --seed=1
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--scenario` | `fixed`, `offset` or `both` | `both` |
+| `--p1`, `--p2` | The player in each seat: `random`, `objective` or `aggressive` | `objective` |
+| `--matches` | Matches per scenario | `10` |
+| `--seed` | The first match's seed; each further match adds 1 | `1` |
+| `--out` | Output folder | a folder in `build/playtest_bot/` named after the batch |
+| `--trace` | Also print every order | off |
+
+A match takes a few seconds on one processor core. To go faster, run several
+batches at once with different seeds and `--out` folders, then combine them:
+
+```bash
+godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --summarize=FOLDER,FOLDER --out=FOLDER
+```
+
+Each batch writes `matches.jsonl` (one line of data per match) and `summary.md`.
+The exit code is 0 if every match finished, 1 if any was stuck or failed, and 2
+for a bad option.
+
+## The players
+
+- **random** picks any legal order. It reaches odd positions, but rarely charges.
+- **objective** moves to take and hold objectives, and charges only when it
+  expects to come out ahead.
+- **aggressive** closes with the enemy and charges when it would arrive on a
+  roll of 4 or more.
+
+The last two shoot whatever they expect to hurt most. They look one order
+ahead and do not plan, so read balance numbers as hints. A pattern is worth
+raising only if it appears with both of them.
+
+## What is checked
+
+After every order:
+
+- the game accepted it (only legal orders are offered);
+- no bases overlap, and every model is on the board and off impassable terrain;
+- an ordinary move did not break a squad's cohesion;
+- no destroyed squad is still on the battlefield;
+- Godot logged no error.
+
+Each round's score is recounted from the models' positions, and the final
+result from the rounds. A match stops at its first problem. The summary gives
+the command that replays it: the same seed, players, scenario, commit and Godot
+version always give the same match. A match with nothing left to decide is
+reported as stuck. An endless loop inside the game itself cannot be stopped
+from here; the last seed printed is the match that caused it.
+
+## Adding a player
+
+A player is a script that extends `BotPlayer.gd` and overrides
+`choose(decision)`. It receives a `BotDecision` (who must choose, what about,
+the legal options and the match to read) and returns the index of one option.
+Add it to `PLAYERS` in `BotMatch.gd`. Movement and deployment offer a sample of
+legal positions, because the board is continuous.

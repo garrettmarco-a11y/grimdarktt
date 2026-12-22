@@ -121,3 +121,6 @@ checkout. The second runs the native GDScript test suite in
 - `tests/`: the test runner and every test, plus `fixtures/` (the placeholder
   setup the older tests use).
 - `docs/`: design documentation.
+- `tools/`: development tools, not part of the game.
+  [`playtest_bot/`](tools/playtest_bot/README.md) plays matches between
+  scripted players and reports faults and rough numbers.
