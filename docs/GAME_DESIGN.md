@@ -219,6 +219,10 @@ still take its Movement activation to attempt its ordinary rally
 ([section 7](#7-morale)). The exception allows the rally test and nothing else:
 no Movement, Shooting or Charge action.
 
+A squad that begins the Movement phase engaged and is freed during it, for
+example because the Broken enemy it was fighting falls back, may activate in
+that same phase. The activation is its own: no other squad loses one.
+
 The initial scenario uses a five-round limit. The round limit is configurable.
 
 ### Deployment

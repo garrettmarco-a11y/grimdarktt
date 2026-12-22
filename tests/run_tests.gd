@@ -7859,6 +7859,58 @@ func test_engaged_broken_squad_failing_its_rally_falls_back() -> void:
     _free_rally_fixture(f)
 
 
+func test_squad_freed_from_combat_gets_its_own_movement_activation() -> void:
+    var f := _engaged_rally_fixture([6, 6])
+    var a: SquadState = f.a
+    var reserve: SquadState = f.battle.get_squad(&"p1_zz")
+    _check_eq(f.activation.can_activate(a), ActivationController.Result.WRONG_PLAYER, "Player 2 acts first")
+    f.activation.activate(f.x)  # fails its rally and falls back, out of contact
+    _check_eq(f.tm.get_remaining_activations(P1), 2, "Player 1: its reserve, and A, now free")
+    _check(f.activation.is_available(a) and f.activation.is_available(reserve), "both are shown as able to act")
+    _check_eq(f.activation.activate(a), ActivationController.Result.OK, "A activates in the same phase")
+    _check_eq(f.movement.order_move(a, Vector2(20.0, 13.0)), MovementRules.Result.OK, "and moves")
+    f.activation.end_activation()
+    _check_eq(f.activation.can_activate(a), ActivationController.Result.ALREADY_ACTIVATED, "once only")
+    f.activation.activate(f.battle.get_squad(&"p2_zz"))
+    f.activation.end_activation()
+    _check_eq(f.tm.current_phase, Phase.MOVEMENT, "the phase waits for the reserve")
+    _check_eq(f.activation.activate(reserve), ActivationController.Result.OK, "which kept its own activation")
+    f.activation.end_activation()
+    _check_eq(f.tm.current_phase, Phase.SHOOTING, "then the phase ends")
+    _free_rally_fixture(f)
+
+
+func test_squad_freed_by_the_last_activation_still_moves() -> void:
+    var f := _engaged_rally_fixture([6, 6])
+    for id in [&"p2_zz", &"p1_zz"]:
+        f.activation.activate(f.battle.get_squad(id))
+        f.activation.end_activation()
+    _check_eq([f.tm.get_remaining_activations(P1), f.tm.get_remaining_activations(P2)], [0, 1], "only X is left")
+    f.activation.activate(f.x)
+    _check_eq(f.tm.current_phase, Phase.MOVEMENT, "the phase does not end")
+    _check_eq([f.tm.active_player, f.activation.can_activate(f.a)], [P1, ActivationController.Result.OK], "A may act")
+    _free_rally_fixture(f)
+
+
+func test_squad_freed_by_an_enemy_leaving_the_battlefield_moves() -> void:
+    var f := _engaged_rally_fixture([6, 6])
+    # The same fight beside the north edge: X falls back off the battlefield.
+    f.a.place_models({0: Vector2(20.0, 1.0)})
+    f.x.place_models({0: Vector2(21.0, 1.0), 1: Vector2(22.0, 1.0)})
+    f.activation.activate(f.x)
+    _check(f.battle.get_squad(&"p2_x") == null, "X is gone")
+    _check_eq(f.activation.activate(f.a), ActivationController.Result.OK, "A may act")
+    _free_rally_fixture(f)
+
+
+func test_squad_still_in_contact_is_not_freed() -> void:
+    var f := _engaged_rally_fixture([1, 2])
+    f.activation.activate(f.x)  # rallies, and so stays in the fight
+    _check_eq(f.tm.get_remaining_activations(P1), 1, "Player 1: only its reserve")
+    _check_eq(f.activation.can_activate(f.a), ActivationController.Result.ENGAGED, "A is still engaged")
+    _free_rally_fixture(f)
+
+
 func test_broken_squad_rally_exception_is_bounded() -> void:
     var f := _engaged_rally_fixture([1, 2])
     var x: SquadState = f.x

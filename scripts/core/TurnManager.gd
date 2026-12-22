@@ -34,6 +34,8 @@ class_name TurnManager
 ##   - A squad lost mid-phase is removed with remove_squad_activation(). The
 ##     squad currently activating is never removed this way; its activation
 ##     simply ends with end_activation().
+##   - A squad that becomes able to act mid-phase is added with
+##     add_squad_activation().
 ##   - A phase ends when both players have 0 remaining activations.
 ##   - Phases that need no input end at once, so several can pass in one call.
 ##     At most one new round starts within such a chain: a further round's
@@ -256,6 +258,19 @@ func remove_squad_activation(player: int) -> bool:
             active_player = opponent
         else:
             _end_phase()
+    return true
+
+
+## Adds one squad of `player` to the current phase: a squad that could not act
+## when it began and now can. It waits its turn like any other.
+func add_squad_activation(player: int) -> bool:
+    if state != State.IN_PHASE and state != State.ACTIVATION_IN_PROGRESS:
+        push_error("TurnManager.add_squad_activation: no phase in progress")
+        return false
+    if player != PLAYER_ONE and player != PLAYER_TWO:
+        push_error("TurnManager.add_squad_activation: unknown player %d" % player)
+        return false
+    _remaining[player] += 1
     return true
 
 
