@@ -220,7 +220,8 @@ func _rally(state: SquadState) -> void:
 ## nearest its leader, bypassing voluntary movement validation. Every living
 ## model moves the full distance in that direction together (see
 ## SquadMover.plan_shift): difficult terrain costs nothing extra, but bases
-## never overlap other models, of any squad, or impassable terrain.
+## never end overlapping other models, of any squad, or impassable terrain.
+## Friendly squads' models may be passed through.
 ##   - If that distance would carry the leader's centre off the battlefield,
 ##     the leader heads for the edge and may cross it. If it gets there,
 ##     unblocked, the whole squad leaves the battlefield and is removed.

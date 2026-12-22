@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.28 |
+| **Version** | 0.29 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 22, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -321,11 +321,18 @@ position.
 
 Movement must respect:
 
-- Other models as obstacles.
+- Enemy models and models of the same squad as obstacles. Models of other
+  friendly squads may be passed through (see below).
 - Impassable terrain.
 - Board boundaries.
 - Each model's available movement allowance.
 - Difficult terrain.
+
+**Friendly squads:** a model may move through models of its player's other
+squads, in every kind of move (voluntary, charge, fall-back and consolidation),
+but may never end a move overlapping one. A model that cannot get clear stops at
+that friendly model, or slides round it, as at any other base. Passing through
+costs nothing extra. Enemy models always block.
 
 Difficult terrain doubles movement cost. Overlapping difficult terrain does not
 stack. Movement cost is calculated along the path actually travelled,
@@ -360,8 +367,14 @@ rebased, while surviving models keep their world positions.
 - **Steps:** models move together in steps of at most 0.2 game units, in a fixed
   front-to-back order with ties broken by model ID. Paths are swept continuously.
 - **Order validation:** a move order is checked for the leader: its whole base must
-  stay on the battlefield, and its straight path must not overlap impassable
-  terrain or another squad's model.
+  stay on the battlefield, its straight path must not overlap impassable
+  terrain or an enemy model, and it may not end on another squad's model.
+- **Passing through friendly squads:** the move is first worked out as if the
+  player's other squads were not there. If models end on some of their models,
+  each such model has those, and only those, put in its way, and the whole move
+  is worked out again, until no model ends on one. During the move bases may
+  cross; the finished layout never has an overlap. Cohesion holds throughout, so
+  a squad whose rear cannot get clear may be held back with it.
 - **Formation slots:** the formation's slots are each living model's slot
   relative to the current leader's slot, placed at the leader's destination.
   The leader always takes its own. In a voluntary move
@@ -431,7 +444,7 @@ rebased, while surviving models keep their world positions.
   - **Limitations:**
     - Obstruction handling is local: one slide and a few detour steps, each of
       which must bring the model closer to its slot. A slot behind or under
-      another squad, or behind a cluster of bases that cannot be passed
+      another squad, or behind a cluster of enemy bases that cannot be passed
       without first moving away, is not reached. Such a model stops in
       contact, and cohesion may then hold its squad-mates near it. A squad
       can therefore still stop short of where a player could arrange it by
@@ -439,7 +452,7 @@ rebased, while surviving models keep their world positions.
     - A model that has reached its slot does not step aside for a squad-mate.
     - Slot matching ignores obstacles: it can give a model a slot that
       another squad or terrain makes unreachable.
-    - The leader is not rerouted round other squads or terrain.
+    - The leader is not rerouted round enemy squads or terrain.
     - The step check is conservative. It accepts a part of a step only when one
       of a few fixed spanning trees covers it, so it may stop a model a little
       earlier than the furthest position that would in theory keep cohesion.
@@ -1503,3 +1516,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |
 | 0.27 | December 19, 2026 | Interface only: a ranged dice sidebar in the right-hand column shows the last ranged attack's hit, wound and save dice, as resolution recorded them, stage by stage with a brief roll. It stays until the next ranged attack. Resolution now records whether each roll succeeded, for display. The text report of a shot that hits no longer lists each model (the sidebar shows the dice and the numbers they needed), so it fits below the sidebar; Assault reports are unchanged. No rules change; Assault dice are not shown. |
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
+| 0.29 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |

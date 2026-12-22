@@ -15,14 +15,15 @@ class_name MovementRules
 ##     order (leg) this turn; distance through difficult terrain costs double,
 ##     measured along the model's centre path. Each model has its own budget.
 ##   - An order is valid if the leader's whole base stays on the battlefield,
-##     its base never overlaps impassable terrain or another squad's model on
-##     the straight path to the destination, and the path's cost fits the
-##     leader's remaining allowance. The leader's own followers are not
+##     its base never overlaps impassable terrain or an enemy model on the
+##     straight path to the destination, it does not end overlapping a friendly
+##     model of another squad (it may pass through one), and the path's cost
+##     fits the leader's remaining allowance. The leader's own followers are not
 ##     checked here: they move at the same time (see SquadMover).
 ##   - Once the leader has no allowance left the squad's movement is complete.
 ##   - Forced fall-back moves bypass these rules (see MoraleController).
 
-enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE, BLOCKED_BY_MODEL }
+enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE, BLOCKED_BY_MODEL, ENDS_ON_FRIEND }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -63,8 +64,12 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
     for other in others:
         if other == state:
             continue
+        var friendly: bool = other.get_player() == state.get_player()
         for model in other.get_living_models():
-            if ModelPlacement.path_hits_base(leader.position, destination, radius, model.position, model.get_base_radius()):
+            if friendly:
+                if ModelPlacement.bases_overlap(destination, radius, model.position, model.get_base_radius()):
+                    return Result.ENDS_ON_FRIEND
+            elif ModelPlacement.path_hits_base(leader.position, destination, radius, model.position, model.get_base_radius()):
                 return Result.BLOCKED_BY_MODEL
     if leader_cost(state, destination, terrain) > state.get_remaining_movement() + EPSILON:
         return Result.OUT_OF_RANGE

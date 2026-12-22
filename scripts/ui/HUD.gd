@@ -548,7 +548,9 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
         MovementRules.Result.IMPASSABLE:
             return "Path blocked by impassable terrain"
         MovementRules.Result.BLOCKED_BY_MODEL:
-            return "Path blocked by another squad's model"
+            return "Path blocked by an enemy model"
+        MovementRules.Result.ENDS_ON_FRIEND:
+            return "Cannot end on a friendly model"
     return ""
 
 
