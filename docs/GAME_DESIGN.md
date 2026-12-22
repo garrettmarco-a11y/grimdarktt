@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.27 |
+| **Version** | 0.28 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 19, 2026 |
+| **Last updated** | December 22, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -255,6 +255,9 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   example by being charged) loses its activation. The rally exception applies
   only in the Movement phase, to a Broken squad that has not yet attempted its
   rally this turn.
+- **No enemies left to charge:** if a charge destroys the last enemy squad, the
+  squads still waiting to activate in the Charge phase lose their activations,
+  so the phase ends.
 - **Empty phases:** a phase with no eligible activations passes at once. At most one
   new round starts within such a chain, and the next starts on the following frame.
 - **Round limit:** the scenario sets it (`ScenarioData.round_limit`) and it must be
@@ -1499,3 +1502,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.25 | December 19, 2026 | Interface only: hovering a model's button in the wound-allocation panel rings that model on the battlefield in cyan. The ring clears when the pointer leaves, the options change or the allocation ends. It sits apart from the selection, activation and morale markers and changes none of them. Allocation is unchanged. |
 | 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |
 | 0.27 | December 19, 2026 | Interface only: a ranged dice sidebar in the right-hand column shows the last ranged attack's hit, wound and save dice, as resolution recorded them, stage by stage with a brief roll. It stays until the next ranged attack. Resolution now records whether each roll succeeded, for display. The text report of a shot that hits no longer lists each model (the sidebar shows the dice and the numbers they needed), so it fits below the sidebar; Assault reports are unchanged. No rules change; Assault dice are not shown. |
+| 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
