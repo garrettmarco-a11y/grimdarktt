@@ -1,0 +1,50 @@
+extends RefCounted
+## One choice put to a player: who must choose, what about, and every option
+## offered. This is the whole hookup between a match (BotMatch) and whoever
+## plays it (BotPlayer.choose returns an index into `options`).
+##
+## Options are Dictionaries with a "type" and the values that type needs:
+##   DEPLOY          place: squad, to (Vector2), steps (formation rotation)
+##   ACTIVATE        activate: squad
+##   MOVE            move: to (Vector2) | regroup | end
+##   SHOOT           shoot: target, weapon, in_range | end
+##   CHARGE          charge: target | end
+##   ASSAULT_TARGET  target: target
+##   ALLOCATE        wound: model_id
+
+enum Kind { DEPLOY, ACTIVATE, MOVE, SHOOT, CHARGE, ASSAULT_TARGET, ALLOCATE }
+
+var kind := Kind.ACTIVATE
+var player := TurnManager.NO_PLAYER
+## The squad the choice is about; null when the choice is which squad.
+var squad: SquadState
+var options: Array[Dictionary] = []
+## The match being played, for reading the battlefield. Players must not
+## change it: a choice is only ever made by returning an option's index.
+var game: Main
+
+
+static func kind_name(of: Kind) -> String:
+    return String(Kind.keys()[of]).to_lower()
+
+
+## One readable line for `option`.
+static func describe(option: Dictionary) -> String:
+    match option.type:
+        "place":
+            return "place %s at (%.3f, %.3f), rotated %d degrees" % [option.squad.squad_id, option.to.x, option.to.y,
+                DeploymentRules.facing_degrees(option.steps)]
+        "activate":
+            return "activate %s" % option.squad.squad_id
+        "move":
+            return "move to (%.3f, %.3f)" % [option.to.x, option.to.y]
+        "shoot":
+            return "shoot %s with %s%s" % [option.target.squad_id, option.weapon.weapon_name,
+                "" if option.in_range else " (out of range)"]
+        "charge":
+            return "charge %s" % option.target.squad_id
+        "target":
+            return "fight %s" % option.target.squad_id
+        "wound":
+            return "wound to model %d" % option.model_id
+    return option.type

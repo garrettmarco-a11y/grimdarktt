@@ -47,6 +47,7 @@ const EXPECTED_ERRORS := {
     "test_invalid_round_limit_rejected_in_main": 2,
     "test_invalid_terrain_setup_prevents_game_start": 1,
     "test_deployment_zone_overlapping_terrain_prevents_game_start": 1,
+    "test_playtest_bot_reports_a_logged_error": 1,
 }
 
 var _failures: Array[String] = []
@@ -11965,3 +11966,92 @@ func test_preview_and_order_agree_for_a_re_forming_squad() -> void:
         var path: PackedVector2Array = preview.paths[m.model_id]
         _check_eq(path[path.size() - 1], m.position, "and its previewed path ends there too")
     _free_fixture(f)
+
+
+# --- Playtest bot (tools/playtest_bot) ---
+
+const BotMatch := preload("res://tools/playtest_bot/BotMatch.gd")
+const BotReport := preload("res://tools/playtest_bot/BotReport.gd")
+const BotChecks := preload("res://tools/playtest_bot/BotChecks.gd")
+
+
+## A one-round match of the scenario at `path`. `after_order` can plant a fault.
+func _play_bot_match(path: String, p1: String, p2: String, match_seed: int, after_order := Callable()) -> Dictionary:
+    var scenario: ScenarioData = load(path).duplicate()
+    scenario.round_limit = 1
+    var bot_match := BotMatch.new()
+    bot_match.after_order = after_order
+    return await bot_match.play(self, scenario, "test", p1, p2, match_seed)
+
+
+func test_playtest_bot_finishes_a_match_of_each_scenario() -> void:
+    for path in ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres"]:
+        var record := await _play_bot_match(path, "objective", "aggressive", 1)
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % path)
+        _check_eq(record.status, "finished", "%s: the match finishes" % path)
+        _check_eq(record.rounds.size(), 1, "%s: its one round is scored" % path)
+        _check_eq(record.models_left.size(), 6, "%s: all six squads were deployed" % path)
+        _check_eq(load(path).round_limit, 5, "%s: the scenario itself is unchanged" % path)
+
+
+func test_playtest_bot_repeats_a_match_from_its_seed() -> void:
+    var path := "res://data/scenarios/fixed_scenario.tres"
+    var first := await _play_bot_match(path, "random", "random", 7)
+    var second := await _play_bot_match(path, "random", "random", 7)
+    var other := await _play_bot_match(path, "random", "random", 8)
+    _check_eq(JSON.stringify(second), JSON.stringify(first), "the same seed gives the same record")
+    _check(other.fingerprint != first.fingerprint, "another seed gives another match")
+
+
+func test_playtest_bot_reports_an_overlap() -> void:
+    var plant := func(game: Main) -> void:
+        if game.turn_manager.turn_number == 1:
+            var models := game.battle.get_squads()[0].get_living_models()
+            models[1].position = models[0].position
+    var record := await _play_bot_match("res://data/scenarios/fixed_scenario.tres", "random", "random", 1, plant)
+    _check_eq(record.status, "failed", "the match is stopped as failed")
+    _check(record.problem.contains("overlaps"), "and says why: %s" % record.problem)
+    _check(record.problem.begins_with("Round 1 Movement"), "and when: %s" % record.problem)
+
+
+func test_playtest_bot_reports_a_logged_error() -> void:
+    var plant := func(game: Main) -> void:
+        if game.turn_manager.turn_number == 1:
+            print("(the next error is expected)")
+            push_error("planted fault")
+    var record := await _play_bot_match("res://data/scenarios/fixed_scenario.tres", "random", "random", 1, plant)
+    _check_eq(record.status, "failed", "the match is stopped as failed")
+    _check(record.problem.contains("planted fault"), "and quotes the error: %s" % record.problem)
+
+
+func test_playtest_bot_reports_a_stuck_match() -> void:
+    # A phase that nobody begins: the match waits for ever.
+    var plant := func(game: Main) -> void:
+        if game.turn_manager.turn_number == 1 and game.activation.active_squad == null:
+            game.turn_manager.state = TurnManager.State.AWAITING_PHASE_START
+    var record := await _play_bot_match("res://data/scenarios/fixed_scenario.tres", "random", "random", 1, plant)
+    _check_eq(record.status, "stuck", "the match is stopped as stuck")
+    _check(record.problem.begins_with("Round 1 Movement"), "and says when: %s" % record.problem)
+    var summary := BotReport.summarize([record.merged({"commit": "abc", "godot": "4"})], "godot")
+    _check(summary.contains("--matches=1 --seed=1 --trace"), "the summary says how to replay it")
+
+
+func test_playtest_bot_recounts_scores() -> void:
+    var main: Main = await _fixed_main()
+    var line: SquadState = main.deployment.get_pending(P1)[0]
+    line.board_position = main.objectives[0].position
+    main.battle.add_squad(line)
+    var none := VictoryRules.zero_scores()
+    var score := VictoryRules.score_checkpoint(main.objectives, main.battle, 1, none)
+    _check_eq(BotChecks.round_score(main, score, none).size(), 0, "a right score passes")
+    score.points[P2] += 1
+    score.totals[P2] += 1
+    _check_eq(BotChecks.round_score(main, score, none).size(), 1, "a point nobody earned is reported")
+    main.queue_free()
+
+
+func test_playtest_bot_margin_of_error() -> void:
+    var even := BotReport.interval(100, 200)
+    _check(absf(even[0] - 0.431) < 0.001 and absf(even[1] - 0.569) < 0.001, "100 of 200: %s" % str(even))
+    var never := BotReport.interval(0, 10)
+    _check(never[0] == 0.0 and absf(never[1] - 0.278) < 0.001, "0 of 10 is not certainty: %s" % str(never))

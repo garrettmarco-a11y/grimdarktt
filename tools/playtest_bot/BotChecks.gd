@@ -1,0 +1,55 @@
+extends RefCounted
+## Checks that a match in progress still obeys the rules. Each returns what is
+## wrong, or an empty array. Scoring is recounted here from model positions
+## rather than through ObjectiveRules, so a fault there would show.
+
+
+## Bases overlapping, off the board or on impassable terrain, and destroyed
+## squads left on the battlefield. The rules leave destroyed squads in place
+## until every casualty of an engagement is settled, so call it only then.
+static func battlefield(game: Main) -> PackedStringArray:
+    var squads := game.battle.get_squads()
+    var problems := ModelPlacement.layout_errors(squads, game.game_board.board_size, game.terrain)
+    for squad in squads:
+        if squad.get_model_count() == 0:
+            problems.append("%s has no models left but is still on the battlefield" % squad.squad_id)
+    return problems
+
+
+## `score`, just made, against who controls each objective now.
+static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Dictionary) -> PackedStringArray:
+    var problems := PackedStringArray()
+    var expected := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
+    for objective in game.objectives:
+        var present := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
+        for squad in game.battle.get_squads():
+            if squad.morale_status == SquadState.MoraleStatus.BROKEN:
+                continue
+            for model in squad.get_living_models():
+                if model.position.distance_to(objective.position) \
+                        <= objective.control_radius + model.get_base_radius() + ModelPlacement.CONTACT_TOLERANCE:
+                    present[squad.get_player()] += 1
+        for player in expected:
+            if present[player] > present[TurnManager.other_player(player)]:
+                expected[player] += 1
+    for player in expected:
+        if score.points[player] != expected[player]:
+            problems.append("player %d scored %d in round %d but controls %d objective(s)" % [player,
+                score.points[player], score.round, expected[player]])
+        if score.totals[player] != previous[player] + score.points[player]:
+            problems.append("player %d's total is %d after round %d, not %d" % [player, score.totals[player],
+                score.round, previous[player] + score.points[player]])
+    return problems
+
+
+## The final result against the last totals.
+static func final_result(result: VictoryRules.GameResult, totals: Dictionary) -> PackedStringArray:
+    if result == null:
+        return ["the game is over but has no result"]
+    var lead: int = totals[TurnManager.PLAYER_ONE] - totals[TurnManager.PLAYER_TWO]
+    var winner := TurnManager.NO_PLAYER
+    if lead != 0:
+        winner = TurnManager.PLAYER_ONE if lead > 0 else TurnManager.PLAYER_TWO
+    if result.winner != winner or result.scores != totals:
+        return ["the result is winner %d with %s, but the rounds add up to %s" % [result.winner, result.scores, totals]]
+    return []
