@@ -4697,6 +4697,29 @@ func test_tokens_draw_individual_models() -> void:
     await process_frame
 
 
+## A glide's last step is worked out in board pixels, where a small offset from
+## the leader is lost to rounding; the glide must end all the same, as the
+## computer waits for it.
+func test_every_glide_ends() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 5
+    var unfinished := 0
+    for i in 500:
+        var token := SquadToken.new()
+        var start := Vector2(rng.randf_range(100.0, 1100.0), rng.randf_range(50.0, 650.0))
+        token.position = start
+        token.target_position = start
+        token.model_offsets = [Vector2.ZERO, Vector2(20.0, 0.0)] as Array[Vector2]
+        token.target_position = start + Vector2(rng.randf_range(-100.0, 100.0), rng.randf_range(-100.0, 100.0))
+        token.model_offsets = [Vector2.ZERO, Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-60.0, 60.0))] as Array[Vector2]
+        for frame in 120:  # two seconds: more than any of these takes
+            token.advance(1.0 / 60.0)
+        if token.is_moving():
+            unfinished += 1
+        token.free()
+    _check_eq(unfinished, 0, "every glide ends")
+
+
 # --- Task 2.2 follow-up: contact precision ---
 
 func test_contact_tolerance_is_only_float_rounding() -> void:
@@ -12341,6 +12364,27 @@ func test_computer_paces_its_orders() -> void:
     token.snap_to_target()
     main.computer._process(0.0)
     _check_eq(orders[0], 4, "and then goes on")
+    main.queue_free()
+    await process_frame
+
+
+## The other matches here skip the computer's waits; this one keeps them.
+func test_computer_finishes_a_match_with_its_waits() -> void:
+    var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.OBJECTIVE, 2)
+    main.computer.instant = false
+    main.seats.speed = Speed.FAST
+    var idle := [0]
+    main.computer.order_given.connect(func(_d: BotDecision, _o: Dictionary) -> void: idle[0] = 0)
+    # A minute of match time without an order is a match that is stuck.
+    while not main.turn_manager.is_game_over() and idle[0] < 1200:
+        idle[0] += 1
+        main.computer._process(0.05)
+        for token in main.squad_layer.get_tokens():
+            token.advance(0.05)
+        main.hud.dice_sidebar.advance(0.05)
+        if not main.computer.is_choosing():
+            await process_frame
+    _check(main.turn_manager.is_game_over(), "the match reaches its end")
     main.queue_free()
     await process_frame
 

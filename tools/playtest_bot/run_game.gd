@@ -1,7 +1,8 @@
 extends SceneTree
 ## Plays whole matches through the game's own computer opponent
-## (ComputerController), as the running game does but without its waits, and
-## reports any that got stuck or gave a refused order. See README.md.
+## (ComputerController) as the running game does, waits, gliding models and
+## rolling dice included, but with the clock run as fast as it will go. Reports
+## any match that got stuck or gave a refused order. See README.md.
 ##
 ##   godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=10 --seed=1
 ##
@@ -11,8 +12,10 @@ extends SceneTree
 
 const SCENARIOS := ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres"]
 const RandomBot := preload("RandomBot.gd")
-## Frames without an order before a match counts as stuck.
-const STUCK_FRAMES := 20
+## Seconds of match time each frame stands for.
+const FRAME := 0.05
+## Frames without an order before a match counts as stuck: a minute of match time.
+const STUCK_FRAMES := 1200
 
 
 ## Counts the errors Godot logs (a refused order is one).
@@ -74,9 +77,9 @@ func _play(path: String, p1: int, p2: int, match_seed: int) -> String:
     game.scenario = load(path)
     game.seats.set_seat(TurnManager.PLAYER_ONE, p1)
     game.seats.set_seat(TurnManager.PLAYER_TWO, p2)
+    game.seats.speed = SeatSettings.Speed.FAST
     root.add_child(game)
-    game.computer.instant = true
-    game.computer.set_process(false)  # driven below, many orders a frame
+    game.computer.set_process(false)  # driven below, many frames of match time to each real one
     var decisions := game.computer.decisions
     decisions.sampler.seed = match_seed
     for controller in [game.shooting, game.charge, game.engagement, game.morale]:
@@ -89,7 +92,8 @@ func _play(path: String, p1: int, p2: int, match_seed: int) -> String:
     while not game.turn_manager.is_game_over() and idle < STUCK_FRAMES and _errors.count == errors:
         var before: int = given[0]
         if game.computer.is_choosing():
-            game.computer._process(0.0)
+            game.computer._process(FRAME)
+            _animate(game)
         else:
             var decision := decisions.next_decision()
             if decision != null and not decision.options.is_empty():
@@ -97,7 +101,9 @@ func _play(path: String, p1: int, p2: int, match_seed: int) -> String:
                 given[0] += 1
         if given[0] == before:
             idle += 1
-            await process_frame
+            # The game itself needs a real frame now and then, between rounds.
+            if not game.computer.is_choosing() or idle % 100 == 0:
+                await process_frame
         else:
             idle = 0
     var problem := ""
@@ -110,3 +116,12 @@ func _play(path: String, p1: int, p2: int, match_seed: int) -> String:
     game.queue_free()
     await process_frame
     return problem
+
+
+## Moves the models' glides and the dice on by one frame of match time.
+func _animate(game: Main) -> void:
+    for token in game.squad_layer.get_tokens():
+        if token.is_moving():
+            token.advance(FRAME)
+    if game.hud.dice_sidebar.result != null and not game.hud.dice_sidebar.is_settled():
+        game.hud.dice_sidebar.advance(FRAME)
