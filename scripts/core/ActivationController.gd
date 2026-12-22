@@ -12,8 +12,8 @@ class_name ActivationController
 ##   - Movement and Shooting: every squad on the battlefield.
 ##   - Charge: squads that may declare a charge, decided by `charge_rule`
 ##     (see ChargeRules.can_declare_any). Eligibility can be lost mid-phase,
-##     e.g. by being charged; withdraw() then removes the squad's waiting
-##     activation.
+##     e.g. by being charged, or because the last enemy squad is destroyed;
+##     withdraw() then removes the squad's waiting activation.
 ##   - Procedure phases (Morale, Assault, Consolidation): no squad activates.
 ##     Morale's ordinary tests are taken automatically (MoraleController).
 ##   - A squad committed to an engagement this round (EngagementTracker) may
@@ -285,4 +285,16 @@ func _on_squad_removed(state: SquadState) -> void:
             and (_turn_manager.state == TurnManager.State.IN_PHASE
                 or _turn_manager.state == TurnManager.State.ACTIVATION_IN_PROGRESS):
         _turn_manager.remove_squad_activation(state.get_player())
+    _withdraw_unable_to_charge()
     activation_changed.emit()
+
+
+## Withdraws every squad waiting in the Charge phase that can no longer declare
+## a charge. A squad removed from the battlefield may have been the last enemy;
+## the phase would otherwise wait for activations nobody can take.
+func _withdraw_unable_to_charge() -> void:
+    for state in _battle.get_squads():
+        if _turn_manager.current_phase != TurnManager.Phase.CHARGE:
+            return  # withdrawing the last waiting squad may end the phase
+        if _counted.has(state.squad_id) and not is_squad_eligible(state, TurnManager.Phase.CHARGE):
+            withdraw(state)

@@ -7711,6 +7711,39 @@ func test_broken_squad_charged_and_failing_is_destroyed() -> void:
     _free_engagement_fixture(f)
 
 
+## A charge by A that destroys Broken X, while B and Player 1's reserve have yet
+## to charge. X is Player 2's last squad unless `with_reserve`.
+func _charge_destroys_x(with_reserve: bool) -> Dictionary:
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var b := _formation(&"p1_b", P1, [Vector2(10.0, 20.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(15.0, 10.0)])
+    var f := _engagement_fixture([a, b, x], [], true, [6, 6])
+    f.charge.morale = f.morale
+    f.charge.dice = ScriptedDice.new([6])
+    x.morale_status = SquadState.MoraleStatus.BROKEN
+    x.rally_attempted_this_turn = true
+    if not with_reserve:
+        f.battle.remove_squad(&"p2_zz_reserve")
+    f.activation.activate(a)
+    _check_eq(f.charge.declare_charge(a, x), ChargeRules.Result.OK, "A charges X")
+    _check(x.is_destroyed(), "and destroys it")
+    return f
+
+
+func test_destroying_the_last_enemy_ends_the_charge_phase() -> void:
+    var f := _charge_destroys_x(false)
+    _check(f.tm.current_phase != Phase.CHARGE, "nobody is left to charge, so the phase does not wait for B")
+    _free_engagement_fixture(f)
+
+
+func test_destroying_one_of_several_enemies_leaves_other_charges_waiting() -> void:
+    var f := _charge_destroys_x(true)
+    _check_eq(f.tm.current_phase, Phase.CHARGE, "the phase goes on")
+    _check_eq(f.tm.get_remaining_activations(P1), 2, "B and Player 1's reserve keep their activations")
+    _check_eq(f.tm.get_remaining_activations(P2), 1, "and so does Player 2's reserve")
+    _free_engagement_fixture(f)
+
+
 func test_broken_squad_gets_one_charged_test_per_resolution() -> void:
     var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
     var b := _formation(&"p1_b", P1, [Vector2(15.0, 14.0)])
