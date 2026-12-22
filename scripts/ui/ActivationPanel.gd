@@ -17,6 +17,7 @@ var _activation: ActivationController
 var _selection: SelectionManager
 var _morale: MoraleController
 var _shooting: ShootingController
+var _seats := SeatSettings.new()
 var _game_over := false
 ## In the Shooting phase, shows the weapon the active squad will fire and
 ## cycles through its choices, if its models carry more than one. Built in code.
@@ -33,6 +34,18 @@ func bind(activation: ActivationController, selection: SelectionManager) -> void
     refresh()
 
 
+## The computer's activations are shown but offer no buttons.
+func bind_seats(seats: SeatSettings) -> void:
+    _seats = seats
+    refresh()
+
+
+## True if the squad activating, or due to, is the computer's.
+func _is_computers_turn() -> bool:
+    var active := _activation.active_squad
+    return _seats.is_computer(active.get_player() if active else _activation.get_active_player())
+
+
 func bind_shooting(shooting: ShootingController) -> void:
     _shooting = shooting
     weapon_button = Button.new()
@@ -45,6 +58,8 @@ func bind_shooting(shooting: ShootingController) -> void:
 
 
 func _on_weapon_pressed() -> void:
+    if _is_computers_turn():
+        return
     var firing := _weapon_squad()
     var options := _shooting.weapon_options(firing)
     if options.is_empty():
@@ -94,13 +109,26 @@ func refresh() -> void:
         hint_label.text = "No further activations"
         return
     var player := _activation.get_active_player()
-    player_label.text = "Player %d to activate" % player if player != TurnManager.NO_PLAYER else "No activations left"
+    # With a computer in the match the label is longer; it must stay two lines,
+    # clear of the allocation panel below.
+    player_label.text = "No activations left"
+    if player != TurnManager.NO_PLAYER:
+        player_label.text = _seats.label(player) if _seats.has_computer() else "Player %d to activate" % player
     var active := _activation.active_squad
     active_label.text = "Active: %s" % (active.data.display_name if active else "none")
     var names := PackedStringArray()
     for state in _activation.get_activated_squads():
         names.append(state.data.display_name)
     activated_label.text = "Done: %s" % (", ".join(names) if not names.is_empty() else "none")
+
+    if _is_computers_turn():
+        regroup_button.visible = false
+        if weapon_button:
+            weapon_button.visible = false
+        action_button.text = "End activation" if active else "Activate"
+        action_button.disabled = true
+        hint_label.text = "" if _activation.locked else "The computer is playing"
+        return
 
     regroup_button.visible = _morale != null and active != null \
         and _morale.can_regroup(active) == MoraleController.RegroupResult.OK
@@ -160,6 +188,8 @@ func refresh() -> void:
 
 
 func _on_action_pressed() -> void:
+    if _is_computers_turn():
+        return
     if _activation.active_squad:
         _activation.end_activation()
     else:
@@ -167,5 +197,5 @@ func _on_action_pressed() -> void:
 
 
 func _on_regroup_pressed() -> void:
-    if _morale and _activation.active_squad:
+    if _morale and _activation.active_squad and not _is_computers_turn():
         _morale.regroup(_activation.active_squad)

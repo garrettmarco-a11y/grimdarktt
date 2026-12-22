@@ -125,9 +125,11 @@ func advance(delta: float) -> void:
     for i in _shown_offsets.size():
         var shown_world := _shown_offsets[i] + old_position
         var target_world := model_offsets[i] + target_position
-        _shown_offsets[i] = shown_world.move_toward(target_world, move_speed * delta) - position
-        if position == target_position and _shown_offsets[i].is_equal_approx(model_offsets[i]):
-            _shown_offsets[i] = model_offsets[i]
+        shown_world = shown_world.move_toward(target_world, move_speed * delta)
+        # Once there, take the offset itself: worked out from board pixels it
+        # can stay a rounding error away for ever, and the glide never end.
+        var arrived := position == target_position and shown_world == target_world
+        _shown_offsets[i] = model_offsets[i] if arrived else shown_world - position
     queue_redraw()
     if not is_moving():
         set_process(false)

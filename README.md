@@ -17,9 +17,10 @@ have:
 - objective scoring over five rounds, with Rematch and Choose scenario buttons
   once a game ends.
 
-The game opens on a scenario-selection screen. A dice sidebar shows the hit,
+The game opens on a scenario-selection screen, where each seat can be a person or
+the computer, in one of two playing styles. A dice sidebar shows the hit,
 wound and save dice of the last ranged attack. The profiles are not yet
-balance-tested. Army construction, AI and network play are not built.
+balance-tested. Army construction and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in
 the [Game Design Document](docs/GAME_DESIGN.md).
@@ -39,7 +40,11 @@ developed and tested with Godot 4.7.2.
    `project.godot`.
 2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
    scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
-3. Click **Fixed Scenario** or **Offset Front**, then **Start Match**.
+3. Click **Fixed Scenario** or **Offset Front**, choose who plays each seat, then
+   click **Start Match**.
+
+In a match with a computer, the button in the top left corner sets its speed.
+**Leave match**, beside it, returns to the selection screen at any time.
 
 After a game ends, **Rematch** starts a fresh match of the same scenario, and
 **Choose scenario** returns to the selection screen. For development,
@@ -109,7 +114,7 @@ checkout. The second runs the native GDScript test suite in
   scenario; `core/OffsetFront.tscn` plays Offset Front; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
-  `resources/`, `ui/`, `units/`).
+  `computer/`, `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
   - `scenarios/fixed_scenario.tres` and `scenarios/offset_front.tres`, the
     playable scenarios;
