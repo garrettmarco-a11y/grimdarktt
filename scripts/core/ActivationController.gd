@@ -28,6 +28,9 @@ class_name ActivationController
 ##     activate in Movement if it has not yet attempted its rally this turn,
 ##     but only for the rally test (MoraleController): it gains no Movement,
 ##     Shooting or Charge action.
+##   - A squad that was engaged when the Movement phase began and is freed
+##     during it (e.g. the Broken enemy it was fighting fell back) gains an
+##     activation of its own in that phase. It takes no other squad's.
 ##   With no eligible squads an activation phase passes straight away.
 
 signal activation_changed
@@ -68,7 +71,8 @@ var _turn_manager: TurnManager
 var _activated: Dictionary = {}
 ## Squad ids whose waiting activation was withdrawn this phase.
 var _withdrawn: Dictionary = {}
-## Squad ids counted as eligible when the current phase began.
+## Squad ids counted as eligible when the current phase began, or freed since
+## (_add_freed_squads).
 var _counted: Dictionary = {}
 
 
@@ -196,6 +200,8 @@ func can_activate(state: SquadState) -> Result:
         return Result.ENGAGED
     if not is_squad_eligible(state, _turn_manager.current_phase):
         return Result.NOT_ELIGIBLE
+    if not _counted.has(state.squad_id) or _withdrawn.has(state.squad_id):
+        return Result.NOT_ELIGIBLE  # it has no activation of its own this phase
     return Result.OK
 
 
@@ -219,6 +225,8 @@ func end_activation() -> bool:
         return false
     var phase := _turn_manager.current_phase
     var turn := _turn_manager.turn_number
+    # Before the hand-over, which would end the phase if nobody else is waiting.
+    _add_freed_squads()
     var ended := _turn_manager.end_activation()
     # The activation may have moved a squad into contact with a waiting enemy;
     # only act if this is still the same phase (it may have ended meanwhile).
@@ -259,6 +267,19 @@ func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
     # May end the phase at once (e.g. Morale with no tests), which re-enters here.
     _turn_manager.begin_phase(counts[TurnManager.PLAYER_ONE], counts[TurnManager.PLAYER_TWO])
     activation_changed.emit()
+
+
+## Gives an activation to every squad that was engaged when the Movement phase
+## began and is engaged no longer. Engagements only break when an activation
+## moves a squad away or off the battlefield, so end_activation is the one
+## place to look.
+func _add_freed_squads() -> void:
+    if _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
+        return
+    for state in _battle.get_squads():
+        if not _counted.has(state.squad_id) and is_squad_eligible(state, TurnManager.Phase.MOVEMENT) \
+                and _turn_manager.add_squad_activation(state.get_player()):
+            _counted[state.squad_id] = true
 
 
 ## A squad committed mid-phase (e.g. charged) can no longer act this phase.

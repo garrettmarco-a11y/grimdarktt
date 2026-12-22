@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.28 |
+| **Version** | 0.29 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 22, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -218,6 +218,10 @@ Charge phase. One exception: a Broken squad blocked only by engagement may
 still take its Movement activation to attempt its ordinary rally
 ([section 7](#7-morale)). The exception allows the rally test and nothing else:
 no Movement, Shooting or Charge action.
+
+A squad that begins the Movement phase engaged and is freed during it, for
+example because the Broken enemy it was fighting falls back, may activate in
+that same phase. The activation is its own: no other squad loses one.
 
 The initial scenario uses a five-round limit. The round limit is configurable.
 
@@ -1503,3 +1507,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.26 | December 19, 2026 | Interface only: the application opens on a scenario-selection screen. It offers the Fixed Scenario and Offset Front, each with its name, a short description and a summary read from its data, and Start Match begins the selected one in the shared match scene. After a game, New match is relabelled Rematch (same scenario), and Choose scenario returns to the selection screen. `OffsetFront.tscn` is kept for development. No rules, scenario or data change beyond each scenario's description. |
 | 0.27 | December 19, 2026 | Interface only: a ranged dice sidebar in the right-hand column shows the last ranged attack's hit, wound and save dice, as resolution recorded them, stage by stage with a brief roll. It stays until the next ranged attack. Resolution now records whether each roll succeeded, for display. The text report of a shot that hits no longer lists each model (the sidebar shows the dice and the numbers they needed), so it fits below the sidebar; Assault reports are unchanged. No rules change; Assault dice are not shown. |
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
+| 0.29 | December 22, 2026 | Rules decision: a squad freed from combat during the Movement phase gains its own activation in that phase. Bug fix: until now it could act, but used up a teammate's activation. |
