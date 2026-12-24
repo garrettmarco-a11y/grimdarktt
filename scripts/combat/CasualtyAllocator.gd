@@ -38,6 +38,11 @@ signal strike_allocated(result: CombatResult)
 ## Queue mode: every queued strike is allocated and destroyed squads removed.
 signal queue_resolved(results: Array[CombatResult])
 
+## Rolls system damage for vehicles that lost wounds to an attack
+## (SystemDamageRules): when a single attack is finished, and for the strikes of
+## an engagement only once all its casualties are applied.
+var dice := DiceRoller.new()
+
 var _activation: ActivationController
 var _battle: BattleState
 var _pending: CombatResult
@@ -215,7 +220,13 @@ func _end_queue() -> void:
         if target.is_destroyed() and target not in removed and _battle.get_squad(target.squad_id) == target:
             removed.append(target)
             _battle.remove_squad(target.squad_id)
+    for result in results:
+        _roll_system_damage(result)
     queue_resolved.emit(results)
+
+
+func _roll_system_damage(result: CombatResult) -> void:
+    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.allocations.size(), dice)
 
 
 func _finish_strike(outcome: CombatResult) -> void:
@@ -228,6 +239,7 @@ func _finish(outcome: CombatResult) -> void:
     var target := outcome.target_squad
     outcome.models_remaining = target.get_model_count()
     outcome.target_destroyed = target.is_destroyed()
+    _roll_system_damage(outcome)
     _activation.locked = false
     if outcome.target_destroyed:
         _battle.remove_squad(target.squad_id)

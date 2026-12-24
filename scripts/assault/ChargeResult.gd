@@ -9,6 +9,8 @@ var target: SquadState
 var roll := 0
 ## Movement + roll: the most each model could move.
 var distance := 0.0
+## How much of `distance` a vehicle spent on turning.
+var turn_cost := 0.0
 var succeeded := false
 ## Charging models that ended in base contact with the target squad.
 var models_in_contact := 0

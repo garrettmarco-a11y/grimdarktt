@@ -84,6 +84,11 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="WalkersCheck" type="CheckBox" parent="Center/Panel/Margin/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Each side also brings an armored walker"
+
 [node name="StartButton" type="Button" parent="Center/Panel/Margin/Rows"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)

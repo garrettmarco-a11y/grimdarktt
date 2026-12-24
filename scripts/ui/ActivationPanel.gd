@@ -22,6 +22,14 @@ var _game_over := false
 ## In the Shooting phase, shows the weapon the active squad will fire and
 ## cycles through its choices, if its models carry more than one. Built in code.
 var weapon_button: Button
+## In the Movement phase, turns a vehicle on the spot (as Q/E do) and offers a
+## repair for each system with major damage. Built in code.
+var turn_label: Label
+var turn_buttons: Array[Button] = []
+var repair_buttons := {}
+
+var _vehicle_orders: MovementDragInteraction
+var _vehicle_box: VBoxContainer
 
 
 func bind(activation: ActivationController, selection: SelectionManager) -> void:
@@ -55,6 +63,64 @@ func bind_shooting(shooting: ShootingController) -> void:
     action_button.get_parent().add_child(weapon_button)
     action_button.get_parent().move_child(weapon_button, action_button.get_index() + 1)
     refresh()
+
+
+func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
+    _vehicle_orders = orders
+    _vehicle_box = VBoxContainer.new()
+    _vehicle_box.name = "VehicleBox"
+    turn_label = Label.new()
+    _vehicle_box.add_child(turn_label)
+    var row := GridContainer.new()
+    row.columns = 2
+    _vehicle_box.add_child(row)
+    for spec in [[-15, "Q"], [15, "E"], [-90, "Shift+Q"], [90, "Shift+E"]]:
+        var degrees: int = spec[0]
+        var button := Button.new()
+        button.text = "%+d°" % degrees
+        button.set_meta("degrees", degrees)
+        button.focus_mode = Control.FOCUS_NONE  # keys go to the board, not the button
+        button.set_meta("key", spec[1])
+        button.pressed.connect(func() -> void: _vehicle_orders.turn(_vehicle_to_order(), degrees))
+        row.add_child(button)
+        turn_buttons.append(button)
+    for system in VehicleSystems.System.values():
+        var button := Button.new()
+        button.text = "Repair %s" % VehicleSystems.SYSTEM_NAMES[system].to_lower()
+        button.tooltip_text = "Stand still this round (no move, turn or charge) and repair it; it may still shoot"
+        button.pressed.connect(func() -> void: _vehicle_orders.repair(_vehicle_to_order(), system))
+        _vehicle_box.add_child(button)
+        repair_buttons[system] = button
+    action_button.get_parent().add_child(_vehicle_box)
+    action_button.get_parent().move_child(_vehicle_box, action_button.get_index() + 1)
+    refresh()
+
+
+## The vehicle the turn and repair buttons are for: the active squad, else the
+## selected one if it could activate. Null if that is not a vehicle that can
+## still be ordered in this Movement phase.
+func _vehicle_to_order() -> SquadState:
+    if _vehicle_orders == null or _game_over or _is_computers_turn():
+        return null
+    var state := _activation.active_squad if _activation.active_squad else _selection.selected_squad
+    return state if _vehicle_orders.can_order_vehicle(state) else null
+
+
+func _refresh_vehicle_box() -> void:
+    if _vehicle_box == null:
+        return
+    var state := _vehicle_to_order()
+    _vehicle_box.visible = state != null
+    if state == null:
+        return
+    turn_label.text = "Turn (%.1f left)" % state.get_remaining_movement()
+    for button in turn_buttons:
+        var degrees: int = button.get_meta("degrees")
+        button.tooltip_text = "Turn %d° on the spot for %.1f movement (%s)" % [absi(degrees),
+            VehicleRules.turn_cost(state, degrees), button.get_meta("key")]
+        button.disabled = MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) != MovementRules.Result.OK
+    for system in repair_buttons:
+        repair_buttons[system].visible = VehicleRules.may_repair(state) and system in state.systems.repairable()
 
 
 func _on_weapon_pressed() -> void:
@@ -97,6 +163,7 @@ func show_game_over() -> void:
 func refresh() -> void:
     if _activation == null:
         return
+    _refresh_vehicle_box()
     if _game_over:
         player_label.text = "Game over"
         active_label.text = "Active: none"
@@ -151,6 +218,8 @@ func refresh() -> void:
         match _activation.get_phase():
             TurnManager.Phase.MOVEMENT:
                 hint_label.text = "Drag a model to move; right-click remains available"
+                if active.is_vehicle():
+                    hint_label.text = "Drag it to turn and move; the buttons turn it on the spot"
             TurnManager.Phase.SHOOTING:
                 hint_label.text = "Right-click a ringed enemy squad to shoot (not one engaged in combat)"
             TurnManager.Phase.CHARGE:

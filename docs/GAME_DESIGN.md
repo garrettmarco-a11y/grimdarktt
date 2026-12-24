@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.30 |
+| **Version** | 0.32 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 22, 2026 |
+| **Last updated** | December 24, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -193,6 +193,100 @@ force-profile reconciliation, not a balance pass.
 - **Earlier placeholders:** the two placeholder squads (`data/squads/`) and their
   weapons (`data/weapons/`) remain for the test suite.
 
+### Vehicles: the armored walker
+
+**Status: In review.** All vehicle rules are in this section. Where it says
+nothing, a vehicle follows the same rules as a squad. A match has vehicles only
+if the scenario-selection screen's setting is on: each side then brings one
+armored walker as its fourth unit, on either battlefield. The setting is off by
+default, and Rematch and Choose scenario keep it.
+
+| Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|---|
+| Armored Walker | 1, base radius 1.25 | 6 | 4+ | 6 | 6 | 3+ | 5+ | none | Autocannon; Power fist |
+
+| Weapon | Range | S | AP | Attacks |
+|---|---|---|---|---|
+| Autocannon | 24 | 5 | -1 | 4 |
+| Power fist | Melee | 8 | -3 | 4 |
+
+These are starting numbers, not yet balance-tested.
+
+**What belongs to the type.** The turning rate, the width of the rear zone, what
+is weaker there (armor save, Toughness or both), the directions it cannot shoot
+in, and whether it counts as one model or as its wounds are data on each vehicle
+type. The rules below give the armored walker's values.
+
+**Facing and turning**
+
+- A vehicle moves only in a straight line, the way it faces. It turns first, and
+  turning costs movement: 1 unit for every 45°, in proportion for smaller
+  angles. Difficult terrain does not raise the cost of turning.
+- It may turn on the spot without moving, and turn and move several times while
+  it has movement left.
+- It never slides sideways round an obstacle.
+- Its rotation when it is deployed is its first facing.
+
+**Armor zones.** The rear is the 120° behind it; the front is the other 240°.
+The zone is found for each attacking model, from the centre of its base; exactly
+on the line is the front. The rear has a worse save and the same Toughness.
+Strikes in close combat follow the same rule.
+
+**Shooting.** It shoots in every direction except its rear 120°. Models there
+cannot be aimed at.
+
+**System damage.** Each attack that makes it lose wounds (one squad's shooting,
+or one squad's strikes) also damages one system, if it survives:
+
+1. Roll a D6 and add 1 for every wound lost after the first: 1 to 3 is minor,
+   4 or 5 is major, 6 or more is catastrophic.
+2. Roll a D6 for the system: 1 or 2 legs, 3 or 4 weapons, 5 or 6 plating.
+
+| System | Minor or major | Catastrophic |
+|---|---|---|
+| Legs | Half movement and half charge distance | It cannot move or charge |
+| Weapons | Its hit rolls need 1 more | One weapon is destroyed |
+| Plating | Both saves are 1 worse | Both saves are 2 worse |
+
+- Minor damage lasts to the end of the next round. Major damage lasts until it is
+  repaired. Catastrophic damage cannot be repaired.
+- Results on the same system do not add up: the longest-lasting one applies.
+- A die picks the destroyed weapon: 1 to 3 the gun, 4 to 6 the fist. A second
+  catastrophic weapons result destroys the other one.
+- A walker that cannot move may still turn, using half its Movement.
+- In close combat, system damage is rolled after the whole engagement is
+  resolved.
+
+**Repair.** In its Movement activation, a vehicle with major damage may repair
+one system instead of moving. It always works. That round it cannot move, turn
+or charge, but it may shoot.
+
+**Charging and close combat**
+
+- Its charge distance (M + D6) also pays for turning towards its target. If it
+  cannot finish the turn, it turns as far as it can and stays there.
+- When it is charged, it does not turn. It strikes any enemy it touches.
+- It may move out of close combat in its Movement activation. Enemy models still
+  block it, and that round it cannot shoot or charge. While in contact it may
+  also turn on the spot or repair.
+- Consolidation pays for turning out of its 2 units; leg damage does not shorten
+  them. A walker that cannot move does not consolidate.
+
+**Morale.** It takes no morale tests and is never Shaken or Broken.
+
+**Numbers.** It counts as as many models as it has wounds left, for objectives
+and for outnumbering in close combat. Each wound it loses there counts as one
+model lost.
+
+*Implementation notes:*
+
+- **Data:** `SquadData.vehicle` holds the type (`VehicleProfile`); it is empty
+  for every other squad. The walker is `data/forces/armored_walker.tres`.
+- **Rules:** `VehicleRules` (turning, zones, saves), `SystemDamageRules` (the
+  rolls) and `VehicleSystems` (each system's damage and how long it lasts), all
+  in `scripts/vehicles/`. `Main` adds the walkers to the scenario's forces when
+  `SeatSettings.armored_walkers` is set; the scenarios are not changed.
+
 ## 4. Turn and Activation Structure
 
 **Status: Implemented.**
@@ -284,8 +378,8 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     an arrow from the formation's centre.
   - **Facing:** each placed squad stores the rotation as its facing
     (`SquadState.facing_degrees`, clockwise on screen from +x, the way an
-    unrotated front rank faces). It is visual only for now; no rule reads it.
-    Future vehicle-tagged units will use it.
+    unrotated front rank faces). It is visual only, except for vehicles
+    ([section 3](#vehicles-the-armored-walker)).
   - **Known limitation:** movement still uses the unrotated formation slots,
     so a rotated squad's followers head for unrotated slots when it first
     moves. Movement is unchanged by this feature; whether movement should
@@ -1324,6 +1418,28 @@ rules outcomes.
   - The window opens maximized and can be resized.
   - Display scaling never changes board units, model sizes or any distance.
 
+### Vehicles on screen
+
+**Status: In review.** The rules are in
+[section 3](#vehicles-the-armored-walker).
+
+- **Setting:** "Each side also brings an armored walker", on the
+  scenario-selection screen.
+- **Facing:** an arrow on the token points to its front, and a dark band marks
+  its rear.
+- **Moving:** the outline shows where it can get to with turning paid for.
+  Dragging previews the turn, the path, and the movement each uses.
+- **Turning on the spot:** in Movement, Q and E turn it 15° and Shift+Q and
+  Shift+E 90°, as do four buttons in the activation panel. It happens at once.
+- **Repair:** the activation panel has a button for each system with major
+  damage, only in Movement and only before it has moved.
+- **Zone struck:** shooting and charge previews mark the zone that would be
+  struck, with its save.
+- **Damage:** the squad panel lists wounds, both saves and the damaged systems.
+  The dice sidebar shows the save each zone needed and the system damage roll,
+  and the report gives its effect.
+- **Long reports** use smaller letters when they would not fit on the screen.
+
 ### Computer opponent
 
 **Status: In review.** The computer can play either seat, or both. It follows
@@ -1345,6 +1461,8 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
 - **Who is acting:** in a match with a computer, the activation, deployment and
   allocation panels name each seat as person or computer, and the prompt under
   the battlefield names the computer's style and the squad it is playing.
+- **Vehicles (in review):** both styles deploy, move, turn, repair, shoot and
+  charge with an armored walker, and fight against one.
 - **Leave match:** in every match, a button in the top left corner returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
@@ -1450,6 +1568,7 @@ which is in review:
 | Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
 | Movement cohesion and 5×N formation | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
 | Movement congestion (in review) | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves |
+| Armored walker (in review) | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit |
 
 Sections 2–14 are implemented as described.
 
@@ -1464,6 +1583,9 @@ change (in review) it reports **449 tests, 0 failed**.
 about implemented features:
 
 - Army and squad construction.
+- Other vehicles, and special weapons or abilities that change system damage (for
+  example a severity roll without the bonus for wounds, or a bonus for hits on
+  the rear).
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front). Choosing between those two is implemented.
 - Deployment variations: alternative zones and deployment rules. Whole-formation
@@ -1552,3 +1674,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
+| 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A setting adds one to each side; it is off by default, and matches without it are unchanged. Long reports use smaller letters when they would not fit on the screen. |

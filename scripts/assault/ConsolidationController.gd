@@ -30,6 +30,8 @@ class_name ConsolidationController
 ##     attack target, if that squad is still on the battlefield; otherwise of
 ##     the nearest living enemy squad of the engagement (edge to edge, ties by
 ##     squad_id). With no enemy left, the squad stays.
+##   - A vehicle pays for turning towards its target out of DISTANCE, and stays
+##     where it is with catastrophic leg damage (VehicleRules).
 ##   - Consolidation uses no Movement allowance, grants no attack, starts no
 ##     assault and changes no engagement record: contacts it makes count as
 ##     ongoing engagements next round.
@@ -105,7 +107,7 @@ func consolidate(outcomes: Array) -> Array:
             var moving: Array[ModelState] = []
             var held := 0
             for model in squad.get_living_models():
-                if held_at_start.has(model):
+                if held_at_start.has(model) or VehicleRules.is_immobile(squad):
                     held += 1
                 else:
                     moving.append(model)
@@ -120,6 +122,8 @@ func consolidate(outcomes: Array) -> Array:
                     if end.distance_to(model.position) > ModelPlacement.CONTACT_TOLERANCE:
                         entry.moved += 1
                     positions[model.model_id] = end
+                if squad.is_vehicle():
+                    squad.facing_degrees = plan.facing
                 squad.place_models(positions)
             report.append(entry)
     _check_layout()

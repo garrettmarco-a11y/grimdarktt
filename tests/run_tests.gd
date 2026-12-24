@@ -12634,3 +12634,578 @@ func test_thinking_in_steps_changes_no_choice() -> void:
     _check(compared.has("steps") and compared.has(BotDecision.Kind.CHARGE), "charges were planned in steps")
     main.queue_free()
     await process_frame
+
+
+# --- Vehicles: the armored walker ---
+
+const WALKER := preload("res://data/forces/armored_walker.tres")
+const Zone := VehicleRules.Zone
+const System := VehicleSystems.System
+const Severity := VehicleSystems.Severity
+
+
+## A new armored walker at `position`, facing `facing` degrees.
+func _walker(squad_id: StringName, player: int, position: Vector2, facing := 0.0) -> SquadState:
+    var data: SquadData = WALKER.duplicate()
+    data.squad_id = squad_id
+    data.player = player
+    var state := SquadState.new(data, position)
+    state.facing_degrees = facing
+    return state
+
+
+## _battle_fixture with round-long engagements, so that contact restricts squads.
+func _walker_fixture(squads: Array) -> Dictionary:
+    var f := _battle_fixture(squads)
+    f["tracker"] = EngagementTracker.new()
+    f.tracker.bind(f.tm)
+    f.activation.engagements = f.tracker
+    return f
+
+
+func _near(actual: float, expected: float, message: String, tolerance := 0.001) -> void:
+    _check(absf(actual - expected) <= tolerance, "%s: expected %s, got %s" % [message, expected, actual])
+
+
+func test_armored_walker_has_the_approved_numbers() -> void:
+    var p := WALKER.profile
+    _check_eq([p.movement, p.quality, p.toughness, p.wounds, p.armor_save], [6.0, 4, 6, 6, 3], "characteristics")
+    var v := WALKER.vehicle
+    _check_eq([v.degrees_per_unit, v.rear_arc_degrees, v.rear_armor_save, v.rear_toughness, v.blind_arc_degrees,
+        v.counts_as_wounds], [45.0, 120.0, 5, -1, 120.0, true], "vehicle type")
+    _check_eq(WALKER.models.size(), 1, "one model")
+    _check_eq(WALKER.models[0].base_radius, 1.25, "base")
+    _check_eq(_weapon_stats(WALKER.models[0].weapon), ["Autocannon", 24.0, 4, 5, 1], "gun")
+    _check_eq(_weapon_stats(WALKER.models[0].melee_weapon), ["Power fist", 0.0, 4, 8, 3], "fist")
+
+
+func test_vehicle_turning_costs_movement() -> void:
+    var walker := _walker(&"w", P1, Vector2(10, 10))
+    for case in [[0.0, 0.0], [45.0, 1.0], [-90.0, 2.0], [180.0, 4.0], [15.0, 1.0 / 3.0]]:
+        _near(VehicleRules.turn_cost(walker, case[0]), case[1], "turning %s degrees" % case[0])
+    _near(VehicleRules.turn_cost_to(walker, Vector2(10, 5)), 2.0, "a point to the side")
+    _near(VehicleRules.turn_cost_to(walker, Vector2(5, 10)), 4.0, "a point behind")
+    walker.facing_degrees = 350.0
+    _near(VehicleRules.turn_cost_to(walker, Vector2(10, 10) + Vector2.from_angle(deg_to_rad(10.0))), 20.0 / 45.0,
+        "it turns the shorter way")
+    var infantry := _squad(&"i", P1, Vector2(10, 10), 2)
+    _check_eq(VehicleRules.turn_cost_to(infantry, Vector2(5, 10)), 0.0, "an ordinary squad turns for nothing")
+
+
+func test_vehicle_moves_by_turning_then_going_straight() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var f := _walker_fixture([walker, _squad(&"p2_i", P2, Vector2(40, 25), 1)])
+    f.activation.activate(walker)
+    _check_eq(f.movement.order_move(walker, Vector2(10, 14.5)), MovementRules.Result.OUT_OF_RANGE,
+        "4.5 straight and 2 for the turn is more than 6")
+    var preview = f.movement.preview_move(walker, Vector2(10, 13))
+    _near(preview.turn_cost, 2.0, "the preview has the turn")
+    _near(preview.cost, 5.0, "and the whole cost")
+    _near(preview.plan.facing, 90.0, "and the facing")
+    _check_eq(walker.facing_degrees, 0.0, "a preview turns nothing")
+    _check_eq(f.movement.order_move(walker, Vector2(10, 13)), MovementRules.Result.OK, "3 straight and 2 for the turn")
+    _check_eq(walker.board_position, Vector2(10, 13), "it is there")
+    _near(walker.facing_degrees, 90.0, "it faces the way it went")
+    _near(walker.get_remaining_movement(), 1.0, "both were paid for")
+    _check_eq(f.movement.order_turn(walker, -90.0), MovementRules.Result.OUT_OF_RANGE, "2 is too much now")
+    _check_eq(f.movement.order_turn(walker, -45.0), MovementRules.Result.OK, "1 is not")
+    _near(walker.facing_degrees, 45.0, "turned on the spot")
+    _check_eq(walker.board_position, Vector2(10, 13), "without moving")
+    _check(walker.movement_complete, "nothing is left")
+    _free_battle_fixture(f)
+
+
+func test_vehicle_turn_costs_the_same_in_difficult_terrain() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var mud := TerrainMap.new(_setups([load("res://data/terrain/mud_flats.tres")], [Vector2(10, 10)]))
+    var straight := mud.movement_cost(Vector2(10, 10), Vector2(10, 11))
+    _check(straight > 1.0, "the way there costs more than its length")
+    _near(MovementRules.leader_cost(walker, Vector2(10, 11), mud), straight + 2.0, "the turn does not")
+
+
+func test_vehicle_zone_edges() -> void:
+    var walker := _walker(&"w", P1, Vector2(20, 16), 90.0)
+    for case in [[0.0, Zone.FRONT], [119.0, Zone.FRONT], [120.0, Zone.FRONT], [-120.0, Zone.FRONT],
+            [120.1, Zone.REAR], [-120.1, Zone.REAR], [180.0, Zone.REAR]]:
+        var point: Vector2 = walker.board_position + Vector2.from_angle(deg_to_rad(90.0 + case[0])) * 7.0
+        _check_eq(VehicleRules.zone_facing(walker, point), case[1], "from %s degrees off its front" % case[0])
+        _check_eq(VehicleRules.is_in_blind_arc(walker, point), case[1] == Zone.REAR, "blind at %s" % case[0])
+    _check_eq([VehicleRules.armor_save(walker, Zone.FRONT), VehicleRules.armor_save(walker, Zone.REAR)], [3, 5], "saves")
+    _check_eq([VehicleRules.toughness(walker, Zone.FRONT), VehicleRules.toughness(walker, Zone.REAR)], [6, 6], "Toughness")
+
+
+## The zones, what weakens, the arcs and the count are the type's, not the rules'.
+func test_vehicle_traits_belong_to_its_type() -> void:
+    var tank := _walker(&"t", P1, Vector2(20, 16))
+    tank.data.vehicle = WALKER.vehicle.duplicate()
+    var type := tank.data.vehicle
+    type.degrees_per_unit = 90.0
+    type.rear_arc_degrees = 60.0
+    type.rear_armor_save = -1
+    type.rear_toughness = 4
+    type.blind_arc_degrees = 0.0
+    type.counts_as_wounds = false
+    var behind := Vector2(10, 16)
+    var beside := tank.board_position + Vector2.from_angle(deg_to_rad(140.0)) * 5.0
+    _near(VehicleRules.turn_cost(tank, 90.0), 1.0, "turning rate")
+    _check_eq([VehicleRules.zone_facing(tank, behind), VehicleRules.zone_facing(tank, beside)], [Zone.REAR, Zone.FRONT],
+        "zone width")
+    _check_eq([VehicleRules.armor_save(tank, Zone.REAR), VehicleRules.toughness(tank, Zone.REAR)], [3, 4], "rear weakness")
+    _check(not VehicleRules.is_in_blind_arc(tank, behind), "shoots all round")
+    _check_eq(tank.get_counted_models(), 1, "counts as one model")
+
+
+func test_shots_at_a_vehicle_meet_the_save_of_the_zone_they_strike() -> void:
+    var walker := _walker(&"p2_w", P2, Vector2(20, 16))
+    var gun := _make_weapon(30.0, 1)
+    gun.strength = 6
+    var line := _make_shooter(&"p1_line", P1, Vector2(28, 16), [["Front", gun, Vector2.ZERO], ["Rear", gun, Vector2(-16, 0)]])
+    # Hits 6 6; front model: wound 6, save 4; rear model: wound 6, save 4.
+    var dice := ScriptedDice.new([6, 6, 6, 4, 6, 4])
+    var result := ShootingRules.resolve(line, walker, LineOfSight.new(), dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    _check_eq(result.model_results.map(func(m): return [m.zone, m.save_target, m.saves]),
+        [[Zone.FRONT, 3, 1], [Zone.REAR, 5, 0]], "the same 4 saves at the front and not at the rear")
+    _check_eq(ShootingRules.zones_struck(line, walker, LineOfSight.new()), {Zone.FRONT: 1, Zone.REAR: 1}, "as previewed")
+    var stages := DiceSidebar.stages_for(result)
+    _check_eq(stages[2].header, "Saves  front 1 of 1 (3+), rear 0 of 1 (5+)", "the sidebar shows each save needed")
+    _check(HUD.target_line(result).contains("armour 3+ front, 5+ rear"), "the report names both: %s" % HUD.target_line(result))
+
+
+func test_vehicle_cannot_shoot_behind_itself() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(20, 16))
+    var behind := _squad(&"p2_behind", P2, Vector2(10, 16), 1)
+    var ahead := _squad(&"p2_ahead", P2, Vector2(30, 16), 1)
+    var battle := _battle_of([walker, behind, ahead])
+    var verdict := func(target: SquadState) -> int:
+        return ShootingRules.validate_order(walker, target, Phase.SHOOTING, true, battle)
+    _check_eq(verdict.call(behind), ShootingRules.OrderResult.BLIND_ARC, "refused behind")
+    _check_eq(verdict.call(ahead), ShootingRules.OrderResult.OK, "accepted ahead")
+    # A squad on both sides of the line: only the model in the arc can be aimed at.
+    var both := _make_shooter(&"p2_both", P2, Vector2(10, 16), [["B", null, Vector2.ZERO], ["A", null, Vector2(30, 0)]])
+    battle.add_squad(both)
+    _check_eq(verdict.call(both), ShootingRules.OrderResult.OK, "one model in its arc is enough")
+    var result := ShootingRules.evaluate_model("w", walker.get_leader().get_weapon(), walker.board_position, 1.25,
+        [[Vector2(10, 16), 0.5], [Vector2(46, 16), 0.5]], LineOfSight.new(), walker)
+    _check_eq(result.eligibility, CombatResult.Eligibility.OUT_OF_RANGE,
+        "the near model behind it does not bring the far one into range")
+
+
+func test_system_damage_tables() -> void:
+    _check_eq(range(1, 9).map(SystemDamageRules.severity_for), [Severity.MINOR, Severity.MINOR, Severity.MINOR,
+        Severity.MAJOR, Severity.MAJOR, Severity.CATASTROPHIC, Severity.CATASTROPHIC, Severity.CATASTROPHIC], "severity")
+    _check_eq(range(1, 7).map(SystemDamageRules.system_for), [System.LEGS, System.LEGS, System.WEAPONS, System.WEAPONS,
+        System.PLATING, System.PLATING], "system")
+    var walker := _walker(&"w", P1, Vector2(10, 10))
+    var roll := SystemDamageRules.resolve(walker, 3, ScriptedDice.new([3, 5]))
+    _check_eq([roll.bonus, roll.total(), roll.severity, roll.system], [2, 5, Severity.MAJOR, System.PLATING],
+        "+1 for each wound after the first")
+    _check(SystemDamageRules.resolve(walker, 0, ScriptedDice.new([])) == null, "no wound, no roll")
+    _check(SystemDamageRules.resolve(_squad(&"i", P1, Vector2.ZERO, 1), 2, ScriptedDice.new([])) == null, "infantry never")
+
+
+func test_every_system_damage_effect() -> void:
+    for severity in [Severity.MINOR, Severity.MAJOR, Severity.CATASTROPHIC]:
+        var worst: bool = severity == Severity.CATASTROPHIC
+        var label: String = VehicleSystems.SEVERITY_NAMES[severity]
+        var legs := _walker(&"legs", P1, Vector2(10, 10))
+        legs.damage_system(System.LEGS, severity)
+        _check_eq(VehicleRules.movement_factor(legs), 0.5, "%s legs: half" % label)
+        _check_eq(VehicleRules.is_immobile(legs), worst, "%s legs: moving" % label)
+        _check_eq(ChargeRules.charge_distance(legs, 4), 5.0, "%s legs: half of 6 + 4" % label)
+        var weapons := _walker(&"weapons", P1, Vector2(10, 10))
+        weapons.damage_system(System.WEAPONS, severity)
+        _check_eq(CombatModifiers.hit_target(weapons, TerrainPiece.Cover.NONE), 4 if worst else 5, "%s weapons" % label)
+        var plating := _walker(&"plating", P1, Vector2(10, 10))
+        plating.damage_system(System.PLATING, severity)
+        _check_eq([VehicleRules.armor_save(plating, Zone.FRONT), VehicleRules.armor_save(plating, Zone.REAR)],
+            [5, 7] if worst else [4, 6], "%s plating" % label)
+
+
+func test_catastrophic_weapon_damage_destroys_one_weapon_then_the_other() -> void:
+    for case in [[3, "Autocannon"], [4, "Power fist"]]:
+        var walker := _walker(&"w", P1, Vector2(10, 10))
+        var roll := SystemDamageRules.resolve(walker, 1, ScriptedDice.new([6, 3, case[0]]))
+        _check_eq(roll.destroyed_weapon.weapon_name, case[1], "a %d" % case[0])
+        _check_eq([walker.get_leader().get_weapon() == null, walker.get_leader().get_melee_weapon() == null],
+            [case[0] == 3, case[0] == 4], "only that one is gone")
+        roll = SystemDamageRules.resolve(walker, 1, ScriptedDice.new([6, 3]))
+        _check(roll.destroyed_weapon != null and roll.weapon_die == 0, "the second takes the other, with no die")
+        _check(walker.get_leader().get_intact_weapons().is_empty(), "nothing is left")
+        roll = SystemDamageRules.resolve(walker, 1, ScriptedDice.new([6, 3]))
+        _check(roll.destroyed_weapon == null, "a third finds nothing to destroy")
+
+
+func test_longest_lasting_system_damage_applies() -> void:
+    var systems := VehicleSystems.new()
+    systems.damage(System.LEGS, Severity.MINOR)
+    systems.start_round()
+    _check_eq(systems.severity_of(System.LEGS), Severity.MINOR, "minor lasts all of the next round")
+    systems.damage(System.LEGS, Severity.MINOR)
+    systems.start_round()
+    _check_eq(systems.severity_of(System.LEGS), Severity.MINOR, "a new minor result starts its time afresh")
+    systems.start_round()
+    _check_eq(systems.severity_of(System.LEGS), Severity.NONE, "then it ends")
+    systems.damage(System.LEGS, Severity.MAJOR)
+    systems.damage(System.LEGS, Severity.MINOR)
+    systems.start_round()
+    systems.start_round()
+    _check_eq(systems.severity_of(System.LEGS), Severity.MAJOR, "major stays, whatever minor damage follows")
+    _check(systems.repair(System.LEGS) and not systems.is_damaged(System.LEGS), "a repair clears it")
+    systems.damage(System.PLATING, Severity.CATASTROPHIC)
+    systems.damage(System.PLATING, Severity.MAJOR)
+    _check(not systems.repair(System.PLATING), "catastrophic damage cannot be repaired")
+    _check_eq(systems.repairable(), [] as Array[System], "or offered")
+
+
+func test_vehicle_rolls_system_damage_once_per_shooting_attack() -> void:
+    var walker := _walker(&"p2_w", P2, Vector2(20, 16))
+    var gun := _make_weapon(30.0, 3)
+    gun.strength = 12
+    gun.armor_piercing = 6
+    var f := _battle_fixture([_make_shooter(&"p1_a", P1, Vector2(30, 16), [["A", gun, Vector2.ZERO]]), walker])
+    _complete_phase(f.activation, f.battle, f.tm)
+    f.shooting.dice = ScriptedDice.new([6, 6, 1, 6, 6])  # two hits, two wounds, no save possible
+    f.shooting.allocator.dice = ScriptedDice.new([4, 1])
+    var results := []
+    f.shooting.shot_resolved.connect(func(r: CombatResult) -> void: results.append(r))
+    if f.activation.get_active_player() == P2:
+        f.activation.activate(walker)
+        f.activation.end_activation()
+    f.activation.activate(f.battle.get_squad(&"p1_a"))
+    _check_eq(f.shooting.order_shot(f.battle.get_squad(&"p1_a"), walker), ShootingRules.OrderResult.OK, "it shoots")
+    _check_eq(walker.get_leader().wounds_remaining, 4, "two wounds lost, with nothing to choose")
+    var roll: SystemDamageRules.Roll = results[0].system_damage
+    _check_eq([roll.total(), roll.severity, roll.system], [5, Severity.MAJOR, System.LEGS], "one roll: 4 + 1 on the legs")
+    _check_eq(walker.systems.severity_of(System.LEGS), Severity.MAJOR, "applied")
+    _check_eq(VehicleText.system_roll(roll), "System damage 4+1=5: legs, major", "in short for the dice sidebar")
+    _check(HUD.format_combat_result(results[0]).contains("System damage: 4+1=5, major. Die 1: legs, half movement until repaired"),
+        "and reported: %s" % HUD.format_combat_result(results[0]))
+    _free_battle_fixture(f)
+
+
+func test_vehicle_repairs_by_standing_still() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var f := _walker_fixture([walker, _squad(&"p2_i", P2, Vector2(18, 10), 1)])
+    walker.damage_system(System.LEGS, Severity.MAJOR)
+    walker.damage_system(System.PLATING, Severity.MAJOR)
+    _check(not f.movement.repair(walker, System.LEGS), "not before it activates")
+    f.activation.activate(walker)
+    _check(not f.movement.repair(walker, System.WEAPONS), "not what is not damaged")
+    _check(f.movement.repair(walker, System.LEGS), "it repairs its legs")
+    _check_eq([walker.systems.is_damaged(System.LEGS), walker.systems.is_damaged(System.PLATING)], [false, true], "only those")
+    _check(not f.movement.repair(walker, System.PLATING), "one repair a round")
+    _check_eq(f.movement.order_move(walker, Vector2(11, 10)), MovementRules.Result.MOVEMENT_COMPLETE, "it may not move")
+    _check_eq(f.movement.order_turn(walker, 15.0), MovementRules.Result.MOVEMENT_COMPLETE, "or turn")
+    _check(not ChargeRules.can_declare_any(walker, f.battle.get_squads(), null), "or charge")
+    _check_eq(ShootingRules.validate_order(walker, f.battle.get_squad(&"p2_i"), Phase.SHOOTING, true, f.battle),
+        ShootingRules.OrderResult.OK, "but it may shoot")
+    f.activation.end_activation()
+    _complete_phase(f.activation, f.battle, f.tm)
+    while f.tm.turn_number == 1:
+        _complete_phase(f.activation, f.battle, f.tm)
+    _check(not walker.repaired_this_turn, "next round it is free again")
+    f.activation.activate(walker)
+    f.movement.order_turn(walker, 15.0)
+    _check(not f.movement.repair(walker, System.PLATING), "a vehicle that has turned cannot repair")
+    _free_battle_fixture(f)
+
+
+func test_immobile_vehicle_can_only_turn() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var enemy := _squad(&"p2_i", P2, Vector2(15, 10), 1)
+    walker.damage_system(System.LEGS, Severity.CATASTROPHIC)
+    var f := _walker_fixture([walker, enemy])
+    f.activation.activate(walker)
+    _check_eq(f.movement.order_move(walker, Vector2(11, 10)), MovementRules.Result.IMMOBILE, "it cannot move")
+    _check_eq(f.movement.order_turn(walker, 90.0), MovementRules.Result.OK, "it can turn")
+    _near(walker.get_remaining_movement(), 1.0, "out of half its Movement")
+    _check_eq(ChargeRules.validate(walker, enemy, Phase.CHARGE, true, f.battle.get_squads(), null),
+        ChargeRules.Result.IMMOBILE, "it cannot charge")
+    _free_battle_fixture(f)
+
+
+func test_vehicle_walks_out_of_combat() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10), 180.0)
+    var foe := _squad(&"p2_foe", P2, Vector2(11.75, 10), 1)
+    var f := _walker_fixture([walker, foe])
+    _check(EngagementRules.squads_in_contact(walker, foe), "they are fighting")
+    _check_eq(f.activation.can_activate(foe), ActivationController.Result.WRONG_PLAYER, "it is player 1's turn")
+    _check(not f.activation.is_available(foe), "infantry cannot leave")
+    _check_eq(f.activation.activate(walker), ActivationController.Result.OK, "the walker may act")
+    _check_eq(f.movement.order_move(walker, Vector2(14, 10)), MovementRules.Result.BLOCKED_BY_MODEL, "not through the enemy")
+    _check_eq(f.movement.order_move(walker, Vector2(6, 10)), MovementRules.Result.OK, "but away from it")
+    _check(walker.left_combat_this_turn, "it left the combat")
+    _check_eq(ShootingRules.validate_order(walker, foe, Phase.SHOOTING, true, f.battle),
+        ShootingRules.OrderResult.LEFT_COMBAT, "no shooting")
+    _check_eq(ChargeRules.validate(walker, foe, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+        ChargeRules.Result.LEFT_COMBAT, "no charging")
+    f.activation.end_activation()
+    _check_eq(f.activation.can_activate(foe), ActivationController.Result.OK, "the squad it left may now move")
+    walker.start_vehicle_turn()
+    _check(not walker.left_combat_this_turn, "it may shoot and charge again next round")
+    _free_battle_fixture(f)
+
+
+func test_vehicle_charge_pays_for_its_turn() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10), 90.0)
+    var foe := _formation(&"p2_foe", P2, [Vector2(18, 10)])
+    var f := _charge_fixture([walker, foe], [1])
+    _check_eq(f.activation.activate(walker), ActivationController.Result.OK, "it may charge")
+    _near(ChargeRules.turn_cost_towards(walker, foe), 2.0, "a quarter turn")
+    _check_eq(f.charge.declare_charge(walker, foe), ChargeRules.Result.OK, "declared")
+    var result: ChargeResult = f.charge.last_result
+    _check(not result.succeeded, "7 less 2 for the turn does not cover the 6.25 between them")
+    _near(result.turn_cost, 2.0, "reported")
+    _near(walker.facing_degrees, 0.0, "it faces its target")
+    _near(walker.board_position.x, 15.0, "having gone the other 5")
+    _free_charge_fixture(f)
+    walker = _walker(&"p1_w", P1, Vector2(10, 10), 90.0)
+    foe = _formation(&"p2_foe", P2, [Vector2(18, 10)])
+    f = _charge_fixture([walker, foe], [3])
+    f.activation.activate(walker)
+    f.charge.declare_charge(walker, foe)
+    _check(f.charge.last_result.succeeded, "9 less 2 does")
+    # Behind it, a target it cannot reach even with a 6 is out of range.
+    var far := _walker(&"p1_far", P1, Vector2(10, 20), 180.0)
+    var target := _formation(&"p2_t", P2, [Vector2(20.5, 20)])
+    _check_eq(ChargeRules.validate(far, target, Phase.CHARGE, true, [far, target], null), ChargeRules.Result.OUT_OF_RANGE,
+        "8.75 and a half turn is more than 12")
+    far.facing_degrees = 0.0
+    _check_eq(ChargeRules.validate(far, target, Phase.CHARGE, true, [far, target], null), ChargeRules.Result.OK,
+        "facing it, it is in reach")
+    _free_charge_fixture(f)
+
+
+func test_vehicle_that_cannot_finish_its_turn_stays_put() -> void:
+    var walker := _walker(&"w", P1, Vector2(10, 10), 180.0)
+    var turn := VehicleRules.turn_towards(walker, Vector2(20, 10), 1.0)
+    _check(not turn.complete, "a half turn costs 4")
+    _near(turn.cost, 1.0, "all it had")
+    _near(absf(VehicleRules.angle_between(180.0, turn.facing)), 45.0, "it turns as far as that goes")
+    var plan := SquadMover.plan_consolidate(walker, walker.get_living_models(), _formation(&"x", P2, [Vector2(20, 10)]),
+        2.0, [], null, Vector2(48, 32))
+    _check_eq(plan.position_of(walker.get_leader()), Vector2(10, 10), "consolidating 2 units, it does not move")
+    _near(absf(VehicleRules.angle_between(180.0, plan.facing)), 90.0, "it turns 90 degrees")
+
+
+func test_vehicle_consolidates_paying_for_its_turn() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10), 45.0)
+    var foe := _formation(&"p2_x", P2, [Vector2(16, 10)])
+    var setup := _consolidation_setup([walker, foe], {&"p1_w": &"p2_x", &"p2_x": &"p1_w"})
+    setup[0].consolidate([setup[3]])
+    _near(walker.board_position.x, 11.0, "1 for the turn and 1 straight ahead")
+    _near(walker.facing_degrees, 0.0, "facing its target")
+    _free_consolidation_setup(setup)
+    walker = _walker(&"p1_w", P1, Vector2(10, 10))
+    walker.damage_system(System.LEGS, Severity.CATASTROPHIC)
+    foe = _formation(&"p2_x", P2, [Vector2(16, 10)])
+    setup = _consolidation_setup([walker, foe], {&"p1_w": &"p2_x", &"p2_x": &"p1_w"})
+    setup[0].consolidate([setup[3]])
+    _check_eq(walker.board_position, Vector2(10, 10), "an immobile one stays")
+    _free_consolidation_setup(setup)
+
+
+func test_vehicle_counts_as_its_wounds() -> void:
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var foes := _squad(&"p2_i", P2, Vector2(12, 8), 5)
+    var objective := ObjectiveSetup.new()
+    objective.objective_id = &"o"
+    objective.position = Vector2(10, 10)
+    objective.control_radius = 4.0
+    var battle := _battle_of([walker, foes])
+    _check_eq(ObjectiveRules.presence(objective, battle), {P1: 6, P2: 5}, "six wounds hold it against five models")
+    walker.take_wound(0)
+    walker.take_wound(0)
+    _check_eq(ObjectiveRules.presence(objective, battle), {P1: 4, P2: 5}, "four do not")
+    # In an engagement: two wounds lost are two models lost.
+    var strike := CombatResult.new()
+    strike.target_squad = walker
+    for i in 2:
+        strike.allocations.append(CombatResult.Allocation.new())
+    var tracker := EngagementTracker.new()
+    var outcome := CombatScoring.score(tracker.commit([&"p1_w", &"p2_i"]), [walker, foes], [strike])
+    _check_eq([outcome.models_lost[P1], outcome.survivors[P1], outcome.survivors[P2]], [2, 4, 5], "losses and survivors")
+    _check_eq(outcome.winner, P2, "2 lost and outnumbered")
+    _check_eq(outcome.testing, [] as Array[SquadState], "but a vehicle never tests morale")
+
+
+## System damage from strikes comes only after every strike of the engagement.
+func test_vehicle_fights_with_system_damage_after_the_engagement() -> void:
+    var blade := _make_melee(3, 12, 6)
+    var walker := _walker(&"p1_w", P1, Vector2(10, 10))
+    var front := _formation(&"p2_a", P2, [Vector2(11.75, 10)])
+    var behind := _formation(&"p2_b", P2, [Vector2(8.25, 10)])
+    for foe in [front, behind]:
+        foe.data.models[0].melee_weapon = blade
+        foe.data.profile.quality = 4
+    # Turn order: walker (4 attacks, all miss), then each foe: one hit, one wound.
+    var rolls: Array[int] = [1, 1, 1, 1, 6, 1, 1, 6, 6, 1, 1, 6]
+    var f := _engagement_fixture([walker, front, behind], rolls)
+    f.allocator.dice = ScriptedDice.new([1, 1, 5, 5])
+    _finish_charge_phase(f)
+    if f.engagement.get_declaring_squad():
+        f.engagement.declare_target(walker, front)
+    _drain_allocations(f)
+    var outcome: EngagementOutcome = f.log.resolved[0]
+    var by_attacker := {}
+    for result in outcome.results:
+        by_attacker[result.attacker_squad.squad_id] = result
+    _check_eq([by_attacker[&"p2_a"].model_results[0].zone, by_attacker[&"p2_b"].model_results[0].zone],
+        [Zone.FRONT, Zone.REAR], "each strike meets the zone its model stands in")
+    _check_eq([walker.get_leader().wounds_remaining, outcome.models_lost[P1]], [4, 2], "two wounds, two models lost")
+    _check_eq([walker.systems.severity_of(System.LEGS), walker.systems.severity_of(System.PLATING)],
+        [Severity.MINOR, Severity.MAJOR], "one roll for each squad's strikes")
+    _check(HUD.format_engagement_outcome(outcome).contains("System damage: 5, major"), "reported with the result")
+    _check(outcome.loss_tests.is_empty(), "no morale test")
+    _free_engagement_fixture(f)
+
+
+func test_walker_setting_is_off_and_kept() -> void:
+    var selector := await _open_selector()
+    _check(not selector.walkers_check.button_pressed, "off by default")
+    var main: Main = await _choose_and_start(selector, 0)
+    _check_eq(main.deployment.get_pending(P1).size(), 3, "three squads each without it")
+    selector = main.return_to_scenario_selection()
+    await process_frame
+    _click(selector.walkers_check.get_global_rect().get_center())
+    for index in 2:
+        main = await _choose_and_start(selector, index)
+        for player in [P1, P2]:
+            var fourth: SquadState = main.deployment.get_pending(player).back()
+            _check_eq([main.deployment.get_pending(player).size(), fourth.data.display_name, fourth.get_player()],
+                [4, "Armored Walker", player], "a walker for player %d in scenario %d" % [player, index])
+        var again: Main = main.start_new_match()
+        await process_frame
+        _check_eq(again.deployment.get_pending(P1).size(), 4, "Rematch keeps it")
+        selector = again.return_to_scenario_selection()
+        await process_frame
+        _check(selector.walkers_check.button_pressed, "Choose scenario keeps it")
+    _check_eq(load(FIXED_SCENARIO).forces.size(), 6, "the scenario itself is unchanged")
+    selector.queue_free()
+    await process_frame
+
+
+## A match with a walker each, in round 1's Movement phase with player 1 to act.
+func _walker_match() -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.seats.armored_walkers = true
+    root.add_child(main)
+    await process_frame
+    for at in DEPLOY_POINTS + [Vector2(44, 30.5), Vector2(4, 30.5)]:
+        if main.deployment.current_player == P1 and main.deployment.get_pending(P1).size() == 1:
+            main.deployment.rotate(-6)
+        main.deployment.place(at)
+    _check_eq(main.turn_manager.turn_number, 1, "deployed, walkers included")
+    return main
+
+
+func test_walker_is_deployed_turned_and_moved_on_screen() -> void:
+    var main := await _walker_match()
+    var walker := main.battle.get_squad(&"p1_armored_walker")
+    _check_eq(walker.facing_degrees, 270.0, "the formation rotation sets its facing")
+    var token := main.squad_layer.get_token(walker.squad_id)
+    _check_eq(token.facing_degrees, 270.0, "shown on its token")
+    main.selection.select(walker)
+    var panel := main.hud.activation_panel
+    _check(panel.turn_buttons[0].is_visible_in_tree(), "turning is offered")
+    _check(not panel.repair_buttons[System.LEGS].is_visible_in_tree(), "repair is not, without damage")
+    var key := InputEventKey.new()
+    key.keycode = KEY_E
+    key.pressed = true
+    root.push_input(key, true)
+    _near(walker.facing_degrees, 285.0, "E turns it 15 degrees")
+    _check(main.activation.is_active_squad(walker), "and activates it")
+    _near(token.facing_degrees, 285.0, "on its token too")
+    panel.turn_buttons[1].pressed.emit()
+    _near(walker.facing_degrees, 300.0, "so does the button")
+    _near(walker.get_remaining_movement(), 6.0 - 2.0 / 3.0, "both paid for")
+    main.move_drag.drag_started(walker, walker.board_position)
+    main.move_drag.drag_moved(walker, walker.board_position + Vector2(2, 0))
+    _check(main.hud.order_feedback.text.contains("Turning 1.3, moving 2.0"), "the preview: %s" % main.hud.order_feedback.text)
+    main.move_drag.drag_released(walker, walker.board_position + Vector2(2, 0))
+    _near(walker.facing_degrees, 0.0, "it faces the way it was dragged")
+    main.queue_free()
+    await process_frame
+
+
+func test_walker_repair_is_offered_only_for_major_damage() -> void:
+    var main := await _walker_match()
+    var walker := main.battle.get_squad(&"p1_armored_walker")
+    walker.damage_system(System.LEGS, Severity.MAJOR)
+    walker.damage_system(System.PLATING, Severity.MINOR)
+    main.selection.select(walker)
+    var buttons := main.hud.activation_panel.repair_buttons
+    _check_eq(System.values().map(func(s: int) -> bool: return buttons[s].is_visible_in_tree()), [true, false, false],
+        "only for the legs")
+    var info := main.hud.squad_info_panel
+    _check_eq(info.systems_label.text, "Legs: major (half movement)\nPlating: minor (saves 1 worse)", "the info panel lists them")
+    _check_eq(info.models_label.text, "Wounds 6/6", "and its wounds")
+    _check(info.cover_label.text.contains("4+ front, 6+ rear"), "and both saves: %s" % info.cover_label.text)
+    _click(buttons[System.LEGS].get_global_rect().get_center())
+    _check(not walker.systems.is_damaged(System.LEGS), "clicking repairs them")
+    _check(main.activation.has_activated(walker), "and spends its activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_vehicle_reach_outline_shrinks_with_the_turn() -> void:
+    var walker := _walker(&"w", P1, Vector2(20, 16))
+    var outline := MovementOverlay.vehicle_reach(walker, 6.0)
+    _near(outline[0].distance_to(Vector2(26, 16)), 0.0, "6 straight ahead")
+    var farthest_back := 20.0
+    for point in outline:
+        farthest_back = minf(farthest_back, point.x)
+    _check(farthest_back <= 18.0 and farthest_back > 16.5, "about 2 straight back: %s" % farthest_back)
+    _check(MovementOverlay.vehicle_reach(walker, 0.0).is_empty(), "nothing without movement")
+    _check(not Geometry2D.triangulate_polygon(MovementOverlay.vehicle_reach(walker, 1.0)).is_empty(), "a short one can be filled")
+
+
+func test_playtest_bot_plays_with_walkers() -> void:
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var scenario: ScenarioData = load(path).duplicate()
+        scenario.round_limit = 2
+        var record: Dictionary = await BotMatch.new().play(self, scenario, "test", "random", "aggressive", 3, true)
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % path)
+        _check_eq(record.models_left.size(), 8, "%s: four squads each" % path)
+
+
+## The computer turns, repairs and walks a vehicle; offered orders are legal.
+func test_computer_repairs_a_vehicle_that_has_nowhere_better_to_be() -> void:
+    for style in [ObjectiveBot, AggressiveBot]:
+        var main := await _walker_match()
+        var walker := main.battle.get_squad(&"p1_armored_walker")
+        walker.damage_system(System.LEGS, Severity.MAJOR)
+        main.movement._begin_squad_turn(walker)
+        main.activation.activate(walker)
+        var decisions := main.computer.decisions
+        var decision := decisions.next_decision()
+        var types := decision.options.map(func(o: Dictionary) -> String: return o.type)
+        _check("repair" in types and "turn" in types and "move" in types, "all are offered: %s" % str(types))
+        var option := decision.options[style.new().choose(decision)]
+        _check_eq(option.type, "repair", "it repairs its legs")
+        _check_eq(decisions.apply(decision, option), "", "and the game accepts it")
+        main.queue_free()
+        await process_frame
+
+
+## The longest walker report under a full info panel still ends on the screen.
+func test_long_vehicle_reports_fit_on_screen() -> void:
+    var main := await _walker_match()
+    var walker := main.battle.get_squad(&"p1_armored_walker")
+    for system in System.values():
+        walker.damage_system(system, Severity.MAJOR)
+    main.selection.select(walker)
+    var feedback := main.hud.order_feedback
+    feedback.text = "short"
+    for i in 3:
+        await process_frame
+    _check_eq(feedback.get_theme_font_size("font_size"), 13, "short messages keep their size")
+    feedback.text = "A line of a long shot report\n".repeat(9)
+    for i in 3:
+        await process_frame
+    _check(feedback.get_theme_font_size("font_size") < 13, "a long one gets smaller letters")
+    _check(feedback.offset_top + feedback.get_minimum_size().y <= 720.0, "and ends on the screen (%s)"
+        % (feedback.offset_top + feedback.get_minimum_size().y))
+    main.queue_free()
+    await process_frame

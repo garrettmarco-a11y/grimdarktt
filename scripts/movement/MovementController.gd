@@ -6,6 +6,11 @@ class_name MovementController
 
 signal move_ordered(state: SquadState, from: Vector2, to: Vector2)
 signal move_rejected(state: SquadState, destination: Vector2, result: MovementRules.Result)
+## Vehicles only: `state` turned on the spot by `degrees`, or could not.
+signal turned(state: SquadState, degrees: float)
+signal turn_rejected(state: SquadState, degrees: float, result: MovementRules.Result)
+## Vehicles only: `state` repaired `system`.
+signal repaired(state: SquadState, system: VehicleSystems.System)
 
 ## Battlefield size in board units, used to reject off-board destinations.
 var board_size := Vector2.ZERO
@@ -28,8 +33,9 @@ class MovePreview:
     var plan: SquadMover.Plan
     ## model_id -> PackedVector2Array: each model's path as SquadMover steps it.
     var paths := {}
-    ## Allowance the leader would spend.
+    ## Allowance the leader would spend, and how much of it on a vehicle's turn.
     var cost := 0.0
+    var turn_cost := 0.0
 
 var _battle: BattleState
 var _turn_manager: TurnManager
@@ -59,10 +65,52 @@ func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result
     last_plan = _plan_move(state, destination)
     var leader := state.get_leader()
     var leader_left := state.movement_allowance - leader.movement_used - last_plan.cost_of(leader)
+    if state.is_vehicle():
+        state.facing_degrees = last_plan.facing
+        if ChargeRules.in_enemy_contact(state, _battle.get_squads()):
+            state.left_combat_this_turn = true
     state.apply_model_moves(last_plan.moves, leader_left <= MovementRules.EPSILON)
     _check_layout()
     move_ordered.emit(state, from, state.board_position)
     return result
+
+
+## Orders vehicle `state` to turn on the spot by `degrees` (clockwise on screen
+## positive), paid for from its Movement.
+func order_turn(state: SquadState, degrees: float) -> MovementRules.Result:
+    var result := MovementRules.validate_turn(state, degrees, _turn_manager.current_phase,
+        activation == null or activation.is_active_squad(state))
+    if result != MovementRules.Result.OK:
+        turn_rejected.emit(state, degrees, result)
+        return result
+    var leader := state.get_leader()
+    var cost := VehicleRules.turn_cost(state, degrees)
+    var left := state.get_remaining_movement() - cost
+    state.facing_degrees = fposmod(state.facing_degrees + degrees, 360.0)
+    state.apply_model_moves({leader.model_id: [leader.position, cost]}, left <= MovementRules.EPSILON)
+    turned.emit(state, degrees)
+    return result
+
+
+## The squads on the battlefield. For display.
+func get_squads() -> Array[SquadState]:
+    return _battle.get_squads()
+
+
+## True if vehicle `state`, activated, could repair something now.
+func can_repair(state: SquadState) -> bool:
+    return VehicleRules.may_repair(state) and _turn_manager.current_phase == TurnManager.Phase.MOVEMENT \
+        and (activation == null or activation.is_active_squad(state))
+
+
+## Orders vehicle `state` to stand still and repair `system`'s major damage.
+## Returns false, changing nothing, if it cannot.
+func repair(state: SquadState, system: VehicleSystems.System) -> bool:
+    if not can_repair(state) or system not in state.systems.repairable():
+        return false
+    state.repair_system(system)
+    repaired.emit(state, system)
+    return true
 
 
 ## True if `state` could be given an ordinary move order now: it is the Movement
@@ -96,6 +144,7 @@ func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
     if preview.result != MovementRules.Result.OK:
         return preview
     preview.cost = order_cost(state, destination)
+    preview.turn_cost = VehicleRules.turn_cost_to(state, destination)
     for model in state.get_living_models():
         preview.paths[model.model_id] = PackedVector2Array([model.position])
     preview.plan = _plan_move(state, destination, func(current: Dictionary) -> void:
@@ -133,8 +182,10 @@ func _check_layout() -> void:
 
 func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_squads():
+        state.start_vehicle_turn()
         _begin_squad_turn(state)
 
 
 func _begin_squad_turn(state: SquadState) -> void:
-    state.begin_turn_movement(MovementRules.allowance_for(state.data) * MoraleRules.movement_factor(state))
+    state.begin_turn_movement(MovementRules.allowance_for(state.data) * MoraleRules.movement_factor(state) \
+        * VehicleRules.movement_factor(state))

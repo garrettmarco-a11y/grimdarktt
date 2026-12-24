@@ -55,6 +55,10 @@ class_name SquadMover
 ##     cohesion waits rather than stopping, as others may catch up; the move
 ##     ends when no model can make progress, short of the destination if need
 ##     be. Charges, fall-back and consolidation are not constrained.
+##   - Vehicles (VehicleRules): a vehicle first turns towards where it is going,
+##     out of the same budget, then goes straight there. It never slides, as it
+##     cannot move sideways, and does not move at all if it cannot finish the
+##     turn.
 
 ## Longest single step, in board units: well under a base radius, so nothing
 ## can pass through a base between checks (paths are also swept exactly).
@@ -95,6 +99,13 @@ class Plan:
     var leader_reached := true
     ## True if keeping cohesion held a model back from where it was heading.
     var cohesion_limited := false
+    ## Vehicles only: the facing the squad ends with; NAN for any other squad.
+    var facing := NAN
+
+    ## Records a vehicle's turn: its facing, and its cost as part of the path's.
+    func add_turn(vehicle: SquadState, turn: VehicleRules.Turn) -> void:
+        facing = turn.facing
+        moves[vehicle.get_leader().model_id][1] += turn.cost
 
     func position_of(model: ModelState) -> Vector2:
         return moves[model.model_id][0]
@@ -141,6 +152,9 @@ class Resolution:
     var terrain: TerrainMap
     var board_size := Vector2.ZERO
     var pay_terrain := true
+    ## A vehicle and the turn it makes before it moves, else null.
+    var vehicle: SquadState
+    var turn: VehicleRules.Turn
     ## The cohesion context (see _advance), or null if cohesion is not kept.
     var cohesion = null
     var observer := Callable()
@@ -216,6 +230,8 @@ class Resolution:
                 plan.cohesion_limited = plan.cohesion_limited or mover.ever_cohesion_blocked
                 if mover.model == leader:
                     plan.leader_reached = false
+        if turn:
+            plan.add_turn(vehicle, turn)
         return plan
 
     func run() -> Plan:
@@ -285,7 +301,7 @@ static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
 ## 0 is exactly the unrotated offset.
 static func formation_offset(squad: SquadState, model: ModelState) -> Vector2:
     var offset := model.get_formation_slot() - squad.get_leader().get_formation_slot()
-    if squad.facing_degrees % 360 == 0:
+    if fposmod(squad.facing_degrees, 360.0) == 0.0:
         return offset
     return offset.rotated(deg_to_rad(squad.facing_degrees))
 
@@ -434,6 +450,10 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         all_slide := false, keep_cohesion := false) -> Resolution:
     var leader := squad.get_leader()
     var movers: Array[_Mover] = []
+    var turn: VehicleRules.Turn
+    if squad.is_vehicle() and targets.has(leader.model_id):
+        turn = VehicleRules.turn_towards(squad, targets[leader.model_id],
+            maxf(allowance - leader.movement_used, 0.0) if allowance >= 0.0 else fixed_budget)
     var models := squad.get_living_models()
     models.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
     var obstacles := []
@@ -454,6 +474,9 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         mover.target = targets[model.model_id]
         mover.budget = maxf(allowance - model.movement_used, 0.0) if allowance >= 0.0 else fixed_budget
         mover.may_slide = model != leader or charge_target != null or all_slide
+        if turn:
+            mover.budget = mover.budget - turn.cost if turn.complete else 0.0
+            mover.may_slide = false
         mover.may_leave_board = leader_leaves and model == leader
         movers.append(mover)
     for other in others:
@@ -483,6 +506,9 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     resolution.obstacles = obstacles
     resolution.friends = friends
     resolution.leader = leader
+    if turn:
+        resolution.vehicle = squad
+        resolution.turn = turn
     resolution.heading = heading
     resolution.terrain = terrain
     resolution.board_size = board_size

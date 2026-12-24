@@ -70,6 +70,9 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     var plan := ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
     for model in charger.get_living_models():
         outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
+    if charger.is_vehicle():
+        outcome.turn_cost = minf(ChargeRules.turn_cost_towards(charger, target), outcome.distance)
+        charger.facing_degrees = plan.mover_plan.facing
     charger.place_models(plan.positions)
     _check_layout()
     outcome.models_in_contact = plan.models_in_contact()

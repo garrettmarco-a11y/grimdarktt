@@ -79,7 +79,8 @@ func refresh() -> void:
     var squad := _deployment.get_current_squad()
     var zone := _deployment.zone_for(player)
     player_label.text = "Deployment: %s to place" % _seats.label(player)
-    squad_label.text = "Placing: %s (%d models)" % [squad.data.display_name, squad.get_model_count()]
+    squad_label.text = "Placing: %s (%d models)" % [squad.data.display_name, squad.get_model_count()] \
+        if not squad.is_vehicle() else "Placing: %s" % squad.data.display_name
     zone_label.text = "Zone: x %s-%s" % [_number(zone.position.x), _number(zone.end.x)]
     switch_button.visible = _deployment.get_pending(player).size() > 1
     facing_label.text = "Facing: %d°" % _deployment.get_facing_degrees()
@@ -96,6 +97,9 @@ func refresh() -> void:
         return
     hint_label.text = "Right-click inside your zone to place the squad (its sergeant at the point). " \
         + "Q/E rotate 15°, Shift+Q/E 90°; red models must be moved before placing"
+    if squad.is_vehicle():
+        # Short: by now most squads are listed above it.
+        hint_label.text = "Right-click to place it; Q/E turn it (arrow: its front)"
 
 
 static func _number(value: float) -> String:

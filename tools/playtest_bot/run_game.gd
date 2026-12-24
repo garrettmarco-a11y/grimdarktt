@@ -39,15 +39,18 @@ func _main() -> void:
     var matches := 10
     var first_seed := 1
     var people := false
+    var walkers := false
     for argument in OS.get_cmdline_user_args():
         if argument == "--people":
             people = true
+        elif argument == "--walkers":
+            walkers = true
         elif argument.begins_with("--matches=") and argument.get_slice("=", 1).is_valid_int():
             matches = int(argument.get_slice("=", 1))
         elif argument.begins_with("--seed=") and argument.get_slice("=", 1).is_valid_int():
             first_seed = int(argument.get_slice("=", 1))
         else:
-            printerr("Options: --matches=N --seed=N --people")
+            printerr("Options: --matches=N --seed=N --people --walkers")
             quit(2)
             return
     OS.add_logger(_errors)
@@ -61,7 +64,7 @@ func _main() -> void:
                 for i in matches:
                     var what := "%s, %s against %s, seed %d" % [path.get_file(), SeatSettings.SEAT_NAMES[p1],
                         SeatSettings.SEAT_NAMES[p2], first_seed + i]
-                    var problem: String = await _play(path, p1, p2, first_seed + i)
+                    var problem: String = await _play(path, p1, p2, first_seed + i, walkers)
                     played += 1
                     if problem:
                         bad += 1
@@ -71,18 +74,19 @@ func _main() -> void:
 
 
 ## Returns what went wrong, or "".
-func _play(path: String, p1: int, p2: int, match_seed: int) -> String:
+func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool) -> String:
     var errors := _errors.count
     var game: Main = load("res://scenes/core/Main.tscn").instantiate()
     game.scenario = load(path)
     game.seats.set_seat(TurnManager.PLAYER_ONE, p1)
     game.seats.set_seat(TurnManager.PLAYER_TWO, p2)
+    game.seats.armored_walkers = walkers
     game.seats.speed = SeatSettings.Speed.FAST
     root.add_child(game)
     game.computer.set_process(false)  # driven below, many frames of match time to each real one
     var decisions := game.computer.decisions
     decisions.sampler.seed = match_seed
-    for controller in [game.shooting, game.charge, game.engagement, game.morale]:
+    for controller in [game.shooting, game.charge, game.engagement, game.morale, game.casualties]:
         controller.dice = DiceRoller.new(match_seed)
     var person := RandomBot.new()
     person.rng.seed = match_seed

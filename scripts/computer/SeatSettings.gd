@@ -1,6 +1,7 @@
 extends RefCounted
 class_name SeatSettings
-## Who plays each seat, and how fast the computer gives its orders. One object
+## The choices made before a match: who plays each seat, how fast the computer
+## gives its orders, and whether both sides bring an armored walker. One object
 ## is handed from the scenario-selection screen to the match and on to every
 ## rematch, so the choices last until they are changed.
 
@@ -19,6 +20,9 @@ var speed := Speed.NORMAL:
     set(value):
         speed = value
         speed_changed.emit()
+
+## Each player deploys an armored walker besides the scenario's force.
+var armored_walkers := false
 
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
 

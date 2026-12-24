@@ -7,6 +7,7 @@ extends RefCounted
 ##   DEPLOY          place: squad, to (Vector2), steps (formation rotation)
 ##   ACTIVATE        activate: squad
 ##   MOVE            move: to (Vector2) | regroup | end
+##                   vehicles also: turn: degrees | repair: system
 ##   SHOOT           shoot: target, weapon, in_range | end
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target
@@ -38,6 +39,10 @@ static func describe(option: Dictionary) -> String:
             return "activate %s" % option.squad.squad_id
         "move":
             return "move to (%.3f, %.3f)" % [option.to.x, option.to.y]
+        "turn":
+            return "turn %d degrees" % option.degrees
+        "repair":
+            return "repair %s" % VehicleSystems.SYSTEM_NAMES[option.system].to_lower()
         "shoot":
             return "shoot %s with %s%s" % [option.target.squad_id, option.weapon.weapon_name,
                 "" if option.in_range else " (out of range)"]

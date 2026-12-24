@@ -28,6 +28,8 @@ class_name ActivationController
 ##     activate in Movement if it has not yet attempted its rally this turn,
 ##     but only for the rally test (MoraleController): it gains no Movement,
 ##     Shooting or Charge action.
+##   - Exception: a vehicle in base contact may activate in Movement as usual,
+##     and so may move out of its engagement (VehicleRules).
 ##   - A squad that was engaged when the Movement phase began and is freed
 ##     during it (e.g. the Broken enemy it was fighting fell back) gains an
 ##     activation of its own in that phase. It takes no other squad's.
@@ -108,6 +110,8 @@ func is_squad_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
 ## contact with an enemy now. Only with `engagements` bound.
 func is_engaged_restricted(state: SquadState, phase: TurnManager.Phase) -> bool:
     if engagements == null or phase not in ENGAGED_RESTRICTED_PHASES:
+        return false
+    if state.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
         return false
     if engagements.is_committed(state.squad_id):
         return true

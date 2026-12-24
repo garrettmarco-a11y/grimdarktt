@@ -45,12 +45,12 @@ func _goal(game: Main, squad: SquadState, from: Vector2) -> Vector2:
         for other in game.battle.get_squads():
             if other != squad and other.get_player() == squad.get_player() and ObjectiveRules.is_eligible(other) \
                     and other.board_position.distance_to(objective.position) <= NEAR:
-                friends += other.get_model_count()
+                friends += other.get_counted_models()
         var foes: int = ObjectiveRules.presence(objective, game.battle)[TurnManager.other_player(squad.get_player())]
         var value := -from.distance_to(objective.position) / maxf(MovementRules.allowance_for(squad.data), 1.0)
         if friends > foes:
             value -= 2.5
-        elif foes >= friends + squad.get_model_count():
+        elif foes >= friends + squad.get_counted_models():
             value -= 1.0
         if value > best_value:
             best = objective.position

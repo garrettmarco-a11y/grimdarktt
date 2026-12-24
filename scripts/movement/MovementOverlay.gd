@@ -25,6 +25,11 @@ class_name MovementOverlay
 ## is visible but out of range, and none where no model can shoot it for any
 ## other reason. The rings are feedback only: they decide no order.
 ##
+## Vehicles (VehicleRules): a vehicle's range and charge reach are drawn as the
+## area it can reach after turning, not as a circle. When a vehicle is the target,
+## its ring is drawn only along the zones the shots, or the charge on preview,
+## would strike, each labelled with its save.
+##
 ## Must be a direct child of a GameBoard. Reads SquadState; changes nothing.
 
 const RANGE_COLOR := Color(1.0, 0.86, 0.35, 0.10)
@@ -52,6 +57,9 @@ const PREVIEW_SHORT_COLOR := Color(0.95, 0.45, 0.2, 0.45)
 ## outside the target ring (distinct from the gold selection rings).
 const PENDING_SHOT_COLOR := Color(0.45, 0.8, 1.0, 1.0)
 const PENDING_SHOT_MARGIN := 8.0
+## Points round a vehicle's reach outline.
+const REACH_POINTS := 90
+const ZONE_FONT_SIZE := 12
 ## Seconds a rejected-order marker stays visible.
 const REJECT_DURATION := 1.0
 
@@ -72,6 +80,9 @@ var shoot_targets := Callable()
 ## Callable(state: SquadState, target: SquadState) -> ShootingController.TargetFeedback:
 ## how `target`'s ring looks. If unset, every target gets the full ring.
 var shoot_feedback := Callable()
+## Callable(state: SquadState, target: SquadState) -> Dictionary: the zones of
+## vehicle `target` that `state` would strike (ShootingController.zones_struck).
+var shoot_zones := Callable()
 ## Callable(state: SquadState) -> bool: whether `state` could be ordered to move
 ## now. If unset, the range shows while movement remains (the old behaviour).
 var move_available := Callable()
@@ -225,9 +236,31 @@ func shooting_rings() -> Dictionary:
 
 ## True if the selected squad's remaining movement range is being drawn.
 func is_showing_move_range() -> bool:
-    if _squad == null or not _orders_enabled or _squad.movement_complete:
+    if _squad == null or not _orders_enabled or _squad.movement_complete \
+            or VehicleRules.is_immobile(_squad):
         return false
     return not move_available.is_valid() or move_available.call(_squad)
+
+
+## The outline, in board units, of where `vehicle` could get with `reach` to
+## spend on turning and then going straight ahead, its base's `edge` added.
+## Empty if it cannot get anywhere.
+static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> PackedVector2Array:
+    var outline := PackedVector2Array()
+    if reach <= 0.01:
+        return outline
+    var centre := vehicle.board_position
+    var cut_off := false
+    for i in REACH_POINTS:
+        var turned := 360.0 * i / REACH_POINTS
+        var ahead := reach - VehicleRules.turn_cost(vehicle, VehicleRules.angle_between(0.0, turned))
+        if ahead > 0.01 or edge > 0.0:
+            outline.append(centre + Vector2.from_angle(deg_to_rad(vehicle.facing_degrees + turned)) \
+                * (maxf(ahead, 0.0) + edge))
+        elif not cut_off:
+            outline.append(centre)
+            cut_off = true
+    return outline
 
 
 func is_showing_rejection() -> bool:
@@ -258,13 +291,21 @@ func _draw() -> void:
         var current := board.units_to_pixels(_squad.board_position)
         if is_showing_move_range():
             var radius := _squad.get_remaining_movement() * board.pixels_per_unit
-            draw_circle(current, radius, RANGE_COLOR)
-            draw_circle(current, radius, RANGE_EDGE_COLOR, false, 1.5)
+            if _squad.is_vehicle():
+                _draw_reach(board, vehicle_reach(_squad, _squad.get_remaining_movement()), RANGE_COLOR, RANGE_EDGE_COLOR)
+            else:
+                draw_circle(current, radius, RANGE_COLOR)
+                draw_circle(current, radius, RANGE_EDGE_COLOR, false, 1.5)
         if start != current:
             draw_circle(start, 3.0, PATH_COLOR)
             draw_line(start, current, PATH_COLOR, 2.0)
     if is_showing_charge_reach():
+        if _squad.is_vehicle():
+            _draw_reach(board, vehicle_reach(_squad, ChargeRules.max_charge_distance(_squad),
+                _squad.get_leader().get_base_radius()), CHARGE_COLOR, CHARGE_EDGE_COLOR)
         for model in _squad.get_living_models():
+            if _squad.is_vehicle():
+                break
             var centre := board.units_to_pixels(model.position)
             var reach := charge_reach_radius(model) * board.pixels_per_unit
             draw_circle(centre, reach, CHARGE_COLOR)
@@ -276,6 +317,9 @@ func _draw() -> void:
     var rings := shooting_rings()
     for key in rings:
         var target: SquadState = key
+        if target.is_vehicle() and rings[target] == ShootingController.TargetFeedback.IN_RANGE and shoot_zones.is_valid():
+            _draw_struck_zones(board, target, shoot_zones.call(_squad, target), 4.0, SHOOT_TARGET_COLOR)
+            continue
         for model in target.get_living_models():
             var centre := board.units_to_pixels(model.position)
             var radius := (model.get_base_radius() * board.pixels_per_unit) + 4.0
@@ -303,8 +347,46 @@ func _draw() -> void:
         draw_line(p + Vector2(-8, 8), p + Vector2(8, -8), color, 3.0)
 
 
+func _draw_reach(board: GameBoard, outline: PackedVector2Array, fill: Color, edge: Color) -> void:
+    if outline.size() < 3:
+        return
+    var points := PackedVector2Array()
+    for point in outline:
+        points.append(board.units_to_pixels(point))
+    draw_colored_polygon(points, fill)
+    points.append(points[0])
+    draw_polyline(points, edge, 1.5)
+
+
+## Draws the ring of vehicle `target`, `margin` pixels outside its base, only
+## along the `zones` struck (zone -> number of models), each labelled.
+func _draw_struck_zones(board: GameBoard, target: SquadState, zones: Dictionary, margin: float, color: Color) -> void:
+    var centre := board.units_to_pixels(target.board_position)
+    var ring := target.get_leader().get_base_radius() * board.pixels_per_unit + margin
+    var rear := target.data.vehicle.rear_arc_degrees
+    var font := ThemeDB.fallback_font
+    for zone in zones:
+        var is_rear: bool = zone == VehicleRules.Zone.REAR
+        var middle := deg_to_rad(target.facing_degrees + (180.0 if is_rear else 0.0))
+        var half := deg_to_rad((rear if is_rear else 360.0 - rear) / 2.0 - 3.0)
+        draw_arc(centre, ring, middle - half, middle + half, 32, color, 3.0)
+        var text := VehicleText.zone_label(target, zone)
+        var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZONE_FONT_SIZE)
+        # Beside the arc, kept on the board and clear of the base.
+        var at := centre + Vector2.from_angle(middle) * (ring + 8.0) + Vector2.from_angle(middle) * size / 2.0
+        at -= size / 2.0
+        at = at.clamp(Vector2(2.0, 2.0), board.get_board_rect().size - size - Vector2(2.0, 2.0))
+        draw_rect(Rect2(at - Vector2(3.0, 1.0), size + Vector2(6.0, 2.0)), Color(0.0, 0.0, 0.0, 0.7))
+        draw_string(font, at + Vector2(0.0, font.get_ascent(ZONE_FONT_SIZE)), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+            ZONE_FONT_SIZE, color)
+
+
 func _draw_charge_preview(board: GameBoard) -> void:
+    if not _preview_plan.zones_struck.is_empty():
+        _draw_struck_zones(board, _preview_target, _preview_plan.zones_struck, PENDING_SHOT_MARGIN, CHARGE_TARGET_COLOR)
     for model in _preview_target.get_living_models():
+        if not _preview_plan.zones_struck.is_empty():
+            break
         draw_circle(board.units_to_pixels(model.position),
             (model.get_base_radius() * board.pixels_per_unit) + PENDING_SHOT_MARGIN, CHARGE_TARGET_COLOR, false, 3.0)
     for model in _preview_charger.get_living_models():
@@ -318,6 +400,9 @@ func _draw_charge_preview(board: GameBoard) -> void:
             draw_polyline(points, PREVIEW_PATH_COLOR, 2.0)
         var end := board.units_to_pixels(_preview_plan.positions[model.model_id])
         var radius := model.get_base_radius() * board.pixels_per_unit
+        if _preview_charger.is_vehicle():
+            SquadToken.draw_vehicle_facing(self, end, radius, _preview_plan.mover_plan.facing,
+                _preview_charger.data.vehicle.rear_arc_degrees)
         if _preview_plan.contacting.has(model.model_id):
             draw_circle(end, radius, PREVIEW_REACH_COLOR, false, 2.5)
         else:
@@ -342,7 +427,10 @@ func _draw_move_preview(board: GameBoard) -> void:
         return
     var start := board.units_to_pixels(leader.position)
     var reach := state.get_remaining_movement() * board.pixels_per_unit
-    draw_circle(start, reach, RANGE_EDGE_COLOR, false, 1.5)
+    if state.is_vehicle():
+        _draw_reach(board, vehicle_reach(state, state.get_remaining_movement()), RANGE_COLOR, RANGE_EDGE_COLOR)
+    else:
+        draw_circle(start, reach, RANGE_EDGE_COLOR, false, 1.5)
     for model in state.get_living_models():
         var path: PackedVector2Array = _move_preview.paths.get(model.model_id, PackedVector2Array())
         var points := PackedVector2Array()
@@ -352,6 +440,9 @@ func _draw_move_preview(board: GameBoard) -> void:
             draw_polyline(points, PATH_COLOR, 2.0)
         var end := board.units_to_pixels(_move_preview.plan.position_of(model))
         var radius := model.get_base_radius() * board.pixels_per_unit
+        if state.is_vehicle():
+            SquadToken.draw_vehicle_facing(self, end, radius, _move_preview.plan.facing,
+                state.data.vehicle.rear_arc_degrees)
         if _move_preview.plan.reached.get(model.model_id, false):
             draw_circle(end, radius, PATH_COLOR, false, 2.5)
         else:

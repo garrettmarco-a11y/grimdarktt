@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/resources/VehicleProfile.gd" id="4_vehicle"]
+[ext_resource type="Resource" path="res://data/forces/weapons/autocannon.tres" id="w_autocannon"]
+[ext_resource type="Resource" path="res://data/forces/weapons/power_fist.tres" id="w_power_fist"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 6.0
+quality = 4
+toughness = 6
+wounds = 6
+armor_save = 3
+
+[sub_resource type="Resource" id="Resource_vehicle"]
+script = ExtResource("4_vehicle")
+degrees_per_unit = 45.0
+rear_arc_degrees = 120.0
+rear_armor_save = 5
+blind_arc_degrees = 120.0
+counts_as_wounds = true
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Armored walker"
+weapon = ExtResource("w_autocannon")
+melee_weapon = ExtResource("w_power_fist")
+base_radius = 1.25
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"armored_walker"
+display_name = "Armored Walker"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+vehicle = SubResource("Resource_vehicle")

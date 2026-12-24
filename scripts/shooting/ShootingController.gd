@@ -206,6 +206,12 @@ func target_feedback(firing: SquadState, target: SquadState) -> TargetFeedback:
     return TargetFeedback.NONE
 
 
+## The zones of vehicle `target` that `firing` would strike with its selected
+## weapon (ShootingRules.zones_struck). For display.
+func zones_struck(firing: SquadState, target: SquadState) -> Dictionary:
+    return ShootingRules.zones_struck(firing, target, line_of_sight, get_selected_weapon(firing))
+
+
 ## The one target check both order_shot and valid_targets use: the rules
 ## (always with the bound, authoritative battle), then visibility.
 func _check_target(firing: SquadState, target: SquadState, phase: TurnManager.Phase,
