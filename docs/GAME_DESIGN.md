@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.30 |
+| **Version** | 0.31 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 22, 2026 |
+| **Last updated** | December 24, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -44,6 +44,7 @@ Contents:
 15. [Implementation Status](#15-implementation-status)
 16. [Remaining Design and Development Work](#16-remaining-design-and-development-work)
 17. [Recommended Next Planning Milestone](#17-recommended-next-planning-milestone)
+18. [Vehicles](#18-vehicles)
 
 ---
 
@@ -1463,6 +1464,7 @@ change (in review) it reports **449 tests, 0 failed**.
 **Status: Undecided unless noted.** These are areas of future work, not claims
 about implemented features:
 
+- Vehicles: designed in [section 18](#18-vehicles), not implemented.
 - Army and squad construction.
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front). Choosing between those two is implemented.
@@ -1519,6 +1521,144 @@ These come from [section 16](#16-remaining-design-and-development-work):
 
 ---
 
+## 18. Vehicles
+
+**Status: Designed, not implemented.** Nothing in this section is in the code.
+Sections 2 to 12 apply to vehicles except where this section says otherwise.
+Numbers marked *starting value* are untested and expected to change.
+
+The rules cover one base vehicle, a bulky frame that is slow to turn and
+vulnerable from behind. More advanced frames use the same rules with a special
+ability, **Agile**, that removes some of the limits.
+
+### Structure
+
+- A vehicle is a squad of one model, on a larger base. It has no sergeant, so no
+  Leadership bonus.
+- Every vehicle is a single model for now. Vehicle squads, and squads mixing
+  vehicles and infantry, are out of scope.
+- Its facing is the squad's existing facing (`SquadState.facing_degrees`), which
+  deployment already sets.
+- A vehicle counts as one model on an objective, as any model does.
+
+### Damage and strength
+
+- Weapons gain a **Damage** value: the damage each unsaved wound causes. It is 1
+  unless the weapon says otherwise, so current weapons are unchanged.
+- Damage beyond a model's remaining wounds is lost. It does not carry over to
+  another model, as in [section 6](#6-shooting).
+- A vehicle is below half strength when it has fewer than half its starting
+  wounds. Squads of several models still count models.
+
+### Morale as system failure
+
+Vehicles use the existing morale states, tests and penalties
+([section 7](#7-morale)) under names that suit a machine.
+
+| Rule | On a vehicle |
+|---|---|
+| Shaken | **Damaged:** the same penalties: half movement, +1 to its required hit roll, no charges. |
+| Regroup | **Reroute power:** clears Damaged, with the same restrictions. |
+| Broken | **Shut down:** it cannot move, shoot, charge or fight, and never falls back. |
+| Rally | **Reboot:** the same test, at its first activation in a turn. On a pass it moves up to half and may not shoot or charge that turn. On a fail it stays shut down where it is. |
+
+- The first time a vehicle drops below half strength from non-assault damage, it
+  takes one ordinary test in the next Morale phase, with the usual -1 for being
+  below half strength. Other damage causes no ordinary test. (Today an ordinary
+  test needs a lost model, so a single-model squad would never take one.)
+- A vehicle on the losing side of an assault tests as any squad does, and shuts
+  down on a failure.
+- **Charged while shut down:** it takes the usual test. On a pass it reboots at
+  once and fights. On a fail it suffers D3 wounds, with no save, instead of being
+  destroyed outright, and stays shut down.
+- A shut-down vehicle does not count for objectives, as Broken models do not.
+
+### Turning and movement
+
+- A vehicle moves forward along its facing. Turning costs movement: each 45°, or
+  part of it, costs a quarter of its Movement characteristic (*starting value*).
+- The player chooses its final facing with the move order, and pays for it.
+  Proposed control: drag to the destination, then rotate with Q and E as in
+  deployment.
+- Charging and pulling away use the same turning cost.
+
+### Arcs
+
+- **Front arc:** a vehicle may shoot only at targets within 90° to either side of
+  its facing (*starting value*). Melee attacks ignore arcs.
+- **Rear:** attacks from outside the front arc worsen its armor save by 1. The
+  attack's direction is taken from the centre of the attacking model.
+
+### Shooting
+
+- A vehicle fires every ranged weapon it carries at one target squad. Each weapon
+  checks its own range. This replaces the rule that a model fires one weapon per
+  shot. Splitting fire between targets is out of scope.
+
+### Assault
+
+- **Scoring:** each wound a vehicle loses scores 1 for the enemy, in place of
+  scoring for a lost model.
+- **Outnumbering:** each vehicle has a **Presence** value, the number of models it
+  counts as when comparing surviving models. It is used only here.
+
+### Pulling away
+
+- An engaged vehicle that is not shut down may activate in the Movement phase to
+  pull away. It makes an ordinary move that must end out of base contact with every
+  enemy.
+- Before a bulky frame moves, each enemy squad in base contact makes one free
+  strike at it, using only its models in base contact.
+- A vehicle that pulled away may not shoot or charge that turn.
+
+### Agile
+
+Advanced frames have the Agile ability:
+
+- They turn for free, before, during and after a move, and may move in any
+  direction.
+- They take no free strikes when pulling away.
+- If terrain is ever made to block or slow bulky vehicles, Agile vehicles treat it
+  as infantry do.
+
+Everything else about them is a vehicle's: damage, system failure, the front arc
+and the weaker rear.
+
+### First test profile
+
+| Vehicle | M | Q | T | W | Sv | Ld | Presence | Base radius |
+|---|---|---|---|---|---|---|---|---|
+| Bulky frame | 5 | 4+ | 5 | 6 | 4+ | 6 | 3 | 1.0 |
+
+All *starting values*. It carries a heavy ranged weapon and a strong melee attack,
+whose profiles are still to be written.
+
+### Suggested build order
+
+1. Strength by wounds, system failure and assault scoring.
+2. The Damage value, and firing every weapon.
+3. Turning, the front arc and the weaker rear.
+4. Pulling away.
+5. Agile.
+
+A bulky frame can be playtested after step 2, before any facing work.
+
+### Open questions
+
+- **Losing to numbers:** can a vehicle that took no damage be made to test by
+  outnumbering alone? As written, yes.
+- **Free strikes:** should they also happen when the vehicle ends up destroyed or
+  shut down by them, and does it then stay in place? Suggested: yes to both.
+- **Blocking sight:** models never block line of sight, and sight runs between
+  model centres. Should vehicles keep both rules?
+- **Friendly squads:** may infantry move through a friendly vehicle, as through
+  other friendly squads?
+- **Terrain:** should any terrain stop or slow vehicles differently from infantry?
+- **Priority:** the player with more squads usually has priority, which works
+  against forces built around a few vehicles. Is that intended?
+
+---
+
 ## Revision history
 
 | Version | Date | Changes |
@@ -1552,3 +1692,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
+| 0.31 | December 24, 2026 | Vehicles designed ([section 18](#18-vehicles)), not implemented: single-model vehicles, strength by wounds, morale as system failure, a weapon Damage value, turning, front arc and weaker rear, assault scoring and Presence, pulling away, and the Agile ability for advanced frames. No implemented rule, force or scenario change. |
