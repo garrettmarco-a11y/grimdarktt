@@ -45,9 +45,11 @@ static func score(engagement: EngagementTracker.Engagement, squads: Array, resul
         outcome.survivors[player] = 0
     for result in results:
         for allocation in result.allocations:
-            if allocation.removed or result.target_squad.is_vehicle() \
-                    and result.target_squad.data.vehicle.counts_as_wounds:
-                outcome.models_lost[result.target_squad.get_player()] += 1
+            var player: int = result.target_squad.get_player()
+            if result.target_squad.is_vehicle() and result.target_squad.data.vehicle.counts_as_wounds:
+                outcome.models_lost[player] += allocation.wounds_lost
+            elif allocation.removed:
+                outcome.models_lost[player] += 1
     for squad in squads:
         outcome.survivors[squad.get_player()] += squad.get_counted_models()
     for player in sides:

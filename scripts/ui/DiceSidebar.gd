@@ -2,7 +2,9 @@ extends PanelContainer
 class_name DiceSidebar
 ## Shows the dice of the last ranged attack, stage by stage: Hits (every attack
 ## die rolled by an eligible firing model), Wounds (a die per hit) and Saves (a
-## die per wound the defender could save). Each stage's dice appear together,
+## die per wound the defender could save). A weapon that rolls its Damage adds a
+## fourth, Damage (a die per unsaved hit); other attacks show no such row. Each
+## stage's dice appear together,
 ## roll briefly and settle on their actual results, bright for a success and
 ## dark for a failure; completed stages stay while the next one rolls, and the
 ## whole attack stays until the next ranged attack replaces it.
@@ -14,7 +16,7 @@ class_name DiceSidebar
 ## wait for or affect casualty allocation. It has no title of its own: the
 ## order feedback below it begins with the shot ("X shot Y").
 
-const STAGE_NAMES := ["Hits", "Wounds", "Saves"]
+const STAGE_NAMES := ["Hits", "Wounds", "Saves", "Damage"]
 ## Seconds each stage spends rolling before it settles.
 const ROLL_TIME := 0.35
 ## Seconds between the starts of successive stages.
@@ -72,7 +74,8 @@ func _init() -> void:
 
 
 ## The stages of `result`, in resolution order, read only from what it recorded:
-## [{name, faces, success, header}] for Hits, Wounds and Saves; an empty
+## [{name, faces, success, header}] for Hits, Wounds and Saves, then Damage if
+## any was rolled; an empty
 ## stage's header says why it has no dice. Headers give the numbers the rolls
 ## needed, each different one once in model order ("(4+/3+)"). Faces run
 ## model by model, each model's dice in the order they were rolled.
@@ -115,11 +118,24 @@ static func stages_for(result: CombatResult) -> Array:
         saves_header += "; %d had no save" % unsavable
     if result.target_squad and result.target_squad.is_vehicle() and not save_faces.is_empty():
         saves_header = "Saves  " + _saves_by_zone(result)
-    return [
+    var shown := [
         {"name": "Hits", "faces": hit_faces, "success": hit_ok, "header": hits_header},
         {"name": "Wounds", "faces": wound_faces, "success": wound_ok, "header": wounds_header},
         {"name": "Saves", "faces": save_faces, "success": save_ok, "header": saves_header},
     ]
+    var damage_faces: Array[int] = []
+    var damages := PackedStringArray()
+    for model in result.model_results:
+        damage_faces.append_array(model.damage_rolls)
+        if not model.damage_rolls.is_empty():
+            damages.append_array(PackedStringArray(model.damages.map(func(d: int) -> String: return str(d))))
+    if not damage_faces.is_empty():
+        var bright: Array[bool] = []
+        bright.resize(damage_faces.size())
+        bright.fill(true)
+        shown.append({"name": "Damage", "faces": damage_faces, "success": bright,
+            "header": "Damage  %s  (half the die, rounded up)" % ", ".join(damages)})
+    return shown
 
 
 ## The saves of a target vehicle by the zone struck: "front 1 of 3 (4+), rear 0
@@ -155,8 +171,11 @@ func show_result(shown: CombatResult) -> void:
         return
     result = shown
     stages = stages_for(shown)
-    for i in stages.size():
-        _rows[i].set_dice(stages[i].faces, stages[i].success)
+    for i in _rows.size():
+        _rows[i].visible = i < stages.size()
+        _headers[i].visible = i < stages.size()
+        if i < stages.size():
+            _rows[i].set_dice(stages[i].faces, stages[i].success)
     _clock = 0.0
     _tumble = 0.0
     visible = true
@@ -182,7 +201,7 @@ func advance(delta: float) -> void:
     var tumble := _tumble >= TUMBLE_STEP
     if tumble:
         _tumble = 0.0
-    for i in _rows.size():
+    for i in stages.size():
         var start := i * STAGE_GAP
         var row := _rows[i]
         var started := _clock >= start
@@ -210,14 +229,15 @@ func advance(delta: float) -> void:
 
 ## Ends the animation at once on the actual results.
 func settle() -> void:
-    advance((_rows.size() - 1) * STAGE_GAP + ROLL_TIME)
+    advance((maxi(stages.size(), 1) - 1) * STAGE_GAP + ROLL_TIME)
 
 
 func is_settled() -> bool:
-    return _rows.all(func(row: DiceRow) -> bool: return row.show == DiceRow.Show.SETTLED)
+    return not stages.is_empty() and _rows.slice(0, stages.size()).all(
+        func(row: DiceRow) -> bool: return row.show == DiceRow.Show.SETTLED)
 
 
-## The dice row of stage `index` (0 Hits, 1 Wounds, 2 Saves).
+## The dice row of stage `index` (0 Hits, 1 Wounds, 2 Saves, 3 Damage).
 func get_row(index: int) -> DiceRow:
     return _rows[index]
 

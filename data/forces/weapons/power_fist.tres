@@ -8,3 +8,4 @@ weapon_name = "Power fist"
 attacks = 4
 strength = 8
 armor_piercing = 3
+damage = 2

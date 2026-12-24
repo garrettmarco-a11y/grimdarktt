@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.32 |
+| **Version** | 0.33 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 24, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -129,6 +129,8 @@ Weapon profiles use:
 - **AP:** Armor penetration.
 - **A:** Number of attacks.
 - **Range:** Maximum shooting distance.
+- **D:** Damage, the wounds each unsaved hit takes ([section 6](#6-shooting)).
+  It is 1 unless a weapon says otherwise.
 
 A model may carry several ranged weapons. Each time its squad shoots it fires
 only one of them, chosen by the player for the whole squad
@@ -205,10 +207,10 @@ default, and Rematch and Choose scenario keep it.
 |---|---|---|---|---|---|---|---|---|---|
 | Armored Walker | 1, base radius 1.25 | 6 | 4+ | 6 | 6 | 3+ | 5+ | none | Autocannon; Power fist |
 
-| Weapon | Range | S | AP | Attacks |
-|---|---|---|---|---|
-| Autocannon | 24 | 5 | -1 | 4 |
-| Power fist | Melee | 8 | -3 | 4 |
+| Weapon | Range | S | AP | Attacks | D |
+|---|---|---|---|---|---|
+| Autocannon | 24 | 5 | -1 | 4 | 1 |
+| Power fist | Melee | 8 | -3 | 4 | 2 |
 
 These are starting numbers, not yet balance-tested.
 
@@ -238,7 +240,8 @@ cannot be aimed at.
 **System damage.** Each attack that makes it lose wounds (one squad's shooting,
 or one squad's strikes) also damages one system, if it survives:
 
-1. Roll a D6 and add 1 for every wound lost after the first: 1 to 3 is minor,
+1. Roll a D6 and add 1 for every wound lost after the first (Damage beyond its
+   last wound is not a wound lost): 1 to 3 is minor,
    4 or 5 is major, 6 or more is catastrophic.
 2. Roll a D6 for the system: 1 or 2 legs, 3 or 4 weapons, 5 or 6 plating.
 
@@ -625,8 +628,20 @@ Armor saves use the model's armor save, modified by weapon AP and applicable
 cover. A natural 1 fails. A target worse than 6+ receives no save, except that
 cover may grant a 6+ save to an otherwise unarmored model.
 
-Each unsaved wound causes one point of damage. Models are removed when they
-reach zero wounds.
+Each unsaved wound is one unsaved hit on a model. It takes as many wounds from
+that model as the weapon's Damage, which is 1 for most weapons. Models are
+removed when they reach zero wounds.
+
+**Damage (in review).** A weapon has a fixed Damage, or, for a few special
+weapons, rolls it:
+
+- A rolled Damage is 1 to 3: a D6 for each unsaved hit, where 1 or 2 gives 1, 3
+  or 4 gives 2, and 5 or 6 gives 3.
+- All of an attack's Damage dice are rolled together, after every save and before
+  the defender allocates anything. The hits are allocated in the order rolled.
+- Damage beyond the model's remaining wounds is lost. One hit never harms two
+  models.
+- The power fist has Damage 2. No weapon in the game rolls its Damage yet.
 
 The defender allocates unsaved wounds to living models in the target squad. The
 model receiving a wound does not have to be the model that was hit, and does
@@ -638,7 +653,7 @@ not need to be in the attacker's range or line of sight.
   resolution goes to it until it is destroyed.
 - When it is destroyed, the defender chooses another living model for the
   remaining wounds, and the same rule applies to that model.
-- No wound spills over beyond a model's remaining wounds.
+- Nothing spills over beyond a model's remaining wounds.
 
 A damage resolution is one attack's unsaved wounds: one shooting order, or one
 squad's strike in an assault. Nothing carries over between resolutions. A model
@@ -1332,6 +1347,11 @@ rules outcomes.
   model on the battlefield in cyan until the pointer leaves the button or the
   options change, without affecting the choice) and the
   Assault target-declaration panel.
+- **Damage on screen (in review):** the squad info panel names each weapon above
+  Damage 1, and the Weapon button gives its Damage. The allocation panel says how
+  many wounds the next hit takes, and reports give the hits and the wounds they
+  took separately. For a weapon that rolls its Damage, the dice sidebar adds a
+  fourth stage, Damage, with a die for each unsaved hit.
 - **Ranged dice sidebar (interface behaviour, not a rule):** after a ranged
   attack is rolled, a panel in the right-hand column, between the squad info
   panel and the order feedback, shows its dice as D6 faces in three stages:
@@ -1463,6 +1483,8 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   the battlefield names the computer's style and the squad it is playing.
 - **Vehicles (in review):** both styles deploy, move, turn, repair, shoot and
   charge with an armored walker, and fight against one.
+- **Damage (in review):** both styles count a weapon's Damage when they choose
+  targets and charges, leaving out what would be lost on models with few wounds.
 - **Leave match:** in every match, a button in the top left corner returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
@@ -1569,6 +1591,7 @@ which is in review:
 | Movement cohesion and 5×N formation | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
 | Movement congestion (in review) | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves |
 | Armored walker (in review) | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit |
+| Weapon Damage (in review) | A Damage value for each weapon, fixed or rolled; the power fist has 2 |
 
 Sections 2–14 are implemented as described.
 
@@ -1675,3 +1698,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
 | 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A setting adds one to each side; it is off by default, and matches without it are unchanged. Long reports use smaller letters when they would not fit on the screen. |
+| 0.33 | December 24, 2026 | Weapon Damage (in review): each unsaved hit takes the weapon's Damage from one model, and the excess is lost. A few weapons may roll it, 1 to 3; none does yet. The armored walker's power fist has Damage 2; every other weapon has 1. System damage and the assault score count the wounds a vehicle actually lost. Matches without walkers are unchanged. |

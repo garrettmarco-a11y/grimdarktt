@@ -605,10 +605,14 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
     for test in outcome.loss_tests:
         lines.append(format_morale_result(test).replace("\n", "; "))
     for result in outcome.results:
+        var effects := PackedStringArray()
+        if result.has_extra_damage() and not result.allocations.is_empty():
+            effects.append(damage_line(result))
         if result.system_damage:
+            effects.append(VehicleText.system_damage(result.system_damage))
+        if not effects.is_empty():
             lines.append("%s's strike on Player %d's %s. %s" % [result.attacker_squad.data.display_name,
-                result.target_squad.get_player(), result.target_squad.data.display_name,
-                VehicleText.system_damage(result.system_damage)])
+                result.target_squad.get_player(), result.target_squad.data.display_name, ". ".join(effects)])
     return "\n".join(lines)
 
 
@@ -619,9 +623,28 @@ static func format_strikes(results: Array) -> String:
         lines.append("%s -> %s: %d fight, %d attacks, %d hit, %d unsaved" % [result.attacker_squad.data.display_name,
             result.target_squad.data.display_name, result.get_eligible_count(), result.get_total_attacks(),
             result.get_hits(), result.get_unsaved_wounds()])
+        if result.has_extra_damage():
+            lines[-1] += " (Damage %s)" % damages_text(result)
     if results.is_empty():
         lines.append("No squad could strike")
     return "\n".join(lines)
+
+
+## "2" when every unsaved hit has the same Damage, or each in order: "1, 3, 2".
+static func damages_text(result: CombatResult) -> String:
+    var damages := result.get_damages()
+    if damages.all(func(d: int) -> bool: return d == damages[0]):
+        return str(damages[0])
+    return ", ".join(damages.map(func(d: int) -> String: return str(d)))
+
+
+## "Damage 2: 3 hits took 5 wounds": the unsaved hits placed so far and the
+## wounds they took, which are fewer than their Damage if some was lost.
+static func damage_line(result: CombatResult) -> String:
+    var hits := result.allocations.size()
+    var lost := result.get_wounds_lost()
+    return "Damage %s: %d hit%s took %d wound%s" % [damages_text(result), hits, "" if hits == 1 else "s", lost,
+        "" if lost == 1 else "s"]
 
 
 ## Shows why the battle could not start.
@@ -791,6 +814,8 @@ static func format_combat_result(result: CombatResult) -> String:
             else:
                 lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [model.model_name, model.hits,
                     model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
+    if result.has_extra_damage() and not result.allocations.is_empty():
+        lines.append(damage_line(result))
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
     if result.system_damage:

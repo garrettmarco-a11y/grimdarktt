@@ -29,6 +29,10 @@ class ModelResult:
     var save_target := 0
     var save_rolls: Array[int] = []
     var saves := 0
+    ## Damage of each unsaved hit, in order, and the dice that gave it (empty
+    ## unless the weapon rolls its Damage).
+    var damages: Array[int] = []
+    var damage_rolls: Array[int] = []
     ## Whether each roll above succeeded, recorded as it was judged, one entry
     ## per roll in the same order: hit_success for `rolls` (ranged attacks
     ## only; melee leaves it empty), wound_success for `wound_rolls`,
@@ -50,6 +54,8 @@ class Allocation:
     var model_id: int
     var model_name: String
     var removed: bool
+    ## Wounds the model lost to it: its Damage, but never more than it had left.
+    var wounds_lost := 1
 
 
 var attack_type := AttackType.RANGED
@@ -135,6 +141,29 @@ func get_saves() -> int:
 
 func get_unsaved_wounds() -> int:
     return get_wounds() - get_saves()
+
+
+## The Damage of every unsaved hit, in the order the defender places them:
+## model by model, each model's in the order they were rolled.
+func get_damages() -> Array[int]:
+    var all: Array[int] = []
+    for r in model_results:
+        all.append_array(r.damages)
+    return all
+
+
+## True if any unsaved hit came from a weapon that can take more than one wound.
+func has_extra_damage() -> bool:
+    return model_results.any(func(r: ModelResult) -> bool: return r.get_unsaved() > 0 and r.weapon != null \
+        and r.weapon.has_extra_damage())
+
+
+## Wounds the target has lost to the hits placed so far.
+func get_wounds_lost() -> int:
+    var total := 0
+    for a in allocations:
+        total += a.wounds_lost
+    return total
 
 
 ## Names of the models removed by this shooting, in the order they fell.

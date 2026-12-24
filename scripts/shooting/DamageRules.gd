@@ -11,15 +11,19 @@ class_name DamageRules
 ##     heavy cover. The best possible save is 2+; worse than 6+ cannot be
 ##     saved. A squad with no save (0) gets 6+ from cover.
 ##   - A natural 1 always fails, both to wound and to save.
-##   - Each unsaved wound is one point of damage. The defender allocates each
+##   - Each unsaved wound (an unsaved hit, to the player) takes as many wounds
+##     as its weapon's Damage from one model: a fixed number, 1 for most
+##     weapons, or for a few a D6 each: 1-2 is 1, 3-4 is 2, 5-6 is 3. Those
+##     dice are rolled together, after every save and before allocation, and
+##     the hits are placed in the order rolled. The defender allocates each
 ##     one to a living model in the target squad: the first of a damage
 ##     resolution to any living model, the defender's choice. Once a model has
 ##     taken a wound in a resolution, every further wound of that resolution
 ##     goes to it until it is destroyed; then the defender chooses again. A
 ##     resolution is one attack's unsaved wounds (one shot, or one assault
 ##     strike): nothing carries over to the next, so a model wounded earlier
-##     is a free choice again. No wound spills over beyond a model's remaining
-##     wounds.
+##     is a free choice again. Damage beyond a model's remaining wounds is
+##     lost: one hit never harms two models.
 
 enum AllocationResult { OK, NO_PENDING_WOUNDS, UNKNOWN_MODEL, MODEL_REMOVED, MUST_FINISH_MODEL }
 
@@ -96,6 +100,50 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
             model.save_success.append(saved)
             if saved:
                 model.saves += 1
+
+
+    _resolve_damage(result, dice)
+
+
+## Records the Damage of every unsaved hit, rolling it for weapons that do.
+static func _resolve_damage(result: CombatResult, dice: DiceRoller) -> void:
+    for model in result.model_results:
+        for i in model.get_unsaved():
+            if model.weapon.rolls_damage:
+                var die := dice.roll_d6()
+                model.damage_rolls.append(die)
+                model.damages.append(damage_from_die(die))
+            else:
+                model.damages.append(model.weapon.damage)
+
+
+## Damage 1 to 3 from a D6: 1-2 is 1, 3-4 is 2, 5-6 is 3.
+static func damage_from_die(die: int) -> int:
+    return (die + 1) / 2
+
+
+## Wounds one unsaved hit of `weapon` takes on average from a squad whose
+## models have `wounds` left, not counting Damage that would be lost: all their
+## wounds over the hits needed to take them. Exactly 1 for a Damage 1 weapon.
+static func average_wounds_lost(weapon: WeaponProfile, wounds: Array) -> float:
+    if not weapon.has_extra_damage() or wounds.is_empty():
+        return 1.0
+    var total := 0.0
+    var hits := 0.0
+    for left in wounds:
+        total += left
+        hits += _hits_to_remove(weapon, left)
+    return total / hits
+
+
+## Average unsaved hits of `weapon` that remove a model with `wounds` left.
+static func _hits_to_remove(weapon: WeaponProfile, wounds: int) -> float:
+    if not weapon.rolls_damage:
+        return ceilf(float(wounds) / weapon.damage)
+    var needed: Array[float] = [0.0]
+    for left in range(1, wounds + 1):
+        needed.append(1.0 + (needed[left - 1] + needed[maxi(left - 2, 0)] + needed[maxi(left - 3, 0)]) / 3.0)
+    return needed[wounds]
 
 
 ## Whether one unsaved wound may be allocated to `model_id` in `target`.

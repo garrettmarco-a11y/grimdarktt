@@ -29,6 +29,8 @@ var terrain: TerrainMap
 
 ## A vehicle's damaged systems, in place of the cohesion line. Built in code.
 var systems_label: Label
+## Weapons whose unsaved hits can take more than one wound; hidden without any.
+var weapons_label: Label
 
 var _shown: SquadState
 
@@ -39,6 +41,11 @@ func _ready() -> void:
     systems_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     systems_label.add_theme_font_size_override("font_size", 12)
     cohesion_label.add_sibling(systems_label)
+    weapons_label = Label.new()
+    weapons_label.name = "WeaponsLabel"
+    weapons_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    weapons_label.add_theme_font_size_override("font_size", 12)
+    cohesion_label.add_sibling(weapons_label)
     show_squad(null)
 
 
@@ -51,6 +58,7 @@ func show_squad(state: SquadState) -> void:
         _shown.systems_changed.disconnect(_update_systems)
     _shown = null
     systems_label.visible = false
+    weapons_label.visible = false
     var squad := state.data if state else null
     if squad == null or squad.profile == null:
         name_label.text = EMPTY_TEXT
@@ -110,7 +118,7 @@ func _update_systems(state: SquadState) -> void:
         systems_label.text = VehicleText.systems(state)
         systems_label.modulate = Color(1.0, 0.6, 0.4) if VehicleSystems.System.values().any(state.systems.is_damaged) \
             else Color.WHITE
-        _update_cover(state)
+        _update_models(state)  # a weapon may be destroyed
 
 
 ## Vehicles never test morale.
@@ -139,6 +147,21 @@ func _update_models(state: SquadState) -> void:
     if state.is_vehicle():
         models_label.text = "Wounds %d/%d" % [wounds_left, state.data.profile.wounds]
     models_label.visible = true
+    var weapons := extra_damage_lines(state)
+    weapons_label.text = "\n".join(weapons)
+    weapons_label.visible = not weapons.is_empty()
+
+
+## "Power fist: Damage 2" for each working weapon of `state` whose unsaved hits
+## can take more than one wound.
+static func extra_damage_lines(state: SquadState) -> PackedStringArray:
+    var lines := PackedStringArray()
+    for model in state.get_living_models():
+        for weapon in model.get_intact_weapons():
+            var line := "%s: %s" % [weapon.weapon_name, weapon.damage_text()]
+            if weapon.has_extra_damage() and not lines.has(line):
+                lines.append(line)
+    return lines
 
 
 static func status_text(state: SquadState) -> String:

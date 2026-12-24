@@ -307,7 +307,8 @@ func get_model_position(model: ModelState) -> Vector2:
     return model.position
 
 
-## Applies one point of damage to the living model `model_id`. A model at 0
+## Takes `damage` wounds from the living model `model_id`; any beyond those it
+## has left are lost. A model at 0
 ## wounds is removed; if it was the leader, the next survivor takes over (see
 ## get_leader). The caller (CasualtyAllocator) validates the allocation with
 ## DamageRules first. Returns true if the model was removed.
@@ -315,13 +316,13 @@ func get_model_position(model: ModelState) -> Vector2:
 ## its ordinary Morale-phase test: true for shooting and other non-melee
 ## damage, false for melee casualties, which are settled by the assault-loss
 ## test instead.
-func take_wound(model_id: int, counts_for_morale := true) -> bool:
+func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
     var model := get_model(model_id)
     if model == null or model.removed:
         push_error("SquadState.take_wound: model %d is not a living model" % model_id)
         return false
     var was_leader := model == get_leader()
-    model.wounds_remaining -= 1
+    model.wounds_remaining -= damage
     if model.wounds_remaining <= 0:
         model.wounds_remaining = 0
         if was_leader:
