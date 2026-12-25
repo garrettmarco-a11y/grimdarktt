@@ -6,7 +6,7 @@ class_name CombatResult
 
 enum AttackType { RANGED, MELEE }
 ## Why a model could or could not attack.
-enum Eligibility { ELIGIBLE, NO_RANGED_WEAPON, OUT_OF_RANGE, NO_LINE_OF_SIGHT, NO_MELEE_WEAPON, NOT_ENGAGED }
+enum Eligibility { ELIGIBLE, NO_RANGED_WEAPON, OUT_OF_RANGE, NO_LINE_OF_SIGHT, NO_MELEE_WEAPON, NOT_ENGAGED, BLIND_ARC }
 
 
 ## One model's part in the attack.
@@ -17,6 +17,8 @@ class ModelResult:
     ## Distance to the nearest target model, in board units (INF if none):
     ## base edge to base edge for shooting, centre to centre for melee.
     var distance := INF
+    ## Where the attack strikes a vehicle; FRONT for any other target.
+    var zone := VehicleRules.Zone.FRONT
     var rolls: Array[int] = []
     var hits := 0
     ## Wound roll needed (2-6), set once the model has hits.
@@ -56,6 +58,9 @@ var target_squad: SquadState
 ## Defender's squad-wide cover and majority armour save when the attack began.
 var target_cover := TerrainPiece.Cover.NONE
 var target_armor_save := 0
+## A target vehicle's save from the rear when the attack began (its front save
+## is target_armor_save); -1 for any other target.
+var target_rear_armor_save := -1
 ## D6 roll each attack needed to hit (Quality plus Shaken and cover modifiers).
 var hit_target := 0
 var model_results: Array[ModelResult] = []
@@ -64,6 +69,8 @@ var allocations: Array[Allocation] = []
 var wasted_wounds := 0
 var models_remaining := 0
 var target_destroyed := false
+## The target vehicle's system damage from this attack; null if none was rolled.
+var system_damage: SystemDamageRules.Roll
 ## Position of this strike in an allocation queue (1-based) and the queue's
 ## length; 0 outside queue mode. Set by CasualtyAllocator.enqueue.
 var strike_index := 0

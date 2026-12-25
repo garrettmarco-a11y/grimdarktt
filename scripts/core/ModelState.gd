@@ -29,6 +29,10 @@ var turn_start_position := Vector2.ZERO
 ## path it has actually travelled (difficult terrain counted double).
 var movement_used := 0.0
 
+## Weapons system damage has destroyed (vehicles only). The getters below leave
+## them out.
+var destroyed_weapons: Array[WeaponProfile] = []
+
 var _model_id: int
 var _definition: SquadModel
 
@@ -57,7 +61,7 @@ func get_model_name() -> String:
 
 
 func get_weapon() -> WeaponProfile:
-    return _definition.weapon if _definition else null
+    return _definition.weapon if _definition and _definition.weapon not in destroyed_weapons else null
 
 
 ## Every ranged weapon the model carries: its main weapon first, then its
@@ -65,10 +69,10 @@ func get_weapon() -> WeaponProfile:
 func get_ranged_weapons() -> Array[WeaponProfile]:
     var weapons: Array[WeaponProfile] = []
     if _definition:
-        if _definition.weapon:
-            weapons.append(_definition.weapon)
+        if get_weapon():
+            weapons.append(get_weapon())
         for weapon in _definition.alternate_weapons:
-            if weapon and weapon not in weapons:
+            if weapon and weapon not in weapons and weapon not in destroyed_weapons:
                 weapons.append(weapon)
     return weapons
 
@@ -87,4 +91,17 @@ func get_leadership_bonus() -> int:
 
 
 func get_melee_weapon() -> WeaponProfile:
-    return _definition.melee_weapon if _definition else null
+    return _definition.melee_weapon if _definition and _definition.melee_weapon not in destroyed_weapons else null
+
+
+## Every weapon the model can still use: its ranged weapons, then its melee
+## weapon.
+func get_intact_weapons() -> Array[WeaponProfile]:
+    var weapons := get_ranged_weapons()
+    if get_melee_weapon():
+        weapons.append(get_melee_weapon())
+    return weapons
+
+
+func destroy_weapon(weapon: WeaponProfile) -> void:
+    destroyed_weapons.append(weapon)

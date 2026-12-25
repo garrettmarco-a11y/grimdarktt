@@ -28,7 +28,8 @@ static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Di
             for model in squad.get_living_models():
                 if model.position.distance_to(objective.position) \
                         <= objective.control_radius + model.get_base_radius() + ModelPlacement.CONTACT_TOLERANCE:
-                    present[squad.get_player()] += 1
+                    # A walker counts as its remaining wounds.
+                    present[squad.get_player()] += model.wounds_remaining if squad.is_vehicle() else 1
         for player in expected:
             if present[player] > present[TurnManager.other_player(player)]:
                 expected[player] += 1

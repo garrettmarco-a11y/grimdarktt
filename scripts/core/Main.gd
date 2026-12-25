@@ -13,6 +13,8 @@ class_name Main
 
 ## The scenario-selection screen (the application's entry point).
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
+## The squad each player also deploys if SeatSettings.armored_walkers is on.
+const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
 
 ## The scenario this match is built from. Never changed by play.
 @export var scenario: ScenarioData
@@ -123,6 +125,9 @@ func _ready() -> void:
     if deployment_errors.is_empty():
         for entry in scenario.forces:
             to_deploy.append(SquadState.new(entry.create_squad_data()))
+        if seats.armored_walkers and not scenario.forces.is_empty():
+            for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+                to_deploy.append(SquadState.new(_walker_entry(player).create_squad_data()))
     deployment.setup(battle, to_deploy, {TurnManager.PLAYER_ONE: scenario.player_one_zone,
         TurnManager.PLAYER_TWO: scenario.player_two_zone}, scenario.first_deployer, game_board.board_size, terrain)
     squad_layer.bind_battle(battle)
@@ -182,6 +187,7 @@ func _ready() -> void:
     hud.bind_selection(selection)
     hud.bind_movement(movement)
     hud.bind_move_drag(move_drag)
+    hud.activation_panel.bind_vehicle_orders(move_drag)
     hud.bind_activation(activation, selection)
     hud.bind_shooting(shooting)
     hud.bind_shooting_input(shooting_input)
@@ -227,6 +233,7 @@ func _ready() -> void:
     movement_overlay.charge_available = _may_still_charge
     movement_overlay.shoot_targets = _shootable_by
     movement_overlay.shoot_feedback = shooting.target_feedback
+    movement_overlay.shoot_zones = shooting.zones_struck
     movement_overlay.move_available = movement.can_order_move
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
     shooting_input.pending_changed.connect(movement_overlay.show_pending_shot)
@@ -254,6 +261,14 @@ func _ready() -> void:
         # Round 1 begins once every squad is placed (at once if none are to be).
         deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
         deployment.start()
+
+
+static func _walker_entry(player: int) -> ForceEntry:
+    var entry := ForceEntry.new()
+    entry.squad = ARMORED_WALKER
+    entry.player = player
+    entry.squad_id = StringName("p%d_armored_walker" % player)
+    return entry
 
 
 ## Replaces this match with a fresh one of the same scenario: new squads,
@@ -336,13 +351,17 @@ static func board_origin_for(design_origin: Vector2, design: Vector2, visible: V
     return design_origin + ((visible - design) / 2.0).max(Vector2.ZERO)
 
 
-## Deployment rotation keys: Q/E turn the formation 15 degrees counter-
-## clockwise/clockwise, with Shift 90 degrees. Ignored outside deployment.
+## Rotation keys: Q/E turn the formation in hand 15 degrees counter-
+## clockwise/clockwise during deployment, with Shift 90 degrees, and the selected
+## vehicle in the Movement phase. Ignored at any other time.
 func _unhandled_input(event: InputEvent) -> void:
     var steps := deployment_rotation_steps(event)
     if computer.is_choosing():
         return
-    if steps != 0 and deployment.rotate(steps):
+    if steps == 0:
+        return
+    if deployment.rotate(steps) or move_drag.turn(selection.selected_squad,
+            steps * DeploymentRules.ROTATION_STEP_DEGREES) == MovementDragInteraction.Outcome.MOVED:
         get_viewport().set_input_as_handled()
 
 

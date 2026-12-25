@@ -12,6 +12,8 @@ const BotDecision := preload("BotDecision.gd")
 
 ## Move orders one squad may be given in an activation.
 const MAX_MOVE_ORDERS := 4
+## Turns on the spot offered to a vehicle, in degrees.
+const TURNS := [45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
 ## Random positions offered for a move, besides those towards something.
 const MOVE_SAMPLES := 24
 ## Legal placements offered per squad in deployment, and tries to find them.
@@ -126,6 +128,9 @@ func _move_options(state: SquadState) -> Array[Dictionary]:
     var options: Array[Dictionary] = []
     if _game.morale.can_regroup(state) == MoraleController.RegroupResult.OK:
         options.append({"type": "regroup"})
+    if _game.movement.can_repair(state):
+        for system in state.systems.repairable():
+            options.append({"type": "repair", "system": system})
     var reach := state.get_remaining_movement()
     if not _game.movement.can_order_move(state) or _move_orders >= MAX_MOVE_ORDERS or reach < 0.1:
         return options
@@ -139,14 +144,24 @@ func _move_options(state: SquadState) -> Array[Dictionary]:
             landmarks.append(other.board_position)
     for landmark in landmarks:
         for share in [1.0, 0.75, 0.5]:
-            points.append(from + (landmark - from).limit_length(reach * share))
+            points.append(from + (landmark - from).limit_length(_reach_towards(state, landmark, reach) * share))
     for i in MOVE_SAMPLES:
-        points.append(from + Vector2.from_angle(sampler.randf() * TAU) * reach * sqrt(sampler.randf()))
+        var direction := Vector2.from_angle(sampler.randf() * TAU)
+        points.append(from + direction * _reach_towards(state, from + direction, reach) * sqrt(sampler.randf()))
     for point in points:
         if from.distance_to(point) >= 0.1 and MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT,
                 _game.game_board.board_size, true, _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
             options.append({"type": "move", "to": point})
+    if state.is_vehicle():
+        for degrees in TURNS:
+            if MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) == MovementRules.Result.OK:
+                options.append({"type": "turn", "degrees": degrees})
     return options
+
+
+## How much of `reach` is left once a vehicle has turned towards `point`.
+static func _reach_towards(state: SquadState, point: Vector2, reach: float) -> float:
+    return maxf(reach - VehicleRules.turn_cost_to(state, point), 0.0) if state.is_vehicle() else reach
 
 
 func _shoot_options(state: SquadState) -> Array[Dictionary]:
@@ -184,6 +199,11 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
         "move":
             _move_orders += 1
             return _refusal(MovementRules.Result, _game.movement.order_move(state, option.to))
+        "turn":
+            _move_orders += 1
+            return _refusal(MovementRules.Result, _game.movement.order_turn(state, option.degrees))
+        "repair":
+            return "" if _game.movement.repair(state, option.system) else "the repair was not accepted"
         "shoot":
             if not _game.shooting.select_weapon(state, option.weapon):
                 return "the weapon could not be chosen"

@@ -19,6 +19,8 @@ class_name ShootingRules
 ##     distance minus both base radii, never below 0). A target exactly at the
 ##     weapon's range is in range. Line of sight is still traced between
 ##     model centres.
+##   - A vehicle cannot shoot at models in its blind arc (VehicleRules), nor at
+##     all in a round in which it moved out of an engagement.
 ##   - The model needs line of sight to a target model that is in range.
 ##   - A target squad may only be chosen if at least one living firing model
 ##     has line of sight to at least one of its living models.
@@ -34,7 +36,7 @@ class_name ShootingRules
 ##     error, rather than judged without the engagement check.
 
 enum OrderResult { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, ALLOCATION_PENDING, MORALE_RESTRICTED, NO_VISIBLE_TARGET,
-    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT }
+    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC }
 
 ## Tolerance for range comparisons, in board units.
 const EPSILON := 0.001
@@ -56,6 +58,8 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         return OrderResult.NOT_ACTIVATED
     if not MoraleRules.may_attack(firing):
         return OrderResult.MORALE_RESTRICTED
+    if firing.left_combat_this_turn:
+        return OrderResult.LEFT_COMBAT
     if target.get_player() == firing.get_player():
         return OrderResult.OWN_SQUAD
     if battle == null:
@@ -67,6 +71,9 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
             return OrderResult.NO_ENGAGEMENT_CONTEXT
     if EngagementRules.is_in_active_engagement(target, battle.get_squads()):
         return OrderResult.ENGAGED_TARGET
+    if firing.is_vehicle() and target_points(target).all(func(point: Vector2) -> bool:
+            return VehicleRules.is_in_blind_arc(firing, point)):
+        return OrderResult.BLIND_ARC
     return OrderResult.OK
 
 
@@ -121,9 +128,10 @@ static func target_points(target: SquadState) -> Array[Vector2]:
 ## Checks whether a model with `weapon`, its base of `base_radius` centred at
 ## `position`, can fire at `targets` ([position, base radius] per target base,
 ## as from target_bases). Fills the result's eligibility and its base-edge
-## distance to the nearest target base; rolls nothing.
+## distance to the nearest target base; rolls nothing. `firing`, its squad, is
+## needed only for a vehicle's blind arc.
 static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, base_radius: float,
-        targets: Array, los: LineOfSight) -> CombatResult.ModelResult:
+        targets: Array, los: LineOfSight, firing: SquadState = null) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
     result.model_name = model_name
     result.weapon = weapon
@@ -133,13 +141,20 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
         result.eligibility = CombatResult.Eligibility.NO_RANGED_WEAPON
         return result
     var any_in_range := false
+    var any_in_arc := false
     for base in targets:
         var point: Vector2 = base[0]
+        if firing and VehicleRules.is_in_blind_arc(firing, point):
+            continue
+        any_in_arc = true
         if in_range(weapon, edge_distance(position, base_radius, point, base[1])):
             any_in_range = true
             if los.has_line_of_sight(position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
                 return result
+    if not any_in_arc:
+        result.eligibility = CombatResult.Eligibility.BLIND_ARC
+        return result
     result.eligibility = CombatResult.Eligibility.NO_LINE_OF_SIGHT if any_in_range else CombatResult.Eligibility.OUT_OF_RANGE
     return result
 
@@ -175,12 +190,29 @@ static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSigh
     var range_only := false
     for model in firing.get_living_models():
         var model_result := evaluate_model(model.get_model_name(), model.get_weapon_for(weapon_choice),
-            firing.get_model_position(model), model.get_base_radius(), targets, los)
+            firing.get_model_position(model), model.get_base_radius(), targets, los, firing)
         if model_result.is_eligible():
             return ShotOutlook.CAN_FIRE
         if model_result.eligibility == CombatResult.Eligibility.OUT_OF_RANGE:
             range_only = true
     return ShotOutlook.OUT_OF_RANGE if range_only else ShotOutlook.CANNOT_FIRE
+
+
+## The zones of vehicle `target` that `firing` would strike by shooting it now:
+## VehicleRules.Zone -> how many of its models would. Empty for any other target.
+## For display and for the computer.
+static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSight,
+        weapon_choice: WeaponProfile = null) -> Dictionary:
+    var zones := {}
+    if not target.is_vehicle():
+        return zones
+    var targets := target_bases(target)
+    for model in firing.get_living_models():
+        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, model.get_base_radius(), targets,
+                los, firing).is_eligible():
+            var zone := VehicleRules.zone_facing(target, model.position)
+            zones[zone] = zones.get(zone, 0) + 1
+    return zones
 
 
 ## `weapon_choice` is the weapon the order names, or null for every model's
@@ -192,13 +224,17 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.target_squad = target
     result.target_cover = TerrainRules.squad_cover(target, terrain)
     result.target_armor_save = TerrainRules.majority_armor_save(target)
+    if target.is_vehicle():
+        result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover)
     var targets := target_bases(target)
     var quality := result.hit_target
     for model in firing.get_living_models():
         var weapon := model.get_weapon_for(weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
-            firing.get_model_position(model), model.get_base_radius(), targets, los)
+            firing.get_model_position(model), model.get_base_radius(), targets, los, firing)
+        if target.is_vehicle():
+            model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():
             model_result.rolls = roll_attacks(weapon.attacks, dice)
             for roll in model_result.rolls:

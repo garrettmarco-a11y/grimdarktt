@@ -27,10 +27,18 @@ const EMPTY_TEXT := "No unit selected"
 var terrain: TerrainMap
 @onready var movement_label: Label = %MovementLabel
 
+## A vehicle's damaged systems, in place of the cohesion line. Built in code.
+var systems_label: Label
+
 var _shown: SquadState
 
 
 func _ready() -> void:
+    systems_label = Label.new()
+    systems_label.name = "SystemsLabel"
+    systems_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    systems_label.add_theme_font_size_override("font_size", 12)
+    cohesion_label.add_sibling(systems_label)
     show_squad(null)
 
 
@@ -40,7 +48,9 @@ func show_squad(state: SquadState) -> void:
         _shown.position_changed.disconnect(_update_movement)
         _shown.models_changed.disconnect(_update_models)
         _shown.morale_changed.disconnect(_update_status)
+        _shown.systems_changed.disconnect(_update_systems)
     _shown = null
+    systems_label.visible = false
     var squad := state.data if state else null
     if squad == null or squad.profile == null:
         name_label.text = EMPTY_TEXT
@@ -57,10 +67,12 @@ func show_squad(state: SquadState) -> void:
     state.position_changed.connect(_update_movement)
     state.models_changed.connect(_update_models)
     state.morale_changed.connect(_update_status)
+    state.systems_changed.connect(_update_systems)
     _update_movement(state)
     _update_models(state)
     _update_status(state)
     _update_cover(state)
+    _update_systems(state)
     var profile := squad.profile
     name_label.text = squad.display_name
     player_label.text = "Player %d" % squad.player
@@ -69,7 +81,7 @@ func show_squad(state: SquadState) -> void:
     quality_value.text = str(profile.quality)
     toughness_value.text = str(profile.toughness)
     wounds_value.text = str(profile.wounds)
-    leadership_value.text = str(MoraleRules.base_leadership(state))
+    leadership_value.text = _leadership_text(state)
     save_value.text = "%d+" % profile.armor_save if profile.armor_save > 0 else "-"
     stats_grid.visible = true
 
@@ -79,7 +91,7 @@ func show_squad(state: SquadState) -> void:
 func _update_cover(state: SquadState) -> void:
     var save := TerrainRules.majority_armor_save(state)
     cover_label.text = "Cover: %s, Sv %s" % [TerrainPiece.cover_name(TerrainRules.squad_cover(state, terrain)),
-        "%d+" % save if save > 0 else "-"]
+        VehicleText.saves(state) if state.is_vehicle() else "%d+" % save if save > 0 else "-"]
     cover_label.visible = true
 
 
@@ -88,7 +100,22 @@ func _update_cover(state: SquadState) -> void:
 func _update_cohesion(state: SquadState) -> void:
     cohesion_label.text = CohesionRules.describe(state)
     cohesion_label.modulate = Color.WHITE if CohesionRules.is_coherent(state) else Color(1.0, 0.6, 0.4)
-    cohesion_label.visible = true
+    cohesion_label.visible = not state.is_vehicle()
+
+
+## A vehicle's system damage; its saves can change with it.
+func _update_systems(state: SquadState) -> void:
+    systems_label.visible = state.is_vehicle()
+    if state.is_vehicle():
+        systems_label.text = VehicleText.systems(state)
+        systems_label.modulate = Color(1.0, 0.6, 0.4) if VehicleSystems.System.values().any(state.systems.is_damaged) \
+            else Color.WHITE
+        _update_cover(state)
+
+
+## Vehicles never test morale.
+func _leadership_text(state: SquadState) -> String:
+    return "-" if state.is_vehicle() else str(MoraleRules.base_leadership(state))
 
 
 func _update_movement(state: SquadState) -> void:
@@ -102,13 +129,15 @@ func _update_movement(state: SquadState) -> void:
 
 
 func _update_models(state: SquadState) -> void:
-    leadership_value.text = str(MoraleRules.base_leadership(state))  # a sergeant's bonus may be lost
+    leadership_value.text = _leadership_text(state)  # a sergeant's bonus may be lost
     _update_cover(state)
     _update_cohesion(state)
     var wounds_left := 0
     for model in state.get_living_models():
         wounds_left += model.wounds_remaining
     models_label.text = "Models %d/%d, %d W left" % [state.get_model_count(), state.get_models().size(), wounds_left]
+    if state.is_vehicle():
+        models_label.text = "Wounds %d/%d" % [wounds_left, state.data.profile.wounds]
     models_label.visible = true
 
 
@@ -121,4 +150,4 @@ static func status_text(state: SquadState) -> String:
 
 func _update_status(state: SquadState) -> void:
     status_label.text = "Status: %s" % status_text(state)
-    status_label.visible = true
+    status_label.visible = not state.is_vehicle()

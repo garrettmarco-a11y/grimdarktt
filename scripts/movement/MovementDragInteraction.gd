@@ -25,6 +25,8 @@ class_name MovementDragInteraction
 ##     activated by a drag: its activation takes the rally test first, which can
 ##     halve its movement or make it fall back, so no preview could show the
 ##     move. The player activates it explicitly (Activate), then drags.
+##   - Vehicles are also given their turns on the spot (turn) and repairs
+##     (repair) here, which activate and end the activation as a drag does.
 ##   - The preview is dropped on release, on a right-click during the drag, a
 ##     selection or phase change, the squad leaving the battlefield or the game
 ##     ending.
@@ -126,6 +128,46 @@ func cancel() -> void:
     preview_changed.emit(state, null, Refusal.NONE)
 
 
+## True if vehicle `state` could now be given an order in the Movement phase,
+## activating it first if need be.
+func can_order_vehicle(state: SquadState) -> bool:
+    return state != null and state.is_vehicle() and not state.movement_complete and not _turn_manager.is_game_over() \
+        and _turn_manager.current_phase == TurnManager.Phase.MOVEMENT and refusal(state) == Refusal.NONE
+
+
+## Turns vehicle `state` on the spot by `degrees` (clockwise positive).
+func turn(state: SquadState, degrees: float) -> Outcome:
+    if not can_order_vehicle(state):
+        return Outcome.REFUSED
+    cancel()
+    var result := MovementRules.validate_turn(state, degrees, _turn_manager.current_phase)
+    if result != MovementRules.Result.OK:
+        _movement.turn_rejected.emit(state, degrees, result)
+        return Outcome.REFUSED
+    if not _activation.is_active_squad(state):
+        _activation.activate(state)
+    _movement.order_turn(state, degrees)
+    _end_if_complete(state)
+    return Outcome.MOVED
+
+
+## Has vehicle `state` repair `system` instead of moving.
+func repair(state: SquadState, system: VehicleSystems.System) -> Outcome:
+    if not can_order_vehicle(state) or not VehicleRules.may_repair(state) or system not in state.systems.repairable():
+        return Outcome.REFUSED
+    cancel()
+    if not _activation.is_active_squad(state):
+        _activation.activate(state)
+    _movement.repair(state, system)
+    _end_if_complete(state)
+    return Outcome.MOVED
+
+
+func _end_if_complete(state: SquadState) -> void:
+    if state.movement_complete and _activation.is_active_squad(state):
+        _activation.end_activation()
+
+
 func _current_refusal() -> Refusal:
     var why := refusal(_state)
     if why == Refusal.NONE and _preview.result != MovementRules.Result.OK:
@@ -167,8 +209,7 @@ func _order(state: SquadState, destination: Vector2) -> Outcome:
             return Outcome.REFUSED
     if _movement.order_move(state, destination) != MovementRules.Result.OK:
         return Outcome.REFUSED
-    if state.movement_complete and _activation.is_active_squad(state):
-        _activation.end_activation()
+    _end_if_complete(state)
     return Outcome.MOVED
 
 

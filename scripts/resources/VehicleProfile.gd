@@ -1,0 +1,24 @@
+extends Resource
+class_name VehicleProfile
+## What makes a squad's single model a vehicle, set per vehicle type. A squad
+## whose SquadData has one follows the vehicle rules (VehicleRules): it must
+## turn to move, has a front and a rear, takes system damage and never tests
+## morale. Its other characteristics stay in its UnitProfile, whose armor_save
+## is the save against attacks from the front.
+
+## Degrees turned for each unit of movement spent.
+@export var degrees_per_unit := 45.0
+## Width of the rear armor zone, centred directly behind the vehicle. The rest
+## of the circle is its front; the exact boundary counts as front.
+@export var rear_arc_degrees := 120.0
+## Armor save against attacks from the rear zone (as UnitProfile.armor_save);
+## -1 if it is the same as from the front.
+@export var rear_armor_save := -1
+## Toughness against attacks from the rear zone; -1 if it is the same.
+@export var rear_toughness := -1
+## Width of the arc it cannot shoot into, centred directly behind it (0: it
+## shoots in every direction). The exact boundary may be shot at.
+@export var blind_arc_degrees := 0.0
+## True if it counts as as many models as it has wounds left, for objectives
+## and combat scoring; otherwise it counts as one model.
+@export var counts_as_wounds := false

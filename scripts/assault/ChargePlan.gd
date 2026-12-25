@@ -20,6 +20,9 @@ var paths := {}
 ## model_id -> true for charging models that would end in base contact with
 ## a living model of the target.
 var contacting := {}
+## Against a vehicle: zone of the target -> how many contacting models would
+## strike it (empty for any other target).
+var zones_struck := {}
 ## The SquadMover plan itself.
 var mover_plan: SquadMover.Plan
 
@@ -88,5 +91,8 @@ func advance() -> bool:
         for enemy in _target.get_living_models():
             if ModelPlacement.in_base_contact(end, model.get_base_radius(), enemy.position, enemy.get_base_radius()):
                 contacting[model.model_id] = true
+                if _target.is_vehicle():
+                    var zone := VehicleRules.zone_facing(_target, end)
+                    zones_struck[zone] = zones_struck.get(zone, 0) + 1
                 break
     return true

@@ -20,6 +20,8 @@ signal movement_changed(state: SquadState)
 signal models_changed(state: SquadState)
 ## Emitted when morale_status or a per-turn morale restriction changes.
 signal morale_changed(state: SquadState)
+## Emitted when a vehicle's system damage changes.
+signal systems_changed(state: SquadState)
 
 ## Morale condition. Broken takes precedence over Shaken; they never stack.
 enum MoraleStatus { STEADY, SHAKEN, BROKEN }
@@ -86,10 +88,17 @@ var morale_restricted_this_turn := false:
 var rally_attempted_this_turn := false
 ## Which way the squad faces, in degrees clockwise on screen from +x (the
 ## direction its formation's front rank faces unrotated). Set from the
-## formation rotation at deployment. No rule reads it (future vehicle-tagged
-## units will); voluntary movement turns the formation slots to it, so the
-## squad keeps its deployed orientation when it moves (SquadMover.assign_slots).
-var facing_degrees := 0
+## formation rotation at deployment. Voluntary movement turns the formation
+## slots to it, so an ordinary squad keeps its deployed orientation when it
+## moves (SquadMover.assign_slots). A vehicle's changes whenever it turns, and
+## decides its armor zones and firing arc (VehicleRules).
+var facing_degrees := 0.0
+## A vehicle's system damage; null for an ordinary squad.
+var systems: VehicleSystems
+## Vehicles only, reset at each turn start: the vehicle moved out of an
+## engagement this turn, or repaired itself this turn.
+var left_combat_this_turn := false
+var repaired_this_turn := false
 
 var _squad_id: StringName
 var _data: SquadData
@@ -106,6 +115,8 @@ func _init(squad_data: SquadData, start_position := Vector2.ZERO) -> void:
     _squad_id = squad_data.squad_id if squad_data else &""
     _anchor = start_position
     _turn_start = start_position
+    if _data and _data.vehicle:
+        systems = VehicleSystems.new()
     if _data:
         var wounds := _data.profile.wounds if _data.profile else 0
         var leader_slot := _data.models[0].formation_offset if not _data.models.is_empty() else Vector2.ZERO
@@ -171,6 +182,35 @@ func apply_model_moves(moves: Dictionary, complete: bool) -> void:
     movement_changed.emit(self)
 
 
+## Vehicles only: records a system damage result.
+func damage_system(system: VehicleSystems.System, severity: VehicleSystems.Severity) -> void:
+    systems.damage(system, severity)
+    systems_changed.emit(self)
+
+
+## Vehicles only: repairs `system`'s major damage. That takes the squad's whole
+## movement for this turn.
+func repair_system(system: VehicleSystems.System) -> void:
+    if not systems.repair(system):
+        push_error("SquadState.repair_system: %s has no major damage" % VehicleSystems.SYSTEM_NAMES[system])
+        return
+    repaired_this_turn = true
+    movement_complete = true
+    systems_changed.emit(self)
+    movement_changed.emit(self)
+
+
+## A new turn begins: clears what a vehicle may not do for the rest of the last
+## one, and ends minor damage whose time is up.
+func start_vehicle_turn() -> void:
+    if not is_vehicle():
+        return
+    left_combat_this_turn = false
+    repaired_this_turn = false
+    systems.start_round()
+    systems_changed.emit(self)
+
+
 ## Caps this turn's allowance at `allowance` (never raises it), e.g. half
 ## movement after regrouping or rallying.
 func limit_movement_allowance(allowance: float) -> void:
@@ -186,6 +226,11 @@ func get_remaining_movement() -> float:
 
 func get_player() -> int:
     return _data.player if _data else 0
+
+
+## True if the squad is a vehicle (see VehicleRules).
+func is_vehicle() -> bool:
+    return systems != null
 
 
 ## Every model, removed or not, in the original model order (by model_id,
@@ -204,6 +249,20 @@ func get_living_models() -> Array[ModelState]:
 ## Number of surviving models.
 func get_model_count() -> int:
     return get_living_models().size()
+
+
+## How many models `model` counts as, for objectives and combat scoring: one,
+## or a vehicle's remaining wounds if its type says so.
+func get_counted_models_of(model: ModelState) -> int:
+    return model.wounds_remaining if _data and _data.vehicle and _data.vehicle.counts_as_wounds else 1
+
+
+## How many models the squad counts as now (see get_counted_models_of).
+func get_counted_models() -> int:
+    var total := 0
+    for model in get_living_models():
+        total += get_counted_models_of(model)
+    return total
 
 
 ## The model with stable id `model_id`, removed or not, or null.

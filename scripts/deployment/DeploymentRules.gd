@@ -19,7 +19,8 @@ class_name DeploymentRules
 ##     model's position relative to the others. A rotation that takes models
 ##     out of the zone or onto terrain is allowed, but those models are flagged
 ##     (flagged_models) and the placement is refused until they are clear.
-##     The squad's facing records the rotation; it is visual only for now.
+##     The squad's facing records the rotation. For a vehicle it is the way
+##     it faces (VehicleRules); for other squads it is visual only.
 
 enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
 
