@@ -5,7 +5,7 @@
 | **Cycle** | 1 (first structured playtest and balance pass) |
 | **Scenarios** | Fixed Scenario, Offset Front |
 | **Build** | `main` through PR #54 (friendly squads can be moved through), merge commit `05bf033` |
-| **Status** | Ready to run (refreshed 22 December 2026 for PRs #47–#54) |
+| **Status** | Ready to run (refreshed 24 December 2026 for PRs #47–#54) |
 
 This plan sets up a first, practical cycle of manual playtests. It changes no
 rules, profiles, scenarios or code. The rules are in the
@@ -54,7 +54,8 @@ unless they distorted a match.
 - **After a match:** **Rematch** starts the same scenario again from
   deployment. **Choose scenario** returns to the selection screen, where
   either scenario can be chosen for the next match. Both appear only once the
-  game is over. **Leave match** abandons a match at any time, after asking.
+  game is over. During a match, **Leave match** abandons it at any time,
+  after asking.
 
 ### What the game shows, and what must be noted by hand
 
@@ -279,7 +280,7 @@ it is unremarkable.
     practical?
 - **Formation rotation in deployment (PRs #48, #49):** Q/E rotate the squad in
   hand by 15°, Shift+Q/E by 90°, and on-screen buttons do the same. Rotation
-  carries over to the player's next squad. Facing is visual only.
+  carries over to the player's next squad. Facing has no combat effect.
   - Does Player 2 rotate to face the enemy, and is rotation easy to discover?
   - Are the pivot and the snapping intuitive?
   - Are out-of-zone or terrain-overlap flags after rotating clear and easy to

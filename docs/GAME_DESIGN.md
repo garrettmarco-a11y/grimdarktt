@@ -302,7 +302,7 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     around the sergeant, so the sergeant can be placed between y 2.9 and 29.1,
     and between x 41.7 and 47.5 in Player 2's zone (1.7 and 7.5 in Player 1's).
     Elsewhere a trooper's base would leave the board or its zone, and the
-    placement preview shows red.
+    placement preview draws that trooper red.
   - **Formation and cohesion are different things.** The formation is only the
     preferred arrangement: where models are deployed and the slots followers
     head for when the squad moves. Models may end anywhere around it.
@@ -1502,7 +1502,7 @@ about implemented features:
   better Strength, AP and number of attacks than the Support rifle, with no
   drawback.
 - **Rematch timing:** the Rematch button appears only after a game ends. Leave
-  match returns to scenario selection at any time.
+  match returns to scenario selection at any time during a match.
 
 ### Open design questions
 
