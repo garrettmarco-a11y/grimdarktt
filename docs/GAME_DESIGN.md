@@ -381,12 +381,11 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     an arrow from the formation's centre.
   - **Facing:** each placed squad stores the rotation as its facing
     (`SquadState.facing_degrees`, clockwise on screen from +x, the way an
-    unrotated front rank faces). It is visual only, except for vehicles
+    unrotated front rank faces). For ordinary squads it has no combat effect.
+    Movement reads it only to keep the squad's deployed orientation
+    ([section 5](#5-movement)), and no move changes it. A vehicle's facing
+    matters, and it turns as it moves
     ([section 3](#vehicles-the-armored-walker)).
-  - **Known limitation:** movement still uses the unrotated formation slots,
-    so a rotated squad's followers head for unrotated slots when it first
-    moves. Movement is unchanged by this feature; whether movement should
-    respect facing is undecided.
   - **Small-base formation (5×N):** squads of small-based models (base radius
     0.5) stand in ranks five wide, with as many ranks as they need: five models
     form one rank of five, ten form two ranks of five, fifteen three. Within a
@@ -400,7 +399,7 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     around the sergeant, so the sergeant can be placed between y 2.9 and 29.1,
     and between x 41.7 and 47.5 in Player 2's zone (1.7 and 7.5 in Player 1's).
     Elsewhere a trooper's base would leave the board or its zone, and the
-    placement preview shows red.
+    placement preview draws that trooper red.
   - **Formation and cohesion are different things.** The formation is only the
     preferred arrangement: where models are deployed and the slots followers
     head for when the squad moves. Models may end anywhere around it.
@@ -442,9 +441,9 @@ including multiple movement legs.
 Shaken models have their movement allowance halved.
 
 Formation movement is deliberately limited. Followers step toward the
-formation's slots, may slide once around an obstruction, and then stop if
-blocked. In a voluntary move, three bounded measures reduce congestion within
-those limits (see the implementation notes): followers are matched to the
+formation's slots, which keep the squad's deployed orientation. Followers
+may slide once around an obstruction, and then stop if blocked. In a voluntary
+move, three bounded measures reduce congestion within those limits (see the implementation notes): followers are matched to the
 nearest slots, a blocked model may take a few fixed detour steps that bring
 it closer, and a model blocked only by moving squad-mates waits for them.
 This is not general-purpose pathfinding, and models never teleport.
@@ -477,8 +476,10 @@ rebased, while surviving models keep their world positions.
   cross; the finished layout never has an overlap. Cohesion holds throughout, so
   a squad whose rear cannot get clear may be held back with it.
 - **Formation slots:** the formation's slots are each living model's slot
-  relative to the current leader's slot, placed at the leader's destination.
-  The leader always takes its own. In a voluntary move
+  relative to the current leader's slot, turned to the squad's facing
+  (`SquadMover.formation_offset`) and placed at the leader's destination. A
+  squad rotated at deployment therefore keeps that orientation when it moves.
+  A player cannot rotate a squad during movement; only vehicles turn. The leader always takes its own slot. In a voluntary move
   (`SquadMover.assign_slots`), the followers are matched to the other slots so
   that the total of the squared distances they travel is least (Hungarian
   algorithm; ties keep the lower model ID on the earlier slot). A squad
@@ -559,8 +560,8 @@ rebased, while surviving models keep their world positions.
       earlier than the furthest position that would in theory keep cohesion.
       The next step checks again from there.
     - A squad out of cohesion is not moved back together automatically.
-    - Formations are not mirrored for Player 2 (see section 4's deployment
-      notes and [section 16](#16-remaining-design-and-development-work)).
+    - Formations are not mirrored for Player 2, by decision. Each player may
+      rotate their own (see section 4's deployment notes).
 - **Drag orders (interface behaviour, not a rule):**
   - **Starting a drag:** in the Movement phase the player drags from a model of
     the squad they had selected *before* pressing. The press only selects, as a
@@ -1305,11 +1306,11 @@ rules outcomes.
 - **Deployment:**
   - The banner reads "Deployment - Player N".
   - A deployment panel replaces the activation panel. It shows the placing player,
-    the squad in hand, the legal zone and the squads already placed, with a
-    Switch squad button.
+    the squad in hand, the legal zone, the facing and the squads already
+    placed, with a Switch squad button and four rotation buttons.
   - The board highlights the placing player's zone and previews the squad's bases
-    at the mouse, green where the placement would be accepted and red where it
-    would be refused.
+    at the mouse: all green where the placement would be accepted. Otherwise the
+    models at fault are red and the rest amber. An arrow shows the facing.
   - A refused placement shows its reason.
 - **Phase banner:** shows the turn and phase, plus a score line that updates only at
   scoring checkpoints and then shows the final result.
@@ -1376,7 +1377,8 @@ rules outcomes.
     Assault dice are not shown, and there is no step-by-step or paused
     presentation.
 - **Controls:**
-  - during deployment, right-click inside your zone places the squad in hand;
+  - during deployment, right-click inside your zone places the squad in hand.
+    Q/E rotate it 15° and Shift+Q/Shift+E 90°;
   - left-click selects a squad. In the Movement phase, dragging from a model of
     the selected squad previews and, on release, orders its move, activating
     it if needed ([section 5](#5-movement));
@@ -1462,7 +1464,7 @@ rules outcomes.
 
 ### Computer opponent
 
-**Status: In review.** The computer can play either seat, or both. It follows
+**Status: Implemented.** The computer can play either seat, or both. It follows
 the same rules as a person, gets no bonuses and cannot see dice in advance.
 
 - **Choosing it:** the scenario-selection screen sets each seat to Person,
@@ -1527,7 +1529,7 @@ script errors and has an explicit list of expected errors.
     scenario and builds nothing itself. `Main.return_to_scenario_selection()`
     swaps the match for the selection screen. Every swap goes through
     `Main.replace_scene()`.
-  - **Computer opponent (in review):** `SeatSettings` (who plays each seat, and
+  - **Computer opponent:** `SeatSettings` (who plays each seat, and
     the speed) is handed from the selection screen to the match and on to each
     rematch. `ComputerController` gives the computer's orders. `MatchDecisions`
     finds the legal options and gives orders through the game's controllers; the
@@ -1551,9 +1553,8 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered. Every row is merged into `main`
-(through PR #37, movement cohesion and the 5×N formation) except the last,
-which is in review:
+Milestones in the order they were delivered. Every row is merged into `main`,
+through PR #54, except the last, which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1589,16 +1590,23 @@ which is in review:
 | Scenario 2 | Offset Front, the second playable scenario |
 | Force-profile reconciliation | Line Squad of ten models; Assault Squad Leadership 5 |
 | Movement cohesion and 5×N formation | Voluntary moves keep cohesion; small-base squads deploy in ranks of five |
-| Movement congestion (in review) | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves |
+| Movement congestion | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves (PRs #40 and #41) |
+| Shooting and allocation feedback | Short reports for shots that hit nothing; the hovered model ringed during allocation (PRs #43 and #44) |
+| Scenario selection | A selection screen, Rematch and Choose scenario (PR #45) |
+| Ranged dice sidebar | Hit, wound and save dice shown for each ranged attack (PR #47) |
+| Formation rotation | Rotation at deployment, kept when the squad moves (PRs #48 and #49) |
+| Playtest bot | Scripted players that run full matches and report faults (PR #50) |
+| Charge phase fix | The phase ends when a charge destroys the last enemy squad (PR #51) |
+| Computer opponent | Either seat or both, two styles, speed setting, Leave match (PR #52) |
+| Freed squads | A squad freed from combat during Movement gets its own activation (PR #53) |
+| Friendly pass-through | Models may move through their player's other squads (PR #54) |
 | Armored walker (in review) | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit |
 | Weapon Damage (in review) | A Damage value for each weapon, fixed or rolled; the power fist has 2 |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** the current `main` baseline, through PR #37 (merge commit
-`e46a6bd`), is **439 tests, 0 failed** on a fresh full run, with no script
-errors; every logged error is an expected one. With the movement congestion
-change (in review) it reports **449 tests, 0 failed**.
+**Test suite:** the current `main` baseline, through PR #54 (merge commit
+`05bf033`), is **510 tests, 0 failed** on a fresh full run.
 
 ## 16. Remaining Design and Development Work
 
@@ -1606,17 +1614,18 @@ change (in review) it reports **449 tests, 0 failed**.
 about implemented features:
 
 - Army and squad construction.
-- Other vehicles, and special weapons or abilities that change system damage (for
+- Other vehicles and large units, with the armored walker
+  ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
   the rear).
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front). Choosing between those two is implemented.
 - Deployment variations: alternative zones and deployment rules. Whole-formation
   rotation is implemented (section 4); automatic mirroring for Player 2 was
-  decided against. Whether movement keeps a rotated formation's slots is
-  undecided.
-- Player experience direction: beyond hot-seat and the computer opponent (in
-  review, section 13), difficulty levels and network play are not designed.
+  decided against.
+- Player experience direction: beyond hot-seat and the computer opponent
+  (section 13), network play is not designed. The computer has two playing
+  styles rather than difficulty levels, and no pause or step, by decision.
 - Additional rules and balance iteration.
 - Art, animation, audio and presentation. Everything on screen is currently drawn
   procedurally; the files in `assets/` are not yet used.
@@ -1629,19 +1638,27 @@ about implemented features:
 - **Round terminology in the UI:** the phase banner shows "Turn N - Phase" for what
   this document calls a round.
 - **Weapon type keywords:** Assault, Pistol, Heavy and Melee have no rules effect
-  yet; they are recorded only as attack counts.
+  yet; they are recorded only as attack counts. As a result the Support Squad's
+  weapon choice is not a real one: the Heavy weapon has the longer range and the
+  better Strength, AP and number of attacks than the Support rifle, with no
+  drawback.
 - **Rematch timing:** the Rematch button appears only after a game ends. Leave
-  match (in review) returns to scenario selection at any time.
+  match returns to scenario selection at any time during a match.
 
 ### Open design questions
 
-No rules questions are open as of version 0.21. The areas listed at the top
-of this section remain to be designed, including whether to mirror Player 2's
-formations (deployment variations).
+- **Leaving combat:** whether a Broken squad should find it harder to escape
+  melee, or be unable to. The project lead raised this without deciding it, and
+  the rules in [section 7](#7-morale) stand meanwhile.
+- **Cohesion after forced moves:** charges and fall-backs can leave a squad
+  scattered ([section 5](#5-movement)). Whether to change that waits for the
+  playtest.
+
+The areas listed at the top of this section also remain to be designed.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: Complete; next milestone not yet chosen.**
+**Status: Complete; next design phase chosen (vehicles).**
 
 **The minimum playable milestone is delivered.** It was proposed here as the
 next planning milestone:
@@ -1653,14 +1670,23 @@ next planning milestone:
 - **Movement cohesion and the 5×N formation (PR #37):** voluntary moves keep
   cohesion, and small-base squads deploy in ranks of five.
 
-**Candidates for the next milestone.** The project lead has not chosen one.
+**The computer opponent followed.** The project lead chose it as the next design
+phase on December 21, 2026, and it is merged (PR #52).
+
+**In progress: the first playtest cycle.** Four matches between people, two on
+each scenario, all on `05bf033` ([PLAYTEST_PLAN.md](PLAYTEST_PLAN.md)). Rules,
+scenarios and code stay unchanged until they are played. Design work continues
+meanwhile. No results are in yet.
+
+**The next design phase is vehicles and other large units.** The project lead
+chose it on December 24, 2026, starting with the armored walker.
+
+**Candidates after that.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
-- playtesting and balance of both scenarios. A first playtest cycle is planned
-  in [PLAYTEST_PLAN.md](PLAYTEST_PLAN.md); it changes no rules or data;
-- choosing between scenarios in game;
+- weapon type rules, so that Assault, Pistol, Heavy and Melee differ in play;
 - army and squad construction;
-- player experience (hot-seat, AI or multiplayer);
-- presentation and assets.
+- presentation and assets;
+- Web export and release.
 
 ---
 
@@ -1697,5 +1723,6 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.28 | December 22, 2026 | Bug fix: when a charge destroyed the last enemy squad while the charging player had squads still waiting, the Charge phase never ended. Those squads now lose their activations and the phase ends. Found by the playtest bot (`tools/playtest_bot/`). No other rules change. |
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
+| 0.31 | December 24, 2026 | Status brought up to date: every milestone through PR #54 is merged, and `main` reports 510 tests, 0 failed. Records changes that had no row: rotation of a squad's formation at deployment (PR #48), kept when it moves (PR #49), and a squad freed from combat during the Movement phase receiving its own activation in that phase (PR #53). Mirroring is recorded as decided against, facing as reserved for vehicles and large units, and leaving combat and cohesion after forced moves as open questions. No rules or data change in this version. |
 | 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A setting adds one to each side; it is off by default, and matches without it are unchanged. Long reports use smaller letters when they would not fit on the screen. |
 | 0.33 | December 24, 2026 | Weapon Damage (in review): each unsaved hit takes the weapon's Damage from one model, and the excess is lost. A few weapons may roll it, 1 to 3; none does yet. The armored walker's power fist has Damage 2; every other weapon has 1. System damage and the assault score count the wounds a vehicle actually lost. Matches without walkers are unchanged. |

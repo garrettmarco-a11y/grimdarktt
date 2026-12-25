@@ -4,8 +4,8 @@
 |---|---|
 | **Cycle** | 1 (first structured playtest and balance pass) |
 | **Scenarios** | Fixed Scenario, Offset Front |
-| **Build** | `main` through PR #37 (movement cohesion and the 5×N formation), merge commit `e46a6bd` |
-| **Status** | Planned |
+| **Build** | `main` through PR #54 (friendly squads can be moved through), merge commit `05bf033` |
+| **Status** | Ready to run (refreshed 24 December 2026 for PRs #47–#54) |
 
 This plan sets up a first, practical cycle of manual playtests. It changes no
 rules, profiles, scenarios or code. The rules are in the
@@ -13,7 +13,7 @@ rules, profiles, scenarios or code. The rules are in the
 
 ## 1. Purpose
 
-The automated test suite (439 tests, 0 failed, on `main`) already checks that the
+The automated test suite (510 tests, 0 failed, on this build) already checks that the
 software does what the rules say. Playtesting asks different questions:
 
 - Are matches competitive, and do both players have real decisions to make?
@@ -45,7 +45,8 @@ unless they distorted a match.
 - **Software:** Godot 4.7.2, opened on this repository, on the agreed commit.
 - **Choosing the scenario:** run the project (F5, or `godot --path .`). It opens
   the scenario-selection screen. Click **Fixed Scenario** or **Offset Front**,
-  then **Start Match**.
+  then **Start Match**. Leave both seats set to **Person** (the default).
+  Matches against the computer are good practice but don't count for this cycle.
 - **Players:** two players share one screen (hot-seat).
 - **Recorder (recommended):** a third person takes notes so the players can
   concentrate. If there is no recorder, the players fill in the record
@@ -53,7 +54,8 @@ unless they distorted a match.
 - **After a match:** **Rematch** starts the same scenario again from
   deployment. **Choose scenario** returns to the selection screen, where
   either scenario can be chosen for the next match. Both appear only once the
-  game is over.
+  game is over. During a match, **Leave match** abandons it at any time,
+  after asking.
 
 ### What the game shows, and what must be noted by hand
 
@@ -173,6 +175,9 @@ during the match; label it as such.
 | Moves where cohesion restrictions surprised a player | | |
 | Dispersed squads (after a charge, fall-back, consolidation or casualties) that were moved to close up, and how it went | | |
 | Deployment of the two-rank Line Squad, for each seat | | |
+| Formation rotation used in deployment (which squads, roughly what angles) | | |
+| Rotated squads keeping their orientation when they moved | | |
+| Models flagged out of zone or on terrain after rotating, and how easy they were to fix | | |
 
 **Rules and interaction**
 
@@ -182,6 +187,7 @@ during the match; label it as such.
 | Actions that felt unusually powerful | | |
 | Actions that felt unusually ineffective | | |
 | Interface interactions that caused confusion or friction | | |
+| Ranged dice sidebar: readable, well paced, clear which dice succeeded | | |
 | Results that felt counterintuitive | | |
 
 **Overall assessment** (impressions; each player answers)
@@ -268,12 +274,27 @@ it is unremarkable.
 - **The ten-model Line Squad** (reconciled in PR #35): its firepower and
   staying power.
 - **Formation (PR #37):** small-base squads deploy in ranks of five, so the
-  Line Squad stands in two ranks of five. Formations are not mirrored: the
-  second rank stands behind Player 1's front rank but in front of Player 2's.
+  Line Squad stands in two ranks of five. Formations are not mirrored, but each
+  player can now rotate them (below).
   - Does the two-rank Line Squad formation make deployment clearer and more
     practical?
-  - Does Player 2's unmirrored formation create an awkward deployment or
-    movement arrangement?
+- **Formation rotation in deployment (PRs #48, #49):** Q/E rotate the squad in
+  hand by 15°, Shift+Q/E by 90°, and on-screen buttons do the same. Rotation
+  carries over to the player's next squad. Facing has no combat effect.
+  - Does Player 2 rotate to face the enemy, and is rotation easy to discover?
+  - Are the pivot and the snapping intuitive?
+  - Are out-of-zone or terrain-overlap flags after rotating clear and easy to
+    fix?
+  - **Check:** rotate a squad 90°, place it, then move it. It should keep its
+    rotated shape rather than snapping back to the original orientation.
+- **Ranged dice sidebar (PR #47):** shows hit, wound and save dice after each
+  ranged attack. Presentation only; Assault dice are not shown.
+  - Are the individual dice easy to read, including large pools such as the
+    Line Squad's?
+  - Is the brief roll animation well paced?
+  - Is it immediately clear which dice succeeded (pale) and failed (dark)?
+  - Do results stay visible long enough, and does the sidebar pull attention
+    from the battlefield?
 - **Cohesion during movement (PR #37):** voluntary moves never break
   cohesion. A model that would break it waits for its squad-mates or stops
   short, the leader may stop short of its destination, and the feedback says
@@ -286,6 +307,18 @@ it is unremarkable.
   - Do players understand the movement feedback explaining that cohesion
     held the squad back?
   - Does the ability to close up an already-dispersed squad work as expected?
+- **Moving through friendly squads (PR #54):** in every kind of move, models may
+  pass through the player's other squads but never end on them. Enemies still
+  block.
+  - Do squads still jam behind each other, or leave models behind in a charge?
+  - Is it clear why an order that would end on a friendly model is refused?
+  - Does dragging a squad to a spot right beside a friendly one stutter?
+- **Squads scattered by charges and fall-backs:** these moves don't keep
+  cohesion.
+  - How often does it happen, and is closing up again easy?
+- **Squads freed from combat (PR #53):** a squad that begins the Movement phase
+  in combat and is freed during it can move in that same phase.
+  - Do players notice that it can act?
 - **The Assault Squad at Leadership 5** (6 with its sergeant): how often it
   becomes Shaken or Broken before or after charging.
 - **The Support Squad's weapon choice:** whether the choice between the heavy
