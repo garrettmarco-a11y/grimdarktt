@@ -123,7 +123,7 @@ func enemies_of(game: Main, squad: SquadState) -> Array[SquadState]:
     return game.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() != squad.get_player())
 
 
-## Unsaved wounds `firing` can expect to cause, no more than `target` has left.
+## Wounds `firing` can expect to take, no more than `target` has left.
 func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState) -> float:
     var bases := ShootingRules.target_bases(target)
     var total := 0.0
@@ -192,7 +192,8 @@ func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, t
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
     var save := _chance(save_target) if DamageRules.can_be_saved(save_target) else 0.0
-    return weapon.attacks * hit * wound * (1.0 - save)
+    return weapon.attacks * hit * wound * (1.0 - save) * DamageRules.average_wounds_lost(weapon,
+        target.get_living_models().map(func(m: ModelState) -> int: return m.wounds_remaining))
 
 
 ## Chance of a D6 rolling `target` or more.
