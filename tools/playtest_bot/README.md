@@ -44,8 +44,8 @@ for a bad option.
 
 `run_bot.gd` asks the players directly. `run_game.gd` instead plays through the
 game's `ComputerController`, with its waits, gliding models and rolling dice but
-a sped-up clock, and reports any match that got stuck or logged an error, such as
-a refused order:
+a sped-up clock, and reports any match that got stuck, logged an error, such as
+a refused order, or ended a computer move within 1 of an enemy model:
 
 ```bash
 godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=10 --seed=1
@@ -72,7 +72,8 @@ After every order:
 
 - the game accepted it (only legal orders are offered);
 - no bases overlap, and every model is on the board and off impassable terrain;
-- an ordinary move did not break a squad's cohesion;
+- an ordinary move did not break a squad's cohesion, and did not end with a
+  model within 1 of an enemy model;
 - no destroyed squad is still on the battlefield;
 - Godot logged no error.
 

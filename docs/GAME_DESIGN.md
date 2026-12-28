@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.31 |
+| **Version** | 0.34 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 24, 2026 |
+| **Last updated** | December 28, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -106,6 +106,7 @@ Different rules measure distance differently. These are design rules:
 | Base contact (engagements) | Bases touching, edge to edge. |
 | Charge reach (M + 6) and each charging model's target | Base edge to base edge. |
 | Assault support (1.0) and cohesion (1.0) | Base edge to base edge, between models of the same squad. |
+| Distance from the enemy after a move (1.0) | Base edge to base edge, between each model of the moving squad and every enemy model. |
 | Objective presence | Any part of a model's base within the objective's control radius. |
 | Movement, charge, fall-back and consolidation distance | Along the path of the model's centre. |
 
@@ -337,6 +338,15 @@ but may never end a move overlapping one. A model that cannot get clear stops at
 that friendly model, or slides round it, as at any other base. Passing through
 costs nothing extra. Enemy models always block.
 
+**Keeping clear of the enemy:** a move in the Movement phase may not end with
+any model of the squad within 1.0 game unit of an enemy model, edge to edge.
+Every model must end more than 1.0 away. Models may pass closer during the
+move; enemy models still block. A squad that is already that close may stay
+where it is, but any move it makes must end clear. Only charges
+([section 9](#9-charge-and-engagement)) and consolidation
+([section 11](#11-consolidation)) bring models into close combat. Fall-back
+moves and deployment are not affected.
+
 Difficult terrain doubles movement cost. Overlapping difficult terrain does not
 stack. Movement cost is calculated along the path actually travelled,
 including multiple movement legs.
@@ -371,7 +381,17 @@ rebased, while surviving models keep their world positions.
   front-to-back order with ties broken by model ID. Paths are swept continuously.
 - **Order validation:** a move order is checked for the leader: its whole base must
   stay on the battlefield, its straight path must not overlap impassable
-  terrain or an enemy model, and it may not end on another squad's model.
+  terrain or an enemy model, and it may not end on another squad's model or
+  within 1.0 of an enemy model.
+- **Ending clear of the enemy:** the move is then planned in full, and refused
+  if any model would end too close to an enemy model. That includes a model
+  that does not move. The HUD says "Must end more than 1 from the enemy", and a
+  drag preview draws a red ring where each such model would end. A gap of
+  1.001 or less counts as too close (1.0 plus a 0.001 tolerance, as cohesion
+  counts a gap of 1.001 as linked). So exactly 1.0 is refused however rounding
+  falls, and 1.01 is allowed. Every ordinary move order goes through this
+  check: clicks, drags and the computer opponent's moves
+  (`MovementController.check_move`).
 - **Passing through friendly squads:** the move is first worked out as if the
   player's other squads were not there. If models end on some of their models,
   each such model has those, and only those, put in its way, and the whole move
@@ -1583,3 +1603,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
 | 0.31 | December 24, 2026 | Status brought up to date: every milestone through PR #54 is merged, and `main` reports 510 tests, 0 failed. Records changes that had no row: rotation of a squad's formation at deployment (PR #48), kept when it moves (PR #49), and a squad freed from combat during the Movement phase receiving its own activation in that phase (PR #53). Mirroring is recorded as decided against, facing as reserved for vehicles and large units, and leaving combat and cohesion after forced moves as open questions. No rules or data change in this version. |
+| 0.34 | December 28, 2026 | Keeping clear of the enemy (in review): a move in the Movement phase may not end with any model within 1.0 of an enemy model, edge to edge. Models may pass closer on the way. A squad already that close may stay, but any move must end clear. Only charges and consolidation bring models into close combat; fall-back and deployment are unchanged. The computer opponent offers only such moves, and the playtest bot checks them. |

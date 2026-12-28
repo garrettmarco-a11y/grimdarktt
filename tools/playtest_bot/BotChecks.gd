@@ -16,6 +16,23 @@ static func battlefield(game: Main) -> PackedStringArray:
     return problems
 
 
+## Models of `state`, which has just made an ordinary move, standing within
+## MovementRules.ENEMY_GAP of an enemy model, edge to edge. Measured here
+## rather than through MovementRules, so a fault there would show.
+static func movement_gap(game: Main, state: SquadState) -> PackedStringArray:
+    var problems := PackedStringArray()
+    for model in state.get_living_models():
+        for other in game.battle.get_squads():
+            if other.get_player() == state.get_player():
+                continue
+            for enemy in other.get_living_models():
+                var gap := model.position.distance_to(enemy.position) - model.get_base_radius() - enemy.get_base_radius()
+                if gap <= MovementRules.ENEMY_GAP:
+                    problems.append("%s ended a move %.3f from %s" % [ModelPlacement.describe(state, model), gap,
+                        ModelPlacement.describe(other, enemy)])
+    return problems
+
+
 ## `score`, just made, against who controls each objective now.
 static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Dictionary) -> PackedStringArray:
     var problems := PackedStringArray()

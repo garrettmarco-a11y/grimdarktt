@@ -328,7 +328,8 @@ func _draw_charge_preview(board: GameBoard) -> void:
 
 ## The drag preview: each model's path and projected base in the movement
 ## colour, the leader's remaining range around it; or, if releasing would not
-## move the squad, a red line to the destination and a cross there.
+## move the squad, a red line to the destination and a cross there, and a red
+## ring where any model would end too close to an enemy.
 func _draw_move_preview(board: GameBoard) -> void:
     var state := _move_preview.state
     var leader := state.get_leader()
@@ -339,6 +340,10 @@ func _draw_move_preview(board: GameBoard) -> void:
         draw_line(board.units_to_pixels(leader.position), destination, REJECT_COLOR, 2.0)
         draw_line(destination + Vector2(-8, -8), destination + Vector2(8, 8), REJECT_COLOR, 3.0)
         draw_line(destination + Vector2(-8, 8), destination + Vector2(8, -8), REJECT_COLOR, 3.0)
+        for model in state.get_living_models():
+            if _move_preview.too_close.has(model.model_id):
+                draw_circle(board.units_to_pixels(_move_preview.too_close[model.model_id]),
+                    model.get_base_radius() * board.pixels_per_unit, REJECT_COLOR, false, 2.5)
         return
     var start := board.units_to_pixels(leader.position)
     var reach := state.get_remaining_movement() * board.pixels_per_unit
