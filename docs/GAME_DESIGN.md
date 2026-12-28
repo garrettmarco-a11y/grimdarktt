@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.33 |
+| **Version** | 0.34 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 28, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -106,6 +106,7 @@ Different rules measure distance differently. These are design rules:
 | Base contact (engagements) | Bases touching, edge to edge. |
 | Charge reach (M + 6) and each charging model's target | Base edge to base edge. |
 | Assault support (1.0) and cohesion (1.0) | Base edge to base edge, between models of the same squad. |
+| Distance from the enemy after a move (1.0) | Base edge to base edge, between each model of the moving squad and every enemy model. |
 | Objective presence | Any part of a model's base within the objective's control radius. |
 | Movement, charge, fall-back and consolidation distance | Along the path of the model's centre. |
 
@@ -323,8 +324,12 @@ or charge, but it may shoot.
 - With no melee weapon left (its power fist destroyed by catastrophic weapons
   damage) it strikes with its Stomp: S 6, AP 0, 2 attacks, Damage 1.
 - It may move out of close combat in its Movement activation. Enemy models still
-  block it, and that round it cannot shoot or charge. While in contact it may
-  also turn on the spot or repair.
+  block it, and that round it cannot shoot or charge. The move must end more
+  than 1 from every enemy model, as any move ([section 5](#5-movement)). With
+  half movement it therefore cannot leave while it faces the enemy it touches:
+  it has to turn away first and leave in a later round.
+- Turning on the spot and repairing are not moves: it may do either while in
+  contact with an enemy or within 1 of one, and stays where it is.
 - Consolidation pays for turning out of its 2 units; leg damage does not shorten
   them. A walker that cannot move does not consolidate.
 
@@ -503,6 +508,15 @@ but may never end a move overlapping one. A model that cannot get clear stops at
 that friendly model, or slides round it, as at any other base. Passing through
 costs nothing extra. Enemy models always block.
 
+**Keeping clear of the enemy:** a move in the Movement phase may not end with
+any model of the squad within 1.0 game unit of an enemy model, edge to edge.
+Every model must end more than 1.0 away. Models may pass closer during the
+move; enemy models still block. A squad that is already that close may stay
+where it is, but any move it makes must end clear. Only charges
+([section 9](#9-charge-and-engagement)) and consolidation
+([section 11](#11-consolidation)) bring models into close combat. Fall-back
+moves and deployment are not affected.
+
 Difficult terrain doubles movement cost. Overlapping difficult terrain does not
 stack. Movement cost is calculated along the path actually travelled,
 including multiple movement legs.
@@ -537,7 +551,17 @@ rebased, while surviving models keep their world positions.
   front-to-back order with ties broken by model ID. Paths are swept continuously.
 - **Order validation:** a move order is checked for the leader: its whole base must
   stay on the battlefield, its straight path must not overlap impassable
-  terrain or an enemy model, and it may not end on another squad's model.
+  terrain or an enemy model, and it may not end on another squad's model or
+  within 1.0 of an enemy model.
+- **Ending clear of the enemy:** the move is then planned in full, and refused
+  if any model would end too close to an enemy model. That includes a model
+  that does not move. The HUD says "Must end more than 1 from the enemy", and a
+  drag preview draws a red ring where each such model would end. A gap of
+  1.001 or less counts as too close (1.0 plus a 0.001 tolerance, as cohesion
+  counts a gap of 1.001 as linked). So exactly 1.0 is refused however rounding
+  falls, and 1.01 is allowed. Every ordinary move order goes through this
+  check: clicks, drags and the computer opponent's moves
+  (`MovementController.check_move`).
 - **Passing through friendly squads:** the move is first worked out as if the
   player's other squads were not there. If models end on some of their models,
   each such model has those, and only those, put in its way, and the whole move
@@ -1816,3 +1840,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.31 | December 24, 2026 | Status brought up to date: every milestone through PR #54 is merged, and `main` reports 510 tests, 0 failed. Records changes that had no row: rotation of a squad's formation at deployment (PR #48), kept when it moves (PR #49), and a squad freed from combat during the Movement phase receiving its own activation in that phase (PR #53). Mirroring is recorded as decided against, facing as reserved for vehicles and large units, and leaving combat and cohesion after forced moves as open questions. No rules or data change in this version. |
 | 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A destroyed walker may explode, wounding every model within 3 of it (its blast radius is vehicle data), and a walker without its power fist strikes with a Stomp. Vehicles deploy facing the opponent's zone. The assault and objective rules now say how a walker counts (its wounds left), minor damage recovers at the end of the round after it was received, and wounds from shooting a vehicle may go to any model of the target squad. A note records transports for later. A setting adds one walker to each side; it is off by default, and matches without it are unchanged, except that a battlefield emptied of both sides now plays on to the round limit instead of stopping. Long reports stay wholly on the screen: smaller letters, then a compact squad panel, then the dice sidebar's space. |
 | 0.33 | December 24, 2026 | Weapon Damage (in review): each unsaved hit takes the weapon's Damage from one model, and the excess is lost. A few weapons may roll it, 1 to 3; none does yet. The armored walker's power fist has Damage 2; every other weapon has 1. System damage, a destroyed walker's explosion roll and the assault score count the wounds a vehicle actually lost. Matches without walkers are unchanged. |
+| 0.34 | December 28, 2026 | Keeping clear of the enemy (in review): a move in the Movement phase may not end with any model within 1.0 of an enemy model, edge to edge. Models may pass closer on the way. A squad already that close may stay, but any move must end clear. Only charges and consolidation bring models into close combat; fall-back and deployment are unchanged. The computer opponent offers only such moves, and the playtest bot checks them. |

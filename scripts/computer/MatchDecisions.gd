@@ -50,7 +50,11 @@ func choosing_player() -> int:
 
 
 ## The decision the match is waiting for, or null if it is waiting for none.
-func next_decision() -> BotDecision:
+## With `check_moves` false, move options are checked only as far as is cheap
+## (MovementRules.validate) and marked "unconfirmed": the caller must confirm
+## each before judging it, which can mean planning the move, so the work can be
+## spread over frames (ComputerController).
+func next_decision(check_moves := true) -> BotDecision:
     var decision := BotDecision.new()
     decision.game = _game
     var squads := _game.battle.get_squads()
@@ -80,7 +84,7 @@ func next_decision() -> BotDecision:
         match _game.turn_manager.current_phase:
             TurnManager.Phase.MOVEMENT:
                 decision.kind = BotDecision.Kind.MOVE
-                decision.options.append_array(_move_options(decision.squad))
+                decision.options.append_array(_move_options(decision.squad, check_moves))
             TurnManager.Phase.SHOOTING:
                 decision.kind = BotDecision.Kind.SHOOT
                 decision.options.append_array(_shoot_options(decision.squad))
@@ -126,8 +130,10 @@ func _deploy_options() -> Array[Dictionary]:
 
 
 ## Legal destinations: a spread of random ones, and some straight towards every
-## objective and enemy squad.
-func _move_options(state: SquadState) -> Array[Dictionary]:
+## objective and enemy squad. Each is checked as the order would be
+## (MovementController.check_move), so none ends near an enemy; or, without
+## `check_moves`, only by MovementRules.validate and marked "unconfirmed".
+func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
     var options: Array[Dictionary] = []
     if _game.morale.can_regroup(state) == MoraleController.RegroupResult.OK:
         options.append({"type": "regroup"})
@@ -152,14 +158,30 @@ func _move_options(state: SquadState) -> Array[Dictionary]:
         var direction := Vector2.from_angle(sampler.randf() * TAU)
         points.append(from + direction * _reach_towards(state, from + direction, reach) * sqrt(sampler.randf()))
     for point in points:
-        if from.distance_to(point) >= 0.1 and MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT,
-                _game.game_board.board_size, true, _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
-            options.append({"type": "move", "to": point})
+        if from.distance_to(point) < 0.1:
+            continue
+        if check_moves:
+            if _game.movement.check_move(state, point) == MovementRules.Result.OK:
+                options.append({"type": "move", "to": point})
+        elif MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT, _game.game_board.board_size, true,
+                _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
+            options.append({"type": "move", "to": point, "unconfirmed": true})
     if state.is_vehicle():
         for degrees in TURNS:
             if MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) == MovementRules.Result.OK:
                 options.append({"type": "turn", "degrees": degrees})
     return options
+
+
+## True if `option` of `decision` may be given. Only a move offered unconfirmed
+## (next_decision(false)) needs checking: in full, as the order would be
+## (MovementController.check_move), which may plan the move. It is then
+## confirmed, either way: a refused one must be dropped from the options.
+func confirm(decision: BotDecision, option: Dictionary) -> bool:
+    if not option.get("unconfirmed", false):
+        return true
+    option.erase("unconfirmed")
+    return _game.movement.check_move(decision.squad, option.to) == MovementRules.Result.OK
 
 
 ## How much of `reach` is left once a vehicle has turned towards `point`.
