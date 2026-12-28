@@ -770,6 +770,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
             return "Cannot end on a friendly model"
         MovementRules.Result.IMMOBILE:
             return "%s cannot move: its legs are beyond repair (it can still turn: Q/E)" % state.data.display_name
+        MovementRules.Result.TOO_CLOSE_TO_ENEMY:
+            return "Must end more than %s from the enemy" % String.num(MovementRules.ENEMY_GAP).trim_suffix(".0")
     return ""
 
 

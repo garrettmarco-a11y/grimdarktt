@@ -2,7 +2,8 @@ extends SceneTree
 ## Plays whole matches through the game's own computer opponent
 ## (ComputerController) as the running game does, waits, gliding models and
 ## rolling dice included, but with the clock run as fast as it will go. Reports
-## any match that got stuck or gave a refused order. See README.md.
+## any match that got stuck, gave a refused order or ended a computer move
+## within 1 of an enemy (BotChecks.movement_gap). See README.md.
 ##
 ##   godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=10 --seed=1
 ##
@@ -12,6 +13,7 @@ extends SceneTree
 
 const SCENARIOS := ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres"]
 const RandomBot := preload("RandomBot.gd")
+const BotChecks := preload("BotChecks.gd")
 ## Seconds of match time each frame stands for.
 const FRAME := 0.05
 ## Frames without an order before a match counts as stuck: a minute of match time.
@@ -91,9 +93,13 @@ func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool) -> St
     var person := RandomBot.new()
     person.rng.seed = match_seed
     var given := [0]
-    game.computer.order_given.connect(func(_decision, _option) -> void: given[0] += 1)
+    var gaps := []  # an Array, so the lambda below adds to this one
+    game.computer.order_given.connect(func(decision, option) -> void:
+        given[0] += 1
+        if option.type == "move":
+            gaps.append_array(BotChecks.movement_gap(game, decision.squad)))
     var idle := 0
-    while not game.turn_manager.is_game_over() and idle < STUCK_FRAMES and _errors.count == errors:
+    while not game.turn_manager.is_game_over() and idle < STUCK_FRAMES and _errors.count == errors and gaps.is_empty():
         var before: int = given[0]
         if game.computer.is_choosing():
             game.computer._process(FRAME)
@@ -111,7 +117,9 @@ func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool) -> St
         else:
             idle = 0
     var problem := ""
-    if _errors.count > errors:
+    if not gaps.is_empty():
+        problem = "; ".join(PackedStringArray(gaps))
+    elif _errors.count > errors:
         problem = "Godot logged an error"
     elif not game.turn_manager.is_game_over():
         problem = "stuck in round %d" % game.turn_manager.turn_number

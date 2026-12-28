@@ -169,6 +169,8 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
         stats.left_combat += 1
     if was_coherent and not CohesionRules.is_coherent(state):
         _problems.append("an ordinary move broke %s's cohesion" % state.squad_id)
+    if not refusal:
+        _problems.append_array(BotChecks.movement_gap(_game, state))
     return refusal
 
 

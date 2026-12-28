@@ -23,12 +23,25 @@ class_name MovementRules
 ##   - Once the leader has no allowance left the squad's movement is complete.
 ##   - A vehicle also pays for turning to face its destination, and cannot move
 ##     at all with catastrophic leg damage (VehicleRules).
-##   - Forced fall-back moves bypass these rules (see MoraleController).
+##   - A move may not end with any model of the squad within ENEMY_GAP, edge
+##     to edge, of an enemy model: every model must end more than ENEMY_GAP
+##     away. Models may pass closer on the way. A squad already that close
+##     may stay where it is, but any move it makes must end clear. validate
+##     checks the leader's destination; MovementController checks every
+##     model's final position in the planned move (ends_near_enemy).
+##   - Forced fall-back moves bypass these rules (see MoraleController), as do
+##     charges and consolidation, which are how models reach close combat.
 
-enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE, BLOCKED_BY_MODEL, ENDS_ON_FRIEND, IMMOBILE }
+enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
+    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
+## How far, edge to edge, every model must end a move from every enemy model:
+## more than this. A gap of ENEMY_GAP + EPSILON or less counts as within it,
+## as CohesionRules counts a gap of MAX_GAP + EPSILON as linked, so a model
+## at exactly ENEMY_GAP is too close however float rounding falls.
+const ENEMY_GAP := 1.0
 
 
 static func allowance_for(squad: SquadData) -> float:
@@ -77,7 +90,45 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
                 return Result.BLOCKED_BY_MODEL
     if leader_cost(state, destination, terrain) > state.get_remaining_movement() + EPSILON:
         return Result.OUT_OF_RANGE
+    if near_enemy(state, destination, radius, others):
+        return Result.TOO_CLOSE_TO_ENEMY
     return Result.OK
+
+
+## True if a base of `radius` at `center` is within ENEMY_GAP, edge to edge,
+## of a living model of a squad in `others` that is an enemy of `state`.
+static func near_enemy(state: SquadState, center: Vector2, radius: float, others: Array) -> bool:
+    for other in others:
+        if other == state or other.get_player() == state.get_player():
+            continue
+        for model in other.get_living_models():
+            if center.distance_to(model.position) - radius - model.get_base_radius() <= ENEMY_GAP + EPSILON:
+                return true
+    return false
+
+
+## The living models of `state` that would end within ENEMY_GAP of an enemy
+## model in `others`, at the final positions in `moves` (model_id -> [position,
+## ...], as in SquadMover.Plan.moves; a model not listed stays where it is).
+static func ends_near_enemy(state: SquadState, moves: Dictionary, others: Array) -> Array[ModelState]:
+    var found: Array[ModelState] = []
+    for model in state.get_living_models():
+        var at: Vector2 = moves[model.model_id][0] if moves.has(model.model_id) else model.position
+        if near_enemy(state, at, model.get_base_radius(), others):
+            found.append(model)
+    return found
+
+
+## False only if no move this turn could take a model of `state` to within
+## ENEMY_GAP of an enemy model in `others`: each model is further from every
+## enemy than its own remaining allowance can close (a path is never shorter
+## than the straight line). A cheap test, so callers may skip planning a move.
+static func could_end_near_enemy(state: SquadState, others: Array) -> bool:
+    for model in state.get_living_models():
+        var reach := maxf(state.movement_allowance - model.movement_used, 0.0)
+        if near_enemy(state, model.position, model.get_base_radius() + reach, others):
+            return true
+    return false
 
 
 ## Checks an order for vehicle `state` to turn on the spot by `degrees`.

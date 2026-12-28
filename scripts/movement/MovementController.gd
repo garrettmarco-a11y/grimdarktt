@@ -3,6 +3,11 @@ class_name MovementController
 ## Applies squad movement orders: validates them with MovementRules, updates the
 ## authoritative SquadState, and resets every squad's movement when a new turn
 ## starts. Has no input or drawing code; it never touches visual nodes.
+##
+## An order is refused (TOO_CLOSE_TO_ENEMY) if, in the planned move, any model
+## of the squad would end within MovementRules.ENEMY_GAP of an enemy model.
+## Every ordinary move order passes through here (order_move, preview_move,
+## check_move), so the rule holds for every one of them.
 
 signal move_ordered(state: SquadState, from: Vector2, to: Vector2)
 signal move_rejected(state: SquadState, destination: Vector2, result: MovementRules.Result)
@@ -36,6 +41,9 @@ class MovePreview:
     ## Allowance the leader would spend, and how much of it on a vehicle's turn.
     var cost := 0.0
     var turn_cost := 0.0
+    ## TOO_CLOSE_TO_ENEMY only: model_id -> the final position at which that
+    ## model would end within MovementRules.ENEMY_GAP of an enemy model.
+    var too_close := {}
 
 var _battle: BattleState
 var _turn_manager: TurnManager
@@ -58,11 +66,16 @@ func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result
     var activated := activation == null or activation.is_active_squad(state)
     var result := MovementRules.validate(state, destination, _turn_manager.current_phase, board_size, activated,
         terrain, _battle.get_squads())
+    var plan: SquadMover.Plan
+    if result == MovementRules.Result.OK:
+        plan = _plan_move(state, destination)
+        if not _ends_near_enemy(state, plan).is_empty():
+            result = MovementRules.Result.TOO_CLOSE_TO_ENEMY
     if result != MovementRules.Result.OK:
         move_rejected.emit(state, destination, result)
         return result
     var from := state.board_position
-    last_plan = _plan_move(state, destination)
+    last_plan = plan
     var leader := state.get_leader()
     var leader_left := state.movement_allowance - leader.movement_used - last_plan.cost_of(leader)
     if state.is_vehicle():
@@ -129,10 +142,26 @@ func can_order_move(state: SquadState) -> bool:
         and not activation.is_engaged_restricted(state, TurnManager.Phase.MOVEMENT)
 
 
+## The verdict order_move would give for a move of `state` to `destination`
+## now, without giving the order or emitting anything. The move is planned
+## only if a model could end near an enemy (MovementRules.could_end_near_enemy),
+## so this is cheap enough to test many destinations (the computer players).
+func check_move(state: SquadState, destination: Vector2) -> MovementRules.Result:
+    var activated := activation == null or activation.is_active_squad(state)
+    var result := MovementRules.validate(state, destination, _turn_manager.current_phase, board_size, activated,
+        terrain, _battle.get_squads())
+    if result != MovementRules.Result.OK or not MovementRules.could_end_near_enemy(state, _battle.get_squads()):
+        return result
+    if not _ends_near_enemy(state, _plan_move(state, destination)).is_empty():
+        return MovementRules.Result.TOO_CLOSE_TO_ENEMY
+    return result
+
+
 ## Checks and plans a move of `state` to `destination` exactly as order_move
 ## would, judged as if `state` were the activated squad, without applying it:
-## the same MovementRules.validate and the same SquadMover plan, plus each
-## model's stepped path. Changes nothing (read-only, for the drag preview).
+## the same MovementRules.validate, the same SquadMover plan and the same
+## check that no model ends near an enemy, plus each model's stepped path.
+## Changes nothing (read-only, for the drag preview).
 ## Whether the squad may be activated is for the ActivationController.
 func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
     var preview := MovePreview.new()
@@ -153,6 +182,13 @@ func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
             if path[path.size() - 1] != current[model_id]:
                 path.append(current[model_id])
                 preview.paths[model_id] = path)
+    var near := _ends_near_enemy(state, preview.plan)
+    if not near.is_empty():
+        preview.result = MovementRules.Result.TOO_CLOSE_TO_ENEMY
+        for model in near:
+            preview.too_close[model.model_id] = preview.plan.position_of(model)
+        preview.plan = null
+        preview.paths.clear()
     return preview
 
 
@@ -166,6 +202,12 @@ func report_rejection(state: SquadState, destination: Vector2, result: MovementR
 ## watches; it never changes the plan.
 func _plan_move(state: SquadState, destination: Vector2, observer := Callable()) -> SquadMover.Plan:
     return SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer)
+
+
+## The models of `state` that would end within MovementRules.ENEMY_GAP of an
+## enemy model if `plan` were applied.
+func _ends_near_enemy(state: SquadState, plan: SquadMover.Plan) -> Array[ModelState]:
+    return MovementRules.ends_near_enemy(state, plan.moves, _battle.get_squads())
 
 
 ## Allowance the leader would spend on a move to `destination`, for feedback.
