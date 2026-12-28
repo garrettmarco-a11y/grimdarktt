@@ -71,6 +71,9 @@ var models_remaining := 0
 var target_destroyed := false
 ## The target vehicle's system damage from this attack; null if none was rolled.
 var system_damage: SystemDamageRules.Roll
+## The target vehicle's destruction roll and blast, if this attack destroyed
+## it (ExplosionRules); null otherwise.
+var destruction: ExplosionRules.Destruction
 ## Position of this strike in an allocation queue (1-based) and the queue's
 ## length; 0 outside queue mode. Set by CasualtyAllocator.enqueue.
 var strike_index := 0

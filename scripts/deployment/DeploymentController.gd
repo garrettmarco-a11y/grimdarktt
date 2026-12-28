@@ -16,6 +16,10 @@ class_name DeploymentController
 ##     to their next one. Rotating is always allowed; models it takes out of
 ##     the zone or onto terrain are flagged and block placement until fixed.
 ##     A placed squad keeps the rotation as its facing.
+##   - Vehicles have a rotation of their own per player, which starts facing
+##     the opponent's zone (DeploymentRules.default_vehicle_steps) and carries
+##     over to the player's next vehicle. It applies, and rotating changes it,
+##     while a vehicle is in hand; the formation rotation is left as it was.
 
 signal deployment_changed
 signal squad_deployed(state: SquadState)
@@ -35,6 +39,8 @@ var _deployed: Array[SquadState] = []
 var _started := false
 ## Rotation steps per player (see DeploymentRules.ROTATION_STEP_DEGREES).
 var _rotation := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
+## Rotation steps per player for vehicles (see the header).
+var _vehicle_rotation := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
 
 
 ## `squads` (not yet on `battle`) are deployed by their players into `zones`
@@ -47,7 +53,18 @@ func setup(battle: BattleState, squads: Array[SquadState], zones: Dictionary, fi
     _zones = zones
     for state in squads:
         _pending[state.get_player()].append(state)
+    for player in _vehicle_rotation:
+        _vehicle_rotation[player] = default_vehicle_steps(player)
     current_player = first_player
+
+
+## The rotation, in steps, `player`'s vehicles start with: facing the other
+## player's zone (DeploymentRules.default_vehicle_steps).
+func default_vehicle_steps(player: int) -> int:
+    var enemy := TurnManager.other_player(player)
+    if not _zones.has(player) or not _zones.has(enemy):
+        return 0
+    return DeploymentRules.default_vehicle_steps(_zones[player], _zones[enemy])
 
 
 ## Begins deployment (emits deployment_completed at once if nothing is to be
@@ -118,14 +135,23 @@ func select_next_squad() -> void:
 func rotate(steps: int) -> bool:
     if not is_deploying():
         return false
-    _rotation[current_player] = DeploymentRules.normalize_steps(_rotation[current_player] + steps)
+    var rotations := _rotations_for(current_player)
+    rotations[current_player] = DeploymentRules.normalize_steps(rotations[current_player] + steps)
     deployment_changed.emit()
     return true
 
 
-## `player`'s current formation rotation, in steps (0 to STEPS_PER_TURN - 1).
+## `player`'s current rotation, in steps (0 to STEPS_PER_TURN - 1): their
+## vehicle rotation while they have a vehicle in hand, else their formation
+## rotation.
 func get_rotation_steps(player: int) -> int:
-    return _rotation.get(player, 0)
+    return _rotations_for(player).get(player, 0)
+
+
+## The rotations (player -> steps) that apply to `player`'s squad in hand.
+func _rotations_for(player: int) -> Dictionary:
+    var squad := get_current_squad() if player == current_player else null
+    return _vehicle_rotation if squad and squad.is_vehicle() else _rotation
 
 
 ## The current player's formation facing, in degrees.

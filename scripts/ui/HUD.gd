@@ -16,6 +16,8 @@ signal leave_match_requested
 @onready var squad_info_panel: SquadInfoPanel = $SquadInfoPanel
 @onready var order_feedback: Label = $OrderFeedback
 
+## The lowest the order feedback's text may reach: the bottom of the 1280x720
+## screen, less a margin.
 const FEEDBACK_BOTTOM := 718.0
 const FEEDBACK_FONT_SIZES: Array[int] = [13, 12, 11, 10]
 
@@ -52,7 +54,15 @@ var _feedback_top := 0.0
 ## The dice of the last ranged attack, between the squad info panel and the
 ## order feedback in the right-hand column (shown from the first shot on).
 var dice_sidebar: DiceSidebar
-
+## The order feedback text last seen (see _process); whether a fit is under
+## way (what it changes re-enters); whether the column's layout is to be chosen
+## again; whether the dice sidebar is hidden so that the report fits, and its
+## height when it was hidden.
+var _fitted_text := ""
+var _fitting := false
+var _layout_due := false
+var _sidebar_yielded := false
+var _sidebar_height := 0.0
 
 func _ready() -> void:
     # The info panel wraps its lines to stay in its column beside the board, so
@@ -72,41 +82,122 @@ func _ready() -> void:
     # sidebar (its offsets hold the old height), so follow its minimum size too.
     dice_sidebar.minimum_size_changed.connect(_place_order_feedback)
     dice_sidebar.visibility_changed.connect(_place_order_feedback)
-    order_feedback.minimum_size_changed.connect(_fit_order_feedback)
+    order_feedback.minimum_size_changed.connect(_place_order_feedback)
     _place_order_feedback()
 
 
-## Stacks the right-hand column: the dice sidebar just below the squad info
-## panel, as tall as its content, then the order feedback below whichever is
-## lower. Runs again whenever either panel's size or content changes.
+## Something in the right-hand column changed: place and fit the report now,
+## and choose the column's layout again on the next frame.
 func _place_order_feedback() -> void:
-    var below_info := squad_info_panel.get_rect().end.y + 8.0
-    var sidebar_height := dice_sidebar.get_combined_minimum_size().y if dice_sidebar.visible else 0.0
-    dice_sidebar.offset_top = below_info
-    dice_sidebar.offset_bottom = below_info + sidebar_height
-    var top := maxf(_feedback_top, below_info)
-    if dice_sidebar.visible:
-        top = maxf(top, dice_sidebar.offset_bottom + 8.0)
-    order_feedback.offset_top = top
+    _layout_due = true
     _fit_order_feedback()
 
 
-## Long reports (system damage below a long info panel) get smaller letters
-## when they would otherwise run off the bottom of the screen.
+## Chooses the column's layout once a frame when something changed, from sizes
+## the last frame settled (a panel shown or restyled is laid out a frame
+## later). A report may keep the size of the last one, which emits nothing, so
+## new text is looked for here too.
+func _process(_delta: float) -> void:
+    if order_feedback.text != _fitted_text:
+        _fitted_text = order_feedback.text
+        _layout_due = true
+    if _layout_due:
+        _layout_due = false
+        _choose_column_layout()
+
+
+## Places the report under the info panel and the dice sidebar and gives it
+## the largest letters (13 down to 10) with which all of it ends on the screen.
 func _fit_order_feedback() -> void:
-    var room := FEEDBACK_BOTTOM - order_feedback.offset_top
-    var width := order_feedback.offset_right - order_feedback.offset_left
-    var font := order_feedback.get_theme_font("font")
-    var spacing := order_feedback.get_theme_constant("line_spacing")
-    var fitting: int = FEEDBACK_FONT_SIZES.back()
+    if _fitting:
+        return
+    _fitting = true
+    var below_info := squad_info_panel.get_rect().end.y + 8.0
+    if dice_sidebar.visible:
+        dice_sidebar.offset_top = below_info
+        dice_sidebar.offset_bottom = below_info + dice_sidebar.get_combined_minimum_size().y
+    order_feedback.offset_top = _report_top(below_info, dice_sidebar.get_combined_minimum_size().y \
+        if dice_sidebar.visible else -1.0)
+    var font := _largest_fitting_font(FEEDBACK_BOTTOM - order_feedback.offset_top)
+    order_feedback.add_theme_font_size_override("font_size", font if font > 0 else FEEDBACK_FONT_SIZES.back())
+    _fitting = false
+
+
+## Keeps the whole report on the screen, every line of it, changing as little
+## as it can. In order, the first that fits:
+##   1. the column as it is, the report in letters from 13 down to 10;
+##   2. the squad info panel compacted (smaller letters, nothing left out; see
+##      SquadInfoPanel.set_compact), placing the report higher;
+##   3. that, and the report in the dice sidebar's place: the sidebar is hidden
+##      until a report fits beside it again, or the next shot. The report still
+##      gives the attack's totals and its system damage or destruction.
+## If none fits, the last is used with the smallest letters. It starts again
+## from the first each time, so each report gets the least change it needs:
+## the info panel's full height and the hidden sidebar's height are those they
+## had, so nothing changes unless the choice does.
+func _choose_column_layout() -> void:
+    if dice_sidebar.visible:
+        _sidebar_yielded = false
+        _sidebar_height = dice_sidebar.get_combined_minimum_size().y
+    var sidebar := dice_sidebar.visible or _sidebar_yielded
+    var info := squad_info_panel
+    var full_height := info.full_height if info.is_compact() else info.get_combined_minimum_size().y
+    if _fits(full_height, sidebar):
+        _use_layout(false, false)
+    elif not info.is_compact():
+        info.set_compact(true)  # its compact size is known on the next frame (resized)
+    elif _fits(info.get_combined_minimum_size().y, sidebar):
+        _use_layout(true, false)
+    else:
+        _use_layout(true, sidebar)
+
+
+func _use_layout(compact: bool, yield_sidebar: bool) -> void:
+    squad_info_panel.set_compact(compact)
+    if yield_sidebar != _sidebar_yielded:
+        _sidebar_yielded = yield_sidebar
+        dice_sidebar.visible = not yield_sidebar
+    _fit_order_feedback()
+
+
+## Whether the report fits under an info panel `info_height` tall, and the dice
+## sidebar if `sidebar`.
+func _fits(info_height: float, sidebar: bool) -> bool:
+    var below_info := squad_info_panel.get_rect().position.y + maxf(info_height,
+        squad_info_panel.offset_bottom - squad_info_panel.offset_top) + 8.0
+    return _largest_fitting_font(FEEDBACK_BOTTOM - _report_top(below_info, _sidebar_height if sidebar else -1.0)) > 0
+
+
+## Where the report starts: below the info panel (ending at `below_info`) and
+## the dice sidebar under it, `sidebar_height` tall (negative: not shown).
+func _report_top(below_info: float, sidebar_height: float) -> float:
+    var top := maxf(_feedback_top, below_info)
+    if sidebar_height >= 0.0:
+        top = maxf(top, below_info + sidebar_height + 8.0)
+    return top
+
+
+## The largest report letter size whose wrapped text fits in `room` pixels,
+## or -1. Leaves the last size tried set.
+func _largest_fitting_font(room: float) -> int:
     for font_size in FEEDBACK_FONT_SIZES:
-        var height := font.get_multiline_string_size(order_feedback.text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size).y
-        height += spacing * roundf(height / font.get_height(font_size))
-        if height <= room:
-            fitting = font_size
-            break
-    if order_feedback.get_theme_font_size("font_size") != fitting:
-        order_feedback.add_theme_font_size_override("font_size", fitting)
+        if feedback_text_height(font_size) <= room:
+            return font_size
+    return -1
+
+
+## The height of the order feedback's wrapped text at `font_size`: its lines
+## and the spacing between them. Leaves that size set.
+func feedback_text_height(font_size: int) -> float:
+    order_feedback.add_theme_font_size_override("font_size", font_size)
+    return label_text_height(order_feedback)
+
+
+## The height `label`'s text takes as wrapped now: lines x line height, plus the
+## spacing between lines.
+static func label_text_height(label: Label) -> float:
+    var lines := label.get_line_count()
+    return lines * label.get_line_height() + maxi(lines - 1, 0) * label.get_theme_constant("line_spacing")
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
@@ -605,10 +696,15 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
     for test in outcome.loss_tests:
         lines.append(format_morale_result(test).replace("\n", "; "))
     for result in outcome.results:
+        var vehicle_lines := PackedStringArray()
         if result.system_damage:
-            lines.append("%s's strike on Player %d's %s. %s" % [result.attacker_squad.data.display_name,
-                result.target_squad.get_player(), result.target_squad.data.display_name,
-                VehicleText.system_damage(result.system_damage)])
+            vehicle_lines.append(VehicleText.system_damage(result.system_damage))
+        if result.destruction:
+            vehicle_lines.append_array(VehicleText.destruction_lines(result.destruction))
+        if not vehicle_lines.is_empty():
+            vehicle_lines[0] = "%s's strike on Player %d's %s. %s" % [result.attacker_squad.data.display_name,
+                result.target_squad.get_player(), result.target_squad.data.display_name, vehicle_lines[0]]
+            lines.append_array(vehicle_lines)
     return "\n".join(lines)
 
 
@@ -795,6 +891,8 @@ static func format_combat_result(result: CombatResult) -> String:
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
     if result.system_damage:
         lines.append(VehicleText.system_damage(result.system_damage))
+    if result.destruction:
+        lines.append_array(VehicleText.destruction_lines(result.destruction))
     lines.append(target_status_text(result))
     return "\n".join(lines)
 

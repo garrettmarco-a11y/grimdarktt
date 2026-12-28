@@ -203,19 +203,22 @@ default, and Rematch and Choose scenario keep it.
 
 | Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|---|
-| Armored Walker | 1, base radius 1.25 | 6 | 4+ | 6 | 6 | 3+ | 5+ | none | Autocannon; Power fist |
+| Armored Walker | 1, base radius 1.25 | 6 | 4+ | 6 | 6 | 3+ | 5+ | none | Autocannon; Power fist (Stomp without it) |
 
 | Weapon | Range | S | AP | Attacks |
 |---|---|---|---|---|
 | Autocannon | 24 | 5 | -1 | 4 |
 | Power fist | Melee | 8 | -3 | 4 |
+| Stomp | Melee | 6 | 0 | 2 |
 
 These are starting numbers, not yet balance-tested.
 
 **What belongs to the type.** The turning rate, the width of the rear zone, what
 is weaker there (armor save, Toughness or both), the directions it cannot shoot
-in, and whether it counts as one model or as its wounds are data on each vehicle
-type. The rules below give the armored walker's values.
+in, whether it counts as one model or as its wounds, how far its explosion
+reaches and what it strikes with when it has no melee weapon left are data on
+each vehicle type. The rules below give the armored walker's values; a larger
+vehicle may have a larger blast.
 
 **Facing and turning**
 
@@ -225,7 +228,11 @@ type. The rules below give the armored walker's values.
 - It may turn on the spot without moving, and turn and move several times while
   it has movement left.
 - It never slides sideways round an obstacle.
-- Its rotation when it is deployed is its first facing.
+- Its rotation when it is deployed is its first facing. A vehicle starts its
+  deployment facing the opponent's deployment zone: from the centre of its own
+  zone towards the centre of theirs, to the nearest 15° rotation step. The
+  player may rotate it before placing it, as any squad. In both scenarios
+  Player 1's walker starts facing 0° (towards Player 2) and Player 2's 180°.
 
 **Armor zones.** The rear is the 120° behind it; the front is the other 240°.
 The zone is found for each attacking model, from the centre of its base; exactly
@@ -233,7 +240,10 @@ on the line is the front. The rear has a worse save and the same Toughness.
 Strikes in close combat follow the same rule.
 
 **Shooting.** It shoots in every direction except its rear 120°. Models there
-cannot be aimed at.
+cannot be aimed at. The target squad needs at least one model in the arc of
+the weapon fired, but the unsaved wounds may then go to any model of the target
+squad, in the arc or not, as for any shooting
+([section 6](#6-shooting)).
 
 **System damage.** Each attack that makes it lose wounds (one squad's shooting,
 or one squad's strikes) also damages one system, if it survives:
@@ -248,14 +258,52 @@ or one squad's strikes) also damages one system, if it survives:
 | Weapons | Its hit rolls need 1 more | One weapon is destroyed |
 | Plating | Both saves are 1 worse | Both saves are 2 worse |
 
-- Minor damage lasts to the end of the next round. Major damage lasts until it is
+- Minor damage recovers at the end of the round after the one in which it was
+  received, so its effect can span two rounds. Major damage lasts until it is
   repaired. Catastrophic damage cannot be repaired.
 - Results on the same system do not add up: the longest-lasting one applies.
 - A die picks the destroyed weapon: 1 to 3 the gun, 4 to 6 the fist. A second
-  catastrophic weapons result destroys the other one.
+  catastrophic weapons result destroys the other one. A third finds nothing left
+  to destroy.
 - A walker that cannot move may still turn, using half its Movement.
 - In close combat, system damage is rolled after the whole engagement is
   resolved.
+
+**Destruction and explosion.** When the attack that destroys it resolves, it
+still rolls the severity die as for system damage: a D6, +1 for every wound it
+lost in that attack after the first. Wounds beyond its last are not lost, so
+they add nothing.
+
+- On 6 or more it is a **catastrophic destruction**: it explodes.
+- Otherwise roll another D6: on a 6 it explodes.
+
+The explosion:
+
+- Every other model, of both players and other vehicles included, whose base is
+  wholly or partly within 3 (the vehicle type's blast radius) of the walker's
+  centre takes one wound.
+- Each such model takes exactly its own wound; the player does not allocate
+  them. It may save it with its own armor save, AP 0. Cover gives no save
+  against it.
+- A vehicle saves with the zone that faces the exploding walker's centre.
+- The blast is one damaging attack on each squad it wounds. A walker that loses
+  wounds to it and survives rolls system damage as usual; a walker it destroys
+  rolls for its own explosion, which can set off another.
+- A squad that loses models to it takes its ordinary test in the next Morale
+  phase, as for shooting casualties ([section 7](#7-morale)). In the Assault
+  phase that is the next round's Morale phase.
+- Squads it destroys are removed as usual. The game goes on to its round limit
+  even if no squad is left on either side.
+- Timing: in shooting, after the attack's wounds are allocated; the attacking
+  squad may be caught in the blast. In close combat, after the whole engagement
+  is resolved (scored and its loss tests taken), alongside its system damage:
+  the blast does not change the engagement's result.
+
+*For later: transports.* When the vehicle rules cover transports: if a
+transport is destroyed normally (not catastrophically), roll a D6 for each model
+inside; on a 4+ its controlling player removes a model. The rest get out under
+the transport rules, which are not written yet. In a catastrophic destruction
+everything inside is destroyed. Nothing of this is implemented.
 
 **Repair.** In its Movement activation, a vehicle with major damage may repair
 one system instead of moving. It always works. That round it cannot move, turn
@@ -265,7 +313,11 @@ or charge, but it may shoot.
 
 - Its charge distance (M + D6) also pays for turning towards its target. If it
   cannot finish the turn, it turns as far as it can and stays there.
-- When it is charged, it does not turn. It strikes any enemy it touches.
+- When it is charged, it does not turn. Melee attacks need no line of sight
+  and have no arc: it strikes any enemy it touches, whatever its facing, and
+  never turns to do so.
+- With no melee weapon left (its power fist destroyed by catastrophic weapons
+  damage) it strikes with its Stomp: S 6, AP 0, 2 attacks.
 - It may move out of close combat in its Movement activation. Enemy models still
   block it, and that round it cannot shoot or charge. While in contact it may
   also turn on the spot or repair.
@@ -276,15 +328,21 @@ or charge, but it may shoot.
 
 **Numbers.** It counts as as many models as it has wounds left, for objectives
 and for outnumbering in close combat. Each wound it loses there counts as one
-model lost.
+model lost. Sections [10](#10-assault) and
+[12](#12-objectives-and-victory-conditions) state these rules for every model.
 
 *Implementation notes:*
 
 - **Data:** `SquadData.vehicle` holds the type (`VehicleProfile`); it is empty
   for every other squad. The walker is `data/forces/armored_walker.tres`.
 - **Rules:** `VehicleRules` (turning, zones, saves), `SystemDamageRules` (the
-  rolls) and `VehicleSystems` (each system's damage and how long it lasts), all
-  in `scripts/vehicles/`. `Main` adds the walkers to the scenario's forces when
+  rolls), `VehicleSystems` (each system's damage and how long it lasts) and
+  `ExplosionRules` (the roll when it is destroyed, and the blast), all in
+  `scripts/vehicles/`. `VehicleProfile.blast_radius` is the blast's reach and
+  `VehicleProfile.fallback_melee_weapon` the Stomp
+  (`data/forces/weapons/stomp.tres`). The `CasualtyAllocator` rolls for a
+  destroyed vehicle and removes the squads its blast destroys; in close combat
+  the `EngagementController` asks it to once the engagement is scored. `Main` adds the walkers to the scenario's forces when
   `SeatSettings.armored_walkers` is set; the scenarios are not changed.
 
 ## 4. Turn and Activation Structure
@@ -358,6 +416,10 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   so the phase ends.
 - **Empty phases:** a phase with no eligible activations passes at once. At most one
   new round starts within such a chain, and the next starts on the following frame.
+  This holds even when no squad of either side is left (for example after an
+  explosion): the empty rounds pass to the round limit and the game ends as
+  usual. Only without a round limit (in tests) does an empty battlefield stop
+  the phases.
 - **Round limit:** the scenario sets it (`ScenarioData.round_limit`) and it must be
   a positive integer. An invalid limit stops the game starting.
 - **Deployment mechanics:**
@@ -383,6 +445,12 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     ([section 5](#5-movement)), and no move changes it. A vehicle's facing
     matters, and it turns as it moves
     ([section 3](#vehicles-the-armored-walker)).
+  - **Vehicle rotation:** each player also has a rotation for vehicles, which
+    applies, and which the rotation keys change, while a vehicle is in hand. It
+    starts facing the opponent's zone (`DeploymentRules.default_vehicle_steps`)
+    and carries over to the player's next vehicle; the formation rotation is
+    left as it was. The computer tries that facing for half of its sampled
+    placements of a vehicle.
   - **Small-base formation (5×N):** squads of small-based models (base radius
     0.5) stand in ranks five wide, with as many ranks as they need: five models
     form one rank of five, ten form two ranks of five, fifteen three. Within a
@@ -631,7 +699,8 @@ reach zero wounds.
 
 The defender allocates unsaved wounds to living models in the target squad. The
 model receiving a wound does not have to be the model that was hit, and does
-not need to be in the attacker's range or line of sight.
+not need to be in the attacker's range or line of sight, nor in a firing
+vehicle's arc.
 
 **Sequential allocation.** Within a single damage resolution:
 - The defender chooses which living model receives the first unsaved wound.
@@ -1027,18 +1096,20 @@ removals are applied.
 
 The assault score is calculated for each side across the whole engagement:
 
-- Enemy models lost.
+- Enemy models lost. Each wound an enemy walker loses counts as one model lost.
 - Plus an outnumbering bonus based on surviving model counts:
   - +1 for having more surviving models.
   - +2 for having at least twice as many surviving models.
   - These bonuses are mutually exclusive.
+  - A walker counts as as many models as it has wounds left.
 
 The higher score wins, and a tie is a draw. A side that is wiped out loses
 automatically; if both sides are wiped out, the result is a draw.
 
 Every surviving squad on the losing side tests morale and becomes Broken on
 failure. This includes squads that were not individually targeted or did not
-suffer casualties. Destroyed squads do not test morale. Squads that are already
+suffer casualties. Destroyed squads do not test morale, and a walker never
+does. Squads that are already
 Broken do not test again: they stay Broken and fall back at Consolidation. A
 squad that rallied to Steady by passing its charged-while-Broken test is not
 Broken, so it tests.
@@ -1056,7 +1127,8 @@ followed by ongoing engagements in player-priority and squad-ID order.
   cover modifiers, with no automatic natural-1 miss. Line of sight does not apply
   to melee.
 - **Resolution:** an engagement is marked resolved only after scoring and every
-  loss test. Then the next engagement begins.
+  loss test, and after the explosion of any walker it destroyed
+  ([section 3](#vehicles-the-armored-walker)). Then the next engagement begins.
 - **Declaration feedback (interface behaviour, not a rule):**
   - **What is shown:** while a squad must declare its target, the battlefield
     rings each of its living models in solid violet. Each of its valid targets
@@ -1134,7 +1206,8 @@ has a radius of 3.0 game units.
 - Steady and Shaken models count.
 - Broken models do not count.
 - Engaged models still count.
-- All models count equally.
+- Every model counts as one, except a walker, which counts as as many models as
+  it has wounds left.
 
 Control is determined by presence:
 
@@ -1437,10 +1510,26 @@ rules outcomes.
   damage, only in Movement and only before it has moved.
 - **Zone struck:** shooting and charge previews mark the zone that would be
   struck, with its save.
-- **Damage:** the squad panel lists wounds, both saves and the damaged systems.
-  The dice sidebar shows the save each zone needed and the system damage roll,
-  and the report gives its effect.
-- **Long reports** use smaller letters when they would not fit on the screen.
+- **Deploying:** a walker in hand starts facing the opponent's zone; the
+  preview arrow and the panel's facing show it.
+- **Damage:** the squad panel lists wounds, both saves and the damaged systems,
+  and names the Stomp once the walker strikes with it ("Weapons: catastrophic
+  (Power fist destroyed; Stomp in close combat)"). The dice sidebar shows the
+  save each zone needed and the system damage roll, and the report gives its
+  effect.
+- **Destruction:** the report gives the roll and whether it exploded ("Destroyed:
+  4+2=6, catastrophic: it explodes", or "Destroyed: 3. Die 6: it explodes"),
+  then a line for each squad the blast reached ("Blast on Player 1's Line Squad:
+  3 hit, 1 saved, 2 removed"), each walker's system damage or own destruction
+  under its line. The dice sidebar gives the roll in short ("Destroyed 3, die 6:
+  explodes; blast removes 2 models"). In close combat the lines follow the
+  engagement result.
+- **Long reports** are measured as wrapped, and every line stays on the 1280x720
+  screen. In order, the first that fits: smaller letters (13 down to 10); the
+  squad panel above compacted (the same lines in smaller letters); and the
+  report in the dice sidebar's place, the sidebar hidden until a report fits
+  beside it again or the next shot. Each report gets the least of these it
+  needs.
 
 ### Computer opponent
 
@@ -1701,4 +1790,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.29 | December 22, 2026 | Computer opponent (in review): each seat can be a person or the computer, in an Objective or an Aggressive style, with a speed setting. A Leave match button returns to scenario selection during a match. The playtest bot now shares the opponent's code. Planning a charge can be done in steps, with the same result. No rules, force or scenario change. |
 | 0.30 | December 22, 2026 | Models may move through models of their player's other squads in every kind of move, but may never end a move overlapping one. A model that cannot get clear stops at the friendly model or slides round it. Before, friendly squads blocked like enemies. Enemies, squad-mates, terrain, cohesion and movement costs are unchanged. |
 | 0.31 | December 24, 2026 | Status brought up to date: every milestone through PR #54 is merged, and `main` reports 510 tests, 0 failed. Records changes that had no row: rotation of a squad's formation at deployment (PR #48), kept when it moves (PR #49), and a squad freed from combat during the Movement phase receiving its own activation in that phase (PR #53). Mirroring is recorded as decided against, facing as reserved for vehicles and large units, and leaving combat and cohesion after forced moves as open questions. No rules or data change in this version. |
-| 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A setting adds one to each side; it is off by default, and matches without it are unchanged. Long reports use smaller letters when they would not fit on the screen. |
+| 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A destroyed walker may explode, wounding every model within 3 of it (its blast radius is vehicle data), and a walker without its power fist strikes with a Stomp. Vehicles deploy facing the opponent's zone. The assault and objective rules now say how a walker counts (its wounds left), minor damage recovers at the end of the round after it was received, and wounds from shooting a vehicle may go to any model of the target squad. A note records transports for later. A setting adds one walker to each side; it is off by default, and matches without it are unchanged, except that a battlefield emptied of both sides now plays on to the round limit instead of stopping. Long reports stay wholly on the screen: smaller letters, then a compact squad panel, then the dice sidebar's space. |

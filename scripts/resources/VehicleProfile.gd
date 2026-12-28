@@ -22,3 +22,10 @@ class_name VehicleProfile
 ## True if it counts as as many models as it has wounds left, for objectives
 ## and combat scoring; otherwise it counts as one model.
 @export var counts_as_wounds := false
+## How far its explosion reaches when it is destroyed, from its centre, in
+## board units: every other model whose base is wholly or partly within it
+## takes one wound (ExplosionRules).
+@export var blast_radius := 3.0
+## The melee weapon it strikes with when it has no melee weapon left (its own
+## destroyed by system damage); null if it then cannot strike.
+@export var fallback_melee_weapon: WeaponProfile

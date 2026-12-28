@@ -30,6 +30,9 @@ class_name EngagementController
 ##     (CombatScoring) and every surviving squad of the losing side takes an
 ##     assault-loss test through the MoraleController, in squad_id order: a
 ##     failure makes it Broken; it falls back in the Consolidation phase.
+##   - Then a vehicle the strikes destroyed rolls to explode, and its blast is
+##     applied (ExplosionRules, through the CasualtyAllocator); it does not
+##     change the engagement's result.
 ##   - Only then is the engagement marked resolved and the next one begun.
 
 signal engagement_started(engagement: EngagementTracker.Engagement, squads: Array)
@@ -227,6 +230,7 @@ func _on_queue_resolved(results: Array[CombatResult]) -> void:
     if morale:
         for squad in outcome.testing:
             outcome.loss_tests.append(morale.resolve_assault_loss(squad))
+    _allocator.resolve_destructions(results)
     _tracker.mark_resolved(fought)
     outcomes.append(outcome)
     engagement_resolved.emit(outcome)

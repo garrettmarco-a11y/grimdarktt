@@ -29,7 +29,8 @@ var stages: Array = []
 
 var _rows: Array[DiceRow] = []
 var _headers: Array[Label] = []
-## The target vehicle's system damage, shown once the dice have settled.
+## The target vehicle's system damage or destruction roll, shown once the
+## dice have settled.
 var _system_label: Label
 var _clock := 0.0
 var _tumble := 0.0
@@ -201,11 +202,23 @@ func advance(delta: float) -> void:
             row.show = DiceRow.Show.ROLLING
         else:
             row.show = DiceRow.Show.SETTLED
-    _system_label.visible = is_settled() and result.system_damage != null
+    _system_label.visible = is_settled() and (result.system_damage != null or result.destruction != null)
     if _system_label.visible:
-        _system_label.text = VehicleText.system_roll(result.system_damage)
+        _system_label.text = vehicle_text(result)
     if is_settled():
         set_process(false)
+
+
+## The target vehicle's system damage roll, or the roll for its destruction
+## and how many models the blast removed, in short.
+static func vehicle_text(shown: CombatResult) -> String:
+    if shown.system_damage:
+        return VehicleText.system_roll(shown.system_damage)
+    var text := VehicleText.destruction_roll(shown.destruction)
+    if shown.destruction.exploded:
+        var removed := shown.destruction.models_removed()
+        text += "; blast removes %d model%s" % [removed, "" if removed == 1 else "s"]
+    return text
 
 
 ## Ends the animation at once on the actual results.
