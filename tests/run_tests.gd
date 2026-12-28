@@ -4446,6 +4446,32 @@ func _no_overlaps(squads: Array) -> bool:
     return ModelPlacement.find_overlaps(typed).is_empty()
 
 
+## Orders `state` to `destination`; a move refused only for ending near an
+## enemy is applied as planned all the same (_contact_move). For tests of how
+## SquadMover resolves moves among enemy models. Returns order_move's result.
+func _move_or_contact(f: Dictionary, state: SquadState, destination: Vector2) -> MovementRules.Result:
+    var result: MovementRules.Result = f.movement.order_move(state, destination)
+    if result == MovementRules.Result.TOO_CLOSE_TO_ENEMY:
+        _contact_move(f, state, destination)
+    return result
+
+
+## For tests of how models stop against enemy models (SquadMover). No ordinary
+## move may end within MovementRules.ENEMY_GAP of an enemy, so such contact
+## only comes from charges and consolidation. Checks that order_move refuses
+## the move to `destination` for that reason alone (TOO_CLOSE_TO_ENEMY is only
+## given once every other check has passed), then applies the very plan
+## order_move would otherwise have applied, as it would have. Returns the plan.
+func _contact_move(f: Dictionary, state: SquadState, destination: Vector2) -> SquadMover.Plan:
+    _check_eq(f.movement.order_move(state, destination), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "the order to %s is refused only for ending near an enemy" % destination)
+    var plan := SquadMover.plan_move(state, destination, f.battle.get_squads(), f.movement.terrain, f.movement.board_size)
+    var leader := state.get_leader()
+    state.apply_model_moves(plan.moves,
+        state.movement_allowance - leader.movement_used - plan.cost_of(leader) <= MovementRules.EPSILON)
+    return plan
+
+
 func test_friendly_models_cannot_overlap() -> void:
     var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0), Vector2(10.0, 12.0)])
     var friend := _formation(&"p1_b", P1, [Vector2(14.0, 12.0)])
@@ -4472,7 +4498,7 @@ func test_opposing_models_cannot_overlap() -> void:
     _check_eq(f.movement.order_move(mover, Vector2(14.3, 12.4)), MovementRules.Result.BLOCKED_BY_MODEL,
         "a leader cannot be ordered onto an enemy model")
     _check_eq(mover.board_position, Vector2(10.0, 10.0), "a refused order moves nothing")
-    _check_eq(f.movement.order_move(mover, Vector2(14.0, 10.0)), MovementRules.Result.OK, "leader path clear")
+    _contact_move(f, mover, Vector2(14.0, 10.0))  # the leader's path is clear
     _check(mover.get_model(1).position.distance_to(Vector2(13.0, 12.0)) < 0.001, "the follower stops in contact with the enemy")
     _check(_no_overlaps([mover, enemy]), "no bases overlap")
     _free_fixture(f)
@@ -4484,7 +4510,7 @@ func test_models_moving_toward_one_another_stop_in_contact() -> void:
     var f := _terrain_move_fixture([a, b])
     _check_eq(f.movement.order_move(a, Vector2(15.01, 10.0)), MovementRules.Result.BLOCKED_BY_MODEL, "0.01 into the enemy: refused")
     _check_eq(f.movement.order_move(a, Vector2(13.0, 10.0)), MovementRules.Result.OK, "first leg toward the enemy")
-    _check_eq(f.movement.order_move(b, Vector2(14.0, 10.0)), MovementRules.Result.OK, "the enemy closes to exact contact")
+    _contact_move(f, b, Vector2(14.0, 10.0))  # the enemy closes to exact contact
     _check(is_equal_approx(a.board_position.distance_to(b.board_position), 1.0), "centres exactly one base apart")
     _check(_no_overlaps([a, b]), "contact is not overlap")
     _check_eq(f.movement.order_move(a, Vector2(13.5, 10.0)), MovementRules.Result.BLOCKED_BY_MODEL,
@@ -4501,13 +4527,14 @@ func test_edge_to_edge_contact_at_any_angle() -> void:
         var a := _formation(&"p1_a", P1, [Vector2(20.0, 16.0) - direction * 3.0])
         var b := _formation(&"p2_b", P2, [Vector2(20.0, 16.0)])
         var f := _terrain_move_fixture([a, b])
-        if f.movement.order_move(a, Vector2(20.0, 16.0) - direction * 1.0) != MovementRules.Result.OK:
+        # Exact contact is not an overlap: only the enemy-gap rule refuses it.
+        if f.movement.order_move(a, Vector2(20.0, 16.0) - direction * 1.0) != MovementRules.Result.TOO_CLOSE_TO_ENEMY:
             refused += 1
-        if f.movement.order_move(a, Vector2(20.0, 16.0) - direction * 0.99) == MovementRules.Result.OK:
+        if f.movement.order_move(a, Vector2(20.0, 16.0) - direction * 0.99) != MovementRules.Result.BLOCKED_BY_MODEL:
             accepted_overlap += 1
         _free_fixture(f)
-    _check_eq(refused, 0, "moving into exact base contact is legal from every direction")
-    _check_eq(accepted_overlap, 0, "moving 0.01 past contact is refused from every direction")
+    _check_eq(refused, 0, "exact base contact is never taken for an overlap, from every direction")
+    _check_eq(accepted_overlap, 0, "moving 0.01 past contact is refused as an overlap from every direction")
 
 
 func test_models_cannot_pass_through_models() -> void:
@@ -4519,10 +4546,10 @@ func test_models_cannot_pass_through_models() -> void:
     var f := _terrain_move_fixture([mover, enemy])
     _check_eq(f.movement.order_move(mover, Vector2(16.0, 10.0)), MovementRules.Result.BLOCKED_BY_MODEL,
         "the leader cannot pass through an enemy to a clear point beyond it")
-    _check_eq(f.movement.order_move(mover, Vector2(13.5, 7.5)), MovementRules.Result.OK, "the leader goes around the end")
+    var plan := _contact_move(f, mover, Vector2(13.5, 7.5))  # the leader goes around the end
     var follower := mover.get_model(1)
     _check(follower.position.x < 14.0 - 0.5, "the follower, whose slot lies inside the enemy line, stays on the near side: %s" % follower.position)
-    _check(not f.movement.last_plan.reached[1], "and is reported short")
+    _check(not plan.reached[1], "and is reported short")
     _check(_no_overlaps([mover, enemy]), "no bases overlap")
     _free_fixture(f)
 
@@ -4534,8 +4561,9 @@ func test_movement_around_an_occupied_position() -> void:
     _check_eq(f.movement.order_move(mover, Vector2(16.0, 10.0)), MovementRules.Result.BLOCKED_BY_MODEL, "straight through is refused")
     _check_eq(f.movement.order_move(mover, Vector2(13.0, 11.0)), MovementRules.Result.BLOCKED_BY_MODEL,
         "a leg ending in contact but clipping the base on the way is refused")
-    _check_eq(f.movement.order_move(mover, Vector2(13.0, 11.2)), MovementRules.Result.OK, "first leg: alongside")
-    _check_eq(f.movement.order_move(mover, Vector2(16.0, 10.0)), MovementRules.Result.OK, "second leg: past it")
+    _contact_move(f, mover, Vector2(13.0, 11.2))  # first leg: alongside
+    _check_eq(f.movement.order_move(mover, Vector2(16.0, 10.0)), MovementRules.Result.OK,
+        "second leg: past it (starting near the enemy does not stop a move that ends clear)")
     _check(absf(mover.movement_used - sqrt(10.44) * 2.0) < 0.001, "the detour costs both legs: %.3f" % mover.movement_used)
     _check(_no_overlaps([mover, enemy]), "no bases overlap")
     var squad := _formation(&"p1_s", P1, [Vector2(10.0, 20.0), Vector2(10.0, 22.0)])
@@ -4612,11 +4640,137 @@ func test_follower_cannot_reach_its_slot() -> void:
     var boxed := _formation(&"p1_b", P1, [Vector2(30.0, 10.0), Vector2(30.0, 20.0)])
     var walls := [_formation(&"p2_w", P2, [Vector2(29.0, 20.0), Vector2(31.0, 20.0), Vector2(30.0, 19.0), Vector2(30.0, 21.0)])]
     var g := _terrain_move_fixture([boxed, walls[0]])
-    _check_eq(g.movement.order_move(boxed, Vector2(34.0, 10.0)), MovementRules.Result.OK, "the leader moves")
+    _contact_move(g, boxed, Vector2(34.0, 10.0))  # the leader moves
     _check_eq(boxed.get_model(1).position, Vector2(30.0, 20.0), "a follower boxed in on all sides does not move")
     _check(_no_overlaps([boxed, walls[0]]), "no overlaps")
     _free_fixture(f)
     _free_fixture(g)
+
+
+# --- Movement: ending clear of the enemy ---
+
+## A one-model squad at (10, 10) and an enemy at (20, 10), both with bases of
+## radius 0.5: a leader sent to (20 - 1 - gap, 10) ends `gap` from the enemy.
+func _gap_order(gap: float) -> MovementRules.Result:
+    var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var enemy := _formation(&"p2_e", P2, [Vector2(20.0, 10.0)])
+    var f := _terrain_move_fixture([mover, enemy], null, 12.0)
+    var result: MovementRules.Result = f.movement.order_move(mover, Vector2(19.0 - gap, 10.0))
+    if result != MovementRules.Result.OK:
+        _check_eq(mover.board_position, Vector2(10.0, 10.0), "a refused move (gap %s) moves nothing" % gap)
+    _free_fixture(f)
+    return result
+
+
+func test_move_must_end_more_than_1_from_the_enemy() -> void:
+    _check_eq(MovementRules.ENEMY_GAP, 1.0, "the gap is 1, edge to edge")
+    _check_eq(_gap_order(0.5), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "ending 0.5 away is refused")
+    _check_eq(_gap_order(0.99), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "ending 0.99 away is refused")
+    _check_eq(_gap_order(1.0), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "ending exactly 1 away is refused: it must be more")
+    _check_eq(_gap_order(1.0005), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "ending 1.0005 away is still within the rounding tolerance (EPSILON 0.001)")
+    _check_eq(_gap_order(1.01), MovementRules.Result.OK, "ending 1.01 away is allowed")
+    _check_eq(_gap_order(3.0), MovementRules.Result.OK, "ending further away is allowed")
+    _check(MovementRules.near_enemy(_formation(&"p1_x", P1, [Vector2.ZERO]), Vector2(10.0, 10.0), 0.5,
+        [_formation(&"p2_y", P2, [Vector2(10.0, 12.0)])]), "near_enemy: 1 edge to edge is near")
+    # The edge-to-edge distance counts, whatever the base sizes.
+    var big := _formation(&"p2_big", P2, [Vector2(20.0, 10.0)])
+    big.data.models[0].base_radius = 1.5
+    var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var f := _terrain_move_fixture([mover, big], null, 12.0)
+    _check_eq(f.movement.order_move(mover, Vector2(17.5, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "a centre 2.5 from a large base (1.5 radius) is 0.5 from its edge: refused")
+    _check_eq(f.movement.order_move(mover, Vector2(16.5, 10.0)), MovementRules.Result.OK, "1.5 from its edge is allowed")
+    _free_fixture(f)
+    # Friendly models of other squads are not affected.
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var friend := _formation(&"p1_f", P1, [Vector2(20.0, 10.0)])
+    var g := _terrain_move_fixture([a, friend], null, 12.0)
+    _check_eq(g.movement.order_move(a, Vector2(18.5, 10.0)), MovementRules.Result.OK, "a friendly model may be approached")
+    _free_fixture(g)
+
+
+func test_a_move_may_pass_near_the_enemy_if_it_ends_clear() -> void:
+    var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var enemy := _formation(&"p2_e", P2, [Vector2(13.0, 11.2)])
+    var f := _terrain_move_fixture([mover, enemy])
+    var closest := [INF]
+    var preview: MovementController.MovePreview = f.movement.preview_move(mover, Vector2(16.0, 10.0))
+    for point in preview.paths[0]:
+        closest[0] = minf(closest[0], point.distance_to(enemy.board_position) - 1.0)
+    _check(closest[0] < 1.0, "the path passes within 1 of the enemy: %.3f" % closest[0])
+    _check_eq(f.movement.order_move(mover, Vector2(16.0, 10.0)), MovementRules.Result.OK, "but ends more than 1 away: allowed")
+    _check_eq(mover.board_position, Vector2(16.0, 10.0), "and it goes there")
+    _free_fixture(f)
+
+
+func test_every_model_must_end_clear_not_only_the_leader() -> void:
+    var squad := _formation(&"p1_s", P1, [Vector2(10.0, 10.0), Vector2(10.0, 12.0)])
+    var enemy := _formation(&"p2_e", P2, [Vector2(14.0, 13.5)])
+    var f := _terrain_move_fixture([squad, enemy])
+    var others: Array = f.battle.get_squads()
+    _check_eq(MovementRules.validate(squad, Vector2(14.0, 10.0), Phase.MOVEMENT, Vector2(48.0, 32.0), true, null, others),
+        MovementRules.Result.OK, "the leader's own destination is 2.5 clear")
+    var rejected := []
+    f.movement.move_rejected.connect(func(_s, _d, result): rejected.append(result))
+    _check_eq(f.movement.check_move(squad, Vector2(14.0, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "check_move plans the move: the follower would end 0.5 from the enemy")
+    var preview: MovementController.MovePreview = f.movement.preview_move(squad, Vector2(14.0, 10.0))
+    _check_eq(preview.result, MovementRules.Result.TOO_CLOSE_TO_ENEMY, "the preview says so")
+    _check_eq(preview.too_close.keys(), [1], "and names the follower")
+    _check(preview.too_close[1].distance_to(Vector2(14.0, 12.0)) < 0.001, "where it would end: %s" % preview.too_close[1])
+    _check(preview.plan == null and preview.paths.is_empty(), "with no plan to draw as a move")
+    _check(rejected.is_empty(), "checking and previewing report nothing")
+    _check_eq(f.movement.order_move(squad, Vector2(14.0, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "the order is refused")
+    _check_eq(rejected, [MovementRules.Result.TOO_CLOSE_TO_ENEMY], "and reported")
+    _check_eq(squad.get_living_models().map(func(m): return m.position), [Vector2(10.0, 10.0), Vector2(10.0, 12.0)],
+        "nothing moved")
+    _check(is_equal_approx(squad.get_remaining_movement(), 6.0), "nor spent movement")
+    _check_eq(f.movement.check_move(squad, Vector2(12.0, 10.0)), MovementRules.Result.OK, "a shorter move ends clear")
+    _check_eq(f.movement.order_move(squad, Vector2(12.0, 10.0)), MovementRules.Result.OK, "and is allowed")
+    _free_fixture(f)
+
+
+func test_a_squad_near_the_enemy_may_stay_or_move_clear() -> void:
+    var squad := _formation(&"p1_s", P1, [Vector2(10.0, 10.0)])
+    var enemy := _formation(&"p2_e", P2, [Vector2(11.5, 10.0)])
+    var f := _restricted_fixture([squad, enemy])
+    _check(not EngagementRules.squads_in_contact(squad, enemy), "0.5 apart: near the enemy, not in contact")
+    _check_eq(f.activation.activate(squad), ActivationController.Result.OK, "it may activate")
+    _check(f.movement.can_order_move(squad), "and may be ordered to move")
+    _check_eq(f.movement.order_move(squad, Vector2(10.0, 10.5)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "a move that still ends within 1 is refused")
+    _check_eq(f.movement.order_move(squad, Vector2(9.5, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "so is one that ends exactly 1 away")
+    _check_eq(squad.board_position, Vector2(10.0, 10.0), "it has not moved")
+    _check(f.activation.end_activation(), "staying where it is is always allowed")
+    _free_restricted_fixture(f)
+    var again := _formation(&"p1_s", P1, [Vector2(10.0, 10.0)])
+    var g := _terrain_move_fixture([again, _formation(&"p2_e", P2, [Vector2(11.5, 10.0)])])
+    _check_eq(g.movement.order_move(again, Vector2(9.4, 10.0)), MovementRules.Result.OK, "a move ending 1.1 away is allowed")
+    _free_fixture(g)
+
+
+func test_charges_and_consolidation_still_reach_contact() -> void:
+    var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var enemy := _formation(&"p2_x", P2, [Vector2(14.0, 10.0)])
+    var f := _terrain_move_fixture([mover, enemy])
+    _check_eq(f.movement.order_move(mover, Vector2(13.0, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "an ordinary move may not end in contact")
+    _free_fixture(f)
+    var charger := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var target := _formation(&"p2_x", P2, [Vector2(14.0, 10.0)])
+    var c := _charge_fixture([charger, target], [1])
+    _activate_squad(c, charger)
+    _check_eq(c.charge.declare_charge(charger, target), ChargeRules.Result.OK, "a charge may")
+    _check(c.charge.last_result.succeeded and EngagementRules.squads_in_contact(charger, target), "and reaches base contact")
+    _free_charge_fixture(c)
+    var a := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
+    var x := _formation(&"p2_x", P2, [Vector2(13.0, 10.0)])
+    var setup := _consolidation_setup([a, x], {&"p1_a": &"p2_x"})
+    setup[0].consolidate([setup[3]])
+    _check(EngagementRules.squads_in_contact(a, x), "so may consolidation")
+    _free_consolidation_setup(setup)
 
 
 # --- Task 2.2: cohesion (report only) ---
@@ -4745,9 +4899,9 @@ func test_contact_tolerance_is_only_float_rounding() -> void:
     _check_eq(f.movement.order_move(a, Vector2(13.0005, 20.0)), MovementRules.Result.BLOCKED_BY_MODEL,
         "an order 0.0005 into another base is refused (order validation and collision agree)")
     _check_eq(f.movement.order_move(a, Vector2(13.01, 20.0)), MovementRules.Result.BLOCKED_BY_MODEL, "an order 0.01 into it too")
-    _check_eq(f.movement.order_move(a, Vector2(12.9999, 20.0)), MovementRules.Result.OK, "an order leaving a 0.0001 gap is accepted")
+    _contact_move(f, a, Vector2(12.9999, 20.0))  # leaving a 0.0001 gap is no overlap
     _check(a.board_position.distance_to(b.board_position) >= 1.0, "and leaves a real gap")
-    _check_eq(f.movement.order_move(a, Vector2(13.0, 20.0)), MovementRules.Result.OK, "closing the gap to exact contact is accepted")
+    _contact_move(f, a, Vector2(13.0, 20.0))  # closing the gap to exact contact is no overlap either
     _check_eq(a.board_position.distance_to(b.board_position), 1.0, "the bases are in exact contact")
     _free_fixture(f)
 
@@ -4783,7 +4937,10 @@ func test_repeated_movement_toward_contact() -> void:
     var f := _terrain_move_fixture([squad, enemy], null, 12.0)
     var closest := INF
     for i in 12:
-        _check_eq(f.movement.order_move(squad, Vector2(10.5 + 0.5 * i, 10.0)), MovementRules.Result.OK, "short leg %d" % i)
+        if i < 5:
+            _check_eq(f.movement.order_move(squad, Vector2(10.5 + 0.5 * i, 10.0)), MovementRules.Result.OK, "short leg %d" % i)
+        else:  # from leg 5 the follower ends within 1 of the enemy
+            _contact_move(f, squad, Vector2(10.5 + 0.5 * i, 10.0))
         closest = minf(closest, squad.get_model(1).position.distance_to(enemy.board_position))
         _check(ModelPlacement.find_overlaps([squad, enemy]).is_empty(), "no overlap after leg %d" % i)
     _check(closest >= 1.0, "pushing a follower into an enemy over 12 legs never goes inside exact contact: %.7f" % closest)
@@ -4821,7 +4978,7 @@ func test_movement_independent_of_storage_order() -> void:
     _check_eq(squads[1].get_models().map(func(m): return m.model_id), [0, 1, 2, 3, 4], "models are reported in id order")
     for destination in [Vector2(14.0, 10.0), Vector2(14.0, 7.0), Vector2(12.0, 6.5)]:
         for i in 2:
-            battles[i].movement.order_move(squads[i], destination)
+            _move_or_contact(battles[i], squads[i], destination)
         _check_eq(_model_results(squads[0]), _model_results(squads[1]),
             "same positions and costs whatever order models and squads are stored in (to %s)" % destination)
     for f in battles:
@@ -4835,7 +4992,7 @@ func test_repeated_command_gives_identical_result() -> void:
         var squad := _formation(&"p1_s", P1, [Vector2(10.0, 10.0), Vector2(9.0, 11.0), Vector2(11.0, 11.0), Vector2(10.0, 12.0)])
         var post := _formation(&"p2_p", P2, [Vector2(13.0, 11.4)])
         var f := _terrain_move_fixture([squad, post])
-        f.movement.order_move(squad, Vector2(15.0, 9.0))
+        _move_or_contact(f, squad, Vector2(15.0, 9.0))
         results.append(_model_results(squad))
         _free_fixture(f)
     _check(results[0] == results[1] and results[1] == results[2], "the same command three times: identical positions and costs")
@@ -4875,12 +5032,12 @@ func test_no_model_moves_into_space_still_occupied() -> void:
     var pinned := _formation(&"p1_t", P1, [Vector2(13.0, 20.0), Vector2(10.0, 20.0)])
     var enemy := _formation(&"p2_e", P2, [Vector2(9.0, 20.0)])
     var f := _terrain_move_fixture([pinned, enemy])
-    _check_eq(f.movement.order_move(pinned, Vector2(10.0, 20.0)), MovementRules.Result.OK,
-        "the order is legal: own followers do not block an order")
+    # Own followers do not block an order: only the enemy-gap rule refuses it.
+    var plan := _contact_move(f, pinned, Vector2(10.0, 20.0))
     _check_eq(pinned.get_model(1).position, Vector2(10.0, 20.0), "the follower, blocked by the enemy, cannot move")
     _check(pinned.get_model(0).position.distance_to(Vector2(11.0, 20.0)) < 0.0001,
         "the leader stops in contact behind it: %s" % pinned.get_model(0).position)
-    _check(not f.movement.last_plan.leader_reached, "and is reported short")
+    _check(not plan.leader_reached, "and is reported short")
     _check(_no_overlaps([pinned, enemy]), "no overlaps")
     _free_fixture(f)
 
@@ -5149,7 +5306,7 @@ func test_base_contact_threshold() -> void:
     var post := _formation(&"p2_p", P2, [Vector2(14.3, 10.7)])
     var f := _terrain_move_fixture([runner, post])
     var contact := post.board_position + (runner.board_position - post.board_position).normalized() * 1.0
-    _check_eq(f.movement.order_move(runner, contact), MovementRules.Result.OK, "move into contact")
+    _contact_move(f, runner, contact)
     _check(EngagementRules.squads_in_contact(runner, post), "movement-made contact counts as base contact")
     _free_fixture(f)
 
@@ -6726,7 +6883,9 @@ func test_moving_into_contact_withdraws_the_waiting_enemy() -> void:
     var f := _restricted_fixture([a, b, x, y])
     _check_eq(f.activation.get_active_player(), P1, "Player 1 moves first")
     f.activation.activate(a)
-    _check_eq(f.movement.order_move(a, Vector2(13.0, 10.0)), MovementRules.Result.OK, "A moves into base contact with X")
+    # No ordinary move may end that close now; any move into contact (here the
+    # plan applied directly) has the same effect at the end of the activation.
+    _contact_move(f, a, Vector2(13.0, 10.0))  # A moves into base contact with X
     f.activation.end_activation()
     _check_eq(f.tm.get_remaining_activations(P2), 1, "X, now in contact, has lost its waiting activation")
     _check_eq(f.activation.can_activate(x), ActivationController.Result.ENGAGED, "and cannot move")
@@ -10299,6 +10458,93 @@ func test_drag_implicitly_activates_and_moves_with_real_input() -> void:
     await process_frame
 
 
+## Main with the Raider Squad moved so that its models stand at the Line
+## Squad's leader plus (6, 0), (4.6, -1.4) and (7.4, -1.4).
+func _main_with_raiders_ahead() -> Node:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var at := line.get_leader().position + Vector2(6.0, 0.0)
+    raider.place_models({0: at, 1: at + Vector2(-1.4, -1.4), 2: at + Vector2(1.4, -1.4)})
+    _check(ModelPlacement.layout_errors(main.battle.get_squads(), main.game_board.board_size, main.terrain).is_empty(),
+        "the raiders stand legally")
+    return main
+
+
+func test_drag_ending_near_the_enemy_is_refused_with_its_reason() -> void:
+    var main: Node = await _main_with_raiders_ahead()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var started := []
+    main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
+    main.selection.select(line)
+    var before := _move_state(main)
+    var leader := line.get_leader().position
+    # The leader ends 1.1 from the nearest raider, but the model behind it
+    # (slot (0, -1.75)) would end 0.6 from one.
+    main.move_drag.drag_started(line, leader)
+    main.move_drag.drag_moved(line, leader + Vector2(3.0, 0.0))
+    var preview: MovementController.MovePreview = main.move_drag.get_preview()
+    _check_eq(preview.result, MovementRules.Result.TOO_CLOSE_TO_ENEMY, "the preview is refused")
+    _check(not preview.too_close.is_empty(), "naming the model that would end too close")
+    _check(not main.movement_overlay.is_move_preview_valid(), "and shown as refused")
+    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "with the reason")
+    _check_eq(main.move_drag.drag_released(line, leader + Vector2(3.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
+    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "reported on release")
+    _check(started.is_empty() and _move_state(main) == before, "nothing activated or moved")
+    # The same through a right-click order.
+    main.activation.activate(line)
+    main._on_destination_clicked(leader + Vector2(3.0, 0.0))
+    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "a clicked order says the same")
+    _check_eq(line.get_leader().position, leader, "and moves nothing")
+    # A shorter drag ends clear and moves.
+    main.move_drag.drag_started(line, leader)
+    main.move_drag.drag_moved(line, leader + Vector2(1.5, 0.0))
+    _check(main.movement_overlay.is_move_preview_valid(), "a move ending clear is shown as valid")
+    _check_eq(main.move_drag.drag_released(line, leader + Vector2(1.5, 0.0)), MovementDragInteraction.Outcome.MOVED, "and moves")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_move_options_all_end_clear_of_the_enemy() -> void:
+    var main: Node = await _main_with_raiders_ahead()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.activation.activate(line)
+    var decisions = main.computer.decisions
+    decisions.sampler.seed = 3
+    var decision = decisions.next_decision()
+    var moves: Array = decision.options.filter(func(o): return o.type == "move")
+    _check(moves.size() > 5, "moves are offered: %d" % moves.size())
+    var refused := 0
+    for option in moves:
+        if main.movement.preview_move(line, option.to).result != MovementRules.Result.OK:
+            refused += 1
+    _check_eq(refused, 0, "every one would be accepted (planned in full)")
+    # Three quarters of the way to the raiders' leader (one of the points the
+    # computer tries) would end 0.5 from it.
+    var straight: Vector2 = line.board_position + (main.battle.get_squad(&"p2_raider_squad").board_position - line.board_position) \
+        .limit_length(line.get_remaining_movement() * 0.75)
+    _check_eq(main.movement.check_move(line, straight), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "that move is refused")
+    _check(moves.all(func(o): return o.to != straight), "and is not offered")
+    # The computer opponent checks moves in full one at a time, between frames.
+    decisions.sampler.seed = 3
+    var lazy = decisions.next_decision(false)
+    var confirmed := []
+    for option in lazy.options:
+        if decisions.confirm(lazy, option):
+            confirmed.append(option)
+    _check(lazy.options.any(func(o): return o.type == "move"), "unconfirmed moves are offered")
+    _check_eq(confirmed, decision.options, "those it confirms are exactly the moves checked in full")
+    var leader := line.get_leader().position
+    var follower_near := {"type": "move", "to": leader + Vector2(3.0, 0.0), "unconfirmed": true}
+    _check_eq(main.movement.check_move(line, leader + Vector2(3.0, 0.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "a move whose follower would end near the raiders")
+    _check(not decisions.confirm(lazy, follower_near), "is not confirmed")
+    var clear := {"type": "move", "to": leader + Vector2(1.5, 0.0), "unconfirmed": true}
+    _check(decisions.confirm(lazy, clear) and not clear.has("unconfirmed"), "a move ending clear is")
+    main.queue_free()
+    await process_frame
+
+
 func test_drag_exhausting_movement_ends_the_activation_once() -> void:
     var main: Node = await _load_main()
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
@@ -11452,7 +11698,7 @@ func test_board_edge_and_other_squads_constrain_without_breaking_cohesion() -> v
     var f := _terrain_move_fixture([squad, blocker])
     var result := _plan_watching_cohesion(squad, Vector2(13.0, 2.0), f)
     _check_eq(result[1], 0.0, "in cohesion at every step")
-    _check_eq(f.movement.order_move(squad, Vector2(13.0, 2.0)), MovementRules.Result.OK, "the order is accepted")
+    _contact_move(f, squad, Vector2(13.0, 2.0))  # the blocker stops models next to it
     _check(CohesionRules.is_coherent(squad), "ends in cohesion")
     _check(squad.get_living_models().all(func(m): return ModelPlacement.base_on_board(m.position, m.get_base_radius(), Vector2(48, 32))),
         "every base still on the board")
@@ -12187,7 +12433,9 @@ func test_random_moves_among_friends_stay_legal() -> void:
             "fall-back": SquadMover.plan_shift(squad, Vector2.RIGHT, 6.0, squads, null, BOARD),
             "consolidation": SquadMover.plan_consolidate(squad, squad.get_living_models(), squads[2], 2.0, squads, null, BOARD),
         }
-        if f.movement.preview_move(squad, to).result == MovementRules.Result.OK:
+        # A move refused only for ending near the enemy is still planned: how
+        # it would move is what is checked here.
+        if f.movement.preview_move(squad, to).result in [MovementRules.Result.OK, MovementRules.Result.TOO_CLOSE_TO_ENEMY]:
             plans["move"] = SquadMover.plan_move(squad, to, squads, null, BOARD)
         for kind in plans:
             var plan: SquadMover.Plan = plans[kind]
@@ -12251,6 +12499,23 @@ func test_playtest_bot_reports_an_overlap() -> void:
     _check_eq(record.status, "failed", "the match is stopped as failed")
     _check(record.problem.contains("overlaps"), "and says why: %s" % record.problem)
     _check(record.problem.begins_with("Round 1 Movement"), "and when: %s" % record.problem)
+
+
+func test_playtest_bot_checks_moves_end_clear_of_the_enemy() -> void:
+    var main: Node = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    var at := line.get_leader().position + Vector2(10.0, 0.0)
+    raider.place_models({0: at, 1: at + Vector2(-1.4, -1.4), 2: at + Vector2(1.4, -1.4)})
+    _check_eq(BotChecks.movement_gap(main, line).size(), 0, "far from the enemy: nothing to report")
+    line.place_models({2: at + Vector2(0.0, 1.5)})  # 0.5 from the raiders' leader, edge to edge
+    var problems := BotChecks.movement_gap(main, line)
+    _check_eq(problems.size(), 1, "a model 0.5 from an enemy is reported: %s" % [problems])
+    _check(problems[0].contains("ended a move 0.500"), "with the gap: %s" % [problems])
+    line.place_models({2: at + Vector2(0.0, 2.5)})
+    _check_eq(BotChecks.movement_gap(main, line).size(), 0, "1.5 away passes")
+    main.queue_free()
+    await process_frame
 
 
 func test_playtest_bot_reports_a_logged_error() -> void:

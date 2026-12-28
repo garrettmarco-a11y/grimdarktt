@@ -6,7 +6,8 @@ extends RefCounted
 ## Options are Dictionaries with a "type" and the values that type needs:
 ##   DEPLOY          place: squad, to (Vector2), steps (formation rotation)
 ##   ACTIVATE        activate: squad
-##   MOVE            move: to (Vector2) | regroup | end
+##   MOVE            move: to (Vector2), unconfirmed (only from
+##                   MatchDecisions.next_decision(false): see confirm) | regroup | end
 ##   SHOOT           shoot: target, weapon, in_range | end
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target

@@ -7,7 +7,9 @@ class_name ComputerController
 ## has no other access to the game: no bonuses, and no sight of future dice.
 ##
 ##   - Thinking is spread over frames, at most THINKING_BUDGET_MSEC in each
-##     (one step of the work can overrun it).
+##     (one step of the work can overrun it). Checking a move option in full,
+##     which may mean planning it (MatchDecisions.confirm), is such a step: an
+##     option that fails is dropped before it is judged.
 ##   - An order is given once the current speed's delay has passed since the
 ##     last one, models have finished gliding and dice have finished rolling.
 ##   - While a person must choose (their turn, or their squad's casualties in
@@ -109,7 +111,7 @@ func _is_decided() -> bool:
 ## One small step of thinking. Returns false if there is nothing to choose.
 func _think() -> bool:
     if _decision == null:
-        var found := decisions.next_decision()
+        var found := decisions.next_decision(false)
         if found == null or found.options.is_empty():
             return false
         _decision = found
@@ -117,6 +119,14 @@ func _think() -> bool:
         return true
     var player: BotPlayer = _players[_decision.player]
     var option := _decision.options[_next_option]
+    if not decisions.confirm(_decision, option):
+        # Not a legal order after all (a move would end near an enemy). The
+        # options judged so far, and the best of them, keep their places.
+        _decision.options.remove_at(_next_option)
+        if _decision.options.is_empty():
+            _drop_decision()
+            return false
+        return true
     if not player.prepare(_decision, option):
         return true
     var score := player.score_option(_decision, option)

@@ -613,6 +613,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
             return "Path blocked by an enemy model"
         MovementRules.Result.ENDS_ON_FRIEND:
             return "Cannot end on a friendly model"
+        MovementRules.Result.TOO_CLOSE_TO_ENEMY:
+            return "Must end more than %s from the enemy" % String.num(MovementRules.ENEMY_GAP).trim_suffix(".0")
     return ""
 
 
