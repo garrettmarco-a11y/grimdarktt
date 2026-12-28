@@ -67,7 +67,9 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
             "charges": 0, "charges_successful": 0}}
     if armored_walkers:
         _record["armored_walkers"] = true
-        _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {}})
+        _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
+            "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
+            "blast_wounds": 0})
     _players = {TurnManager.PLAYER_ONE: _new_player(p1, match_seed, "p1"),
         TurnManager.PLAYER_TWO: _new_player(p2, match_seed, "p2")}
     _game = load(MATCH_SCENE).instantiate()
@@ -184,11 +186,30 @@ func _follow_events() -> void:
             var what := "%s %s" % [VehicleSystems.SEVERITY_NAMES[result.system_damage.severity],
                 VehicleSystems.SYSTEM_NAMES[result.system_damage.system].to_lower()]
             stats.system_damage[what] = stats.system_damage.get(what, 0) + 1
+    if _record.has("armored_walkers"):
+        _game.casualties.vehicle_destroyed.connect(_count_destruction)
     _game.casualties.resolved.connect(count_damage)
     _game.casualties.queue_resolved.connect(func(results: Array[CombatResult]) -> void: results.map(count_damage))
     _game.battle.squad_removed.connect(func(state: SquadState) -> void:
         _record.lost_in_round[String(state.squad_id)] = _game.turn_manager.turn_number)
     _game.objective_scoring.round_scored.connect(_on_round_scored)
+
+
+## Counts a destroyed walker, whether it exploded, and what its blast (and any
+## blast it set off) did.
+func _count_destruction(destruction: ExplosionRules.Destruction) -> void:
+    var stats: Dictionary = _record.stats
+    stats.walkers_destroyed += 1
+    if destruction.is_catastrophic():
+        stats.catastrophic_destructions += 1
+    if not destruction.exploded:
+        return
+    stats.explosions += 1
+    for hit in destruction.hits:
+        stats.blast_wounds += hit.wounds_lost
+        stats.blast_removed += hit.removed
+        if hit.destruction:
+            _count_destruction(hit.destruction)
 
 
 func _on_round_scored(score: VictoryRules.RoundScore) -> void:

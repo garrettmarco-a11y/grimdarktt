@@ -100,7 +100,8 @@ func next_decision() -> BotDecision:
 
 
 ## Legal placements for each squad the player has left. Half the tries use
-## quarter turns, which fit the zones best.
+## quarter turns, which fit the zones best, or for a vehicle its default
+## facing (towards the opponent's zone).
 func _deploy_options() -> Array[Dictionary]:
     var options: Array[Dictionary] = []
     var player := _game.deployment.current_player
@@ -113,6 +114,8 @@ func _deploy_options() -> Array[Dictionary]:
             var steps := sampler.randi_range(0, DeploymentRules.STEPS_PER_TURN - 1)
             if i % 2 == 0:
                 steps -= steps % (90 / DeploymentRules.ROTATION_STEP_DEGREES)
+                if state.is_vehicle():
+                    steps = _game.deployment.default_vehicle_steps(player)
             if DeploymentRules.check_placement(state, at, zone, _game.game_board.board_size, _game.terrain,
                     _game.battle.get_squads(), steps) == DeploymentRules.Result.OK:
                 options.append({"type": "place", "squad": state, "to": at, "steps": steps})

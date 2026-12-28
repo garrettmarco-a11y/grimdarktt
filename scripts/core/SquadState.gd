@@ -122,7 +122,10 @@ func _init(squad_data: SquadData, start_position := Vector2.ZERO) -> void:
         var leader_slot := _data.models[0].formation_offset if not _data.models.is_empty() else Vector2.ZERO
         for i in _data.models.size():
             var definition := _data.models[i]
-            _models.append(ModelState.new(i, definition, wounds, start_position + definition.formation_offset - leader_slot))
+            var model := ModelState.new(i, definition, wounds, start_position + definition.formation_offset - leader_slot)
+            if _data.vehicle:
+                model.fallback_melee_weapon = _data.vehicle.fallback_melee_weapon
+            _models.append(model)
 
 
 ## Starts a new turn's movement for every model from where it stands, each

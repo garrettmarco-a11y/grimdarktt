@@ -258,8 +258,10 @@ func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
         # activates in them.
         activation_changed.emit()
         return
-    if _battle.get_squads().is_empty():
-        # Nothing can ever activate; starting phases would cycle forever.
+    if _battle.get_squads().is_empty() and _turn_manager.round_limit <= 0:
+        # Nothing can ever activate and no round limit ends the game: starting
+        # phases would cycle forever. With a limit, the empty phases run on
+        # (each ends at once) to the end of the last round.
         activation_changed.emit()
         return
     var counts := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}

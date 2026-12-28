@@ -32,6 +32,16 @@ var systems_label: Label
 ## Weapons whose unsaved hits can take more than one wound; hidden without any.
 var weapons_label: Label
 
+## Letter size of the compact panel (see set_compact), and of its systems and
+## weapons lines.
+const COMPACT_FONT_SIZE := 12
+const SYSTEMS_FONT_SIZE := 12
+const COMPACT_SYSTEMS_FONT_SIZE := 11
+var _compact_theme := Theme.new()
+## The panel's height at full size when it was last compacted (0 once another
+## squad is shown, until it is next compacted).
+var full_height := 0.0
+
 var _shown: SquadState
 
 
@@ -39,17 +49,35 @@ func _ready() -> void:
     systems_label = Label.new()
     systems_label.name = "SystemsLabel"
     systems_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    systems_label.add_theme_font_size_override("font_size", 12)
+    systems_label.add_theme_font_size_override("font_size", SYSTEMS_FONT_SIZE)
     cohesion_label.add_sibling(systems_label)
     weapons_label = Label.new()
     weapons_label.name = "WeaponsLabel"
     weapons_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    weapons_label.add_theme_font_size_override("font_size", 12)
+    weapons_label.add_theme_font_size_override("font_size", SYSTEMS_FONT_SIZE)
     cohesion_label.add_sibling(weapons_label)
+    _compact_theme.default_font_size = COMPACT_FONT_SIZE
     show_squad(null)
 
 
+## Compact: the same lines in smaller letters, so that a long report below the
+## panel fits on the screen. The HUD decides (HUD._choose_column_layout).
+func set_compact(compact: bool) -> void:
+    if is_compact() == compact:
+        return
+    if compact:
+        full_height = get_combined_minimum_size().y
+    theme = _compact_theme if compact else null
+    for label in [systems_label, weapons_label]:
+        label.add_theme_font_size_override("font_size", COMPACT_SYSTEMS_FONT_SIZE if compact else SYSTEMS_FONT_SIZE)
+
+
+func is_compact() -> bool:
+    return theme == _compact_theme
+
+
 func show_squad(state: SquadState) -> void:
+    full_height = 0.0  # unknown for this squad until the panel is full size again
     if _shown:
         _shown.movement_changed.disconnect(_update_movement)
         _shown.position_changed.disconnect(_update_movement)
