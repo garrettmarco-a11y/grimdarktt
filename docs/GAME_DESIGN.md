@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.34 |
+| **Version** | 0.35 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 28, 2026 |
+| **Last updated** | December 29, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -188,8 +188,10 @@ force-profile reconciliation, not a balance pass.
     ranged weapon.
   - **AP convention:** the force sheet's AP -1 is stored as `armor_piercing = 1`,
     which worsens the save by one.
-  - The weapon types (Assault, Pistol, Heavy, Melee) are recorded only as attack
-    counts. No type has a special rule yet.
+  - **Weapon types:** a Heavy weapon stops an infantry squad charging in the round
+    it is fired ([section 9](#9-charge-and-engagement)); it is marked in the weapon's
+    data (`WeaponProfile.is_heavy`). Assault, Pistol and Melee are recorded only as
+    attack counts. The Heavy combat blade is a melee weapon, not a Heavy one.
 - **Data:** the squads are `data/forces/*.tres`, their weapons are
   `data/forces/weapons/`, and the Support Squad's bases are radius 0.75 (1.5
   across).
@@ -198,7 +200,7 @@ force-profile reconciliation, not a balance pass.
 
 ### Vehicles: the armored walker
 
-**Status: In review.** All vehicle rules are in this section. Where it says
+**Status: Implemented.** All vehicle rules are in this section. Where it says
 nothing, a vehicle follows the same rules as a squad. A match has vehicles only
 if the scenario-selection screen's setting is on: each side then brings one
 armored walker as its fourth unit, on either battlefield. The setting is off by
@@ -726,7 +728,7 @@ Each unsaved wound is one unsaved hit on a model. It takes as many wounds from
 that model as the weapon's Damage, which is 1 for most weapons. Models are
 removed when they reach zero wounds.
 
-**Damage (in review).** A weapon has a fixed Damage, or, for a few special
+**Damage.** A weapon has a fixed Damage, or, for a few special
 weapons, rolls it:
 
 - A rolled Damage is 1 to 3: a D6 for each unsaved hit, where 1 or 2 gives 1, 3
@@ -1025,6 +1027,10 @@ Charges occur in the Charge phase and use alternating squad activations.
 Shaken and Broken squads cannot declare charges, nor can a squad that is
 engaged, or that regrouped or attempted a rally this turn.
 
+**Heavy weapons (in review).** If any model of an infantry squad fires a Heavy
+weapon, the whole squad cannot charge for the rest of that round. Vehicles are
+exempt. A squad held this way fights as usual if it is charged.
+
 A squad declares one target squad. Its charge distance is its Movement
 characteristic plus 1D6, using a fresh charge movement allowance.
 
@@ -1060,6 +1066,11 @@ morale test described in [section 7](#7-morale).
 - **Who may charge:** a squad must be Steady, not restricted this turn (by Regroup
   or a rally test), not committed to an engagement this round, and not in base
   contact with an enemy.
+- **Heavy weapons:** a model fired if it rolled attack dice. An order in which no
+  model could fire its Heavy weapon (out of range, no line of sight) does not stop
+  the squad charging. The restriction ends when the next round starts. The Weapon
+  button warns of it, and in the Charge phase the panel, the prompt and a refused
+  click give it as the reason.
 - **Valid declarations:** a declaration is valid only if some living charging model
   is within M + 6 of some living target model, edge to edge in a straight line.
 - **Charge distance:** the roll is made once per squad. The distance is each model's
@@ -1446,7 +1457,7 @@ rules outcomes.
   model on the battlefield in cyan until the pointer leaves the button or the
   options change, without affecting the choice) and the
   Assault target-declaration panel.
-- **Damage on screen (in review):** the squad info panel names each weapon above
+- **Damage on screen:** the squad info panel names each weapon above
   Damage 1, and the Weapon button gives its Damage. The allocation panel says how
   many wounds the next hit takes, and reports give the hits and the wounds they
   took separately. For a weapon that rolls its Damage, the dice sidebar adds a
@@ -1540,7 +1551,7 @@ rules outcomes.
 
 ### Vehicles on screen
 
-**Status: In review.** The rules are in
+**Status: Implemented.** The rules are in
 [section 3](#vehicles-the-armored-walker).
 
 - **Setting:** "Each side also brings an armored walker", on the
@@ -1597,10 +1608,13 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
 - **Who is acting:** in a match with a computer, the activation, deployment and
   allocation panels name each seat as person or computer, and the prompt under
   the battlefield names the computer's style and the squad it is playing.
-- **Vehicles (in review):** both styles deploy, move, turn, repair, shoot and
+- **Vehicles:** both styles deploy, move, turn, repair, shoot and
   charge with an armored walker, and fight against one.
-- **Damage (in review):** both styles count a weapon's Damage when they choose
+- **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
+- **Heavy weapons (in review):** both styles follow the rule but do not plan for
+  it. They fire the weapon expected to hurt most, so their Support Squads usually
+  give up the charge.
 - **Leave match:** in every match, a button in the top left corner returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
@@ -1668,7 +1682,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #54, except the last, which is in review:
+through PR #59, except the last, which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1714,13 +1728,15 @@ through PR #54, except the last, which is in review:
 | Computer opponent | Either seat or both, two styles, speed setting, Leave match (PR #52) |
 | Freed squads | A squad freed from combat during Movement gets its own activation (PR #53) |
 | Friendly pass-through | Models may move through their player's other squads (PR #54) |
-| Armored walker (in review) | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit |
-| Weapon Damage (in review) | A Damage value for each weapon, fixed or rolled; the power fist has 2 |
+| Armored walker | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit (PR #56) |
+| Weapon Damage | A Damage value for each weapon, fixed or rolled; the power fist has 2 (PR #58) |
+| Keeping clear of the enemy | Ordinary moves end more than 1.0 from every enemy model (PR #59) |
+| Heavy weapons (in review) | An infantry squad that fires one cannot charge that round |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** the current `main` baseline, through PR #54 (merge commit
-`05bf033`), is **510 tests, 0 failed** on a fresh full run.
+**Test suite:** the current `main` baseline, through PR #58 (merge commit
+`dc7589c`), is **562 tests, 0 failed** on a fresh full run.
 
 ## 16. Remaining Design and Development Work
 
@@ -1751,11 +1767,10 @@ about implemented features:
 
 - **Round terminology in the UI:** the phase banner shows "Turn N - Phase" for what
   this document calls a round.
-- **Weapon type keywords:** Assault, Pistol, Heavy and Melee have no rules effect
-  yet; they are recorded only as attack counts. As a result the Support Squad's
-  weapon choice is not a real one: the Heavy weapon has the longer range and the
-  better Strength, AP and number of attacks than the Support rifle, with no
-  drawback.
+- **Weapon type keywords:** Assault, Pistol and Melee have no rules effect yet;
+  they are recorded only as attack counts. The Support Squad's Heavy weapon still
+  beats its Support rifle on every number; its one drawback is that firing it
+  gives up the charge.
 - **Rematch timing:** the Rematch button appears only after a game ends. Leave
   match returns to scenario selection at any time during a match.
 
@@ -1797,7 +1812,7 @@ chose it on December 24, 2026, starting with the armored walker.
 
 **Candidates after that.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
-- weapon type rules, so that Assault, Pistol, Heavy and Melee differ in play;
+- weapon type rules for Assault, Pistol and Melee;
 - army and squad construction;
 - presentation and assets;
 - Web export and release.
@@ -1841,3 +1856,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.32 | December 24, 2026 | The armored walker (in review), the first vehicle: turning costs movement, a weaker rear, system damage and repair, no morale, and walking out of close combat. A destroyed walker may explode, wounding every model within 3 of it (its blast radius is vehicle data), and a walker without its power fist strikes with a Stomp. Vehicles deploy facing the opponent's zone. The assault and objective rules now say how a walker counts (its wounds left), minor damage recovers at the end of the round after it was received, and wounds from shooting a vehicle may go to any model of the target squad. A note records transports for later. A setting adds one walker to each side; it is off by default, and matches without it are unchanged, except that a battlefield emptied of both sides now plays on to the round limit instead of stopping. Long reports stay wholly on the screen: smaller letters, then a compact squad panel, then the dice sidebar's space. |
 | 0.33 | December 24, 2026 | Weapon Damage (in review): each unsaved hit takes the weapon's Damage from one model, and the excess is lost. A few weapons may roll it, 1 to 3; none does yet. The armored walker's power fist has Damage 2; every other weapon has 1. System damage, a destroyed walker's explosion roll and the assault score count the wounds a vehicle actually lost. Matches without walkers are unchanged. |
 | 0.34 | December 28, 2026 | Keeping clear of the enemy (in review): a move in the Movement phase may not end with any model within 1.0 of an enemy model, edge to edge. Models may pass closer on the way. A squad already that close may stay, but any move must end clear. Only charges and consolidation bring models into close combat; fall-back and deployment are unchanged. The computer opponent offers only such moves, and the playtest bot checks them. |
+| 0.35 | December 29, 2026 | Heavy weapons (in review): if any model of an infantry squad fires a Heavy weapon, the squad cannot charge for the rest of that round. Vehicles are exempt, and a squad that is charged fights as usual. Only the Support Squad's Heavy weapon is one. No weapon or unit numbers change. |

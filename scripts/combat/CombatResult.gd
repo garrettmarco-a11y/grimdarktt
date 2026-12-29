@@ -106,6 +106,11 @@ func get_eligible_count() -> int:
     return model_results.filter(func(r): return r.is_eligible()).size()
 
 
+## True if at least one model attacked with a Heavy weapon.
+func used_heavy_weapon() -> bool:
+    return model_results.any(func(r): return r.is_eligible() and r.weapon.is_heavy)
+
+
 func get_ineligible_count() -> int:
     return model_results.size() - get_eligible_count()
 

@@ -207,6 +207,8 @@ func refresh() -> void:
             var described := weapon.weapon_name
             if weapon.has_extra_damage():
                 described += " (%s)" % weapon.damage_text()
+            if weapon.is_heavy and not firing.is_vehicle():
+                described += "\n(no charge this round)"
             weapon_button.text = "Weapon: %s" % described
             if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
                 weapon_button.text = "Choose weapon: %s" % described
@@ -254,6 +256,8 @@ func refresh() -> void:
             hint_label.text = "Already activated this phase"
         ActivationController.Result.NOT_ELIGIBLE:
             hint_label.text = "Not eligible this phase"
+            if _activation.get_phase() == TurnManager.Phase.CHARGE and ChargeRules.is_held_by_heavy_fire(selected):
+                hint_label.text = HUD.heavy_fire_text(selected)
         ActivationController.Result.ENGAGED:
             hint_label.text = "Engaged this round: fights in Assault"
         _:

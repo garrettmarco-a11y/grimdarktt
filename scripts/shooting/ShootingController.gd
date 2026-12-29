@@ -60,6 +60,7 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
     allocator.allocation_required.connect(_on_allocation_required)
     allocator.resolved.connect(_on_resolved)
     turn_manager.phase_changed.connect(func(_phase, _turn): _weapon_choices.clear())
+    turn_manager.turn_started.connect(_on_turn_started)
     activation.activation_changed.connect(_auto_pass_if_due)
 
 
@@ -146,6 +147,8 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
         return result
     var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing))
     DamageRules.resolve_wounds_and_saves(outcome, dice)
+    if outcome.used_heavy_weapon():
+        firing.fired_heavy_this_turn = true
     shot_rolled.emit(outcome)
     allocator.begin(outcome)
     return result
@@ -250,6 +253,11 @@ func _auto_pass_if_due() -> void:
         _activation.end_activation()
         squad_auto_passed.emit(passing)
     _passing = false
+
+
+func _on_turn_started(_turn: int) -> void:
+    for state in _battle.get_squads():
+        state.fired_heavy_this_turn = false
 
 
 func _on_allocation_required(result: CombatResult, wounds_left: int) -> void:

@@ -86,6 +86,10 @@ var morale_restricted_this_turn := false:
         morale_changed.emit(self)
 ## True once a Broken squad has made its rally test this turn.
 var rally_attempted_this_turn := false
+## True for the rest of the turn once a model of the squad has fired a Heavy
+## weapon; set and reset by ShootingController. Vehicles ignore it
+## (ChargeRules.is_held_by_heavy_fire).
+var fired_heavy_this_turn := false
 ## Which way the squad faces, in degrees clockwise on screen from +x (the
 ## direction its formation's front rank faces unrotated). Set from the
 ## formation rotation at deployment. Voluntary movement turns the formation

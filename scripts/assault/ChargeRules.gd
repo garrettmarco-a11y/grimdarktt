@@ -23,12 +23,15 @@ class_name ChargeRules
 ##     damage halves its charge distance. It pays for turning towards the
 ##     target model out of that distance, so a target it could not reach after
 ##     the turn, even with a 6, is out of range.
+##   - A squad in which any model fired a Heavy weapon this round may not
+##     charge. A vehicle may.
 ##   - The charge succeeds if at least one charging model ends in base contact
 ##     with a model of the target squad. Charging models may never come into
 ##     base contact with any other enemy squad.
 
 enum Result { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, MORALE_RESTRICTED, ALREADY_ENGAGED,
-    TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT }
+    TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT,
+    FIRED_HEAVY }
 
 ## Highest possible charge roll.
 const MAX_ROLL := 6
@@ -53,11 +56,17 @@ static func vehicle_restriction(squad: SquadState) -> Result:
     return Result.LEFT_COMBAT if squad.left_combat_this_turn else Result.OK
 
 
+## True if `squad` may not charge this round because it fired a Heavy weapon.
+## Vehicles are exempt.
+static func is_held_by_heavy_fire(squad: SquadState) -> bool:
+    return squad.fired_heavy_this_turn and not squad.is_vehicle()
+
+
 ## Whether `squad` may declare any charge this phase: morale allows it, it is
 ## not already engaged this round or in contact now, and an enemy squad exists.
 static func can_declare_any(squad: SquadState, squads: Array, tracker: EngagementTracker) -> bool:
     if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad) \
-            or vehicle_restriction(squad) != Result.OK:
+            or is_held_by_heavy_fire(squad) or vehicle_restriction(squad) != Result.OK:
         return false
     if tracker and tracker.is_committed(squad.squad_id):
         return false
@@ -84,6 +93,8 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
         return Result.OWN_SQUAD
     if not MoraleRules.may_charge(charger):
         return Result.MORALE_RESTRICTED
+    if is_held_by_heavy_fire(charger):
+        return Result.FIRED_HEAVY
     if vehicle_restriction(charger) != Result.OK:
         return vehicle_restriction(charger)
     if (tracker and tracker.is_committed(charger.squad_id)) or in_enemy_contact(charger, squads):
