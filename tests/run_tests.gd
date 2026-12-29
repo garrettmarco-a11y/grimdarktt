@@ -4290,7 +4290,7 @@ func test_weapon_profile_resource() -> void:
     _check_eq(weapon.armor_piercing, 1, "armor_piercing")
     _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
-        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL})
+        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL, "is_heavy": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -14175,3 +14175,228 @@ func test_vehicle_beside_an_enemy_turns_but_must_leave_clear() -> void:
     f.activation.activate(walker)
     _check(f.movement.repair(walker, System.LEGS), "or repair in contact")
     _free_battle_fixture(f)
+
+
+# --- Heavy weapons and charging ---
+
+## A battle in the Shooting phase, with charges and round-long engagements.
+## Free with _free_heavy_fixture.
+func _heavy_fixture(squads: Array, shot_rolls: Array[int] = []) -> Dictionary:
+    var f := _walker_fixture(squads)
+    var charge := ChargeController.new()
+    charge.bind(f.tm, f.activation, f.battle, f.tracker, Vector2(48.0, 32.0))
+    charge.dice = ScriptedDice.new([])
+    f["charge"] = charge
+    f.shooting.dice = ScriptedDice.new(shot_rolls)
+    _complete_phase(f.activation, f.battle, f.tm)
+    return f
+
+
+func _free_heavy_fixture(f: Dictionary) -> void:
+    f.charge.free()
+    _free_battle_fixture(f)
+
+
+func _support_squad(player: int, position: Vector2) -> SquadState:
+    var scenario: ScenarioData = load(FIXED_SCENARIO)
+    return SquadState.new(scenario.forces[2 if player == P1 else 5].create_squad_data(), position)
+
+
+func _misses(count: int) -> Array[int]:
+    var rolls: Array[int] = []
+    rolls.resize(count)
+    rolls.fill(1)
+    return rolls
+
+
+## `firing` shoots `target` with `weapon` (null: its main weapon), then every
+## other squad holds, which starts the Charge phase.
+func _shoot_then_charge_phase(f: Dictionary, firing: SquadState, target: SquadState, weapon: WeaponProfile = null) -> void:
+    _check(_activate_squad(f, firing), "%s activates to shoot" % firing.squad_id)
+    if weapon:
+        _check(f.shooting.select_weapon(firing, weapon), "%s chosen" % weapon.weapon_name)
+    _check_eq(f.shooting.order_shot(firing, target), ShootingRules.OrderResult.OK, "the shot is accepted")
+    if f.tm.current_phase == Phase.SHOOTING:
+        _complete_phase(f.activation, f.battle, f.tm)
+
+
+func _may_charge(f: Dictionary, squad: SquadState) -> bool:
+    return f.activation.is_squad_eligible(squad, Phase.CHARGE)
+
+
+func test_only_the_support_heavy_weapon_is_heavy() -> void:
+    for file in DirAccess.get_files_at("res://data/forces/weapons"):
+        if file.ends_with(".tres"):
+            var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
+            _check_eq(weapon.is_heavy, file == "heavy_weapon.tres", weapon.weapon_name)
+
+
+func test_firing_a_heavy_weapon_stops_the_squad_charging_that_round() -> void:
+    var support := _support_squad(P1, Vector2(10.0, 16.0))
+    var friend := _formation(&"p1_f", P1, [Vector2(10.0, 25.0)])
+    var foe := _formation(&"p2_x", P2, [Vector2(18.0, 16.0)])
+    var f := _heavy_fixture([support, friend, foe], _misses(9))
+    _shoot_then_charge_phase(f, support, foe)
+    _check_eq(f.tm.current_phase, Phase.CHARGE, "Charge phase")
+    _check(not _may_charge(f, support), "it cannot be selected to charge")
+    _check(f.activation.can_activate(support) != ActivationController.Result.OK, "nor activated")
+    _check_eq(ChargeRules.validate(support, foe, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+        ChargeRules.Result.FIRED_HEAVY, "a charge order is refused for that reason")
+    _check(ChargeRules.valid_targets(support, f.battle.get_squads(), f.tracker).is_empty(), "no target is offered")
+    _check(_may_charge(f, friend), "a friendly squad is not affected")
+    _check_eq(ChargeRules.validate(foe, support, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+        ChargeRules.Result.OK, "and it can be charged")
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq([f.tm.turn_number, f.tm.current_phase], [2, Phase.MOVEMENT], "next round")
+    _check(_may_charge(f, support), "the restriction is over")
+    _complete_phase(f.activation, f.battle, f.tm)
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq(f.tm.current_phase, Phase.CHARGE, "its Charge phase")
+    _check(_activate_squad(f, support), "having held its fire, it may charge")
+    _free_heavy_fixture(f)
+
+
+func test_squad_that_fired_no_heavy_weapon_may_charge() -> void:
+    var support := _support_squad(P1, Vector2(10.0, 16.0))
+    var foe := _formation(&"p2_x", P2, [Vector2(18.0, 16.0)])
+    var rifle: WeaponProfile = support.get_living_models()[0].get_ranged_weapons()[1]
+    var f := _heavy_fixture([support, foe], _misses(6))
+    _shoot_then_charge_phase(f, support, foe, rifle)
+    _check(f.tm.current_phase == Phase.CHARGE and _may_charge(f, support), "after its Support rifle")
+    _free_heavy_fixture(f)
+
+    support = _support_squad(P1, Vector2(10.0, 16.0))
+    foe = _formation(&"p2_x", P2, [Vector2(18.0, 16.0)])
+    f = _heavy_fixture([support, foe])
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check(f.tm.current_phase == Phase.CHARGE and _may_charge(f, support), "after holding its fire")
+    _free_heavy_fixture(f)
+
+    support = _support_squad(P1, Vector2(3.0, 16.0))
+    foe = _formation(&"p2_x", P2, [Vector2(45.0, 16.0)])
+    f = _heavy_fixture([support, foe])
+    _shoot_then_charge_phase(f, support, foe)
+    _check(f.tm.current_phase == Phase.CHARGE and _may_charge(f, support), "after a Heavy shot out of range: no model fired")
+    _free_heavy_fixture(f)
+
+
+func test_one_heavy_weapon_stops_the_whole_squad_charging() -> void:
+    var foe_at := Vector2(18.0, 16.0)
+    for heavy_range in [24.0, 5.0]:
+        var heavy := _make_weapon(heavy_range, 1)
+        heavy.is_heavy = true
+        var mixed := _make_shooter(&"p1_m", P1, Vector2(10.0, 16.0), [["Rifle", _make_weapon(24.0, 1), Vector2.ZERO],
+            ["Heavy", heavy, Vector2(0.0, 1.0)], ["Unarmed", null, Vector2(0.0, 2.0)]])
+        var foe := _formation(&"p2_x", P2, [foe_at])
+        var fires: bool = heavy_range == 24.0
+        var f := _heavy_fixture([mixed, foe], _misses(2 if fires else 1))
+        _shoot_then_charge_phase(f, mixed, foe)
+        _check_eq(_may_charge(f, mixed), not fires,
+            "one model fires a Heavy weapon" if fires else "the model with the Heavy weapon was out of range")
+        _free_heavy_fixture(f)
+
+
+func test_vehicle_may_charge_after_firing_a_heavy_weapon() -> void:
+    var data: SquadData = WALKER.duplicate()
+    data.squad_id = &"p1_w"
+    data.player = P1
+    var model: SquadModel = WALKER.models[0].duplicate()
+    model.weapon = model.weapon.duplicate()
+    model.weapon.is_heavy = true
+    data.models = [model] as Array[SquadModel]
+    var walker := SquadState.new(data, Vector2(10.0, 16.0))
+    var foe := _formation(&"p2_x", P2, [Vector2(18.0, 16.0)])
+    var f := _heavy_fixture([walker, foe], _misses(4))
+    _shoot_then_charge_phase(f, walker, foe)
+    _check(walker.fired_heavy_this_turn, "it fired a Heavy weapon")
+    _check(_may_charge(f, walker), "and may still charge")
+    _check_eq(ChargeRules.validate(walker, foe, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+        ChargeRules.Result.OK, "its order is accepted")
+    _free_heavy_fixture(f)
+
+
+func test_charge_phase_passes_when_every_squad_fired_heavy_weapons() -> void:
+    var a := _support_squad(P1, Vector2(10.0, 16.0))
+    var x := _support_squad(P2, Vector2(20.0, 16.0))
+    var f := _heavy_fixture([a, x], _misses(18))
+    _activate_squad(f, a)
+    f.shooting.order_shot(a, x)
+    _activate_squad(f, x)
+    f.shooting.order_shot(x, a)
+    _check_eq([f.tm.turn_number, f.tm.current_phase], [2, Phase.MOVEMENT], "nobody can charge, so play goes on")
+    _free_heavy_fixture(f)
+
+
+## On screen: the warning, the refusals, and fighting back when charged.
+func test_heavy_weapon_charge_restriction_in_main_scene() -> void:
+    var main: Node = await _fixed_main()
+    _deploy_all(main)
+    var support: SquadState = main.battle.get_squad(&"p1_support_squad")
+    var foe: SquadState = main.battle.get_squad(&"p2_assault_squad")
+    var parked := 0
+    for squad in main.battle.get_squads():
+        if squad != support and squad != foe:
+            _shift_squad(squad, Vector2(4.0 if squad.get_player() == P1 else 44.0, 5.0 + 20.0 * (parked % 2)))
+            parked += 1
+    _shift_squad(support, Vector2(20.0, 18.0))
+    _shift_squad(foe, Vector2(28.0, 18.0))
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    var f := {"activation": main.activation, "battle": main.battle}
+    main.shooting.dice = ScriptedDice.new(_misses(9))
+    _check(_activate_squad(f, support), "the Support Squad activates")
+    main.selection.select(support)
+    var button: Button = main.hud.activation_panel.weapon_button
+    _check_eq(button.text, "Weapon: Heavy weapon\n(no charge this round)", "the Weapon button warns")
+    button.pressed.emit()
+    _check_eq(button.text, "Weapon: Support rifle", "but not for the rifle")
+    button.pressed.emit()
+    _check_eq(main.shooting.order_shot(support, foe), ShootingRules.OrderResult.OK, "it fires")
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "Charge phase")
+    while main.activation.get_active_player() != P1:
+        var other: SquadState = main.battle.get_squads().filter(func(s): return s != foe \
+            and main.activation.can_activate(s) == ActivationController.Result.OK)[0]
+        main.activation.activate(other)
+        main.activation.end_activation()
+    main.selection.select(support)
+    var reason := "Support Squad fired a Heavy weapon this round: it cannot charge"
+    _check_eq(main.hud.activation_panel.hint_label.text, reason, "the panel says why")
+    _check(main.hud.activation_panel.action_button.disabled, "it cannot be activated")
+    _check(_prompt(main).begins_with(reason), "so does the prompt: %s" % _prompt(main))
+    _check_eq(main.charge_input.target_clicked(foe), ChargeInteraction.Outcome.REFUSED, "a charge click is refused")
+    _check_eq(main.hud.order_feedback.text, reason, "with the reason")
+    main.charge.report_rejection(support, foe, ChargeRules.Result.FIRED_HEAVY)
+    _check_eq(main.hud.order_feedback.text, reason, "as is an order")
+    # Charged, it fights back.
+    main.charge.dice = ScriptedDice.new([6])
+    main.engagement.dice = DiceRoller.new(4)
+    main.morale.dice = DiceRoller.new(4)
+    var strikers := []
+    main.engagement.strikes_rolled.connect(func(_e, results): strikers.append_array(
+        results.map(func(r): return r.attacker_squad.squad_id)))
+    _check(_activate_squad(f, foe), "the Assault Squad activates")
+    _check_eq(main.charge.declare_charge(foe, support), ChargeRules.Result.OK, "and charges it")
+    _check(main.charge.last_result.succeeded, "in contact")
+    if main.turn_manager.current_phase == Phase.CHARGE:
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(strikers.has(support.squad_id), "the Support Squad strikes back: %s" % [strikers])
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_follows_the_heavy_weapon_rule() -> void:
+    for style in ["objective", "aggressive"]:
+        var scenario: ScenarioData = load(FIXED_SCENARIO).duplicate()
+        scenario.round_limit = 3
+        var seen := {"fired": false, "broken": false}
+        var bot := BotMatch.new()
+        bot.after_order = func(game: Main) -> void:
+            for squad in game.battle.get_squads():
+                seen.fired = seen.fired or squad.fired_heavy_this_turn
+            var active := game.activation.active_squad
+            if game.turn_manager.current_phase == Phase.CHARGE and active and active.fired_heavy_this_turn:
+                seen.broken = true
+        var record: Dictionary = await bot.play(self, scenario, "test", style, style, 5)
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % style)
+        _check(seen.fired, "%s: Heavy weapons were fired" % style)
+        _check(not seen.broken, "%s: no squad that fired one was selected to charge" % style)

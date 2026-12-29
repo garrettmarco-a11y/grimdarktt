@@ -454,8 +454,14 @@ static func activation_refusal_text(squad: SquadState, result: ActivationControl
         ActivationController.Result.ACTIVATION_IN_PROGRESS:
             return "Another squad is activated: end its activation first"
         ActivationController.Result.NOT_ELIGIBLE:
+            if verb == "charge" and ChargeRules.is_held_by_heavy_fire(squad):
+                return heavy_fire_text(squad)
             return "%s can no longer act this phase" % squad.data.display_name
     return "%s cannot %s now" % [squad.data.display_name, verb]
+
+
+static func heavy_fire_text(squad: SquadState) -> String:
+    return "%s fired a Heavy weapon this round: it cannot charge" % squad.data.display_name
 
 
 ## Feedback for a click on an enemy squad in the Charge phase.
@@ -604,6 +610,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             order_feedback.text = "%s stood still to repair this round: it cannot charge" % charger.data.display_name
         ChargeRules.Result.LEFT_COMBAT:
             order_feedback.text = "%s walked out of combat this round: it cannot charge" % charger.data.display_name
+        ChargeRules.Result.FIRED_HEAVY:
+            order_feedback.text = heavy_fire_text(charger)
 
 
 func bind_engagements(controller: EngagementController) -> void:
