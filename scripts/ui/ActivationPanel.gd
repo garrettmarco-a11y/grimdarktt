@@ -203,9 +203,13 @@ func refresh() -> void:
         var firing := _weapon_squad()
         weapon_button.visible = firing != null
         if firing:
-            weapon_button.text = "Weapon: %s" % _shooting.get_selected_weapon(firing).weapon_name
+            var weapon := _shooting.get_selected_weapon(firing)
+            var described := weapon.weapon_name
+            if weapon.has_extra_damage():
+                described += " (%s)" % weapon.damage_text()
+            weapon_button.text = "Weapon: %s" % described
             if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
-                weapon_button.text = "Choose weapon: %s" % _shooting.get_selected_weapon(firing).weapon_name
+                weapon_button.text = "Choose weapon: %s" % described
     if active:
         action_button.text = "End activation"
         action_button.disabled = _activation.locked

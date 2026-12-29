@@ -52,6 +52,11 @@ func refresh() -> void:
     var left := _allocator.get_wounds_left()
     title_label.text = "%s: allocate %d wound%s to %s" % [_seats.label(result.get_allocating_player()), left,
         "" if left == 1 else "s", target.data.display_name]
+    if result.has_extra_damage():
+        var damage := _allocator.get_next_damage()
+        title_label.text = "%s: allocate %d hit%s to %s\nThe next hit takes %d wound%s" % [
+            _seats.label(result.get_allocating_player()), left, "" if left == 1 else "s", target.data.display_name,
+            damage, "" if damage == 1 else "s"]
     if result.strike_count > 0:
         # Queued simultaneous strikes: say which strike these wounds come from.
         title_label.text += "\nfrom %s" % result.describe_strike()

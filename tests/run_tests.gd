@@ -4288,8 +4288,9 @@ func test_weapon_profile_resource() -> void:
     _check_eq(weapon.attacks, 2, "attacks")
     _check_eq(weapon.strength, 5, "strength")
     _check_eq(weapon.armor_piercing, 1, "armor_piercing")
+    _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
-        "strength": TYPE_INT, "armor_piercing": TYPE_INT})
+        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -5217,6 +5218,8 @@ func test_melee_casualties_do_not_set_morale_flag() -> void:
         result.target_squad = target
         var model_result := CombatResult.ModelResult.new()
         model_result.wounds = 1
+        model_result.weapon = _make_melee(1)
+        model_result.damages = [1]
         result.model_results.append(model_result)
         allocator.begin(result)
         allocator.allocate_wound(0)
@@ -5858,6 +5861,9 @@ func _strike(attacker: SquadState, target: SquadState, unsaved: int) -> CombatRe
     model.eligibility = CombatResult.Eligibility.ELIGIBLE
     model.hits = unsaved
     model.wounds = unsaved
+    model.weapon = _make_melee(unsaved)
+    model.damages.resize(unsaved)
+    model.damages.fill(1)
     result.model_results.append(model)
     return result
 
@@ -13548,8 +13554,11 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     # Close combat: the walker's power fist, and the Line Squad's strikes on it.
     var fist := AssaultRules.resolve_strike(w1, foes, [w1.get_leader()], ScriptedDice.new([6, 6, 6, 1]))
     DamageRules.resolve_wounds_and_saves(fist, ScriptedDice.new([6, 6, 2]))
+    for i in fist.get_unsaved_wounds():
+        fist.allocations.append(CombatResult.Allocation.new())
     feedback.text = HUD.format_combat_result(fist)
     _check(feedback.text.contains("Power fist") or feedback.text.contains("Armored walker"), "a fist report")
+    _check(feedback.text.contains("Damage 2: 3 hits took 3 wounds"), "with its Damage: %s" % feedback.text)
     await _check_report_fits(main, "power fist strike")
     var strikes := AssaultRules.resolve_strike(foes, w1, foes.get_living_models(), DiceRoller.new(4))
     DamageRules.resolve_wounds_and_saves(strikes, DiceRoller.new(5))
@@ -13561,6 +13570,8 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     feedback.text = HUD.format_engagement_outcome(outcome)
     _check(feedback.text.contains("strike on Player 1's Armored Walker. System damage: 4+2=6, catastrophic"),
         "the engagement result: %s" % feedback.text)
+    _check(feedback.text.contains("Armored Walker's strike on Player 2's Line Squad. Damage 2: 3 hits took 3 wounds"),
+        "with the power fist's Damage: %s" % feedback.text)
     await _check_report_fits(main, "engagement result with system damage")
     # A walker shot to destruction explodes over three squads, one a walker.
     var shot := _exploding_shot()
@@ -13570,18 +13581,216 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     _check(feedback.text.contains("it explodes") and feedback.text.contains("Blast on"), "an explosion: %s" % feedback.text)
     main.selection.select(w1)
     await _check_report_fits(main, "explosion, a damaged walker selected")
+    # A weapon that rolls its Damage: a fourth row of dice in the sidebar.
+    var rolled := _exploding_shot(true)
+    hud.dice_sidebar.show_result(rolled)
+    hud.dice_sidebar.settle()
+    _check_eq(hud.dice_sidebar.stages.size(), 4, "a Damage row")
+    feedback.text = HUD.format_combat_result(rolled)
+    _check(feedback.text.contains("Damage 3, 1: 1 hit took 1 wound") and feedback.text.contains("Blast on"),
+        "a rolled Damage explosion: %s" % feedback.text)
+    await _check_report_fits(main, "rolled Damage explosion, a damaged walker selected")
+    # ... shooting a walker from behind, with system damage.
+    var gun := _make_weapon(24.0, 2)
+    gun.weapon_name = "Melta lance"
+    gun.strength = 5
+    gun.armor_piercing = 1
+    gun.rolls_damage = true
+    w2.board_position = Vector2(28, 18)
+    w2.facing_degrees = 0.0
+    var lancers := _make_shooter(&"p1_lancers", P1, Vector2(21, 18), [["A", gun, Vector2.ZERO], ["B", gun, Vector2(0, 1)]])
+    # Hits 6 6 6 6; A wounds 6 6, saves 1 6; B wounds 6 6, saves 1 1; Damage dice 3 1 2
+    # (2, 1, 1).
+    var dice := ScriptedDice.new([6, 6, 6, 6, 6, 6, 1, 6, 6, 6, 1, 1, 3, 1, 2])
+    var rear := ShootingRules.resolve(lancers, w2, LineOfSight.new(), dice)
+    DamageRules.resolve_wounds_and_saves(rear, dice)
+    _check(dice.rolls.is_empty(), "every die of the rear shot rolled")
+    for wounds in [2, 1, 1]:
+        var allocation := CombatResult.Allocation.new()
+        allocation.wounds_lost = wounds
+        rear.allocations.append(allocation)
+    rear.system_damage = SystemDamageRules.resolve(w2, 4, ScriptedDice.new([4, 3, 4]))
+    rear.models_remaining = 1
+    hud.dice_sidebar.show_result(rear)
+    hud.dice_sidebar.settle()
+    _check_eq(hud.dice_sidebar.stages.size(), 4, "a Damage row for the rear shot")
+    feedback.text = HUD.format_combat_result(rear)
+    _check(feedback.text.contains("Damage 2, 1, 1: 3 hits took 4 wounds") and feedback.text.contains("System damage: 4+3=7"),
+        "rolled Damage from behind, with system damage: %s" % feedback.text)
+    await _check_report_fits(main, "rolled Damage rear shot, a damaged walker selected")
+    main.selection.select(w2)  # cancels the charge preview: the report is shown again
+    feedback.text = HUD.format_combat_result(rear)
+    await _check_report_fits(main, "rolled Damage rear shot, the target selected")
+    main.queue_free()
+    await process_frame
+
+
+# --- Weapon Damage ---
+
+## A melee weapon for tests with `damage`, or one that rolls it if that is 0.
+func _damage_blade(damage: int) -> WeaponProfile:
+    var weapon := _make_melee(1)
+    weapon.weapon_name = "Test maul"
+    weapon.damage = maxi(damage, 1)
+    weapon.rolls_damage = damage == 0
+    return weapon
+
+
+## A rolled strike whose `unsaved` hits come from `weapon`; `dice` are its
+## Damage dice, if it rolls them.
+func _damage_strike(attacker: SquadState, target: SquadState, weapon: WeaponProfile, unsaved: int,
+        dice: Array[int] = []) -> CombatResult:
+    var result := _strike(attacker, target, unsaved)
+    var model := result.model_results[0]
+    model.weapon = weapon
+    model.hits = 0  # already rolled to wound: only the Damage is resolved here
+    model.damages.clear()
+    DamageRules.resolve_wounds_and_saves(result, ScriptedDice.new(dice))
+    model.hits = unsaved
+    return result
+
+
+func test_damage_values_of_weapons() -> void:
+    _check_eq(range(1, 7).map(DamageRules.damage_from_die), [1, 1, 2, 2, 3, 3], "a rolled Damage is half the die, rounded up")
+    _check_eq([_damage_blade(1).has_extra_damage(), _damage_blade(2).has_extra_damage(), _damage_blade(0).has_extra_damage()],
+        [false, true, true], "which weapons are described with a Damage")
+    _check_eq([_damage_blade(2).damage_text(), _damage_blade(0).damage_text()], ["Damage 2", "Damage 1 to 3"], "and how")
+    for file in DirAccess.get_files_at("res://data/forces/weapons"):
+        var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
+        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name == "Power fist" else 1, false], weapon.weapon_name)
+    var stomp: WeaponProfile = load("res://data/forces/weapons/stomp.tres")
+    _check_eq([stomp.damage, stomp.rolls_damage, stomp.has_extra_damage()], [1, false, false], "the walker's Stomp has Damage 1")
+
+
+func test_damage_is_rolled_after_every_save() -> void:
+    var gun := _make_weapon(24.0, 2)
+    gun.rolls_damage = true
+    var target := _make_shooter(&"p2_t", P2, Vector2(20, 10), [["A", null, Vector2.ZERO]], 4, 6)
+    target.data.profile.armor_save = 4
+    var shooter := _make_shooter(&"p1_a", P1, Vector2(10, 10), [["G", gun, Vector2.ZERO], ["H", gun, Vector2(0, 1)]])
+    # Hits 6 6, 6 6. G wounds 6 6, saves 1 5; H wounds 6 6, saves 2 3. Then three Damage dice.
+    var dice := ScriptedDice.new([6, 6, 6, 6, 6, 6, 1, 5, 6, 6, 2, 3, 6, 1, 4])
+    var result := ShootingRules.resolve(shooter, target, LineOfSight.new(), dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    _check_eq(result.model_results.map(func(m): return m.damage_rolls), [[6], [1, 4]], "a die for each unsaved hit")
+    _check_eq(result.get_damages(), [3, 1, 2] as Array[int], "1, 2 and 3, in the order rolled")
+    _check(dice.rolls.is_empty(), "and no other dice")
+    var sidebar := DiceSidebar.new()
+    root.add_child(sidebar)
+    sidebar.show_result(result)
+    sidebar.settle()
+    _check(sidebar.is_settled(), "all four stages settle")
+    _check_eq([sidebar.get_row(3).visible, sidebar.get_row(3).drawn_faces()], [true, [6, 1, 4] as Array[int]], "shown in a fourth row")
+    _check(sidebar.get_header(3).text.begins_with("Damage  3, 1, 2"), sidebar.get_header(3).text)
+    gun.rolls_damage = false
+    gun.damage = 2
+    dice = ScriptedDice.new([6, 1, 1, 1, 6, 1])
+    result = ShootingRules.resolve(shooter, target, LineOfSight.new(), dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    _check_eq(result.get_damages(), [2] as Array[int], "a fixed Damage uses no die")
+    sidebar.show_result(result)
+    sidebar.settle()
+    _check(sidebar.is_settled() and not sidebar.get_row(3).visible and not sidebar.get_header(3).visible, "and gets no row")
+    sidebar.queue_free()
+
+
+func test_damage_beyond_a_models_wounds_is_lost() -> void:
+    var a := _squad(&"p1_a", P1, Vector2(10, 10), 1)
+    var single := _squad(&"p2_s", P2, Vector2(20, 10), 3)
+    var teams := _make_shooter(&"p2_t", P2, Vector2(30, 10),
+        [["A", null, Vector2.ZERO], ["B", null, Vector2(1, 0)], ["C", null, Vector2(2, 0)]], 4, 2)
+    var tough := _make_shooter(&"p2_u", P2, Vector2(30, 20), [["A", null, Vector2.ZERO], ["B", null, Vector2(1, 0)]], 4, 3)
+    var f := _queue_fixture([a, single, teams, tough])
+    var strikes: Array[CombatResult] = [_damage_strike(a, single, _damage_blade(2), 1),
+        _damage_strike(a, teams, _damage_blade(2), 2), _damage_strike(a, tough, _damage_blade(0), 2, [1, 6])]
+    _check(f.allocator.enqueue(strikes), "queued")
+    _check_eq(f.allocator.get_next_damage(), 2, "the defender is told what the next hit takes")
+    f.allocator.allocate_wound(1)
+    _check_eq(_team_wounds(single), [1, 0, 1], "a Damage 2 hit removes one one-wound model")
+    _check_eq(strikes[0].get_wounds_lost(), 1, "and takes one wound")
+    f.allocator.allocate_wound(2)
+    _check_eq(_team_wounds(teams), [2, 2, 0], "the first removes a two-wound model")
+    _check(f.allocator.is_pending(), "and the second is the defender's choice again")
+    f.allocator.allocate_wound(0)
+    _check_eq(_team_wounds(teams), [0, 2, 0], "two hits, two models")
+    _check_eq(f.allocator.get_next_damage(), 1, "rolled hits come in the order rolled")
+    f.allocator.allocate_wound(1)
+    _check_eq(_team_wounds(tough), [3, 0], "the wounded model takes the 3 as well; one wound of it is lost")
+    _check_eq(strikes[2].get_wounds_lost(), 3, "three wounds, not four")
+    _check_eq(HUD.damage_line(strikes[2]), "Damage 1, 3: 2 hits took 3 wounds", "reported apart")
+    _check(HUD.format_strikes(strikes).contains("2 unsaved (Damage 1, 3)"), "and with the strikes: %s" % HUD.format_strikes(strikes))
+    _free_queue_fixture(f)
+
+
+func test_damage_against_a_walker() -> void:
+    # [unsaved hits, wounds it has lost, wounds left, system damage bonus or -1 for no roll]
+    for case in [[1, 0, 4, 1], [2, 0, 2, 3], [3, 0, 0, -1], [1, 5, 0, -1], [2, 3, 0, -1]]:
+        var a := _squad(&"p1_a", P1, Vector2(10, 10), 1)
+        var walker := _walker(&"p2_w", P2, Vector2(20, 10))
+        if case[1] > 0:
+            walker.take_wound(0, true, case[1])
+        var f := _queue_fixture([a, walker])
+        var dice: Array[int] = []
+        if case[3] >= 0:
+            dice = [1, 1]
+        f.allocator.dice = ScriptedDice.new(dice)
+        var strike := _damage_strike(a, walker, _damage_blade(2), case[0])
+        f.allocator.enqueue([strike] as Array[CombatResult])
+        var bonus := strike.system_damage.bonus if strike.system_damage else -1
+        _check_eq([_team_wounds(walker)[0], bonus], [case[2], case[3]], "%d hits after %d wounds" % [case[0], case[1]])
+        _check_eq(strike.get_wounds_lost(), 6 - case[1] - case[2], "only wounds it had")
+        var outcome := CombatScoring.score(EngagementTracker.new().commit([&"p1_a", &"p2_w"]), [a, walker], [strike])
+        _check_eq(outcome.models_lost[P2], 6 - case[1] - case[2], "each counts as a model lost")
+        var report := HUD.format_engagement_outcome(outcome)
+        _check(report.contains(HUD.damage_line(strike)), "hits and wounds are reported: %s" % report)
+        _check_eq(report.contains("System damage:"), case[3] >= 0, "with any system damage")
+        _free_queue_fixture(f)
+
+
+func test_computer_values_damage_without_waste() -> void:
+    var average := DamageRules.average_wounds_lost
+    _near(average.call(_damage_blade(1), [6]), 1.0, "Damage 1")
+    _near(average.call(_damage_blade(2), [1, 1, 1]), 1.0, "wasted on one-wound models")
+    _near(average.call(_damage_blade(2), [2, 2]), 2.0, "not on two-wound models")
+    _near(average.call(_damage_blade(2), [3]), 1.5, "half wasted at the end")
+    _near(average.call(_damage_blade(2), [6]), 2.0, "a fresh walker")
+    _near(average.call(_damage_blade(2), [6, 1]), 1.75, "a mix")
+    _near(average.call(_damage_blade(0), [1]), 1.0, "rolled, on one wound")
+    _near(average.call(_damage_blade(0), [2]), 1.5, "a third of the dice need a second hit")
+
+
+func test_damage_is_shown_to_the_players() -> void:
+    var main := await _walker_match()
+    var walker := main.battle.get_squad(&"p1_armored_walker")
+    main.selection.select(walker)
+    var info := main.hud.squad_info_panel
+    _check(info.weapons_label.is_visible_in_tree(), "the info panel")
+    _check_eq(info.weapons_label.text, "Power fist: Damage 2", "names weapons above Damage 1")
+    walker.get_leader().destroy_weapon(walker.get_leader().get_melee_weapon())
+    walker.damage_system(System.WEAPONS, Severity.CATASTROPHIC)
+    _check(not info.weapons_label.visible, "until they are destroyed")
+    var line := main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    _check(not info.weapons_label.visible, "nothing for ordinary weapons")
+    var results: Array[CombatResult] = [_damage_strike(walker, line, _damage_blade(2), 2)]
+    main.casualties.enqueue(results)
+    var panel := main.hud.find_child("AllocationPanel", true, false) as AllocationPanel
+    _check(panel != null and panel.title_label.text.contains("allocate 2 hits to Line Squad\nThe next hit takes 2 wounds"),
+        "the defender's panel: %s" % (panel.title_label.text if panel else "none"))
     main.queue_free()
     await process_frame
 
 
 ## A shot that destroys a walker, which explodes: the blast reaches the firing
 ## squad, another squad and a walker that takes system damage.
-func _exploding_shot() -> CombatResult:
+## With `rolled`, its gun rolls its Damage: 3 then 1.
+func _exploding_shot(rolled := false) -> CombatResult:
     var walker := _walker(&"p2_w", P2, Vector2(20, 16))
     walker.get_leader().wounds_remaining = 1
     var gun := _make_weapon(30.0, 1)
     gun.strength = 12
     gun.armor_piercing = 6
+    gun.rolls_damage = rolled
     var shooter := _make_shooter(&"p1_a", P1, Vector2(22.5, 16), [["A", gun, Vector2.ZERO], ["B", gun, Vector2(0, 1)]])
     var near := _squad(&"p1_b", P1, Vector2(20, 18.5), 1)
     var other := _walker(&"p1_w", P1, Vector2(17, 16))
@@ -13590,7 +13799,10 @@ func _exploding_shot() -> CombatResult:
     if f.activation.get_active_player() == P2:
         f.activation.activate(f.battle.get_squad(&"p2_far"))
         f.activation.end_activation()
-    f.shooting.dice = ScriptedDice.new([6, 6, 6, 6])
+    var rolls: Array[int] = [6, 6, 6, 6]
+    if rolled:
+        rolls.append_array([5, 2])
+    f.shooting.dice = ScriptedDice.new(rolls)
     # Destroyed on a 3, then a 6 to explode; the other walker's front save of
     # 3+ fails on a 2; its system damage 4, 6: plating, major.
     f.shooting.allocator.dice = ScriptedDice.new([3, 6, 2, 4, 6])
@@ -13717,6 +13929,66 @@ func test_walker_shot_to_destruction_explodes() -> void:
         "reported: %s" % text)
     _check_eq(DiceSidebar.vehicle_text(result), "Destroyed 6: explodes; blast removes 2 models", "in the dice sidebar")
     _free_battle_fixture(f)
+
+
+## The explosion roll adds 1 for every wound the walker actually lost after
+## the first: Damage beyond its last wound is not a wound lost. The blast
+## takes one wound from each model it reaches, whatever the attack's Damage.
+func test_walker_explosion_counts_wounds_actually_lost() -> void:
+    # A power fist (Damage 2) strike on a walker with 3 wounds left: 2 + 1.
+    var fist: WeaponProfile = load("res://data/forces/weapons/power_fist.tres")
+    var a := _squad(&"p1_a", P1, Vector2(10, 10), 1)
+    var walker := _walker(&"p2_w", P2, Vector2(20, 10))
+    walker.take_wound(0, true, 3)
+    var f := _queue_fixture([a, walker])
+    # Severity 4, +2: catastrophic, so no second die.
+    f.allocator.dice = ScriptedDice.new([4])
+    var strike := _damage_strike(a, walker, fist, 2)
+    var strikes: Array[CombatResult] = [strike]
+    f.allocator.enqueue(strikes)
+    f.allocator.resolve_destructions(strikes)
+    _check_eq([strike.allocations.size(), strike.get_wounds_lost()], [2, 3], "two hits took 3 wounds")
+    _check(strike.destruction != null, "the walker rolls to explode")
+    if strike.destruction:
+        _check_eq([strike.destruction.bonus, strike.destruction.total(), strike.destruction.exploded], [2, 6, true],
+            "+2 for the wounds lost after the first: catastrophic")
+    var outcome := CombatScoring.score(EngagementTracker.new().commit([&"p1_a", &"p2_w"]), [a, walker], [strike])
+    _check(HUD.format_engagement_outcome(outcome).contains(
+        "Damage 2: 2 hits took 3 wounds\nDestroyed: 4+2=6, catastrophic: it explodes"),
+        "reported: %s" % HUD.format_engagement_outcome(outcome))
+    _free_queue_fixture(f)
+    # A rolled Damage 3 shot on its last wound counts as one wound lost, and
+    # the blast takes one wound from a two-wound model.
+    var target := _walker(&"p2_w", P2, Vector2(20, 16))
+    target.get_leader().wounds_remaining = 1
+    var gun := _make_weapon(30.0, 1)
+    gun.strength = 12
+    gun.armor_piercing = 6
+    gun.rolls_damage = true
+    var shooter := _make_shooter(&"p1_a", P1, Vector2(30, 16), [["A", gun, Vector2.ZERO], ["B", gun, Vector2(0, 1)]])
+    var tough := _make_shooter(&"p1_t", P1, Vector2(20, 18.5), [["T", null, Vector2.ZERO]], 4, 2)
+    var far := _squad(&"p2_far", P2, Vector2(40, 30), 1)
+    var bf := _battle_fixture([shooter, tough, target, far])
+    _complete_phase(bf.activation, bf.battle, bf.tm)
+    _check_eq(bf.activation.get_active_player(), P1, "player 1 shoots first")
+    # Two hits, two wounds, no save; Damage dice 6 (3) and 1 (1).
+    bf.shooting.dice = ScriptedDice.new([6, 6, 6, 6, 6, 1])
+    # Severity 5 with no bonus, then a 6 to explode.
+    bf.shooting.allocator.dice = ScriptedDice.new([5, 6])
+    var results := []
+    bf.shooting.shot_resolved.connect(func(r: CombatResult) -> void: results.append(r))
+    bf.activation.activate(shooter)
+    _check_eq(bf.shooting.order_shot(shooter, target), ShootingRules.OrderResult.OK, "it shoots")
+    var shot: CombatResult = results[0] if not results.is_empty() else CombatResult.new()
+    _check_eq([shot.allocations.size(), shot.get_wounds_lost()], [1, 1], "the first hit takes its last wound")
+    _check(shot.destruction != null and shot.destruction.exploded, "it explodes on the second die")
+    if shot.destruction:
+        _check_eq([shot.destruction.bonus, shot.destruction.explosion_die], [0, 6], "no bonus for Damage that was lost")
+    _check_eq(_team_wounds(tough), [1], "the blast takes one wound, not the shot's Damage")
+    var text := HUD.format_combat_result(shot)
+    _check(text.contains("Damage 3, 1: 1 hit took 1 wound") and text.contains("Destroyed: 5. Die 6: it explodes"),
+        "reported: %s" % text)
+    _free_battle_fixture(bf)
 
 
 ## A walker destroyed in close combat explodes once the engagement is scored;

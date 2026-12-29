@@ -15,3 +15,19 @@ class_name WeaponProfile
 @export var strength: int = 0
 ## Armor Piercing (AP): added to the target's armor save target number.
 @export var armor_piercing: int = 0
+## Damage: the wounds each unsaved hit takes from one model. Not used if
+## `rolls_damage`.
+@export var damage: int = 1
+## True for the few weapons that roll their Damage, 1 to 3, for every unsaved
+## hit (DamageRules.damage_from_die).
+@export var rolls_damage: bool = false
+
+
+## True if an unsaved hit can take more than one wound.
+func has_extra_damage() -> bool:
+    return rolls_damage or damage > 1
+
+
+## "Damage 2" or "Damage 1 to 3".
+func damage_text() -> String:
+    return "Damage 1 to 3" if rolls_damage else "Damage %d" % damage

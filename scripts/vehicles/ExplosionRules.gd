@@ -8,14 +8,15 @@ class_name ExplosionRules
 ## Rules (approved by the project lead):
 ##   - When the attack that destroys a vehicle resolves, it rolls severity as
 ##     for system damage: a D6, +1 for every wound it lost in that attack after
-##     the first (wounds beyond its last are not lost). 6 or more is a
+##     the first (Damage beyond its last wound is not a wound lost: callers
+##     pass CombatResult.get_wounds_lost, not the hits). 6 or more is a
 ##     catastrophic destruction: it explodes. Otherwise a second D6 makes it
 ##     explode on a 6.
 ##   - The blast: every other model, either player's and vehicles included,
 ##     whose base is wholly or partly within the vehicle type's blast_radius
-##     of the vehicle's centre takes exactly one wound. It may save it with its
-##     own armor save, AP 0, with no cover; a vehicle saves with the zone that
-##     faces the exploding vehicle's centre.
+##     of the vehicle's centre takes exactly one wound (Damage 1, whatever the
+##     attack's). It may save it with its own armor save, AP 0, with no cover;
+##     a vehicle saves with the zone that faces the exploding vehicle's centre.
 ##   - The blast is one damaging attack on each squad it wounds: a vehicle that
 ##     loses wounds to it and survives rolls system damage, and one it destroys
 ##     rolls to explode in turn. A model it removes counts for the squad's
@@ -155,7 +156,7 @@ static func _blast(destruction: Destruction, squads: Array, dice: DiceRoller) ->
                     hit.saves += 1
                     continue
             hit.wounds_lost += 1
-            if squad.take_wound(model.model_id, true):
+            if squad.take_wound(model.model_id, true, 1):
                 hit.removed += 1
         hit.destroyed = squad.is_destroyed()
         destruction.hits.append(hit)

@@ -125,6 +125,12 @@ func get_wounds_left() -> int:
     return _wounds_left
 
 
+## Wounds the next pending unsaved hit takes from the model it is given to
+## (its Damage); 0 when nothing is pending.
+func get_next_damage() -> int:
+    return _pending.get_damages()[_pending.allocations.size()] if _pending else 0
+
+
 ## Starts allocation for `result`, whose wounds and saves are already rolled.
 ## With nothing to allocate the attack is finished at once; forced wounds are
 ## allocated at once (see the header).
@@ -178,11 +184,14 @@ func _apply_wound(model_id: int) -> bool:
     var target := _pending.target_squad
     var allocation := CombatResult.Allocation.new()
     allocation.model_id = model_id
-    allocation.model_name = target.get_model(model_id).get_model_name()
+    var model := target.get_model(model_id)
+    allocation.model_name = model.get_model_name()
+    var damage := get_next_damage()
+    allocation.wounds_lost = mini(damage, model.wounds_remaining)
     # Melee casualties are settled by the assault-loss test, never by an
     # ordinary Morale-phase test: say so explicitly for each casualty.
     var counts_for_morale := _pending.attack_type != CombatResult.AttackType.MELEE
-    allocation.removed = target.take_wound(model_id, counts_for_morale)
+    allocation.removed = target.take_wound(model_id, counts_for_morale, damage)
     _pending.allocations.append(allocation)
     _wounds_left -= 1
     if target.is_destroyed():
@@ -233,7 +242,7 @@ func _end_queue() -> void:
 
 
 func _roll_system_damage(result: CombatResult) -> void:
-    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.allocations.size(), dice)
+    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.get_wounds_lost(), dice)
 
 
 func _finish_strike(outcome: CombatResult) -> void:
@@ -260,7 +269,7 @@ func resolve_destructions(results: Array[CombatResult]) -> void:
 func _roll_destruction(result: CombatResult) -> void:
     if result.destruction or not ExplosionRules.destroyed_by(result):
         return
-    result.destruction = ExplosionRules.resolve(result.target_squad, result.allocations.size(), _battle.get_squads(), dice)
+    result.destruction = ExplosionRules.resolve(result.target_squad, result.get_wounds_lost(), _battle.get_squads(), dice)
     if result.destruction:
         vehicle_destroyed.emit(result.destruction)
 
