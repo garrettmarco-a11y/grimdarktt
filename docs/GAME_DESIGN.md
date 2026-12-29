@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.38 |
+| **Version** | 0.39 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 29, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1582,7 +1582,8 @@ rules outcomes.
   rolled again.
 - **Activation panel:** shows who may activate and the active squad, with
   Activate / End activation and Regroup buttons. In the Shooting phase it shows a
-  Weapon button for a squad that has a choice of weapons. After the game ends it
+  Weapon button for a squad that has a choice of weapons; its text wraps, so the
+  panel stays beside the battlefield. After the game ends it
   shows "Game over", and Rematch and Choose scenario buttons appear beneath it.
 - **Battlefield grid (display only):** faint lines every 3 board units and stronger
   lines every 6, aligned to the board's coordinates. It never constrains positions
@@ -1742,7 +1743,8 @@ rules outcomes.
   squad panel above compacted (the same lines in smaller letters); and the
   report in the dice sidebar's place, the sidebar moved to the left-hand column
   under the activation panel; and the report widened over the battlefield's edge.
-  Each report gets the least of these it needs. The dice are hidden only while the
+  Each report gets the least of these it needs, whether or not a squad is
+  selected. The dice are hidden only while the
   left-hand column is needed to allocate wounds or declare an assault target.
 
 ### Factions on screen
@@ -2049,3 +2051,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.36 | December 29, 2026 | Who acts first (in review): each player rolls a D6 at the start of every round, and the higher roll acts first for that round. Ties are rolled again and nothing modifies the roll. It replaces priority for the player with more squads able to act, and Player 1's opening priority. The banner names who acts first, and the order feedback reports the roll. Player 2 still deploys first. The Heavy weapons rule is recorded as merged (PR #60). |
 | 0.37 | December 29, 2026 | The first two factions (in review): each player chooses the Standard force, the Tribes of the Last Earth or the Venusian Alchemists. New rules: Rending (a natural 6 to wound has AP -4), Last Tribe Standing (+1 Leadership below half strength) and Bioadaptation (+1 armor save after the first loss). The squad panel shows every squad's current armor save and Leadership. Matches between Standard forces are unchanged. The roll for who acts first is recorded as merged (PR #61). |
 | 0.38 | December 29, 2026 | The HTO Remnant and the True Sons of Aries (in review). New rules: Agile vehicles (free turning, any direction), Command Net (the ISO Frame as commander), Speed Burst (one reroll of a short charge), Breakaway and Dust-Born. The Alter cannon is the first weapon that rolls its Damage. Long vehicle reports no longer hide the dice sidebar. Matches without these factions are unchanged. |
+| 0.39 | December 29, 2026 | Display fixes only: a long report no longer runs off the bottom of the screen when no squad is selected, and the Weapon button wraps its text, so the activation panel no longer covers the edge of the battlefield. No rules change. |
