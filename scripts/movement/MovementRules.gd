@@ -153,5 +153,6 @@ static func leader_cost(state: SquadState, destination: Vector2, terrain: Terrai
     var leader := state.get_leader()
     if leader == null:
         return 0.0
-    var path := terrain.movement_cost(leader.position, destination) if terrain else distance(leader.position, destination)
+    var path := terrain.movement_cost(leader.position, destination) if terrain and not state.ignores_difficult_ground() \
+        else distance(leader.position, destination)
     return path + VehicleRules.turn_cost_to(state, destination)

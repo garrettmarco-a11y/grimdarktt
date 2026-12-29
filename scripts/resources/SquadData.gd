@@ -18,3 +18,6 @@ class_name SquadData
 @export var vehicle: VehicleProfile
 ## Its faction's special rule; null if it has none.
 @export var rules: FactionRules
+## Speed Burst: a charge roll too low to reach the target is rolled once more,
+## and the second roll stands (ChargeController).
+@export var has_speed_burst := false

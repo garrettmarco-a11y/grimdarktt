@@ -13633,10 +13633,18 @@ func _check_report_fits(main: Main, what: String) -> void:
         what, end, feedback.get_theme_font_size("font_size"), top, main.hud.squad_info_panel.get_global_rect().end.y,
         main.hud.squad_info_panel.is_compact()])
     _check_eq(feedback.get_visible_line_count(), feedback.get_line_count(), "%s: every line is shown" % what)
-    if main.hud.dice_sidebar.visible:
-        _check(top >= main.hud.dice_sidebar.get_global_rect().end.y, "%s: below the dice sidebar" % what)
-    _check(main.hud.dice_sidebar.get_global_rect().position.y >= main.hud.squad_info_panel.get_global_rect().end.y,
-        "%s: the dice sidebar is below the info panel" % what)
+    var dice := main.hud.dice_sidebar.get_global_rect()
+    _check_eq(main.hud.dice_sidebar.visible, main.hud.dice_sidebar.result != null, "%s: the dice stay on the screen" % what)
+    if not main.hud.dice_sidebar.visible:
+        return
+    _check(dice.end.y <= 720.0, "%s: all of them (%.1f)" % [what, dice.end.y])
+    if main.hud._sidebar_aside:
+        _check(dice.position.y >= main.hud.activation_panel.get_global_rect().end.y and dice.end.x <= 160.0,
+            "%s: the dice are in the left-hand column, under the activation panel: %s" % [what, dice])
+    else:
+        _check(top >= dice.end.y, "%s: below the dice sidebar" % what)
+        _check(dice.position.y >= main.hud.squad_info_panel.get_global_rect().end.y,
+            "%s: the dice sidebar is below the info panel" % what)
 
 
 ## Every long walker report ends on the screen, all of it, under the info panel
@@ -13732,6 +13740,16 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     _check(feedback.text.contains("Damage 3, 1: 1 hit took 1 wound") and feedback.text.contains("Blast on"),
         "a rolled Damage explosion: %s" % feedback.text)
     await _check_report_fits(main, "rolled Damage explosion, a damaged walker selected")
+    _check(hud._sidebar_aside, "too long for one column: the dice move to the other")
+    hud.allocation_panel.visible = true
+    await _settle_hud()
+    _check(not hud.dice_sidebar.visible, "but make way while wounds are allocated there")
+    hud.allocation_panel.visible = false
+    await _settle_hud()
+    _check(hud.dice_sidebar.visible, "and come back")
+    feedback.text = "short"
+    await _settle_hud()
+    _check(hud.dice_sidebar.visible and not hud._sidebar_aside, "a short report gives them their place back")
     # ... shooting a walker from behind, with system damage.
     var gun := _make_weapon(24.0, 2)
     gun.weapon_name = "Melta lance"
@@ -13799,7 +13817,8 @@ func test_damage_values_of_weapons() -> void:
     _check_eq([_damage_blade(2).damage_text(), _damage_blade(0).damage_text()], ["Damage 2", "Damage 1 to 3"], "and how")
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name in ["Power fist", "Breaker hammer"] else 1, false], weapon.weapon_name)
+        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name in ["Power fist", "Breaker hammer",
+            "Plasma gun"] else 1, weapon.weapon_name == "Alter cannon"], weapon.weapon_name)
     var stomp: WeaponProfile = load("res://data/forces/weapons/stomp.tres")
     _check_eq([stomp.damage, stomp.rolls_damage, stomp.has_extra_damage()], [1, false, false], "the walker's Stomp has Damage 1")
 
@@ -14366,11 +14385,11 @@ func _may_charge(f: Dictionary, squad: SquadState) -> bool:
     return f.activation.is_squad_eligible(squad, Phase.CHARGE)
 
 
-func test_only_the_support_heavy_weapon_is_heavy() -> void:
+func test_which_weapons_are_heavy() -> void:
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         if file.ends_with(".tres"):
             var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-            _check_eq(weapon.is_heavy, file == "heavy_weapon.tres", weapon.weapon_name)
+            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres"], weapon.weapon_name)
 
 
 func test_firing_a_heavy_weapon_stops_the_squad_charging_that_round() -> void:
@@ -14802,7 +14821,8 @@ func test_every_force_deploys_in_both_zones_on_both_maps() -> void:
 func test_force_choice_on_the_selection_screen() -> void:
     var selector := await _open_selector()
     var names := range(selector.force_options[P1].item_count).map(func(i: int) -> String: return selector.force_options[P1].get_item_text(i))
-    _check_eq(names, ["Standard", "Tribes of the Last Earth", "Venusian Alchemists"], "the forces offered")
+    _check_eq(names, ["Standard", "Tribes of the Last Earth", "Venusian Alchemists", "HTO Remnant",
+        "True Sons of Aries"], "the forces offered")
     _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 0], "Standard by default")
     selector.force_options[P2].select(1)
     selector.force_options[P2].item_selected.emit(1)
@@ -14859,12 +14879,353 @@ func test_faction_squads_in_the_panels() -> void:
 
 
 func test_playtest_bot_plays_the_factions() -> void:
-    var forces := [SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS]
-    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+    for pair in [[FIXED_SCENARIO, SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS],
+            [OFFSET_FRONT, SeatSettings.Force.HTO, SeatSettings.Force.TRUE_SONS]]:
+        var path: String = pair[0]
+        var forces: Array = pair.slice(1)
         var scenario: ScenarioData = load(path).duplicate()
         scenario.round_limit = 3
         var record: Dictionary = await BotMatch.new().play(self, scenario, "test", "aggressive", "objective", 4, false, forces)
         _check_eq(record.problem, "", "%s: nothing goes wrong" % path)
         _check_eq(record.forces, forces.map(func(f: int) -> String: return SeatSettings.Force.keys()[f].to_lower()), "the record names the forces")
-        _check_eq(record.models_left.size(), 8, "four squads each")
-        forces.reverse()
+        _check_eq(record.models_left.size(), SeatSettings.FORCE_DATA[forces[0]].squads.size()
+            + SeatSettings.FORCE_DATA[forces[1]].squads.size(), "every squad")
+
+
+## Squad `file` of the faction forces with its own data and profile, leader at `at`.
+func _unit(file: String, player: int, at: Vector2, facing := 0.0) -> SquadState:
+    var data: SquadData = load(FORCES + file + ".tres").duplicate()
+    data.squad_id = StringName("p%d_%s" % [player, file])
+    data.player = player
+    data.profile = data.profile.duplicate()
+    var state := SquadState.new(data, at)
+    state.facing_degrees = facing
+    return state
+
+
+func test_hto_and_true_sons_match_the_approved_tables() -> void:
+    _check_eq(_roster_line("compliance_troopers"), [[6.0, 4, 3, 1, 4, 6], 3, 1, 0.5], "Compliance Troopers")
+    _check_eq(_roster_line("suppression_team"), [[4.0, 4, 3, 2, 4, 6], 3, 1, 0.75], "Suppression Team")
+    _check_eq(_roster_line("enclave_warband"), [[7.0, 5, 3, 1, 5, 6], 8, 1, 0.5], "Enclave Warband")
+    _check_eq(_roster_line("dust_riders"), [[10.0, 4, 3, 2, 5, 6], 3, 1, 0.75], "Dust Riders")
+    _check_eq(_arms("compliance_troopers"), ["Compliance carbine", "Shock baton"], "Trooper arms")
+    _check_eq(_arms("suppression_team"), ["Suppression gun", "Shock baton"], "Suppression arms")
+    _check_eq(_arms("enclave_warband"), ["Clan rifle", "Knife"], "Warband arms")
+    _check_eq(_arms("dust_riders"), ["Rider pistol", "Dust lance"], "Rider arms")
+    _check_eq(_arm_stats("compliance_carbine"), [18.0, 2, 3, 0, 1, false, false, false], "Compliance carbine")
+    _check_eq(_arm_stats("suppression_gun"), [30.0, 3, 4, 1, 1, false, true, false], "Suppression gun")
+    _check_eq(_arm_stats("shock_baton"), [0.0, 1, 3, 0, 1, false, false, false], "Shock baton")
+    _check_eq(_arm_stats("rotary_cannon"), [18.0, 4, 5, 0, 1, false, false, false], "Rotary cannon")
+    _check_eq(_arm_stats("plasma_gun"), [24.0, 1, 6, 3, 2, false, false, false], "Plasma gun")
+    _check_eq(_arm_stats("frame_fist"), [0.0, 3, 5, 0, 1, false, false, false], "Frame fist")
+    _check_eq(_arm_stats("clan_rifle"), [18.0, 1, 3, 0, 1, false, false, false], "Clan rifle")
+    _check_eq(_arm_stats("knife"), [0.0, 1, 3, 0, 1, false, false, false], "Knife")
+    _check_eq(_arm_stats("rider_pistol"), [12.0, 2, 3, 0, 1, false, false, false], "Rider pistol")
+    _check_eq(_arm_stats("dust_lance"), [0.0, 2, 4, 1, 1, false, false, false], "Dust lance")
+    _check_eq(_arm_stats("alter_cannon"), [24.0, 2, 6, 2, 1, true, false, false], "Alter cannon")
+    _check_eq(_arm_stats("alter_blade"), [0.0, 4, 6, 2, 1, false, false, false], "Alter blade")
+    var walker: VehicleProfile = load(FORCES + "armored_walker.tres").vehicle
+    for spec in [["iso_frame", 7.0, 4, ["Rotary cannon", "Plasma gun"], "Frame fist", false, true],
+            ["alter_frame", 8.0, 6, ["Alter cannon"], "Alter blade", true, false]]:
+        var data: SquadData = load(FORCES + spec[0] + ".tres")
+        var body := data.profile
+        var model := data.models[0]
+        var type := data.vehicle
+        _check_eq([body.movement, body.quality, body.toughness, body.wounds, body.armor_save, type.rear_armor_save,
+            model.base_radius, data.models.size()], [spec[1], 3, 5, spec[2], 3, 4, 1.0, 1], "%s's body" % spec[0])
+        _check_eq(ModelState.new(0, model, body.wounds, Vector2.ZERO).get_ranged_weapons().map(
+            func(w: WeaponProfile) -> String: return w.weapon_name), spec[3], "its guns")
+        _check_eq(model.melee_weapon.weapon_name, spec[4], "its melee weapon")
+        _check_eq([type.is_agile, type.has_breakaway, data.has_speed_burst], [true, spec[5], spec[6]], "its traits")
+        _check_eq([type.rear_arc_degrees, type.blind_arc_degrees, type.blast_radius, type.counts_as_wounds,
+            type.fallback_melee_weapon], [walker.rear_arc_degrees, walker.blind_arc_degrees, walker.blast_radius,
+            walker.counts_as_wounds, walker.fallback_melee_weapon], "the rest is as the walker")
+    var names := func(force: SeatSettings.Force) -> Array:
+        return SeatSettings.FORCE_DATA[force].entries_for(P1).map(func(e: ForceEntry) -> String: return e.create_squad_data().display_name)
+    _check_eq(names.call(SeatSettings.Force.HTO), ["Compliance Troopers 1", "Compliance Troopers 2", "Compliance Troopers 3",
+        "Suppression Team", "ISO Frame"], "HTO's line-up")
+    _check_eq(names.call(SeatSettings.Force.TRUE_SONS), ["Enclave Warband", "Dust Riders 1", "Dust Riders 2",
+        "Nilen's Alter Frame"], "the True Sons' line-up")
+    for file in DirAccess.get_files_at(FORCES):
+        var data := load(FORCES + file)
+        if data is SquadData:
+            _check_eq(data.has_speed_burst, file == "iso_frame.tres", "%s: only the ISO Frame has Speed Burst" % file)
+
+
+func test_command_net_reaches_six() -> void:
+    var frame := _unit("iso_frame", P1, Vector2(10, 10))
+    var troopers := _unit("compliance_troopers", P1, Vector2(17.5, 10))
+    var enemy := _unit("compliance_troopers", P2, Vector2(12, 10))
+    var line := _squad(&"p1_l", P1, Vector2(10, 13), 1)
+    var battle := BattleState.new()
+    for squad in [troopers, frame, enemy, line]:  # whichever comes first
+        battle.add_squad(squad)
+    _check_eq(MoraleRules.effective_leadership(troopers), 8, "6, +1 leader, +1 for a base exactly 6 away")
+    troopers.place_formation(Vector2(17.6, 10))
+    _check_eq(MoraleRules.effective_leadership(troopers), 7, "none beyond it")
+    troopers.get_living_models()[2].position = Vector2(17.4, 10)
+    _check_eq(MoraleRules.effective_leadership(troopers), 8, "any one model is enough")
+    _check_eq([MoraleRules.command_modifier(enemy), MoraleRules.command_modifier(line)], [0, 0], "nobody else gains")
+    troopers.take_wound(2)
+    troopers.place_formation(Vector2(17.0, 10))
+    troopers.take_wound(0)
+    _check_eq(MoraleRules.effective_leadership(troopers), 6, "it adds up with the losses: 6, -1 below half, +1")
+    frame.take_wound(0, true, 4)
+    _check_eq(MoraleRules.effective_leadership(troopers), 5, "a destroyed Frame gives nothing")
+
+
+func test_losing_the_commander_makes_every_squad_test() -> void:
+    var frame := _unit("iso_frame", P1, Vector2(10, 10))
+    var near := _unit("compliance_troopers", P1, Vector2(14, 10))
+    var far := _unit("suppression_team", P1, Vector2(40, 10))
+    var broken := _unit("compliance_troopers", P1, Vector2(40, 25))
+    broken.data.squad_id = &"p1_broken"
+    broken = SquadState.new(broken.data, Vector2(40, 25))
+    var other := _unit("compliance_troopers", P2, Vector2(30, 25))
+    # near passes on 8 (7 with its leader), far fails on 9.
+    var f := _morale_fixture([frame, near, far, broken, other], [4, 4, 4, 5])
+    broken.morale_status = SquadState.MoraleStatus.BROKEN
+    near.take_wound(2)  # it lost a model as well: still one test
+    _check_eq(f.morale.ordinary_test_order(), [near] as Array[SquadState], "only the squad with losses, so far")
+    frame.take_wound(0, true, 4)
+    f.battle.remove_squad(frame.squad_id)
+    var results: Array[MoraleResult] = f.morale.run_ordinary_tests()
+    _check_eq(results.map(func(r: MoraleResult) -> SquadState: return r.squad), [near, far], "each once; the Broken squad skips it")
+    _check_eq(results.map(func(r: MoraleResult) -> Array: return [r.passed, r.command_modifier, r.commander_lost]),
+        [[true, 0, true], [false, 0, true]], "without the Frame's bonus")
+    _check_eq(far.morale_status, SquadState.MoraleStatus.SHAKEN, "a failure shakes it, as any ordinary test")
+    _check(HUD.format_morale_phase(results).contains("Passed, Steady (commander lost)"), "the report says why")
+    _check(f.morale.ordinary_test_order().is_empty(), "and only in the next Morale phase")
+    _free_morale_fixture(f)
+    # The report of the shot that destroys it says what is coming.
+    var destroyed := ExplosionRules.Destruction.new()
+    destroyed.vehicle = frame
+    _check("ISO Frame lost: its squads test in the next Morale phase" in VehicleText.destruction_lines(destroyed),
+        "announced: %s" % str(VehicleText.destruction_lines(destroyed)))
+    destroyed.vehicle = _unit("alter_frame", P1, Vector2.ZERO)
+    _check_eq(VehicleText.destruction_lines(destroyed).size(), 1, "not for a vehicle that commands nobody")
+
+
+func test_agile_vehicle_moves_any_way_and_turns_free() -> void:
+    var frame := _unit("iso_frame", P1, Vector2(10, 10), 90.0)
+    var far := _squad(&"p2_i", P2, Vector2(40, 10), 1)
+    var f := _walker_fixture([frame, far])
+    f.activation.activate(frame)
+    _check_eq(f.movement.order_turn(frame, 90.0), MovementRules.Result.OK, "it turns")
+    _check(not f.movement.can_repair(frame) and frame.get_remaining_movement() == 7.0, "for nothing")
+    _check_eq(f.movement.order_move(frame, Vector2(13, 10)), MovementRules.Result.OK, "it moves backwards")
+    _check_eq([frame.facing_degrees, frame.get_remaining_movement()], [180.0, 4.0], "keeping its facing, at the plain cost")
+    _check_eq(f.movement.order_move(frame, Vector2(13, 14)), MovementRules.Result.OK, "then sideways, all the way")
+    _check_eq([frame.facing_degrees, frame.get_remaining_movement(), frame.movement_complete], [180.0, 0.0, false],
+        "with nothing left, it is not finished")
+    _check_eq(f.movement.order_turn(frame, 180.0), MovementRules.Result.OK, "since it may still turn")
+    _check_eq(frame.facing_degrees, 0.0, "to face the enemy")
+    _check_eq(f.movement.order_move(frame, Vector2(14, 14)), MovementRules.Result.OUT_OF_RANGE, "but not move")
+    _check(f.activation.end_activation(), "until the player ends it")
+    _check_eq(VehicleRules.zone_facing(frame, Vector2(5, 14)), VehicleRules.Zone.REAR, "it has a rear")
+    _check(VehicleRules.is_in_blind_arc(frame, Vector2(5, 14)), "and cannot shoot there")
+    _free_battle_fixture(f)
+    # Damaged, it repairs instead of moving or turning.
+    frame = _unit("iso_frame", P1, Vector2(10, 10))
+    frame.damage_system(System.LEGS, Severity.MAJOR)
+    f = _walker_fixture([frame, _squad(&"p2_i", P2, Vector2(40, 10), 1)])
+    f.activation.activate(frame)
+    _check(f.movement.can_repair(frame), "it may repair before it turns")
+    f.movement.order_turn(frame, 15.0)
+    _check(not f.movement.repair(frame, System.LEGS), "not after")
+    _free_battle_fixture(f)
+
+
+func test_agile_vehicle_faces_what_it_charges() -> void:
+    var frame := _unit("iso_frame", P1, Vector2(10, 10), 180.0)
+    var foe := _formation(&"p2_foe", P2, [Vector2(20, 10)])
+    var f := _charge_fixture([frame, foe], [2])
+    f.activation.activate(frame)
+    _check_eq(f.charge.declare_charge(frame, foe), ChargeRules.Result.OK, "10 away, turned the other way")
+    var result: ChargeResult = f.charge.last_result
+    _check_eq([result.succeeded, result.turn_cost, frame.facing_degrees], [true, 0.0, 0.0], "it turns for nothing and arrives")
+    _free_charge_fixture(f)
+
+
+func test_speed_burst_rolls_a_short_charge_again() -> void:
+    # 10.5 apart, edge to edge: Movement 7 needs a 4.
+    for case in [[[1, 5], true, 1, 5], [[2, 3], false, 2, 3], [[3, 1], false, 3, 1], [[4], true, 0, 4]]:
+        var frame := _unit("iso_frame", P1, Vector2(10, 10))
+        var foe := _formation(&"p2_foe", P2, [Vector2(22, 10)])
+        var rolls: Array[int] = []
+        rolls.assign(case[0])
+        var f := _charge_fixture([frame, foe], rolls)
+        f.activation.activate(frame)
+        _check_eq(f.charge.declare_charge(frame, foe), ChargeRules.Result.OK, "declared")
+        var result: ChargeResult = f.charge.last_result
+        _check_eq([result.succeeded, result.short_roll, result.roll], [case[1], case[2], case[3]], "rolls %s" % str(case[0]))
+        _check(f.charge.dice.rolls.is_empty(), "no more than two rolls, and one if it arrives")
+        _near(result.distance, 7.0 + result.roll, "the second roll stands")
+        if case[2] == 1:
+            _check(HUD.format_charge_result(result).contains("Rolled 1: up to 8.0, too short\nSpeed Burst rolls 5: up to 12.0"),
+                "both are reported: %s" % HUD.format_charge_result(result))
+        _free_charge_fixture(f)
+    var nilen := _unit("alter_frame", P1, Vector2(10, 10))
+    var far := _formation(&"p2_foe", P2, [Vector2(25, 10)])
+    var g := _charge_fixture([nilen, far], [1])
+    g.activation.activate(nilen)
+    g.charge.declare_charge(nilen, far)
+    _check_eq([g.charge.last_result.succeeded, g.charge.last_result.short_roll], [false, 0], "others roll once")
+    _free_charge_fixture(g)
+
+
+func test_breakaway_shoots_and_charges_after_leaving_combat() -> void:
+    var nilen := _unit("alter_frame", P1, Vector2(10, 10), 0.0)
+    var foe := _squad(&"p2_foe", P2, Vector2(11.5, 10), 1)
+    var f := _walker_fixture([nilen, foe])
+    f.activation.activate(nilen)
+    _check_eq(f.movement.order_move(nilen, Vector2(9.5, 10)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
+        "it must still end more than 1 away")
+    _check_eq(f.movement.order_move(nilen, Vector2(6, 10)), MovementRules.Result.OK, "it leaves")
+    _check_eq([nilen.left_combat_this_turn, nilen.broke_away_this_turn], [false, true], "with Breakaway")
+    _check_eq(ShootingRules.validate_order(nilen, foe, Phase.SHOOTING, true, f.battle), ShootingRules.OrderResult.OK, "it may shoot")
+    _check_eq(ChargeRules.validate(nilen, foe, Phase.CHARGE, true, f.battle.get_squads(), f.tracker), ChargeRules.Result.OK,
+        "and charge the squad it left")
+    nilen.start_vehicle_turn()
+    _check(not nilen.broke_away_this_turn, "it is over with the round")
+    _free_battle_fixture(f)
+    var frame := _unit("iso_frame", P1, Vector2(10, 10))
+    foe = _squad(&"p2_foe", P2, Vector2(11.5, 10), 1)
+    f = _walker_fixture([frame, foe])
+    f.activation.activate(frame)
+    f.movement.order_move(frame, Vector2(6, 10))
+    _check_eq(frame.left_combat_this_turn, true, "the ISO Frame gives up both, as a walker does")
+    _free_battle_fixture(f)
+
+
+func test_dust_born_ignore_difficult_ground() -> void:
+    var rough := _terrain([_piece(_rect_poly(12.0, 0.0, 18.0, 32.0), PackedVector2Array(), TerrainPiece.Cover.LIGHT, true)])
+    var riders := _unit("dust_riders", P1, Vector2(10, 10))
+    var nilen := _unit("alter_frame", P1, Vector2(10, 20))
+    var line := _squad(&"p1_l", P1, Vector2(10, 28), 1)
+    _near(MovementRules.leader_cost(riders, Vector2(18, 10), rough), 8.0, "the Riders pay the plain distance")
+    _near(MovementRules.leader_cost(nilen, Vector2(18, 20), rough), 14.0, "the Alter Frame pays double in it")
+    _near(MovementRules.leader_cost(line, Vector2(18, 28), rough), 14.0, "as does everyone else")
+    var plan := SquadMover.plan_move(riders, Vector2(18, 10), [riders], rough, Vector2(48, 32))
+    _check(riders.get_living_models().all(func(m: ModelState) -> bool: return plan.cost_of(m) < 9.0), "every model, not just the leader")
+    var foe := _formation(&"p2_foe", P2, [Vector2(22, 10)])
+    _check(ChargePlan.compute(riders, foe, 11.0, [riders, foe], rough, Vector2(48, 32)).succeeds(), "charges too")
+    riders.data.rules = null
+    _check(not ChargePlan.compute(riders, foe, 11.0, [riders, foe], rough, Vector2(48, 32)).succeeds(), "which others could not make")
+    riders.data.rules = load(FORCES + "rules/dust_born.tres")
+    riders.place_formation(Vector2(15, 10))
+    _check_eq(TerrainRules.squad_cover(riders, rough), TerrainPiece.Cover.LIGHT, "they still gain cover")
+    var wall := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false,
+        _rect_poly(12.0, 0.0, 18.0, 32.0))])
+    riders.place_formation(Vector2(10, 10))
+    _check_eq(MovementRules.validate(riders, Vector2(20, 10), Phase.MOVEMENT, Vector2(48, 32), true,
+        wall, [riders]), MovementRules.Result.IMPASSABLE, "impassable terrain still blocks them")
+
+
+func test_computer_plays_the_frames() -> void:
+    var bot := ObjectiveBot.new()
+    _check_eq([bot._fair_roll(_unit("iso_frame", P1, Vector2.ZERO)), bot._fair_roll(_unit("alter_frame", P1, Vector2.ZERO))], [5, 4],
+        "Speed Burst counts when judging a charge")
+    var main: Main = await _faction_match(SeatSettings.Force.HTO, SeatSettings.Force.TRUE_SONS)
+    var decisions := main.computer.decisions
+    var frame := main.battle.get_squad(&"p1_iso_frame")
+    var riders := main.battle.get_squad(&"p2_dust_riders_1")
+    var nilen := main.battle.get_squad(&"p2_alter_frame")
+    # Both guns are offered; the better one is picked against each target.
+    frame.place_formation(Vector2(20, 16))
+    riders.place_formation(Vector2(28, 14))
+    nilen.place_formation(Vector2(28, 20))
+    nilen.facing_degrees = 180.0
+    var best := func(target: SquadState) -> String:
+        var values := {}
+        for weapon in frame.get_leader().get_ranged_weapons():
+            values[bot.ranged_damage(main, frame, weapon, target)] = weapon.weapon_name
+        return values[values.keys().max()]
+    _check_eq([best.call(riders), best.call(nilen)], ["Rotary cannon", "Plasma gun"], "by expected damage")
+    # Out of movement, the Frame is still offered its free turns.
+    main.activation.activate(frame)
+    if main.activation.active_squad == frame:
+        frame.get_leader().movement_used = frame.movement_allowance
+        var types := decisions.next_decision().options.map(func(o: Dictionary) -> String: return o.type)
+        _check("turn" in types and not "move" in types, "turns, no moves: %s" % str(types))
+    else:
+        _check_eq(main.turn_manager.active_player, P2, "player 2 acts first")
+    # Nothing but position keeps Nilen in a fight; a walker's fight has a value.
+    nilen.place_formation(Vector2(40, 8))
+    var foe := main.battle.get_squad(&"p1_compliance_troopers_1")
+    foe.place_formation(Vector2(38.5, 8))
+    _check(ChargeRules.in_enemy_contact(nilen, main.battle.get_squads()), "in combat")
+    _near(bot._vehicle_move_score(main, nilen, Vector2(43, 8)), 0.0, "leaving costs Nilen nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_frames_in_the_panels() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.HTO, SeatSettings.Force.TRUE_SONS)
+    var info := main.hud.squad_info_panel
+    var frame := main.battle.get_squad(&"p1_iso_frame")
+    var troopers := main.battle.get_squad(&"p1_compliance_troopers_1")
+    frame.place_formation(Vector2(10, 16))
+    troopers.place_formation(Vector2(14, 16))
+    main.selection.select(troopers)
+    _check_eq([info.leadership_value.text, info.rule_label.text], ["8", "Command Net: +1 Leadership within 6 of the ISO Frame (active)"],
+        "in reach")
+    frame.place_formation(Vector2(4, 4))
+    _check_eq([info.leadership_value.text, info.rule_label.text.ends_with("(active)")], ["7", false], "the panel follows the Frame")
+    _check_eq(main.movement_overlay.command_radius(), 0.0, "no reach is drawn for the squad")
+    main.selection.select(frame)
+    _near(main.movement_overlay.command_radius(), 7.0, "the Frame's is: 6 from its base")
+    _check(info.rule_label.text.contains("within 6; all test if it is destroyed\nAgile (free turns), Speed Burst (charge reroll)"),
+        "its rule and traits: %s" % info.rule_label.text)
+    _check_eq(info.weapons_label.text, "Plasma gun: Damage 2", "its special gun")
+    main.selection.select(main.battle.get_squad(&"p2_enclave_warband"))
+    _check_eq(info.rule_label.text, "Dust-Born: no extra cost for difficult ground", "the Warband's rule")
+    var nilen := main.battle.get_squad(&"p2_alter_frame")
+    main.selection.select(nilen)
+    _check_eq(info.rule_label.text, "Agile (free turns), Breakaway (leaves combat, still shoots and charges)", "Nilen's traits")
+    nilen.broke_away_this_turn = true
+    main.hud._on_move_ordered(nilen, Vector2.ZERO, Vector2.ZERO)
+    _check(main.hud.order_feedback.text.contains("it can still shoot and charge this round"), "said when it leaves combat")
+    main.queue_free()
+    await process_frame
+
+
+## The longest reports the Alter cannon and a dying Frame can give keep the dice on
+## the screen, at both window shapes (the design is 1280 x 720 at every size).
+func test_frame_reports_keep_the_dice_on_screen() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRUE_SONS, SeatSettings.Force.HTO)
+    var nilen := main.battle.get_squad(&"p1_alter_frame")
+    var frame := main.battle.get_squad(&"p2_iso_frame")
+    nilen.facing_degrees = 0.0
+    nilen.place_formation(Vector2(20, 16))
+    frame.place_formation(Vector2(32, 16))
+    main.battle.get_squad(&"p2_compliance_troopers_1").place_formation(Vector2(33.5, 16))
+    main.battle.get_squad(&"p2_compliance_troopers_2").place_formation(Vector2(32, 13.5))
+    main.battle.get_squad(&"p2_suppression_team").place_formation(Vector2(32, 18.5))
+    # Two hits, two wounds, no saves possible or made; Damage dice 5 and 3 (3 and 2).
+    var dice := ScriptedDice.new([6, 6, 6, 6, 1, 1, 5, 3])
+    var shot := ShootingRules.resolve(nilen, frame, main.shooting.line_of_sight, dice)
+    DamageRules.resolve_wounds_and_saves(shot, dice)
+    main.casualties.dice = ScriptedDice.new([6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    main.hud.dice_sidebar.show_result(shot)
+    main.hud.dice_sidebar.settle()
+    main.selection.select(nilen)
+    main.casualties.begin(shot)
+    var report := main.hud.order_feedback.text
+    _check(report.contains("Damage 3, 2: 2 hits took 4 wounds"), "each Damage roll: %s" % report)
+    _check(report.contains("ISO Frame lost") and report.contains("Blast on"), "the loss and the blast")
+    _check(main.hud.dice_sidebar.get_header(3).text.begins_with("Damage  3, 2"), "and in the sidebar")
+    await _check_report_fits(main, "a Frame shot to pieces by the Alter cannon")
+    # The longest there can be: every other squad in the blast, the attacker too.
+    main.hud.order_feedback.text = report + "\nBlast on Player 2's Compliance Troopers 3: 3 hit, 0 saved, 3 removed, destroyed" \
+        + "\nBlast on Player 1's Nilen's Alter Frame: 1 hit, 0 saved, 1 wound lost" \
+        + "\nSystem damage: 6, catastrophic. Die 4: weapons, Alter cannon destroyed (die 2) for good"
+    await _check_report_fits(main, "every squad in the blast")
+    var layout := [main.hud.dice_sidebar.get_global_rect(), main.hud.order_feedback.get_global_rect()]
+    await _settle_hud()
+    _check_eq([main.hud.dice_sidebar.get_global_rect(), main.hud.order_feedback.get_global_rect()], layout, "and it stays put")
+    main.hud.order_feedback.text = "short"
+    await _settle_hud()
+    _check(main.hud.order_feedback.get_global_rect().position.x >= 1120.0, "a short report is back in its column")
+    main.queue_free()
+    await process_frame

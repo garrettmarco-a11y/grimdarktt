@@ -10,6 +10,8 @@ class_name ChargeController
 ##     activation; the player may declare again or end the activation.
 ##   - An accepted declaration always spends the activation. A failed charge
 ##     still moves the models as far as the roll allows, but commits nobody.
+##   - A squad with Speed Burst (SquadData.has_speed_burst) whose roll does not
+##     reach the target rolls once more before it moves; the second roll stands.
 ##   - A successful charge commits the charger and its target to one
 ##     engagement (joining the target's if it already has one) and locks the
 ##     charger's attack target. A target that had not yet activated this phase
@@ -68,6 +70,12 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     outcome.roll = dice.roll_d6()
     outcome.distance = ChargeRules.charge_distance(charger, outcome.roll)
     var plan := ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
+    if charger.data.has_speed_burst and not plan.succeeds() and outcome.roll < ChargeRules.MAX_ROLL:
+        outcome.short_roll = outcome.roll
+        outcome.short_distance = outcome.distance
+        outcome.roll = dice.roll_d6()
+        outcome.distance = ChargeRules.charge_distance(charger, outcome.roll)
+        plan = ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
     for model in charger.get_living_models():
         outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
     if charger.is_vehicle():

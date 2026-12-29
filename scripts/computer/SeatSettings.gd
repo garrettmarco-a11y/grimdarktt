@@ -10,7 +10,7 @@ signal speed_changed
 
 enum Seat { PERSON, OBJECTIVE, AGGRESSIVE }
 ## The force a player deploys: the scenario's own, or a faction's.
-enum Force { STANDARD, TRIBES, ALCHEMISTS }
+enum Force { STANDARD, TRIBES, ALCHEMISTS, HTO, TRUE_SONS }
 enum Speed { SLOW, NORMAL, FAST }
 
 ## Shown on the scenario-selection screen, by Seat.
@@ -19,6 +19,8 @@ const SEAT_NAMES := ["Person", "Computer (Objective)", "Computer (Aggressive)"]
 const FORCE_DATA := {
     Force.TRIBES: preload("res://data/forces/tribes_of_the_last_earth.tres"),
     Force.ALCHEMISTS: preload("res://data/forces/venusian_alchemists.tres"),
+    Force.HTO: preload("res://data/forces/hto_remnant.tres"),
+    Force.TRUE_SONS: preload("res://data/forces/true_sons_of_aries.tres"),
 }
 const SPEED_NAMES := ["Slow", "Normal", "Fast"]
 ## Seconds the computer waits between orders, by Speed.

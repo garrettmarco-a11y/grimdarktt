@@ -10,11 +10,15 @@ var kind := Kind.ORDINARY
 var dice: Array[int] = []
 var total := 0
 var base_leadership := 0
-## Leadership after the below-half-strength modifier.
+## Leadership after the modifiers below.
 var leadership := 0
 var below_half := false
 ## What being below half strength added (usually -1).
 var below_half_modifier := -1
+## What a commander in reach added.
+var command_modifier := 0
+## An ordinary test taken because the squad's commander was destroyed.
+var commander_lost := false
 var passed := false
 var status_before := SquadState.MoraleStatus.STEADY
 var status_after := SquadState.MoraleStatus.STEADY

@@ -11,7 +11,40 @@ static func rule_line(state: SquadState) -> String:
     if rules == null:
         return ""
     var active := state.adapted or (state.is_below_half_strength() and rules.below_half_leadership != -1)
+    if state.is_commander():
+        return "%s: %s" % [rules.rule_name, rules.commander_summary]
+    active = active or MoraleRules.command_modifier(state) != 0
     return "%s: %s%s" % [rules.rule_name, rules.summary, " (active)" if active else ""]
+
+
+## "Agile (free turns), Speed Burst (charge reroll)": the traits of
+## `state`'s own unit; "" for most.
+static func traits_line(state: SquadState) -> String:
+    var traits := PackedStringArray()
+    if VehicleRules.is_agile(state):
+        traits.append("Agile (free turns)")
+    if state.data and state.data.has_speed_burst:
+        traits.append("Speed Burst (charge reroll)")
+    if state.is_vehicle() and state.data.vehicle.has_breakaway:
+        traits.append("Breakaway (leaves combat, still shoots and charges)")
+    return ", ".join(traits)
+
+
+## "Ld 8 (6, +1 below half, +1 Command Net)" for a morale test.
+static func leadership(result: MoraleResult) -> String:
+    var changes := PackedStringArray()
+    if result.below_half:
+        changes.append("%+d below half" % result.below_half_modifier)
+    if result.command_modifier != 0:
+        changes.append("%+d %s" % [result.command_modifier, result.squad.data.rules.rule_name])
+    if changes.is_empty():
+        return "Ld %d" % result.leadership
+    return "Ld %d (%d, %s)" % [result.leadership, result.base_leadership, ", ".join(changes)]
+
+
+## "ISO Frame lost: its squads test in the next Morale phase".
+static func commander_lost(commander: SquadState) -> String:
+    return "%s lost: its squads test in the next Morale phase" % commander.data.display_name
 
 
 ## "Pressure-Born adapt: armor save now 5+", for a squad that just has.

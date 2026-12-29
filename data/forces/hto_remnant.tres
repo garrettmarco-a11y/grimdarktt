@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ForceData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
+[ext_resource type="Resource" path="res://data/forces/compliance_troopers.tres" id="s_compliance_troopers"]
+[ext_resource type="Resource" path="res://data/forces/suppression_team.tres" id="s_suppression_team"]
+[ext_resource type="Resource" path="res://data/forces/iso_frame.tres" id="s_iso_frame"]
+
+[resource]
+script = ExtResource("1_force")
+force_name = "HTO Remnant"
+squads = Array[ExtResource("2_squad")]([ExtResource("s_compliance_troopers"), ExtResource("s_compliance_troopers"), ExtResource("s_compliance_troopers"), ExtResource("s_suppression_team"), ExtResource("s_iso_frame")])

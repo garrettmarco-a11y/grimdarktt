@@ -28,7 +28,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 | `--seed` | The first match's seed; each further match adds 1 | `1` |
 | `--out` | Output folder | a folder in `build/playtest_bot/` named after the batch |
 | `--walkers` | Each player with the Standard force also brings an armored walker | off |
-| `--force1`, `--force2` | Each player's force: `standard`, `tribes` or `alchemists` | `standard` |
+| `--force1`, `--force2` | Each player's force: `standard`, `tribes`, `alchemists`, `hto` or `true_sons` | `standard` |
 | `--trace` | Also print every order | off |
 
 A match takes a few seconds on one processor core. To go faster, run several

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ForceData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
+[ext_resource type="Resource" path="res://data/forces/enclave_warband.tres" id="s_enclave_warband"]
+[ext_resource type="Resource" path="res://data/forces/dust_riders.tres" id="s_dust_riders"]
+[ext_resource type="Resource" path="res://data/forces/alter_frame.tres" id="s_alter_frame"]
+
+[resource]
+script = ExtResource("1_force")
+force_name = "True Sons of Aries"
+squads = Array[ExtResource("2_squad")]([ExtResource("s_enclave_warband"), ExtResource("s_dust_riders"), ExtResource("s_dust_riders"), ExtResource("s_alter_frame")])

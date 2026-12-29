@@ -9,6 +9,9 @@ class_name VehicleRules
 ##     face that way, paying its VehicleProfile's rate for the angle turned.
 ##     Difficult terrain never makes a turn dearer. It may also turn on the
 ##     spot.
+##   - An Agile vehicle (VehicleProfile.is_agile) turns for nothing and moves in
+##     any direction, keeping its facing. It turns to face its target when it
+##     charges or consolidates.
 ##   - Charges and consolidation moves pay for the turn out of their own
 ##     distance. If that is not enough to finish the turn, it turns as far as it
 ##     can and stays where it is.
@@ -16,7 +19,8 @@ class_name VehicleRules
 ##     model's centre stands; exactly on the boundary is front.
 ##   - It cannot shoot at models whose centre is in its blind arc.
 ##   - It may leave an engagement by moving in the Movement phase, but then may
-##     not shoot or charge that round. Enemy models still block its way.
+##     not shoot or charge that round, unless it has Breakaway
+##     (VehicleProfile.has_breakaway). Enemy models still block its way.
 ##   - Repair: instead of moving in its Movement activation it may repair one
 ##     system's major damage. It always works. It may not move, turn or charge
 ##     that round, but may shoot.
@@ -54,9 +58,15 @@ static func angle_between(from: float, to: float) -> float:
     return wrapf(to - from, -180.0, 180.0)
 
 
-## Movement that turning by `degrees` costs `state` (0 for an ordinary squad).
+## True if `state` is an Agile vehicle.
+static func is_agile(state: SquadState) -> bool:
+    return state.is_vehicle() and state.data.vehicle.is_agile
+
+
+## Movement that turning by `degrees` costs `state` (0 for an ordinary squad
+## and an Agile vehicle).
 static func turn_cost(state: SquadState, degrees: float) -> float:
-    return absf(degrees) / state.data.vehicle.degrees_per_unit if state.is_vehicle() else 0.0
+    return absf(degrees) / state.data.vehicle.degrees_per_unit if state.is_vehicle() and not is_agile(state) else 0.0
 
 
 ## Movement `state` spends turning before it can go straight to `point`.
@@ -64,6 +74,14 @@ static func turn_cost_to(state: SquadState, point: Vector2) -> float:
     if not state.is_vehicle() or point.is_equal_approx(state.board_position):
         return 0.0
     return turn_cost(state, angle_between(state.facing_degrees, facing_towards(state.board_position, point)))
+
+
+## No turn: vehicle `state` keeps its facing.
+static func no_turn(state: SquadState) -> Turn:
+    var turn := Turn.new()
+    turn.facing = state.facing_degrees
+    turn.complete = true
+    return turn
 
 
 ## The turn of vehicle `state` towards `point`, paid for out of `distance`.
@@ -151,4 +169,5 @@ static func hit_modifier(state: SquadState) -> int:
 ## its Movement activation.
 static func may_repair(state: SquadState) -> bool:
     return state != null and state.is_vehicle() and not state.movement_complete and state.movement_used == 0.0 \
+        and not state.turned_this_turn \
         and not state.systems.repairable().is_empty()

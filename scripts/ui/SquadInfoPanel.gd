@@ -31,7 +31,7 @@ var terrain: TerrainMap
 var systems_label: Label
 ## Weapons with extra Damage or Rending; hidden without any.
 var weapons_label: Label
-## The squad's faction rule; hidden without one.
+## The squad's faction rule and traits; hidden without any.
 var rule_label: Label
 
 ## Letter size of the compact panel (see set_compact), and of its systems,
@@ -91,6 +91,9 @@ func show_squad(state: SquadState) -> void:
         _shown.models_changed.disconnect(_update_models)
         _shown.morale_changed.disconnect(_update_status)
         _shown.systems_changed.disconnect(_update_systems)
+        if _shown.commander and _shown.commander.position_changed.is_connected(_on_commander_changed):
+            _shown.commander.position_changed.disconnect(_on_commander_changed)
+            _shown.commander.models_changed.disconnect(_on_commander_changed)
     _shown = null
     systems_label.visible = false
     weapons_label.visible = false
@@ -112,6 +115,9 @@ func show_squad(state: SquadState) -> void:
     state.models_changed.connect(_update_models)
     state.morale_changed.connect(_update_status)
     state.systems_changed.connect(_update_systems)
+    if state.commander:
+        state.commander.position_changed.connect(_on_commander_changed)
+        state.commander.models_changed.connect(_on_commander_changed)
     _update_movement(state)
     _update_models(state)
     _update_status(state)
@@ -175,12 +181,21 @@ func _update_movement(state: SquadState) -> void:
     movement_label.visible = true
     _update_cover(state)
     _update_cohesion(state)
+    if state.commander:
+        _update_models(state)  # it may have moved into or out of its reach
+
+
+## The shown squad's commander moved or was destroyed.
+func _on_commander_changed(_commander: SquadState) -> void:
+    if _shown:
+        _update_models(_shown)
 
 
 func _update_models(state: SquadState) -> void:
     leadership_value.text = _leadership_text(state)  # a sergeant's bonus may be lost
     save_value.text = _save_text(state)
-    rule_label.text = FactionText.rule_line(state)
+    var rule := PackedStringArray([FactionText.rule_line(state), FactionText.traits_line(state)])
+    rule_label.text = "\n".join(Array(rule).filter(func(line: String) -> bool: return not line.is_empty()))
     rule_label.visible = not rule_label.text.is_empty()
     _update_cover(state)
     _update_cohesion(state)

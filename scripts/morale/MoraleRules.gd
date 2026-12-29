@@ -9,7 +9,8 @@ class_name MoraleRules
 ##     squad's Leadership, -1 if the squad is below half its starting strength
 ##     (a faction rule may change that: below_half_modifier).
 ##     A model with a Leadership bonus (a sergeant) adds it while alive; the
-##     bonus is lost when that model is removed (base_leadership).
+##     bonus is lost when that model is removed (base_leadership). A commander
+##     in reach adds its own (command_modifier).
 ##   - Shaken: movement allowance halved; -1 to hit, applied as a Quality
 ##     target one higher (no automatic hit on a 6, so 7+ cannot hit).
 ##   - A Broken squad, or one that regrouped or took a rally test this turn,
@@ -43,7 +44,20 @@ static func base_leadership(state: SquadState) -> int:
 
 
 static func effective_leadership(state: SquadState) -> int:
-    return base_leadership(state) + below_half_modifier(state)
+    return base_leadership(state) + below_half_modifier(state) + command_modifier(state)
+
+
+## Added to Leadership now for having a model within reach of the squad's
+## commander, base to base (FactionRules.commander_range).
+static func command_modifier(state: SquadState) -> int:
+    var anchor := state.commander.get_leader() if state.commander else null
+    if anchor == null:
+        return 0
+    for model in state.get_living_models():
+        if model.position.distance_to(anchor.position) - model.get_base_radius() - anchor.get_base_radius() \
+                <= state.data.rules.commander_range + EPSILON:
+            return state.data.rules.commander_leadership
+    return 0
 
 
 ## Added to Leadership now for being below half strength: -1, or what the

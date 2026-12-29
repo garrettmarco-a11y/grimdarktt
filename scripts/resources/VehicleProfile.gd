@@ -8,6 +8,12 @@ class_name VehicleProfile
 
 ## Degrees turned for each unit of movement spent.
 @export var degrees_per_unit := 45.0
+## Agile: turning costs nothing, and it moves in any direction without changing
+## its facing (degrees_per_unit is not used).
+@export var is_agile := false
+## Breakaway: it may still shoot and charge in a round in which it walked out of
+## close combat.
+@export var has_breakaway := false
 ## Width of the rear armor zone, centred directly behind the vehicle. The rest
 ## of the circle is its front; the exact boundary counts as front.
 @export var rear_arc_degrees := 120.0
