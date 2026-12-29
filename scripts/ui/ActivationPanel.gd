@@ -113,11 +113,14 @@ func _refresh_vehicle_box() -> void:
     _vehicle_box.visible = state != null
     if state == null:
         return
-    turn_label.text = "Turn (%.1f left)" % state.get_remaining_movement()
+    var free := VehicleRules.is_agile(state)
+    turn_label.text = "Turn (free)" if free else "Turn (%.1f left)" % state.get_remaining_movement()
     for button in turn_buttons:
         var degrees: int = button.get_meta("degrees")
         button.tooltip_text = "Turn %d° on the spot for %.1f movement (%s)" % [absi(degrees),
             VehicleRules.turn_cost(state, degrees), button.get_meta("key")]
+        if free:
+            button.tooltip_text = "Turn %d° on the spot, free (%s)" % [absi(degrees), button.get_meta("key")]
         button.disabled = MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) != MovementRules.Result.OK
     for system in repair_buttons:
         repair_buttons[system].visible = VehicleRules.may_repair(state) and system in state.systems.repairable()
@@ -226,6 +229,8 @@ func refresh() -> void:
                 hint_label.text = "Drag a model to move; right-click remains available"
                 if active.is_vehicle():
                     hint_label.text = "Drag it to turn and move; the buttons turn it on the spot"
+                    if VehicleRules.is_agile(active):
+                        hint_label.text = "Drag it to move any way, keeping its facing; the buttons turn it, free"
             TurnManager.Phase.SHOOTING:
                 hint_label.text = "Right-click a ringed enemy squad to shoot (not one engaged in combat)"
             TurnManager.Phase.CHARGE:

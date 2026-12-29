@@ -141,8 +141,11 @@ func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
         for system in state.systems.repairable():
             options.append({"type": "repair", "system": system})
     var reach := state.get_remaining_movement()
-    if not _game.movement.can_order_move(state) or _move_orders >= MAX_MOVE_ORDERS or reach < 0.1:
+    if not _game.movement.can_order_move(state) or _move_orders >= MAX_MOVE_ORDERS:
         return options
+    if reach < 0.1:
+        # An Agile vehicle may still turn, for nothing.
+        return _turn_options(state, options) if VehicleRules.is_agile(state) else options
     var from := state.board_position
     var points: Array[Vector2] = []
     var landmarks: Array[Vector2] = []
@@ -166,10 +169,14 @@ func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
         elif MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT, _game.game_board.board_size, true,
                 _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
             options.append({"type": "move", "to": point, "unconfirmed": true})
-    if state.is_vehicle():
-        for degrees in TURNS:
-            if MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) == MovementRules.Result.OK:
-                options.append({"type": "turn", "degrees": degrees})
+    return _turn_options(state, options) if state.is_vehicle() else options
+
+
+## `options` with the turns on the spot vehicle `state` may make.
+static func _turn_options(state: SquadState, options: Array[Dictionary]) -> Array[Dictionary]:
+    for degrees in TURNS:
+        if MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) == MovementRules.Result.OK:
+            options.append({"type": "turn", "degrees": degrees})
     return options
 
 

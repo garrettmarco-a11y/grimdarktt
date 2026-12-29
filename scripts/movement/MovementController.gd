@@ -81,8 +81,10 @@ func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result
     if state.is_vehicle():
         state.facing_degrees = last_plan.facing
         if ChargeRules.in_enemy_contact(state, _battle.get_squads()):
-            state.left_combat_this_turn = true
-    state.apply_model_moves(last_plan.moves, leader_left <= MovementRules.EPSILON)
+            state.left_combat_this_turn = not state.data.vehicle.has_breakaway
+            state.broke_away_this_turn = state.data.vehicle.has_breakaway
+    # An Agile vehicle that has moved its full distance may still turn.
+    state.apply_model_moves(last_plan.moves, leader_left <= MovementRules.EPSILON and not VehicleRules.is_agile(state))
     _check_layout()
     move_ordered.emit(state, from, state.board_position)
     return result
@@ -100,7 +102,9 @@ func order_turn(state: SquadState, degrees: float) -> MovementRules.Result:
     var cost := VehicleRules.turn_cost(state, degrees)
     var left := state.get_remaining_movement() - cost
     state.facing_degrees = fposmod(state.facing_degrees + degrees, 360.0)
-    state.apply_model_moves({leader.model_id: [leader.position, cost]}, left <= MovementRules.EPSILON)
+    state.turned_this_turn = true
+    state.apply_model_moves({leader.model_id: [leader.position, cost]},
+        left <= MovementRules.EPSILON and not VehicleRules.is_agile(state))
     turned.emit(state, degrees)
     return result
 

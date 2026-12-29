@@ -103,6 +103,16 @@ var systems: VehicleSystems
 ## engagement this turn, or repaired itself this turn.
 var left_combat_this_turn := false
 var repaired_this_turn := false
+## Vehicles only, reset at each turn start: it turned on the spot, or walked out
+## of an engagement with Breakaway, which costs it nothing.
+var turned_this_turn := false
+var broke_away_this_turn := false
+## The vehicle that commands this squad (FactionRules.commander_range), or null;
+## set by BattleState. It may be destroyed.
+var commander: SquadState
+## True once the commander has been destroyed, until the squad's next
+## Morale-phase opportunity.
+var lost_commander_since_morale := false
 ## True for the rest of the match once a squad whose faction rule improves its
 ## armor save has lost its first model (see adapted_save).
 var adapted := false
@@ -216,6 +226,8 @@ func start_vehicle_turn() -> void:
     if not is_vehicle():
         return
     left_combat_this_turn = false
+    turned_this_turn = false
+    broke_away_this_turn = false
     repaired_this_turn = false
     systems.start_round()
     systems_changed.emit(self)
@@ -241,6 +253,17 @@ func get_player() -> int:
 ## True if the squad is a vehicle (see VehicleRules).
 func is_vehicle() -> bool:
     return systems != null
+
+
+## True if the squad is a vehicle that commands its faction's other squads.
+func is_commander() -> bool:
+    return is_vehicle() and _data.rules != null and _data.rules.commander_range > 0.0
+
+
+## True if the squad's faction rule spares it the extra cost of difficult
+## ground. Never a vehicle.
+func ignores_difficult_ground() -> bool:
+    return not is_vehicle() and _data != null and _data.rules != null and _data.rules.ignores_difficult_ground
 
 
 ## Every model, removed or not, in the original model order (by model_id,
@@ -379,6 +402,7 @@ func remove_all_models() -> void:
 ## Clears the loss flag once the squad's Morale phase opportunity is resolved.
 func clear_morale_losses() -> void:
     lost_models_since_morale = false
+    lost_commander_since_morale = false
 
 
 ## Keeps the departing leader's position and movement as the squad's anchor

@@ -5,8 +5,12 @@ class_name ChargeResult
 
 var charger: SquadState
 var target: SquadState
-## The single D6 rolled for the squad.
+## The D6 rolled for the squad; with Speed Burst, the second if there was one.
 var roll := 0
+## The first D6, too low to reach the target, if Speed Burst rolled again; and
+## the distance it gave.
+var short_roll := 0
+var short_distance := 0.0
 ## Movement + roll: the most each model could move.
 var distance := 0.0
 ## How much of `distance` a vehicle spent on turning.

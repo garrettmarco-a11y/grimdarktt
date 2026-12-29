@@ -42,6 +42,9 @@ const CHARGE_TARGET_COLOR := Color(0.95, 0.45, 0.2, 0.95)
 const SHOOT_TARGET_COLOR := Color(0.45, 0.8, 1.0, 0.95)
 const SHOOT_OUT_OF_RANGE_COLOR := Color(0.45, 0.8, 1.0, 0.4)
 const OUT_OF_RANGE_DASHES := 12
+## How far the selected commander's bonus reaches.
+const COMMAND_COLOR := Color(0.55, 0.85, 1.0, 0.75)
+const COMMAND_DASHES := 36
 ## Assault target declaration: the squad that must declare now gets a solid
 ## violet ring (a colour no other marker uses), and each of its valid targets
 ## a dashed mint ring with cross ticks: both outside the token's own rings.
@@ -263,6 +266,15 @@ static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> Pac
     return outline
 
 
+## How far from its centre the selected commander's reach is drawn: a squad
+## with a base inside or touching the ring is in reach. 0 if no commander is
+## selected.
+func command_radius() -> float:
+    if _squad == null or not _squad.is_commander() or _squad.get_leader() == null:
+        return 0.0
+    return _squad.data.rules.commander_range + _squad.get_leader().get_base_radius()
+
+
 func is_showing_rejection() -> bool:
     return _reject_time_left > 0.0
 
@@ -299,6 +311,11 @@ func _draw() -> void:
         if start != current:
             draw_circle(start, 3.0, PATH_COLOR)
             draw_line(start, current, PATH_COLOR, 2.0)
+    if command_radius() > 0.0:
+        var step := TAU / COMMAND_DASHES
+        for i in COMMAND_DASHES:
+            draw_arc(board.units_to_pixels(_squad.board_position), command_radius() * board.pixels_per_unit,
+                i * step, (i + 0.5) * step, 4, COMMAND_COLOR, 2.0)
     if is_showing_charge_reach():
         if _squad.is_vehicle():
             _draw_reach(board, vehicle_reach(_squad, ChargeRules.max_charge_distance(_squad),

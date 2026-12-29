@@ -143,14 +143,14 @@ func resolve_morale_phase() -> void:
         _turn_manager.complete_procedure_phase(TurnManager.Phase.MORALE)
 
 
-## The squads due an ordinary Morale test now (lost models since their last
-## one), in test order: alternating between the players, starting with the
+## The squads due an ordinary Morale test now (lost models, or their commander,
+## since their last one), in test order: alternating between the players, starting with the
 ## priority player, each player's squads in battle order; when one player has
 ## none left, the other's follow.
 func ordinary_test_order() -> Array[SquadState]:
     var queues := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
     for state in _battle.get_squads():
-        if state.lost_models_since_morale and queues.has(state.get_player()):
+        if (state.lost_models_since_morale or state.lost_commander_since_morale) and queues.has(state.get_player()):
             queues[state.get_player()].append(state)
     var first := _turn_manager.priority_player
     if not queues.has(first):
@@ -175,6 +175,7 @@ func run_ordinary_tests() -> Array[MoraleResult]:
     for state in ordinary_test_order():
         if state.morale_status != SquadState.MoraleStatus.BROKEN:
             var result := _test(state, MoraleResult.Kind.ORDINARY)
+            result.commander_lost = state.lost_commander_since_morale
             if not result.passed:
                 state.morale_status = SquadState.MoraleStatus.SHAKEN
                 result.status_after = state.morale_status
@@ -264,6 +265,7 @@ func _test(state: SquadState, kind: MoraleResult.Kind) -> MoraleResult:
     result.base_leadership = MoraleRules.base_leadership(state)
     result.below_half = state.is_below_half_strength()
     result.below_half_modifier = MoraleRules.below_half_modifier(state)
+    result.command_modifier = MoraleRules.command_modifier(state)
     result.leadership = MoraleRules.effective_leadership(state)
     result.dice = MoraleRules.roll_2d6(dice)
     result.total = result.dice[0] + result.dice[1]

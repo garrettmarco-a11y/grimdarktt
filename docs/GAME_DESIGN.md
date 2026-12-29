@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.37 |
+| **Version** | 0.38 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 29, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -202,7 +202,8 @@ force-profile reconciliation, not a balance pass.
 
 **Status: Implemented.** On the scenario-selection screen each player chooses a
 force: **Standard** (the fixed force above, and the default), the **Tribes of the
-Last Earth** or the **Venusian Alchemists**. Both players may choose the same one.
+Last Earth**, the **Venusian Alchemists**, the **HTO Remnant** or the **True Sons of
+Aries**. Both players may choose the same one.
 The choice works on both battlefields and for people and computers; Rematch and
 Choose scenario keep it. All numbers are starting values, not balance-tested.
 
@@ -244,10 +245,67 @@ improves by 1 for the rest of the match, so a squad without one gets a 6+. It
 happens once, by itself, whatever removed the model, and counts from the next
 attack: hits already rolled are not saved again. The walker does not adapt.
 
+**HTO Remnant.** The ISO Frame is a vehicle and always comes with the force.
+
+| Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|
+| Compliance Troopers (three squads) | 3 | 6 | 4+ | 3 | 1 | 4+ | 6 (7 with leader) | Compliance carbine; Shock baton |
+| Suppression Team | 3, larger bases | 4 | 4+ | 3 | 2 | 4+ | 6 (7 with leader) | Suppression gun; Shock baton |
+| ISO Frame | 1, base radius 1.0 | 7 | 3+ | 5 | 4 | 3+ front, 4+ rear | none | Rotary cannon or Plasma gun; Frame fist (Stomp without it) |
+
+| Weapon | Range | S | AP | Attacks | D |
+|---|---|---|---|---|---|
+| Compliance carbine | 18 | 3 | 0 | 2 | 1 |
+| Suppression gun (Heavy) | 30 | 4 | -1 | 3 | 1 |
+| Shock baton | Melee | 3 | 0 | 1 | 1 |
+| Rotary cannon | 18 | 5 | 0 | 4 | 1 |
+| Plasma gun | 24 | 6 | -3 | 1 | 2 |
+| Frame fist | Melee | 5 | 0 | 3 | 1 |
+
+*Command Net:* the ISO Frame is the commander.
+
+- An HTO squad adds 1 to its Leadership while any of its models is within 6 of the
+  Frame, base to base. This adds to the other modifiers.
+- When the Frame is destroyed, every HTO squad takes an ordinary morale test in the
+  next Morale phase, even if it lost nobody. A squad that also lost models takes only
+  one. A Broken squad skips it.
+
+The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst.
+
+**True Sons of Aries.** Nilen's Alter Frame is a vehicle and always comes with the
+force. No weapon of theirs is Heavy.
+
+| Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|
+| Enclave Warband | 8 | 7 | 5+ | 3 | 1 | 5+ | 6 (7 with leader) | Clan rifle; Knife |
+| Dust Riders (two squads) | 3, larger bases | 10 | 4+ | 3 | 2 | 5+ | 6 (7 with leader) | Rider pistol; Dust lance |
+| Nilen's Alter Frame | 1, base radius 1.0 | 8 | 3+ | 5 | 6 | 3+ front, 4+ rear | none | Alter cannon; Alter blade (Stomp without it) |
+
+| Weapon | Range | S | AP | Attacks | D |
+|---|---|---|---|---|---|
+| Clan rifle | 18 | 3 | 0 | 1 | 1 |
+| Knife | Melee | 3 | 0 | 1 | 1 |
+| Rider pistol | 12 | 3 | 0 | 2 | 1 |
+| Dust lance | Melee | 4 | -1 | 2 | 1 |
+| Alter cannon | 24 | 6 | -2 | 2 | rolled, 1 to 3 |
+| Alter blade | Melee | 6 | -2 | 4 | 1 |
+
+*Dust-Born:* the Warband and the Dust Riders pay nothing extra for difficult ground
+in any move, charges included. Impassable terrain still blocks them, and they gain
+cover as usual. The Alter Frame pays for difficult ground.
+
+*Breakaway* (Nilen only): after walking out of close combat, the Alter Frame may still
+shoot and charge that round. The move must end more than 1 from every enemy, as any
+move, and it may charge the squad it just left. The Alter Frame is Agile.
+
+**Speed Burst** is a trait any unit may have; only the ISO Frame does. When its charge
+roll is too low to reach the target, it rolls once more and the second roll stands. A
+first roll of 6 is never too low.
+
 **Rending** is a weapon rule any weapon may have; only the Breaker hammer does.
 A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The other
-wounds of the attack keep the weapon's AP, and cover helps against both. No
-weapon of either faction is Heavy.
+wounds of the attack keep the weapon's AP, and cover helps against both. The
+Suppression gun is the only Heavy weapon of the four factions.
 
 **The armored walker setting** affects only players with the Standard force.
 
@@ -264,6 +322,12 @@ weapon of either faction is Heavy.
   than 2+. All saves against one explosion use the armor from before it.
 - **Rending:** `WeaponProfile.is_rending`; `DamageRules` gives each wound its own
   save target. Saves are rolled together, in the order of the wounds.
+- **Commander:** the vehicle whose `FactionRules.commander_range` is above 0.
+  `BattleState` puts the player's other squads with the same rule under it
+  (`SquadState.commander`) and marks them for a test when it is destroyed;
+  `MoraleRules.command_modifier` gives the bonus.
+- **Traits:** `VehicleProfile.is_agile` and `has_breakaway`,
+  `SquadData.has_speed_burst`, `FactionRules.ignores_difficult_ground`.
 
 ### Vehicles: the armored walker
 
@@ -409,6 +473,20 @@ or charge, but it may shoot.
 and for outnumbering in close combat. Each wound it loses there counts as one
 model lost. Sections [10](#10-assault) and
 [12](#12-objectives-and-victory-conditions) state these rules for every model.
+
+#### Agile vehicles
+
+The ISO Frame and the Alter Frame are Agile:
+
+- Turning costs no movement. They move in any direction and keep their facing.
+- They may turn at any point in their Movement activation, even with no movement
+  left, so the activation lasts until the player ends it.
+- When they charge or consolidate, they turn to face their target.
+- Their armor zones and the rear they cannot shoot into still apply. One that has
+  turned cannot repair that round, as any vehicle.
+
+Everything else is as the armored walker: system damage, repair, the explosion, the
+Stomp, no morale tests, and counting as its remaining wounds.
 
 *Implementation notes:*
 
@@ -809,8 +887,8 @@ weapons, rolls it:
   the defender allocates anything. The hits are allocated in the order rolled.
 - Damage beyond the model's remaining wounds is lost. One hit never harms two
   models.
-- The power fist and the Breaker hammer have Damage 2. No weapon in the game rolls
-  its Damage yet.
+- The power fist, the Breaker hammer and the Plasma gun have Damage 2. The Alter
+  cannon rolls its Damage.
 
 The defender allocates unsaved wounds to living models in the target squad. The
 model receiving a wound does not have to be the model that was hit, and does
@@ -949,7 +1027,7 @@ Morale states are **Steady**, **Shaken** and **Broken**.
 
 Leadership tests use 2D6. A result equal to or below Leadership succeeds.
 Squads below half strength suffer a -1 modifier to the test (the Tribes gain +1
-instead, [section 3](#faction-forces)).
+instead, and HTO squads near their commander add 1, [section 3](#faction-forces)).
 
 Ordinary morale tests follow non-assault losses. Assault losses are handled
 separately by the assault resolution rules.
@@ -1662,9 +1740,10 @@ rules outcomes.
 - **Long reports** are measured as wrapped, and every line stays on the 1280x720
   screen. In order, the first that fits: smaller letters (13 down to 10); the
   squad panel above compacted (the same lines in smaller letters); and the
-  report in the dice sidebar's place, the sidebar hidden until a report fits
-  beside it again or the next shot. Each report gets the least of these it
-  needs.
+  report in the dice sidebar's place, the sidebar moved to the left-hand column
+  under the activation panel; and the report widened over the battlefield's edge.
+  Each report gets the least of these it needs. The dice are hidden only while the
+  left-hand column is needed to allocate wounds or declare an assault target.
 
 ### Factions on screen
 
@@ -1678,6 +1757,14 @@ rules outcomes.
 - **Weapon button:** marks a Rending weapon.
 - **Reports:** give the number of Rending wounds and the save they left, and say
   when a squad adapts. The dice sidebar shows the save each wound needed.
+- **Commander:** selecting the ISO Frame draws a dashed ring as far as its command
+  reaches. Morale reports show the bonus ("+1 Command Net") and mark tests taken
+  because it was lost. The report of its destruction announces them.
+- **Charges:** the report shows both rolls when Speed Burst is used, and the charge
+  preview mentions it.
+- **Agile vehicles:** the drag preview and the turn buttons say that turning is free.
+- **Breakaway:** the drag preview, and the report once it has moved, say that the
+  Alter Frame can still shoot and charge.
 - **Casualties:** a squad of more than six models gets smaller buttons in the
   allocation panel, so that twelve fit on a 1280x720 screen.
 
@@ -1707,7 +1794,10 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
 - **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
 - **Factions:** both styles play every force, and count Rending when they choose
-  targets and charges. They do not plan for the two faction rules.
+  targets and charges. They also count Speed Burst when judging a charge, pick between
+  the ISO Frame's guns by expected damage, and walk Nilen out of combat when that
+  gives a better position. They do not plan for the other faction rules: they neither
+  guard nor hunt the commander, nor plan routes over difficult ground.
 - **Heavy weapons:** both styles follow the rule but do not plan for
   it. They fire the weapon expected to hurt most, so their Support Squads usually
   give up the charge.
@@ -1778,7 +1868,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #61, except the last, which is in review:
+through PR #61, except the last two, which are in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1830,11 +1920,12 @@ through PR #61, except the last, which is in review:
 | Heavy weapons | An infantry squad that fires one cannot charge that round (PR #60) |
 | Roll for who acts first | A D6 each at the start of every round; the higher acts first (PR #61) |
 | First two factions (in review) | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
+| Second two factions (in review) | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
-the first two factions it is **584 tests, 0 failed**.
+all four factions it is **595 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -1957,3 +2048,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.35 | December 29, 2026 | Heavy weapons (in review): if any model of an infantry squad fires a Heavy weapon, the squad cannot charge for the rest of that round. Vehicles are exempt, and a squad that is charged fights as usual. Only the Support Squad's Heavy weapon is one. No weapon or unit numbers change. |
 | 0.36 | December 29, 2026 | Who acts first (in review): each player rolls a D6 at the start of every round, and the higher roll acts first for that round. Ties are rolled again and nothing modifies the roll. It replaces priority for the player with more squads able to act, and Player 1's opening priority. The banner names who acts first, and the order feedback reports the roll. Player 2 still deploys first. The Heavy weapons rule is recorded as merged (PR #60). |
 | 0.37 | December 29, 2026 | The first two factions (in review): each player chooses the Standard force, the Tribes of the Last Earth or the Venusian Alchemists. New rules: Rending (a natural 6 to wound has AP -4), Last Tribe Standing (+1 Leadership below half strength) and Bioadaptation (+1 armor save after the first loss). The squad panel shows every squad's current armor save and Leadership. Matches between Standard forces are unchanged. The roll for who acts first is recorded as merged (PR #61). |
+| 0.38 | December 29, 2026 | The HTO Remnant and the True Sons of Aries (in review). New rules: Agile vehicles (free turning, any direction), Command Net (the ISO Frame as commander), Speed Burst (one reroll of a short charge), Breakaway and Dust-Born. The Alter cannon is the first weapon that rolls its Damage. Long vehicle reports no longer hide the dice sidebar. Matches without these factions are unchanged. |

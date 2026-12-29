@@ -12,7 +12,8 @@ deployment to the final result: the baseline *fixed scenario* (symmetrical) and
 *Offset Front* (objectives on an offset diagonal, non-mirrored terrain). Both
 have:
 - a choice of force for each player: the Standard force of three squads (Line,
-  Assault and Support), the Tribes of the Last Earth or the Venusian Alchemists;
+  Assault and Support), the Tribes of the Last Earth, the Venusian Alchemists,
+  the HTO Remnant or the True Sons of Aries;
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
 - objective scoring over five rounds, with Rematch and Choose scenario buttons

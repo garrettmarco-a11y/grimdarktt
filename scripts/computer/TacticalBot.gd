@@ -3,8 +3,12 @@ extends "BotPlayer.gd"
 ## takes the best (the first, on a tie). Both shoot what they expect to hurt
 ## most; subclasses decide where to stand and when to charge or regroup.
 
+const MatchDecisions := preload("MatchDecisions.gd")
+
 ## A charge has a fair chance if it arrives on this roll or better (4+: half).
 const FAIR_CHARGE_ROLL := 4
+## With Speed Burst's second roll, 5+ is as good: 5 in 9.
+const FAIR_BURST_ROLL := 5
 ## Vehicles, in units of distance to where the style wants to stand: what it is
 ## worth to repair each system, to face a nearby enemy squad rather than turn
 ## its back on it, and to stay in a fight it could walk out of.
@@ -153,7 +157,12 @@ func best_shot(game: Main, squad: SquadState) -> float:
     return best
 
 
-## Whether the charge would arrive on a roll of FAIR_CHARGE_ROLL.
+## The roll on which a charge by `squad` must arrive to have a fair chance.
+func _fair_roll(squad: SquadState) -> int:
+    return FAIR_BURST_ROLL if squad.data.has_speed_burst else FAIR_CHARGE_ROLL
+
+
+## Whether the charge would arrive on a fair roll (_fair_roll).
 func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
     if not _in_fair_reach(squad, target):
         return false
@@ -168,11 +177,11 @@ func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
 ## Planning a charge is slow, so skip those too far even in a straight line.
 func _in_fair_reach(squad: SquadState, target: SquadState) -> bool:
     return ChargeRules.closest_edge_distance(squad, target) \
-        <= ChargeRules.charge_distance(squad, FAIR_CHARGE_ROLL) + 0.01
+        <= ChargeRules.charge_distance(squad, _fair_roll(squad)) + 0.01
 
 
 func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> ChargePlan:
-    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, FAIR_CHARGE_ROLL),
+    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, _fair_roll(squad)),
         game.battle.get_squads(), game.terrain, game.game_board.board_size)
 
 
@@ -227,8 +236,13 @@ func _vehicle_move_score(game: Main, squad: SquadState, to: Vector2) -> float:
     if not squad.is_vehicle():
         return 0.0
     var score := _facing_enemies(game, squad, to, VehicleRules.facing_towards(squad.board_position, to))
+    if VehicleRules.is_agile(squad):
+        # It keeps its facing, but may turn for nothing once it is there.
+        score = _facing_enemies(game, squad, to, squad.facing_degrees)
+        for degrees in MatchDecisions.TURNS:
+            score = maxf(score, _facing_enemies(game, squad, to, squad.facing_degrees + degrees))
     if AssaultRules.is_melee_weapon(squad.get_leader().get_melee_weapon()) \
-            and ChargeRules.in_enemy_contact(squad, game.battle.get_squads()):
+            and not squad.data.vehicle.has_breakaway and ChargeRules.in_enemy_contact(squad, game.battle.get_squads()):
         score -= FIGHT_VALUE
     return score
 

@@ -454,6 +454,8 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     if squad.is_vehicle() and targets.has(leader.model_id):
         turn = VehicleRules.turn_towards(squad, targets[leader.model_id],
             maxf(allowance - leader.movement_used, 0.0) if allowance >= 0.0 else fixed_budget)
+        if allowance >= 0.0 and VehicleRules.is_agile(squad):
+            turn = VehicleRules.no_turn(squad)  # an ordinary move, sideways or backwards if need be
     var models := squad.get_living_models()
     models.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
     var obstacles := []
@@ -512,7 +514,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     resolution.heading = heading
     resolution.terrain = terrain
     resolution.board_size = board_size
-    resolution.pay_terrain = pay_terrain
+    resolution.pay_terrain = pay_terrain and not squad.ignores_difficult_ground()
     resolution.cohesion = cohesion
     resolution.observer = observer
     return resolution

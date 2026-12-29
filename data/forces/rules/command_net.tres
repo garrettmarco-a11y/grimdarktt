@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="FactionRules" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/FactionRules.gd" id="1_rules"]
+
+[resource]
+script = ExtResource("1_rules")
+rule_name = "Command Net"
+summary = "+1 Leadership within 6 of the ISO Frame"
+commander_range = 6.0
+commander_leadership = 1
+commander_summary = "+1 Leadership to squads within 6; all test if it is destroyed"
