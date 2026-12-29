@@ -13647,6 +13647,59 @@ func _check_report_fits(main: Main, what: String) -> void:
             "%s: the dice sidebar is below the info panel" % what)
 
 
+## With no squad selected the info panel is as small as it gets, so compacting it
+## does not resize it: a report too long for the column must still find its room.
+func test_long_report_fits_with_no_squad_selected() -> void:
+    var main := await _walker_match()
+    var hud := main.hud
+    main.selection.clear_selection()
+    hud.dice_sidebar.show_result(_exploding_shot())
+    hud.dice_sidebar.settle()
+    # As at the end of a close-fought last round.
+    var lines: Array[String] = ["Engagement result:", "Player 1: 1 enemy lost +2 outnumbering = 3 (3 left)",
+        "Player 2: 1 enemy lost = 1 (1 left)", "Player 1 wins",
+        "Chrysalids assault-loss test: 2+4=6 vs Ld 6 (7, -1 below half); Passed: holds", "Consolidation:"]
+    for i in 8:
+        lines.append("Compliance Troopers %d -> Nilen's Alter Frame: 0 moved, 1 held" % (i + 1))
+    lines.append_array(["", "Round 5 scoring: A Player 1 +1, B Player 2 +1, C uncontrolled", "VP: Player 1 4, Player 2 4", "",
+        "Game over: Draw 4-4"])
+    hud.order_feedback.text = "\n".join(lines)
+    await _check_report_fits(main, "last round, no squad selected")
+    _check_eq(hud.squad_info_panel.name_label.text, SquadInfoPanel.EMPTY_TEXT, "still no squad selected")
+    hud.order_feedback.text = "short"
+    await _settle_hud()
+    _check(not hud.squad_info_panel.is_compact() and not hud._sidebar_aside and not hud._report_wide,
+        "a short report restores the column")
+    main.queue_free()
+    await process_frame
+
+
+## The Weapon button wraps its text: the activation panel keeps to its column and
+## never covers the battlefield, whichever weapon is chosen.
+func test_weapon_button_keeps_the_panel_off_the_battlefield() -> void:
+    var main := await _walker_match()
+    var panel := main.hud.activation_panel
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the Shooting phase")
+    var support := main.battle.get_squad(&"p%d_support_squad" % main.activation.get_active_player())
+    main.selection.select(support)
+    var board_left := main.game_board.get_global_transform_with_canvas().origin.x
+    for expected in ["Choose weapon: Heavy weapon\n(no charge this round)", "Weapon: Support rifle",
+            "Weapon: Heavy weapon\n(no charge this round)"]:
+        if expected.begins_with("Weapon"):
+            panel.weapon_button.pressed.emit()
+        await _settle_hud()
+        _check_eq(panel.weapon_button.text, expected, "the weapon offered")
+        var rect := panel.get_global_rect()
+        _check(rect.end.x <= 152.0 and rect.end.x <= board_left, "%s: beside the battlefield (%.1f, board from %.1f)" % [
+            expected, rect.end.x, board_left])
+        var button := panel.weapon_button.get_global_rect()
+        _check(rect.encloses(button), "%s: the button is inside the panel" % expected)
+        _check(button.end.y <= panel.hint_label.get_global_rect().position.y, "%s: above the hint" % expected)
+    main.queue_free()
+    await process_frame
+
+
 ## Every long walker report ends on the screen, all of it, under the info panel
 ## and the dice sidebar: the wrapped text is measured.
 func test_long_vehicle_reports_fit_on_screen() -> void:

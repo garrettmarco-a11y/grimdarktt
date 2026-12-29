@@ -164,7 +164,10 @@ func _choose_column_layout() -> void:
     if _fits(full_height, sidebar):
         _use_layout(false, false)
     elif not info.is_compact():
-        info.set_compact(true)  # its compact size is known on the next frame (resized)
+        info.set_compact(true)
+        # Its compact size is known on the next frame. Choose again then even if it
+        # emits nothing: with no squad selected, the panel keeps its size.
+        _layout_due = true
     elif _fits(info.get_combined_minimum_size().y, sidebar):
         _use_layout(true, false)
     else:

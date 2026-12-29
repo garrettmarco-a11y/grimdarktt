@@ -59,6 +59,8 @@ func bind_shooting(shooting: ShootingController) -> void:
     weapon_button = Button.new()
     weapon_button.name = "WeaponButton"
     weapon_button.visible = false
+    # Wrapped, or a long weapon text widens the panel over the battlefield.
+    weapon_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     weapon_button.pressed.connect(_on_weapon_pressed)
     action_button.get_parent().add_child(weapon_button)
     action_button.get_parent().move_child(weapon_button, action_button.get_index() + 1)
