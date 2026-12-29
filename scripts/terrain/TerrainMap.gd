@@ -16,12 +16,20 @@ class Placed:
     var footprint := PackedVector2Array()
     var los_blocker := PackedVector2Array()
     var impassable_area := PackedVector2Array()
+    ## Boxes that hold the footprint and the impassable area, so that paths
+    ## well away from them can be passed over quickly.
+    var footprint_bounds := Rect2()
+    var impassable_bounds := Rect2()
 
 
 ## Why a configuration or piece was refused; empty while the map is valid.
 var errors := PackedStringArray()
 
 var _placed: Array[Placed] = []
+
+## Far above any rounding or tolerance in TerrainGeometry, so that a path
+## outside a piece's bounds is certain not to touch the piece.
+const BOUNDS_MARGIN := 0.05
 
 
 ## Builds the map from `setups`. If any two footprints overlap, the whole
@@ -106,8 +114,9 @@ func is_segment_blocked(from: Vector2, to: Vector2) -> bool:
 func movement_cost(from: Vector2, to: Vector2) -> float:
     var length := from.distance_to(to)
     var inside: Array[Vector2] = []
+    var path := Rect2(from, Vector2.ZERO).expand(to)
     for placed in _placed:
-        if placed.piece.difficult:
+        if placed.piece.difficult and placed.footprint_bounds.intersects(path, true):
             inside.append_array(TerrainGeometry.interior_intervals(from, to, placed.footprint))
     return length * (1.0 + TerrainGeometry.total_length(TerrainGeometry.merge_intervals(inside)))
 
@@ -129,8 +138,10 @@ func crosses_impassable(from: Vector2, to: Vector2) -> bool:
 ## default, the same allowance as base-to-base contact; 0 for exact contact).
 func base_crosses_impassable(from: Vector2, to: Vector2, radius: float,
         tolerance := ModelPlacement.CONTACT_TOLERANCE) -> bool:
+    var swept := Rect2(from, Vector2.ZERO).expand(to).grow(radius)
     for placed in _placed:
-        if TerrainGeometry.swept_circle_overlaps(from, to, radius, placed.impassable_area, tolerance):
+        if placed.impassable_bounds.intersects(swept, true) \
+                and TerrainGeometry.swept_circle_overlaps(from, to, radius, placed.impassable_area, tolerance):
             return true
     return false
 
@@ -154,7 +165,19 @@ func _place(piece: TerrainPiece, position: Vector2, rotation: float) -> Placed:
     placed.footprint = TerrainGeometry.transform_polygon(piece.footprint, position, rotation)
     placed.los_blocker = TerrainGeometry.transform_polygon(piece.los_blocker, position, rotation)
     placed.impassable_area = TerrainGeometry.transform_polygon(piece.impassable_area, position, rotation)
+    placed.footprint_bounds = _bounds(placed.footprint)
+    placed.impassable_bounds = _bounds(placed.impassable_area)
     return placed
+
+
+## A box around `polygon`, a little larger than it.
+static func _bounds(polygon: PackedVector2Array) -> Rect2:
+    if polygon.is_empty():
+        return Rect2()
+    var box := Rect2(polygon[0], Vector2.ZERO)
+    for point in polygon:
+        box = box.expand(point)
+    return box.grow(BOUNDS_MARGIN)
 
 
 func _refuse(conflict: String) -> void:

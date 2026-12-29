@@ -17,6 +17,9 @@ const FIGHT_VALUE := 3.0
 ## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
 var _charge_plans := {}
 var _prepared_for: BotDecision
+## The option last prepared, and those of its plans still to be worked out.
+var _option_planned := {}
+var _plans_to_finish: Array[ChargePlan] = []
 
 
 func choose(decision: BotDecision) -> int:
@@ -30,11 +33,26 @@ func choose(decision: BotDecision) -> int:
     return best
 
 
-## Only planning a charge is slow.
+## Only planning a charge is slow. What to plan for `option` is settled at the
+## first call for it; the calls that follow only work on those plans.
 func prepare(decision: BotDecision, option: Dictionary) -> bool:
     if decision != _prepared_for:
         _prepared_for = decision
         _charge_plans.clear()
+        _option_planned = {}
+    if not is_same(option, _option_planned):
+        _option_planned = option
+        _plans_to_finish = _plans_for(decision, option)
+    while not _plans_to_finish.is_empty():
+        if not _plans_to_finish[0].advance():
+            return false
+        _plans_to_finish.remove_at(0)
+    return true
+
+
+## The charge plans (_charge_plans, begun here if new) that judging `option`
+## needs.
+func _plans_for(decision: BotDecision, option: Dictionary) -> Array[ChargePlan]:
     var game := decision.game
     var squad: SquadState
     var targets: Array[SquadState] = []
@@ -44,15 +62,15 @@ func prepare(decision: BotDecision, option: Dictionary) -> bool:
     elif option.type == "activate" and game.turn_manager.current_phase == TurnManager.Phase.CHARGE:
         squad = option.squad
         targets = ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements)
+    var plans: Array[ChargePlan] = []
     for target in targets:
         if not wants_charge(game, squad, target) or not _in_fair_reach(squad, target):
             continue
         var key := [squad, target]
         if not _charge_plans.has(key):
             _charge_plans[key] = _begin_fair_charge(game, squad, target)
-        if not _charge_plans[key].advance():
-            return false
-    return true
+        plans.append(_charge_plans[key])
+    return plans
 
 
 func score_option(decision: BotDecision, option: Dictionary) -> float:

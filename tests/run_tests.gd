@@ -12988,6 +12988,67 @@ func test_thinking_in_steps_changes_no_choice() -> void:
     await process_frame
 
 
+## Counts how often it is asked whether a charge is wanted.
+class CountingBot extends "res://scripts/computer/AggressiveBot.gd":
+    var asked := 0
+
+    func wants_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
+        asked += 1
+        return super(game, squad, target)
+
+
+## With large squads, working that out again at every step took most of a turn.
+func test_steps_of_a_charge_plan_do_not_judge_the_charge_again() -> void:
+    var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.AGGRESSIVE)
+    var steps := 0
+    while steps == 0 and not main.turn_manager.is_game_over():
+        var decision := main.computer.decisions.next_decision()
+        if decision == null or decision.options.is_empty():
+            await process_frame
+            continue
+        for option in decision.options:
+            var bot := CountingBot.new()
+            var steps_here := 0
+            while not bot.prepare(decision, option):
+                steps_here += 1
+            if steps_here:
+                steps += steps_here
+                _check(bot.asked <= main.battle.get_squads().size(), "asked once per target: %d in %d steps" % [bot.asked, steps_here])
+        main.computer.decisions.apply(decision, decision.options[AggressiveBot.new().choose(decision)])
+    _check(steps > 20, "a charge was planned in %d steps" % steps)
+    main.queue_free()
+    await process_frame
+
+
+## TerrainMap passes over pieces whose bounds a path misses: the answers must
+## be those of checking every piece.
+func test_terrain_bounds_change_no_answer() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 5
+    var wrong := 0
+    var crossed := 0
+    var slowed := 0
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var map := TerrainMap.new(load(path).terrain_setups)
+        for n in 3000:
+            var from := Vector2(rng.randf_range(0.0, BOARD.x), rng.randf_range(0.0, BOARD.y))
+            var to := from + Vector2(rng.randf_range(0.0, [0.2, 6.0][n % 2]), 0.0).rotated(rng.randf_range(0.0, TAU))
+            var radius: float = [0.5, 1.5][n / 2 % 2]
+            var crosses := false
+            var inside: Array[Vector2] = []
+            for placed in map.get_placed():
+                crosses = crosses or TerrainGeometry.swept_circle_overlaps(from, to, radius, placed.impassable_area, 0.0)
+                if placed.piece.difficult:
+                    inside.append_array(TerrainGeometry.interior_intervals(from, to, placed.footprint))
+            var cost := from.distance_to(to) * (1.0 + TerrainGeometry.total_length(TerrainGeometry.merge_intervals(inside)))
+            if map.base_crosses_impassable(from, to, radius, 0.0) != crosses or map.movement_cost(from, to) != cost:
+                wrong += 1
+            crossed += int(crosses)
+            slowed += int(not inside.is_empty())
+    _check_eq(wrong, 0, "every answer is the same")
+    _check(crossed > 50 and slowed > 50, "with paths over both kinds of terrain: %d, %d" % [crossed, slowed])
+
+
 # --- Vehicles: the armored walker ---
 
 const WALKER := preload("res://data/forces/armored_walker.tres")
