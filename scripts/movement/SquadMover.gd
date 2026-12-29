@@ -63,6 +63,9 @@ class_name SquadMover
 ## Longest single step, in board units: well under a base radius, so nothing
 ## can pass through a base between checks (paths are also swept exactly).
 const STEP := 0.2
+## Farther than a model can get in one step, with room for rounding and for
+## the little it may creep before it slides (MIN_PROGRESS).
+const STEP_REACH := STEP + 0.01
 ## Smallest progress that counts as moving; a model that cannot make this
 ## much progress, straight or sliding, stops.
 const MIN_PROGRESS := 0.001
@@ -542,27 +545,30 @@ static func _make_friends_solid(movers: Array[_Mover], friends: Array) -> bool:
 ## bases, allowed: the most deficit a step may leave}.
 static func _advance(mover: _Mover, movers: Array[_Mover], solid: Array, terrain: TerrainMap,
         board_size: Vector2, pay_terrain: bool, cohesion = null) -> void:
-    var obstacles := solid + mover.solid_friends
     var to_target := mover.target - mover.position
     if to_target.length() <= ModelPlacement.CONTACT_TOLERANCE or mover.budget - mover.cost <= EPSILON:
         mover.stopped = true
         return
     var step := to_target.limit_length(STEP)
     var start := mover.position
+    # Only bases this close can be touched by a step in any direction, and a
+    # blocked step is tried many times over, so leave out all the others.
+    var obstacles := _bases_near(mover, solid) + _bases_near(mover, mover.solid_friends)
+    var mates := _mates_near(mover, movers)
     var start_cost := mover.cost
     mover.cohesion_blocked = false
-    _try(mover, step, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
+    _try(mover, step, movers, mates, obstacles, terrain, board_size, pay_terrain, cohesion)
     if mover.position.distance_to(start) >= MIN_PROGRESS or mover.position == mover.target:
         return
     var held := mover.cohesion_blocked
     if mover.may_slide:
-        var normal := _blocking_normal(mover, step, movers, obstacles, terrain, board_size)
+        var normal := _blocking_normal(mover, step, mates, obstacles, terrain, board_size)
         if normal != Vector2.ZERO and step.dot(normal) < 0.0:
             var slide := step - normal * step.dot(normal)
             # A slide does not point at the target, so it never snaps onto it, in
             # any procedure: that snap would skip the checks on the jump (it could
             # leave a fall-back model overlapping a base by up to ~0.002).
-            _try(mover, slide, movers, obstacles, terrain, board_size, pay_terrain, cohesion, false)
+            _try(mover, slide, movers, mates, obstacles, terrain, board_size, pay_terrain, cohesion, false)
             if mover.position.distance_to(start) >= MIN_PROGRESS:
                 return
             held = held or mover.cohesion_blocked
@@ -575,17 +581,30 @@ static func _advance(mover: _Mover, movers: Array[_Mover], solid: Array, terrain
         # squad-mates (its line was checked against everything else).
         # Only a model that is physically blocked detours: one held back by
         # cohesion waits for its squad-mates instead.
-        if not held and (mover.may_slide or _blocked_only_by_mates(mover, step, movers, obstacles, terrain, board_size, false)):
-            var detour := _detour(mover, step, movers, obstacles, terrain, board_size, pay_terrain, cohesion)
+        if not held and (mover.may_slide or _blocked_only_by_mates(mover, step, mates, obstacles, terrain, board_size, false)):
+            var detour := _detour(mover, step, movers, mates, obstacles, terrain, board_size, pay_terrain, cohesion)
             if detour == DETOURED:
                 return
             held = held or detour == DETOUR_HELD
-        if not held and _blocked_only_by_mates(mover, step, movers, obstacles, terrain, board_size, true):
+        if not held and _blocked_only_by_mates(mover, step, mates, obstacles, terrain, board_size, true):
             return  # it waits: the squad-mate in its way may yet move on
     if held:
         mover.ever_cohesion_blocked = true  # it waits: a squad-mate may yet catch up
     else:
         mover.stopped = true
+
+
+## Those of `bases` ([centre, radius] pairs) that one step of `mover` could
+## touch.
+static func _bases_near(mover: _Mover, bases: Array) -> Array:
+    return bases.filter(func(base: Array) -> bool:
+        return mover.position.distance_to(base[0]) <= mover.radius + base[1] + STEP_REACH)
+
+
+## The moving squad-mates that one step of `mover` could touch.
+static func _mates_near(mover: _Mover, movers: Array[_Mover]) -> Array[_Mover]:
+    return movers.filter(func(other: _Mover) -> bool:
+        return other != mover and mover.position.distance_to(other.position) <= mover.radius + other.radius + STEP_REACH)
 
 
 ## A detour for a model whose straight step and slide are both blocked:
@@ -595,8 +614,8 @@ static func _advance(mover: _Mover, movers: Array[_Mover], solid: Array, terrain
 ## an ordinary _try: obstacles, terrain, the board edge, allowance, path cost
 ## and cohesion all apply as to any step. Returns DETOURED (the model moved),
 ## DETOUR_HELD (none moved, and cohesion cut at least one) or DETOUR_NONE.
-static func _detour(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
-        board_size: Vector2, pay_terrain: bool, cohesion) -> int:
+static func _detour(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Array[_Mover], obstacles: Array,
+        terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, cohesion) -> int:
     var start := mover.position
     var start_cost := mover.cost
     var before := start.distance_to(mover.target)
@@ -609,7 +628,7 @@ static func _detour(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacl
         mover.cost = start_cost
         mover.cohesion_blocked = false
         # No snap onto the target: a turned step does not point at it.
-        _try(mover, step.rotated(deg_to_rad(angle)), movers, obstacles, terrain, board_size, pay_terrain, cohesion, false)
+        _try(mover, step.rotated(deg_to_rad(angle)), movers, mates, obstacles, terrain, board_size, pay_terrain, cohesion, false)
         held = held or mover.cohesion_blocked
         var distance := mover.position.distance_to(mover.target)
         # Strictly better only: ties keep the earlier angle in the fixed order.
@@ -629,7 +648,7 @@ static func _detour(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacl
 ## squad-mates: no other squad, no squad-mate that is not moving, no
 ## impassable terrain and no board edge. With `still_moving`, only squad-mates
 ## that have not stopped (so the way may yet clear) count.
-static func _blocked_only_by_mates(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array,
+static func _blocked_only_by_mates(mover: _Mover, step: Vector2, mates: Array[_Mover], obstacles: Array,
         terrain: TerrainMap, board_size: Vector2, still_moving: bool) -> bool:
     var from := mover.position
     var to := from + step
@@ -641,8 +660,8 @@ static func _blocked_only_by_mates(mover: _Mover, step: Vector2, movers: Array[_
         if _path_hits(from, to, mover.radius, obstacle[0], obstacle[1], 0.0):
             return false
     var blocked := false
-    for other in movers:
-        if other != mover and _path_hits(from, to, mover.radius, other.position, other.radius, 0.0):
+    for other in mates:
+        if _path_hits(from, to, mover.radius, other.position, other.radius, 0.0):
             if still_moving and other.stopped:
                 return false
             blocked = true
@@ -655,8 +674,8 @@ static func _blocked_only_by_mates(mover: _Mover, step: Vector2, movers: Array[_
 ## exactly on it (only for straight steps aimed at the target; never for a
 ## slide or a detour, which do not point at it, so the snap would be an
 ## unchecked jump).
-static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array, terrain: TerrainMap,
-        board_size: Vector2, pay_terrain: bool, cohesion = null, may_snap := true) -> void:
+static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Array[_Mover], obstacles: Array,
+        terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, cohesion = null, may_snap := true) -> void:
     var from := mover.position
     var left := mover.budget - mover.cost
     var reach := 1.0
@@ -665,8 +684,8 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles:
     # A full step may end within the float-rounding band of contact (e.g.
     # formation-mates moving together); a blocked step is cut back to exact
     # computed contact, never into the band.
-    if not _legal(mover, from, from + step * reach, movers, obstacles, terrain, board_size, ModelPlacement.CONTACT_TOLERANCE):
-        reach = _bisect(func(t: float) -> bool: return _legal(mover, from, from + step * t, movers, obstacles, terrain, board_size, 0.0), reach)
+    if not _legal(mover, from, from + step * reach, mates, obstacles, terrain, board_size, ModelPlacement.CONTACT_TOLERANCE):
+        reach = _bisect(func(t: float) -> bool: return _legal(mover, from, from + step * t, mates, obstacles, terrain, board_size, 0.0), reach)
     if reach <= 0.0:
         return
     var to := from + step * reach
@@ -882,14 +901,14 @@ static func _cost(from: Vector2, to: Vector2, terrain: TerrainMap, pay_terrain: 
 ## Any path legal with tolerance 0 is legal with CONTACT_TOLERANCE, and any
 ## path legal with CONTACT_TOLERANCE ends where ModelPlacement finds no
 ## overlap: movement and validation agree by construction.
-static func _legal(mover: _Mover, from: Vector2, to: Vector2, movers: Array[_Mover], obstacles: Array,
+static func _legal(mover: _Mover, from: Vector2, to: Vector2, mates: Array[_Mover], obstacles: Array,
         terrain: TerrainMap, board_size: Vector2, tolerance: float) -> bool:
     if not mover.may_leave_board and not ModelPlacement.base_on_board(to, mover.radius, board_size, tolerance):
         return false
     if terrain and terrain.base_crosses_impassable(from, to, mover.radius, tolerance):
         return false
-    for other in movers:
-        if other != mover and _path_hits(from, to, mover.radius, other.position, other.radius, tolerance):
+    for other in mates:
+        if _path_hits(from, to, mover.radius, other.position, other.radius, tolerance):
             return false
     for obstacle in obstacles:
         if _path_hits(from, to, mover.radius, obstacle[0], obstacle[1], tolerance):
@@ -912,15 +931,14 @@ static func _path_hits(from: Vector2, to: Vector2, radius: float, other: Vector2
 
 ## Outward normal of whatever blocks `mover`'s `step`: another base, impassable
 ## terrain or the board edge. Vector2.ZERO if nothing identifiable blocks it.
-static func _blocking_normal(mover: _Mover, step: Vector2, movers: Array[_Mover], obstacles: Array,
+static func _blocking_normal(mover: _Mover, step: Vector2, mates: Array[_Mover], obstacles: Array,
         terrain: TerrainMap, board_size: Vector2) -> Vector2:
     var probe := mover.position + step
     var best := INF
     var normal := Vector2.ZERO
     var bases := []
-    for other in movers:
-        if other != mover:
-            bases.append([other.position, other.radius])
+    for other in mates:
+        bases.append([other.position, other.radius])
     bases.append_array(obstacles)
     var best_at := Vector2.ZERO
     for base in bases:
