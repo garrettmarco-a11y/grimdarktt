@@ -7,6 +7,9 @@ class_name CombatScoring
 ##   - Scoring is side-wide across the whole engagement, never pairwise or per
 ##     squad. A side's score is the number of enemy models lost in the
 ##     engagement, plus an outnumbering bonus.
+##   - A vehicle whose type counts as its wounds (VehicleProfile) gives one
+##     enemy model lost for every wound it loses, and its wounds left are its
+##     survivors.
 ##   - Outnumbering uses each side's surviving models after casualties: +1 for
 ##     more than the other side, +2 instead for at least twice as many. The two
 ##     bonuses are exclusive.
@@ -17,7 +20,8 @@ class_name CombatScoring
 ##     whether or not it was targeted or lost models; destroyed squads never
 ##     test, nor do squads that are already Broken (they stay Broken and fall
 ##     back at Consolidation). A squad that rallied to Steady by passing its
-##     charged-while-Broken test is not Broken, so it tests. Tests run in
+##     charged-while-Broken test is not Broken, so it tests. Vehicles never
+##     test. Tests run in
 ##     squad_id order. Winners and draws test nobody.
 
 
@@ -41,10 +45,11 @@ static func score(engagement: EngagementTracker.Engagement, squads: Array, resul
         outcome.survivors[player] = 0
     for result in results:
         for allocation in result.allocations:
-            if allocation.removed:
+            if allocation.removed or result.target_squad.is_vehicle() \
+                    and result.target_squad.data.vehicle.counts_as_wounds:
                 outcome.models_lost[result.target_squad.get_player()] += 1
     for squad in squads:
-        outcome.survivors[squad.get_player()] += squad.get_model_count()
+        outcome.survivors[squad.get_player()] += squad.get_counted_models()
     for player in sides:
         var enemy: int = TurnManager.other_player(player)
         outcome.outnumbering[player] = outnumbering_bonus(outcome.survivors[player], outcome.survivors[enemy])
@@ -64,7 +69,7 @@ static func score(engagement: EngagementTracker.Engagement, squads: Array, resul
     if not outcome.is_draw():
         for squad in squads:
             if squad.get_player() == outcome.loser() and squad.get_model_count() > 0 \
-                    and squad.morale_status != SquadState.MoraleStatus.BROKEN:
+                    and squad.morale_status != SquadState.MoraleStatus.BROKEN and not squad.is_vehicle():
                 outcome.testing.append(squad)
         outcome.testing.sort_custom(func(a: SquadState, b: SquadState) -> bool: return String(a.squad_id) < String(b.squad_id))
     return outcome

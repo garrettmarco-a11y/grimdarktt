@@ -152,6 +152,7 @@ func gather() -> Dictionary:
     match _tm.current_phase:
         TurnManager.Phase.MOVEMENT:
             facts["movement_complete"] = squad.movement_complete
+            facts["vehicle"] = squad.is_vehicle()
             if active == null and not facts.has("refusal") and _movement_drag \
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
@@ -223,9 +224,13 @@ static func compose(facts: Dictionary) -> String:
             if active:
                 if facts.get("movement_complete", false):
                     return "%s has finished moving: press End activation" % squad
+                if facts.get("vehicle", false):
+                    return "%s: drag it to turn and move, Q/E turn it on the spot, or End activation to stop" % squad
                 return "%s: drag a model to move again (right-click also moves), or End activation to stop" % squad
             if facts.get("rally_first", false):
                 return "%s is Broken: press Activate to take its rally test, then drag to move" % squad
+            if facts.get("vehicle", false):
+                return "Drag %s to turn and move it (activates it); Q/E turn it on the spot" % squad
             return "Drag a model of %s to move it (activates it); or Activate, then right-click a point" % squad
         TurnManager.Phase.SHOOTING:
             if facts.has("pending_target"):

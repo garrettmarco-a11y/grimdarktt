@@ -2,7 +2,8 @@ extends Control
 class_name ScenarioSelect
 ## The application's entry point: lists the playable scenarios, one entry each
 ## with its name, description and a summary read from its ScenarioData, keeps
-## one selected, lets each seat be a person or the computer, and starts a match of the selected scenario in the shared
+## one selected, lets each seat be a person or the computer, offers each side an
+## armored walker, and starts a match of the selected scenario in the shared
 ## match scene (Start Match).
 ##
 ## The scenarios are the ScenarioData resources listed in `scenarios` (set in
@@ -23,13 +24,15 @@ const DIM_TEXT := Color(0.7, 0.7, 0.7)
 ## The scenario selected when the screen opens, if it is one of `scenarios`
 ## (matched by resource path, else by name); otherwise the first.
 var initial_scenario: ScenarioData
-## Who plays each seat, as chosen here; handed on to the match.
+## Who plays each seat and whether both sides bring a walker, as chosen here;
+## handed on to the match.
 var seats := SeatSettings.new()
 ## Index in `scenarios` of the selected scenario.
 var selected_index := 0
 
 @onready var entries_box: VBoxContainer = %Entries
 @onready var seat_options := {TurnManager.PLAYER_ONE: %PlayerOneSeat, TurnManager.PLAYER_TWO: %PlayerTwoSeat}
+@onready var walkers_check: CheckBox = %WalkersCheck
 @onready var start_button: Button = %StartButton
 
 var _group := ButtonGroup.new()
@@ -50,6 +53,8 @@ func _ready() -> void:
             option.add_item(seat_name)
         option.select(seats.get_seat(player))
         option.item_selected.connect(func(index: int) -> void: seats.set_seat(player, index as SeatSettings.Seat))
+    walkers_check.button_pressed = seats.armored_walkers
+    walkers_check.toggled.connect(func(on: bool) -> void: seats.armored_walkers = on)
     start_button.pressed.connect(start_match)
     start_button.disabled = scenarios.is_empty()
     select(maxi(index_of(initial_scenario), 0))

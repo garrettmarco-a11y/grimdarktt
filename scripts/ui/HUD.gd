@@ -15,6 +15,12 @@ signal leave_match_requested
 @onready var phase_banner: PhaseBanner = $PhaseBanner
 @onready var squad_info_panel: SquadInfoPanel = $SquadInfoPanel
 @onready var order_feedback: Label = $OrderFeedback
+
+## The lowest the order feedback's text may reach: the bottom of the 1280x720
+## screen, less a margin.
+const FEEDBACK_BOTTOM := 718.0
+const FEEDBACK_FONT_SIZES: Array[int] = [13, 12, 11, 10]
+
 @onready var activation_panel: ActivationPanel = $ActivationPanel
 @onready var allocation_panel: AllocationPanel = $AllocationPanel
 
@@ -48,7 +54,15 @@ var _feedback_top := 0.0
 ## The dice of the last ranged attack, between the squad info panel and the
 ## order feedback in the right-hand column (shown from the first shot on).
 var dice_sidebar: DiceSidebar
-
+## The order feedback text last seen (see _process); whether a fit is under
+## way (what it changes re-enters); whether the column's layout is to be chosen
+## again; whether the dice sidebar is hidden so that the report fits, and its
+## height when it was hidden.
+var _fitted_text := ""
+var _fitting := false
+var _layout_due := false
+var _sidebar_yielded := false
+var _sidebar_height := 0.0
 
 func _ready() -> void:
     # The info panel wraps its lines to stay in its column beside the board, so
@@ -68,21 +82,122 @@ func _ready() -> void:
     # sidebar (its offsets hold the old height), so follow its minimum size too.
     dice_sidebar.minimum_size_changed.connect(_place_order_feedback)
     dice_sidebar.visibility_changed.connect(_place_order_feedback)
+    order_feedback.minimum_size_changed.connect(_place_order_feedback)
     _place_order_feedback()
 
 
-## Stacks the right-hand column: the dice sidebar just below the squad info
-## panel, as tall as its content, then the order feedback below whichever is
-## lower. Runs again whenever either panel's size or content changes.
+## Something in the right-hand column changed: place and fit the report now,
+## and choose the column's layout again on the next frame.
 func _place_order_feedback() -> void:
+    _layout_due = true
+    _fit_order_feedback()
+
+
+## Chooses the column's layout once a frame when something changed, from sizes
+## the last frame settled (a panel shown or restyled is laid out a frame
+## later). A report may keep the size of the last one, which emits nothing, so
+## new text is looked for here too.
+func _process(_delta: float) -> void:
+    if order_feedback.text != _fitted_text:
+        _fitted_text = order_feedback.text
+        _layout_due = true
+    if _layout_due:
+        _layout_due = false
+        _choose_column_layout()
+
+
+## Places the report under the info panel and the dice sidebar and gives it
+## the largest letters (13 down to 10) with which all of it ends on the screen.
+func _fit_order_feedback() -> void:
+    if _fitting:
+        return
+    _fitting = true
     var below_info := squad_info_panel.get_rect().end.y + 8.0
-    var sidebar_height := dice_sidebar.get_combined_minimum_size().y if dice_sidebar.visible else 0.0
-    dice_sidebar.offset_top = below_info
-    dice_sidebar.offset_bottom = below_info + sidebar_height
-    var top := maxf(_feedback_top, below_info)
     if dice_sidebar.visible:
-        top = maxf(top, dice_sidebar.offset_bottom + 8.0)
-    order_feedback.offset_top = top
+        dice_sidebar.offset_top = below_info
+        dice_sidebar.offset_bottom = below_info + dice_sidebar.get_combined_minimum_size().y
+    order_feedback.offset_top = _report_top(below_info, dice_sidebar.get_combined_minimum_size().y \
+        if dice_sidebar.visible else -1.0)
+    var font := _largest_fitting_font(FEEDBACK_BOTTOM - order_feedback.offset_top)
+    order_feedback.add_theme_font_size_override("font_size", font if font > 0 else FEEDBACK_FONT_SIZES.back())
+    _fitting = false
+
+
+## Keeps the whole report on the screen, every line of it, changing as little
+## as it can. In order, the first that fits:
+##   1. the column as it is, the report in letters from 13 down to 10;
+##   2. the squad info panel compacted (smaller letters, nothing left out; see
+##      SquadInfoPanel.set_compact), placing the report higher;
+##   3. that, and the report in the dice sidebar's place: the sidebar is hidden
+##      until a report fits beside it again, or the next shot. The report still
+##      gives the attack's totals and its system damage or destruction.
+## If none fits, the last is used with the smallest letters. It starts again
+## from the first each time, so each report gets the least change it needs:
+## the info panel's full height and the hidden sidebar's height are those they
+## had, so nothing changes unless the choice does.
+func _choose_column_layout() -> void:
+    if dice_sidebar.visible:
+        _sidebar_yielded = false
+        _sidebar_height = dice_sidebar.get_combined_minimum_size().y
+    var sidebar := dice_sidebar.visible or _sidebar_yielded
+    var info := squad_info_panel
+    var full_height := info.full_height if info.is_compact() else info.get_combined_minimum_size().y
+    if _fits(full_height, sidebar):
+        _use_layout(false, false)
+    elif not info.is_compact():
+        info.set_compact(true)  # its compact size is known on the next frame (resized)
+    elif _fits(info.get_combined_minimum_size().y, sidebar):
+        _use_layout(true, false)
+    else:
+        _use_layout(true, sidebar)
+
+
+func _use_layout(compact: bool, yield_sidebar: bool) -> void:
+    squad_info_panel.set_compact(compact)
+    if yield_sidebar != _sidebar_yielded:
+        _sidebar_yielded = yield_sidebar
+        dice_sidebar.visible = not yield_sidebar
+    _fit_order_feedback()
+
+
+## Whether the report fits under an info panel `info_height` tall, and the dice
+## sidebar if `sidebar`.
+func _fits(info_height: float, sidebar: bool) -> bool:
+    var below_info := squad_info_panel.get_rect().position.y + maxf(info_height,
+        squad_info_panel.offset_bottom - squad_info_panel.offset_top) + 8.0
+    return _largest_fitting_font(FEEDBACK_BOTTOM - _report_top(below_info, _sidebar_height if sidebar else -1.0)) > 0
+
+
+## Where the report starts: below the info panel (ending at `below_info`) and
+## the dice sidebar under it, `sidebar_height` tall (negative: not shown).
+func _report_top(below_info: float, sidebar_height: float) -> float:
+    var top := maxf(_feedback_top, below_info)
+    if sidebar_height >= 0.0:
+        top = maxf(top, below_info + sidebar_height + 8.0)
+    return top
+
+
+## The largest report letter size whose wrapped text fits in `room` pixels,
+## or -1. Leaves the last size tried set.
+func _largest_fitting_font(room: float) -> int:
+    for font_size in FEEDBACK_FONT_SIZES:
+        if feedback_text_height(font_size) <= room:
+            return font_size
+    return -1
+
+
+## The height of the order feedback's wrapped text at `font_size`: its lines
+## and the spacing between them. Leaves that size set.
+func feedback_text_height(font_size: int) -> float:
+    order_feedback.add_theme_font_size_override("font_size", font_size)
+    return label_text_height(order_feedback)
+
+
+## The height `label`'s text takes as wrapped now: lines x line height, plus the
+## spacing between lines.
+static func label_text_height(label: Label) -> float:
+    var lines := label.get_line_count()
+    return lines * label.get_line_height() + maxi(lines - 1, 0) * label.get_theme_constant("line_spacing")
 
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
@@ -278,6 +393,21 @@ func bind_movement(movement: MovementController) -> void:
     _movement = movement
     movement.move_ordered.connect(_on_move_ordered)
     movement.move_rejected.connect(_on_move_rejected)
+    movement.move_ordered.connect(func(_state, _from, _to) -> void: activation_panel.refresh())
+    movement.turned.connect(func(_state, _degrees) -> void: activation_panel.refresh())
+    movement.turned.connect(func(state: SquadState, degrees: float) -> void:
+        order_feedback.modulate = Color.WHITE
+        order_feedback.text = "%s turns %d° (%.1f left)" % [state.data.display_name, roundi(absf(degrees)),
+            state.get_remaining_movement()])
+    movement.turn_rejected.connect(func(state: SquadState, degrees: float, result: MovementRules.Result) -> void:
+        order_feedback.modulate = Color(1.0, 0.45, 0.4)
+        order_feedback.text = "Not enough movement to turn that far: %.1f > %.1f left" % [
+            VehicleRules.turn_cost(state, degrees), state.get_remaining_movement()] \
+            if result == MovementRules.Result.OUT_OF_RANGE else "%s cannot turn now" % state.data.display_name)
+    movement.repaired.connect(func(state: SquadState, system: VehicleSystems.System) -> void:
+        order_feedback.modulate = Color.WHITE
+        order_feedback.text = "%s repairs its %s: it stands still this round and cannot charge, but may shoot" % [
+            state.data.display_name, VehicleSystems.SYSTEM_NAMES[system].to_lower()])
 
 
 func bind_shooting(shooting: ShootingController) -> void:
@@ -351,10 +481,15 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
     lines.append("Maximum reach (M %.1f + 6 = %.1f), not the result: the D6 decides" % [
         MovementRules.allowance_for(charger.data), plan.distance])
     var total := plan.positions.size()
+    if charger.is_vehicle():
+        lines[1] = "Maximum reach %.1f, %.1f of it spent turning; not the result: the D6 decides" % [plan.distance,
+            minf(ChargeRules.turn_cost_towards(charger, target), plan.distance)]
     if plan.succeeds():
         lines.append("At most %d of %d models would reach base contact" % [plan.models_in_contact(), total])
     else:
         lines.append("No model would reach base contact, even with a 6")
+    if not plan.zones_struck.is_empty():
+        lines.append("Striking %s" % VehicleText.zones_struck(target, plan.zones_struck))
     lines.append("Right-click the target again to charge (rolls the D6); right-click elsewhere to cancel")
     return "\n".join(lines)
 
@@ -429,6 +564,8 @@ static func format_charge_result(result: ChargeResult) -> String:
     var lines := PackedStringArray()
     lines.append("%s charges %s" % [result.charger.data.display_name, result.target.data.display_name])
     lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
+    if result.turn_cost > 0.0:
+        lines.append("%.1f of that spent turning" % result.turn_cost)
     if result.succeeded:
         lines.append("Contact: %d model%s engaged" % [result.models_in_contact, "" if result.models_in_contact == 1 else "s"])
     else:
@@ -438,7 +575,7 @@ static func format_charge_result(result: ChargeResult) -> String:
     return "\n".join(lines)
 
 
-func _on_charge_rejected(_charger: SquadState, target: SquadState, result: ChargeRules.Result) -> void:
+func _on_charge_rejected(charger: SquadState, target: SquadState, result: ChargeRules.Result) -> void:
     order_feedback.modulate = Color(1.0, 0.45, 0.4)
     match result:
         ChargeRules.Result.NO_SQUAD:
@@ -459,6 +596,14 @@ func _on_charge_rejected(_charger: SquadState, target: SquadState, result: Charg
             order_feedback.text = "That squad cannot be charged"
         ChargeRules.Result.OUT_OF_RANGE:
             order_feedback.text = "%s is beyond the maximum charge distance" % target.data.display_name
+            if charger.is_vehicle():
+                order_feedback.text += " (turning towards it counts)"
+        ChargeRules.Result.IMMOBILE:
+            order_feedback.text = "%s cannot charge: its legs are beyond repair" % charger.data.display_name
+        ChargeRules.Result.REPAIRED:
+            order_feedback.text = "%s stood still to repair this round: it cannot charge" % charger.data.display_name
+        ChargeRules.Result.LEFT_COMBAT:
+            order_feedback.text = "%s walked out of combat this round: it cannot charge" % charger.data.display_name
 
 
 func bind_engagements(controller: EngagementController) -> void:
@@ -550,6 +695,16 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
             lines.append("Draw: nobody tests" if outcome.is_draw() else "Player %d wins" % outcome.winner)
     for test in outcome.loss_tests:
         lines.append(format_morale_result(test).replace("\n", "; "))
+    for result in outcome.results:
+        var vehicle_lines := PackedStringArray()
+        if result.system_damage:
+            vehicle_lines.append(VehicleText.system_damage(result.system_damage))
+        if result.destruction:
+            vehicle_lines.append_array(VehicleText.destruction_lines(result.destruction))
+        if not vehicle_lines.is_empty():
+            vehicle_lines[0] = "%s's strike on Player %d's %s. %s" % [result.attacker_squad.data.display_name,
+                result.target_squad.get_player(), result.target_squad.data.display_name, vehicle_lines[0]]
+            lines.append_array(vehicle_lines)
     return "\n".join(lines)
 
 
@@ -613,6 +768,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
             return "Path blocked by an enemy model"
         MovementRules.Result.ENDS_ON_FRIEND:
             return "Cannot end on a friendly model"
+        MovementRules.Result.IMMOBILE:
+            return "%s cannot move: its legs are beyond repair (it can still turn: Q/E)" % state.data.display_name
         MovementRules.Result.TOO_CLOSE_TO_ENEMY:
             return "Must end more than %s from the enemy" % String.num(MovementRules.ENEMY_GAP).trim_suffix(".0")
     return ""
@@ -638,6 +795,10 @@ func _on_move_preview_changed(state: SquadState, preview: MovementController.Mov
         order_feedback.modulate = Color(1.0, 0.85, 0.5)
         order_feedback.text = "Release to move %s: %.1f of %.1f left" % [state.data.display_name, preview.cost,
             state.get_remaining_movement()]
+        if state.is_vehicle():
+            order_feedback.text += "\nTurning %.1f, moving %.1f" % [preview.turn_cost, preview.cost - preview.turn_cost]
+            if ChargeRules.in_enemy_contact(state, _movement.get_squads()):
+                order_feedback.text += "\nIt leaves the combat: no shooting or charging this round"
         if not _activation_is_active(state):
             order_feedback.text += " (activates it)"
         return
@@ -664,7 +825,7 @@ func _on_attack_resolved(result: CombatResult) -> void:
     order_feedback.text = format_combat_result(result)
 
 
-func _on_shot_rejected(_firing: SquadState, target: SquadState, result: ShootingRules.OrderResult) -> void:
+func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult) -> void:
     order_feedback.modulate = Color(1.0, 0.45, 0.4)
     match result:
         ShootingRules.OrderResult.NO_SQUAD:
@@ -687,6 +848,11 @@ func _on_shot_rejected(_firing: SquadState, target: SquadState, result: Shooting
             order_feedback.text = "%s is engaged in combat: it cannot be shot at" % target.data.display_name
         ShootingRules.OrderResult.NO_ENGAGEMENT_CONTEXT:
             order_feedback.text = "%s is not on the battlefield" % target.data.display_name
+        ShootingRules.OrderResult.LEFT_COMBAT:
+            order_feedback.text = "%s walked out of combat this round: it cannot shoot" % firing.data.display_name
+        ShootingRules.OrderResult.BLIND_ARC:
+            order_feedback.text = "%s is behind %s, which cannot shoot backwards" % [target.data.display_name,
+                firing.data.display_name]
 
 
 func _on_allocation_required(result: CombatResult, _wounds_left: int) -> void:
@@ -725,6 +891,10 @@ static func format_combat_result(result: CombatResult) -> String:
                     model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
+    if result.system_damage:
+        lines.append(VehicleText.system_damage(result.system_damage))
+    if result.destruction:
+        lines.append_array(VehicleText.destruction_lines(result.destruction))
     lines.append(target_status_text(result))
     return "\n".join(lines)
 
@@ -790,6 +960,10 @@ static func _ineligibility_counts(result: CombatResult) -> Array:
 
 ## The target's cover and armour, and what the attackers need to hit it.
 static func target_line(result: CombatResult) -> String:
+    if result.target_rear_armor_save >= 0:
+        return "Target: %s cover, armour %s front, %s rear; hits on %d+" % [
+            TerrainPiece.cover_name(result.target_cover), VehicleText.save_name(result.target_armor_save),
+            VehicleText.save_name(result.target_rear_armor_save), result.hit_target]
     return "Target: %s cover, armour %s; hits on %d+" % [TerrainPiece.cover_name(result.target_cover),
         "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target]
 
@@ -801,6 +975,8 @@ static func target_status_text(result: CombatResult) -> String:
         return "%s destroyed" % target
     if result.get_unsaved_wounds() > result.allocations.size():
         return "%s: allocating wounds" % target
+    if result.target_squad.is_vehicle():
+        return "%s: %d wounds left" % [target, result.target_squad.get_leader().wounds_remaining]
     return "%s: %d models left" % [target, result.models_remaining]
 
 
@@ -854,4 +1030,6 @@ static func eligibility_text(eligibility: int) -> String:
             return "no melee weapon"
         CombatResult.Eligibility.NOT_ENGAGED:
             return "not engaged"
+        CombatResult.Eligibility.BLIND_ARC:
+            return "target behind it"
     return "can fire"

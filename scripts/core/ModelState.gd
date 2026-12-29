@@ -29,6 +29,14 @@ var turn_start_position := Vector2.ZERO
 ## path it has actually travelled (difficult terrain counted double).
 var movement_used := 0.0
 
+## Weapons system damage has destroyed (vehicles only). The getters below leave
+## them out.
+var destroyed_weapons: Array[WeaponProfile] = []
+## The melee weapon it strikes with once it has none of its own left (a
+## vehicle's VehicleProfile.fallback_melee_weapon); null for other models. It
+## is never destroyed and is not one of its intact weapons.
+var fallback_melee_weapon: WeaponProfile
+
 var _model_id: int
 var _definition: SquadModel
 
@@ -57,7 +65,7 @@ func get_model_name() -> String:
 
 
 func get_weapon() -> WeaponProfile:
-    return _definition.weapon if _definition else null
+    return _definition.weapon if _definition and _definition.weapon not in destroyed_weapons else null
 
 
 ## Every ranged weapon the model carries: its main weapon first, then its
@@ -65,10 +73,10 @@ func get_weapon() -> WeaponProfile:
 func get_ranged_weapons() -> Array[WeaponProfile]:
     var weapons: Array[WeaponProfile] = []
     if _definition:
-        if _definition.weapon:
-            weapons.append(_definition.weapon)
+        if get_weapon():
+            weapons.append(get_weapon())
         for weapon in _definition.alternate_weapons:
-            if weapon and weapon not in weapons:
+            if weapon and weapon not in weapons and weapon not in destroyed_weapons:
                 weapons.append(weapon)
     return weapons
 
@@ -86,5 +94,30 @@ func get_leadership_bonus() -> int:
     return _definition.leadership_bonus if _definition else 0
 
 
+## The melee weapon it strikes with: its own while intact, else its fallback
+## (see fallback_melee_weapon), else null.
 func get_melee_weapon() -> WeaponProfile:
-    return _definition.melee_weapon if _definition else null
+    var own := _own_melee_weapon()
+    return own if own else fallback_melee_weapon
+
+
+## True if it strikes with its fallback melee weapon (its own is gone).
+func is_using_fallback_melee() -> bool:
+    return fallback_melee_weapon != null and _own_melee_weapon() == null
+
+
+## Every weapon of its own the model can still use: its ranged weapons, then
+## its melee weapon. A fallback melee weapon is not one of them.
+func get_intact_weapons() -> Array[WeaponProfile]:
+    var weapons := get_ranged_weapons()
+    if _own_melee_weapon():
+        weapons.append(_own_melee_weapon())
+    return weapons
+
+
+func _own_melee_weapon() -> WeaponProfile:
+    return _definition.melee_weapon if _definition and _definition.melee_weapon not in destroyed_weapons else null
+
+
+func destroy_weapon(weapon: WeaponProfile) -> void:
+    destroyed_weapons.append(weapon)

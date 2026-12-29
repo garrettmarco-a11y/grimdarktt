@@ -13,7 +13,8 @@ class_name ObjectiveRules
 ##   - Eligible: every living model of a squad on the battlefield that is not
 ##     Broken. Steady and Shaken squads count, engaged or not; round-long
 ##     engagement commitment, activation, regrouping and rallying are never
-##     consulted. Every eligible model counts as one, whatever its profile.
+##     consulted. Every eligible model counts as one, whatever its profile,
+##     except a vehicle whose type counts as its remaining wounds.
 ##   - A model is in range when any part of its base is within the control
 ##     radius: the boundary counts, within ModelPlacement.CONTACT_TOLERANCE
 ##     (which only absorbs float rounding).
@@ -101,7 +102,7 @@ static func presence(objective: ObjectiveSetup, battle: BattleState) -> Dictiona
             continue
         for model in squad.get_living_models():
             if in_range(objective, model.position, model.get_base_radius()):
-                counts[squad.get_player()] += 1
+                counts[squad.get_player()] += squad.get_counted_models_of(model)
     return counts
 
 

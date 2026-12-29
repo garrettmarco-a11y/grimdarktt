@@ -56,23 +56,30 @@ var _problems := PackedStringArray()
 var _fingerprint := ""
 
 
-## Plays `scenario` with players named in PLAYERS and returns the record.
+## Plays `scenario` with players named in PLAYERS, each side with an armored
+## walker if asked, and returns the record.
 func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: String, p2: String,
-        match_seed: int) -> Dictionary:
+        match_seed: int, armored_walkers := false) -> Dictionary:
     OS.add_logger(_errors)
     _record = {"scenario": scenario_id, "p1": p1, "p2": p2, "seed": match_seed, "status": "finished", "problem": "",
         "winner": -1, "score": [0, 0], "rounds": [], "decisions": 0, "choices": {}, "models_left": {}, "lost_in_round": {},
         "stats": {"moves": 0, "moves_short": 0, "regroups": 0, "shots": {}, "shooting_passes": 0, "auto_passes": 0,
             "charges": 0, "charges_successful": 0}}
+    if armored_walkers:
+        _record["armored_walkers"] = true
+        _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
+            "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
+            "blast_wounds": 0})
     _players = {TurnManager.PLAYER_ONE: _new_player(p1, match_seed, "p1"),
         TurnManager.PLAYER_TWO: _new_player(p2, match_seed, "p2")}
     _game = load(MATCH_SCENE).instantiate()
     _game.scenario = scenario
+    _game.seats.armored_walkers = armored_walkers
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
     var dice := DiceRoller.new(_derived_seed(match_seed, "dice"))
-    for controller in [_game.shooting, _game.charge, _game.engagement, _game.morale]:
+    for controller in [_game.shooting, _game.charge, _game.engagement, _game.morale, _game.casualties]:
         controller.dice = dice
     _follow_events()
     await _run(tree)
@@ -147,6 +154,10 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
             stats.regroups += 1
         "shoot":
             stats.shots[option.weapon.weapon_name] = stats.shots.get(option.weapon.weapon_name, 0) + 1
+        "turn":
+            stats.turns += 1
+        "repair":
+            stats.repairs += 1
     if option.type != "move":
         return _decisions.apply(decision, option)
     stats.moves += 1
@@ -154,6 +165,8 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
     var refusal := _decisions.apply(decision, option)
     if state.board_position.distance_to(option.to) > MovementRules.EPSILON:
         stats.moves_short += 1
+    if state.left_combat_this_turn:
+        stats.left_combat += 1
     if was_coherent and not CohesionRules.is_coherent(state):
         _problems.append("an ordinary move broke %s's cohesion" % state.squad_id)
     if not refusal:
@@ -166,11 +179,39 @@ func _follow_events() -> void:
     _game.shooting.squad_auto_passed.connect(func(_state: SquadState) -> void: stats.auto_passes += 1)
     _game.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
         stats.charges += 1
+        if result.charger.is_vehicle():
+            stats.walker_charges += 1
         if result.succeeded:
             stats.charges_successful += 1)
+    var count_damage := func(result: CombatResult) -> void:
+        if result.system_damage:
+            var what := "%s %s" % [VehicleSystems.SEVERITY_NAMES[result.system_damage.severity],
+                VehicleSystems.SYSTEM_NAMES[result.system_damage.system].to_lower()]
+            stats.system_damage[what] = stats.system_damage.get(what, 0) + 1
+    if _record.has("armored_walkers"):
+        _game.casualties.vehicle_destroyed.connect(_count_destruction)
+    _game.casualties.resolved.connect(count_damage)
+    _game.casualties.queue_resolved.connect(func(results: Array[CombatResult]) -> void: results.map(count_damage))
     _game.battle.squad_removed.connect(func(state: SquadState) -> void:
         _record.lost_in_round[String(state.squad_id)] = _game.turn_manager.turn_number)
     _game.objective_scoring.round_scored.connect(_on_round_scored)
+
+
+## Counts a destroyed walker, whether it exploded, and what its blast (and any
+## blast it set off) did.
+func _count_destruction(destruction: ExplosionRules.Destruction) -> void:
+    var stats: Dictionary = _record.stats
+    stats.walkers_destroyed += 1
+    if destruction.is_catastrophic():
+        stats.catastrophic_destructions += 1
+    if not destruction.exploded:
+        return
+    stats.explosions += 1
+    for hit in destruction.hits:
+        stats.blast_wounds += hit.wounds_lost
+        stats.blast_removed += hit.removed
+        if hit.destruction:
+            _count_destruction(hit.destruction)
 
 
 func _on_round_scored(score: VictoryRules.RoundScore) -> void:
@@ -218,6 +259,9 @@ func _state_text() -> String:
         text += "%s %d" % [state.squad_id, state.morale_status]
         for model in state.get_living_models():
             text += " %d:%d:%.6f:%.6f" % [model.model_id, model.wounds_remaining, model.position.x, model.position.y]
+        if state.is_vehicle():
+            text += " facing %.6f systems %s" % [state.facing_degrees, VehicleSystems.System.values().map(
+                func(system: int) -> int: return state.systems.severity_of(system))]
     return text
 
 

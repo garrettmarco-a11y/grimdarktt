@@ -15,7 +15,7 @@ const SCENARIOS := {
 }
 
 var _options := {"scenario": "both", "p1": "objective", "p2": "objective", "matches": "10", "seed": "1", "out": "",
-    "summarize": "", "trace": ""}
+    "summarize": "", "trace": "", "walkers": ""}
 
 
 func _initialize() -> void:
@@ -26,7 +26,7 @@ func _main() -> void:
     var problem := _read_options()
     if problem:
         printerr(problem)
-        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace")
+        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers")
         printerr("         --summarize=FOLDER,FOLDER --out=FOLDER")
         printerr("Players: %s" % ", ".join(PackedStringArray(BotMatch.PLAYERS.keys())))
         quit(2)
@@ -77,7 +77,7 @@ func _play_batch() -> Array:
             print("%s, seed %d ..." % [scenario, match_seed])
             var bot_match := BotMatch.new()
             var record: Dictionary = await bot_match.play(self, load(SCENARIOS[scenario]), scenario, _options.p1,
-                _options.p2, match_seed)
+                _options.p2, match_seed, _options.walkers != "")
             record["commit"] = commit
             record["godot"] = Engine.get_version_info().string
             if _options.trace:
@@ -95,8 +95,8 @@ func _read_options() -> String:
         var parts := argument.trim_prefix("--").split("=", true, 1)
         if not argument.begins_with("--") or not _options.has(parts[0]):
             return "Unknown option %s" % argument
-        if parts[0] == "trace":
-            _options.trace = "yes"
+        if parts[0] in ["trace", "walkers"]:
+            _options[parts[0]] = "yes"
         elif parts.size() < 2 or parts[1].is_empty():
             return "%s needs a value" % argument
         else:
@@ -119,8 +119,8 @@ func _read_options() -> String:
 func _out_folder() -> String:
     if _options.out:
         return _absolute(_options.out)
-    return _absolute("build/playtest_bot/%s-%s-vs-%s-seed%s-x%s" % [_options.scenario, _options.p1, _options.p2,
-        _options.seed, _options.matches])
+    return _absolute("build/playtest_bot/%s-%s-vs-%s-seed%s-x%s%s" % [_options.scenario, _options.p1, _options.p2,
+        _options.seed, _options.matches, "-walkers" if _options.walkers else ""])
 
 
 ## Relative paths start at the project folder.

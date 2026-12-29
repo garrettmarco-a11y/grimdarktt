@@ -5,6 +5,14 @@ extends "BotPlayer.gd"
 
 ## A charge has a fair chance if it arrives on this roll or better (4+: half).
 const FAIR_CHARGE_ROLL := 4
+## Vehicles, in units of distance to where the style wants to stand: what it is
+## worth to repair each system, to face a nearby enemy squad rather than turn
+## its back on it, and to stay in a fight it could walk out of.
+const REPAIR_VALUES := {VehicleSystems.System.LEGS: 4.0, VehicleSystems.System.WEAPONS: 2.5,
+    VehicleSystems.System.PLATING: 2.5}
+const FACING_VALUE := 0.75
+const FACING_RANGE := 26.0
+const FIGHT_VALUE := 3.0
 
 ## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
 var _charge_plans := {}
@@ -55,7 +63,13 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
         "activate":
             return _activation_score(game, option.squad)
         "move":
-            return position_score(game, decision.squad, option.to)
+            return position_score(game, decision.squad, option.to) + _vehicle_move_score(game, decision.squad, option.to)
+        "turn":
+            return position_score(game, decision.squad, decision.squad.board_position) + _facing_enemies(game,
+                decision.squad, decision.squad.board_position, decision.squad.facing_degrees + option.degrees)
+        "repair":
+            return position_score(game, decision.squad, decision.squad.board_position) + REPAIR_VALUES[option.system] \
+                + _facing_enemies(game, decision.squad, decision.squad.board_position, decision.squad.facing_degrees)
         "regroup":
             return INF if wants_regroup(game, decision.squad) else -INF
         "shoot":
@@ -69,8 +83,10 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
             return option.model_id
         "end":
             # Staying put must be beaten, not matched; so must holding fire.
-            return position_score(game, decision.squad, decision.squad.board_position) + 0.05 \
-                if decision.kind == BotDecision.Kind.MOVE else 0.01
+            if decision.kind != BotDecision.Kind.MOVE:
+                return 0.01
+            return position_score(game, decision.squad, decision.squad.board_position) + 0.05 + _facing_enemies(game,
+                decision.squad, decision.squad.board_position, decision.squad.facing_degrees)
     return 0.0
 
 
@@ -114,8 +130,8 @@ func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target
     for model in firing.get_living_models():
         var fired := model.get_weapon_for(weapon)
         if ShootingRules.evaluate_model("", fired, model.position, model.get_base_radius(), bases,
-                game.shooting.line_of_sight).is_eligible():
-            total += _expected_wounds(game, firing, fired, target)
+                game.shooting.line_of_sight, firing).is_eligible():
+            total += _expected_wounds(game, firing, fired, target, model.position)
     return minf(total, _wounds_left(target))
 
 
@@ -124,7 +140,7 @@ func melee_damage(game: Main, attacker: SquadState, target: SquadState) -> float
     var total := 0.0
     for model in attacker.get_living_models():
         if AssaultRules.is_melee_weapon(model.get_melee_weapon()):
-            total += _expected_wounds(game, attacker, model.get_melee_weapon(), target)
+            total += _expected_wounds(game, attacker, model.get_melee_weapon(), target, model.position)
     return minf(total, _wounds_left(target))
 
 
@@ -160,11 +176,20 @@ func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> Ch
         game.battle.get_squads(), game.terrain, game.game_board.board_size)
 
 
-func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, target: SquadState) -> float:
+## `from` is where the attacking model stands, which decides the zone of a
+## vehicle it strikes.
+func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, target: SquadState,
+        from: Vector2) -> float:
     var cover := TerrainRules.squad_cover(target, game.terrain)
+    var toughness := target.data.profile.toughness
+    var armor_save := TerrainRules.majority_armor_save(target)
+    if target.is_vehicle():
+        var zone := VehicleRules.zone_facing(target, from)
+        toughness = VehicleRules.toughness(target, zone)
+        armor_save = VehicleRules.armor_save(target, zone)
     var hit := _chance(CombatModifiers.hit_target(attacker, cover))
-    var wound := _chance(DamageRules.wound_target(weapon.strength, target.data.profile.toughness))
-    var save_target := DamageRules.save_target(TerrainRules.majority_armor_save(target), weapon.armor_piercing,
+    var wound := _chance(DamageRules.wound_target(weapon.strength, toughness))
+    var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
     var save := _chance(save_target) if DamageRules.can_be_saved(save_target) else 0.0
     return weapon.attacks * hit * wound * (1.0 - save)
@@ -186,6 +211,32 @@ func _wounds_left(squad: SquadState) -> float:
 func _facing_score(option: Dictionary, game: Main) -> float:
     var facing := Vector2.from_angle(deg_to_rad(DeploymentRules.facing_degrees(option.steps)))
     return facing.dot(option.to.direction_to(game.game_board.board_size / 2.0))
+
+
+## What moving a vehicle to `to` is worth besides the place itself: it ends
+## facing that way, and may walk out of a fight. 0 for any other squad.
+func _vehicle_move_score(game: Main, squad: SquadState, to: Vector2) -> float:
+    if not squad.is_vehicle():
+        return 0.0
+    var score := _facing_enemies(game, squad, to, VehicleRules.facing_towards(squad.board_position, to))
+    if AssaultRules.is_melee_weapon(squad.get_leader().get_melee_weapon()) \
+            and ChargeRules.in_enemy_contact(squad, game.battle.get_squads()):
+        score -= FIGHT_VALUE
+    return score
+
+
+## Minus FACING_VALUE for every nearby enemy squad that would stand behind
+## vehicle `squad` at `at`, facing `facing`. 0 for any other squad.
+func _facing_enemies(game: Main, squad: SquadState, at: Vector2, facing: float) -> float:
+    if not squad.is_vehicle():
+        return 0.0
+    var score := 0.0
+    for enemy in enemies_of(game, squad):
+        var away := enemy.board_position - at
+        if away.length() <= FACING_RANGE and absf(VehicleRules.angle_between(facing, rad_to_deg(away.angle()))) \
+                > 180.0 - squad.data.vehicle.rear_arc_degrees / 2.0:
+            score -= FACING_VALUE
+    return score
 
 
 ## Best-placed squads move first, out of the others' way; the biggest shots

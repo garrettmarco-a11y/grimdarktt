@@ -19,7 +19,11 @@ class_name DeploymentRules
 ##     model's position relative to the others. A rotation that takes models
 ##     out of the zone or onto terrain is allowed, but those models are flagged
 ##     (flagged_models) and the placement is refused until they are clear.
-##     The squad's facing records the rotation; it is visual only for now.
+##     The squad's facing records the rotation. For a vehicle it is the way
+##     it faces (VehicleRules); for other squads it is visual only.
+##   - A vehicle starts facing the opponent's deployment zone: from the centre
+##     of its own zone towards the centre of theirs, to the nearest rotation
+##     step (default_vehicle_steps). Its player may rotate it as usual.
 
 enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
 
@@ -33,6 +37,16 @@ const STEPS_PER_TURN := 360 / ROTATION_STEP_DEGREES
 ## `steps` rotation steps reduced to one turn: 0 to STEPS_PER_TURN - 1.
 static func normalize_steps(steps: int) -> int:
     return posmod(steps, STEPS_PER_TURN)
+
+
+## The rotation, in steps, that faces from the centre of `own_zone` towards
+## the centre of `enemy_zone`, to the nearest step (ties round up); 0 if the
+## centres coincide.
+static func default_vehicle_steps(own_zone: Rect2, enemy_zone: Rect2) -> int:
+    var towards := enemy_zone.get_center() - own_zone.get_center()
+    if towards.is_zero_approx():
+        return 0
+    return normalize_steps(roundi(fposmod(rad_to_deg(towards.angle()), 360.0) / ROTATION_STEP_DEGREES))
 
 
 ## The facing, in degrees (0 to 345, clockwise on screen from +x), that

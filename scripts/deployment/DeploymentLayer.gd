@@ -89,6 +89,9 @@ func _draw() -> void:
         var radius := model.get_base_radius() * board.pixels_per_unit
         draw_circle(center, radius, Color(color, 0.25))
         draw_circle(center, radius, color, false, 1.5)
+        if squad.is_vehicle():
+            SquadToken.draw_vehicle_facing(self, center, radius, _deployment.get_facing_degrees(),
+                squad.data.vehicle.rear_arc_degrees)
         reach = maxf(reach, positions[model].distance_to(middle) + model.get_base_radius())
     # Facing arrow from the formation's centre, just past its edge.
     var direction := Vector2.RIGHT.rotated(deg_to_rad(_deployment.get_facing_degrees()))

@@ -147,6 +147,7 @@ func _sync_token_position(state: SquadState) -> void:
     if token and board:
         token.target_position = board.units_to_pixels(state.board_position)
         token.model_offsets = _model_offsets(state, board)
+        token.facing_degrees = state.facing_degrees
 
 
 ## Redraws the token's living models around its anchor, at their base sizes.

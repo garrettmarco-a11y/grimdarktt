@@ -18,12 +18,17 @@ class_name ChargeRules
 ##   - Each model heads for the living target model nearest it (edge to edge)
 ##     when the charge begins, fixed for the charge; ties go to the lower
 ##     model_id.
+##   - A vehicle (VehicleRules) may not charge with catastrophic leg damage, or
+##     in a round in which it repaired itself or moved out of an engagement. Leg
+##     damage halves its charge distance. It pays for turning towards the
+##     target model out of that distance, so a target it could not reach after
+##     the turn, even with a 6, is out of range.
 ##   - The charge succeeds if at least one charging model ends in base contact
 ##     with a model of the target squad. Charging models may never come into
 ##     base contact with any other enemy squad.
 
 enum Result { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, MORALE_RESTRICTED, ALREADY_ENGAGED,
-    TARGET_UNAVAILABLE, OUT_OF_RANGE }
+    TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT }
 
 ## Highest possible charge roll.
 const MAX_ROLL := 6
@@ -38,10 +43,21 @@ static func in_enemy_contact(squad: SquadState, squads: Array) -> bool:
     return false
 
 
+## Why a vehicle may not charge at all this round, or OK (always, for any other
+## squad).
+static func vehicle_restriction(squad: SquadState) -> Result:
+    if VehicleRules.is_immobile(squad):
+        return Result.IMMOBILE
+    if squad.repaired_this_turn:
+        return Result.REPAIRED
+    return Result.LEFT_COMBAT if squad.left_combat_this_turn else Result.OK
+
+
 ## Whether `squad` may declare any charge this phase: morale allows it, it is
 ## not already engaged this round or in contact now, and an enemy squad exists.
 static func can_declare_any(squad: SquadState, squads: Array, tracker: EngagementTracker) -> bool:
-    if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad):
+    if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad) \
+            or vehicle_restriction(squad) != Result.OK:
         return false
     if tracker and tracker.is_committed(squad.squad_id):
         return false
@@ -68,12 +84,14 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
         return Result.OWN_SQUAD
     if not MoraleRules.may_charge(charger):
         return Result.MORALE_RESTRICTED
+    if vehicle_restriction(charger) != Result.OK:
+        return vehicle_restriction(charger)
     if (tracker and tracker.is_committed(charger.squad_id)) or in_enemy_contact(charger, squads):
         return Result.ALREADY_ENGAGED
     var engagement := tracker.engagement_of(target.squad_id) if tracker else null
     if target.get_model_count() == 0 or (engagement and engagement.resolved):
         return Result.TARGET_UNAVAILABLE
-    if closest_edge_distance(charger, target) > max_charge_distance(charger) + MovementRules.EPSILON:
+    if closest_edge_distance(charger, target) + turn_cost_towards(charger, target) > max_charge_distance(charger) + MovementRules.EPSILON:
         return Result.OUT_OF_RANGE
     return Result.OK
 
@@ -89,14 +107,22 @@ static func valid_targets(charger: SquadState, squads: Array, tracker: Engagemen
     return targets
 
 
+## What vehicle `charger` pays to turn towards the model of `target` it would
+## head for (0 for any other squad).
+static func turn_cost_towards(charger: SquadState, target: SquadState) -> float:
+    if not charger.is_vehicle():
+        return 0.0
+    return VehicleRules.turn_cost_to(charger, nearest_target_model(charger.get_leader(), target).position)
+
+
 ## Most a charge by `squad` could ever reach: Movement + 6.
 static func max_charge_distance(squad: SquadState) -> float:
-    return MovementRules.allowance_for(squad.data) + MAX_ROLL
+    return charge_distance(squad, MAX_ROLL)
 
 
 ## Distance each model may move for a charge with `roll` on the D6.
 static func charge_distance(squad: SquadState, roll: int) -> float:
-    return MovementRules.allowance_for(squad.data) + roll
+    return (MovementRules.allowance_for(squad.data) + roll) * VehicleRules.movement_factor(squad)
 
 
 ## Smallest straight-line edge-to-edge distance between any living model of

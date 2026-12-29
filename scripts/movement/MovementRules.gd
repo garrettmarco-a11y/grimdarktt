@@ -21,6 +21,8 @@ class_name MovementRules
 ##     fits the leader's remaining allowance. The leader's own followers are not
 ##     checked here: they move at the same time (see SquadMover).
 ##   - Once the leader has no allowance left the squad's movement is complete.
+##   - A vehicle also pays for turning to face its destination, and cannot move
+##     at all with catastrophic leg damage (VehicleRules).
 ##   - A move may not end with any model of the squad within ENEMY_GAP, edge
 ##     to edge, of an enemy model: every model must end more than ENEMY_GAP
 ##     away. Models may pass closer on the way. A squad already that close
@@ -31,7 +33,7 @@ class_name MovementRules
 ##     charges and consolidation, which are how models reach close combat.
 
 enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
-    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY }
+    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -69,6 +71,8 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
     var leader := state.get_leader()
     if leader == null:
         return Result.NO_SQUAD
+    if VehicleRules.is_immobile(state):
+        return Result.IMMOBILE
     var radius := leader.get_base_radius()
     if not ModelPlacement.base_on_board(destination, radius, board_size):
         return Result.OFF_BOARD
@@ -127,10 +131,27 @@ static func could_end_near_enemy(state: SquadState, others: Array) -> bool:
     return false
 
 
+## Checks an order for vehicle `state` to turn on the spot by `degrees`.
+static func validate_turn(state: SquadState, degrees: float, phase: TurnManager.Phase,
+        squad_is_activated := true) -> Result:
+    if state == null or not state.is_vehicle() or state.get_leader() == null:
+        return Result.NO_SQUAD
+    if phase != TurnManager.Phase.MOVEMENT:
+        return Result.WRONG_PHASE
+    if not squad_is_activated:
+        return Result.NOT_ACTIVATED
+    if state.movement_complete:
+        return Result.MOVEMENT_COMPLETE
+    if VehicleRules.turn_cost(state, degrees) > state.get_remaining_movement() + EPSILON:
+        return Result.OUT_OF_RANGE
+    return Result.OK
+
+
 ## Allowance the leader would spend going straight from where it stands to
-## `destination` (difficult terrain doubled).
+## `destination` (difficult terrain doubled), a vehicle's turn included.
 static func leader_cost(state: SquadState, destination: Vector2, terrain: TerrainMap = null) -> float:
     var leader := state.get_leader()
     if leader == null:
         return 0.0
-    return terrain.movement_cost(leader.position, destination) if terrain else distance(leader.position, destination)
+    var path := terrain.movement_cost(leader.position, destination) if terrain else distance(leader.position, destination)
+    return path + VehicleRules.turn_cost_to(state, destination)

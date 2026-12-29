@@ -28,6 +28,9 @@ const SHAKEN_COLOR := Color(1.0, 0.65, 0.15)
 const BROKEN_COLOR := Color(0.95, 0.15, 0.15)
 ## The temporary ring round the model a wound-allocation option points at.
 const HOVER_COLOR := Color(0.4, 0.9, 1.0)
+## A vehicle's front arrowhead and rear band.
+const FACING_COLOR := Color(1.0, 1.0, 1.0, 0.9)
+const REAR_COLOR := Color(0.05, 0.05, 0.06, 0.8)
 ## Extra click margin around each base, in pixels.
 const CLICK_MARGIN := 2.0
 
@@ -86,6 +89,12 @@ var model_offsets: Array[Vector2] = []:
             _shown_offsets = value.duplicate()
         model_offsets = value
         set_process(is_moving())
+        queue_redraw()
+## Display copy of the squad's facing, pushed in by SquadLayer. Drawn only for a
+## vehicle.
+var facing_degrees := 0.0:
+    set(value):
+        facing_degrees = value
         queue_redraw()
 ## The living model the hovered wound-allocation option names (its model_id),
 ## or -1. A temporary marker of its own: it changes no other display flag, so
@@ -192,6 +201,20 @@ func contains_local_point(local_point: Vector2) -> bool:
     return false
 
 
+## Draws a vehicle's front as an arrowhead and its rear armor zone as a dark
+## band on the base of `base_radius` pixels at `centre`. Shared by everything
+## that shows a vehicle or where one would stand.
+static func draw_vehicle_facing(canvas: CanvasItem, centre: Vector2, base_radius: float, facing: float,
+        rear_arc: float) -> void:
+    var forward := Vector2.from_angle(deg_to_rad(facing))
+    var side := forward.orthogonal() * base_radius * 0.38
+    canvas.draw_colored_polygon(PackedVector2Array([centre + forward * base_radius * 0.92,
+        centre + forward * base_radius * 0.3 + side, centre + forward * base_radius * 0.3 - side]), FACING_COLOR)
+    var behind := deg_to_rad(facing + 180.0)
+    var half := deg_to_rad(rear_arc / 2.0)
+    canvas.draw_arc(centre, base_radius - 3.5, behind - half, behind + half, 24, REAR_COLOR, 7.0)
+
+
 func _radius_of(i: int) -> float:
     return model_radii[i] if i < model_radii.size() else radius
 
@@ -207,6 +230,8 @@ func _draw() -> void:
     if _shown_offsets.is_empty():
         return
     var leader := _shown_offsets[0]
+    if state and state.is_vehicle():
+        draw_vehicle_facing(self, leader, radius, facing_degrees, state.data.vehicle.rear_arc_degrees)
     draw_circle(leader, maxf(radius - 4.0, 1.0), color.lightened(0.35), false, 2.0)
     for ring in selection_highlights():
         draw_circle(ring[0], ring[1], SELECTION_COLOR, false, 2.0)

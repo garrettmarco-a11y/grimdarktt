@@ -64,7 +64,8 @@ static func is_saved(roll: int, target: int) -> bool:
 
 ## For each attacking model: rolls a wound for every hit, then a save for every
 ## wound, using the target squad's Toughness and the majority armour save and
-## cover recorded on `result`. Saves come before allocation. Fills the
+## cover recorded on `result`; against a vehicle, the Toughness and save of the
+## zone each model strikes. Saves come before allocation. Fills the
 ## per-model wound and save fields; allocation happens separately.
 static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> void:
     var profile := result.target_squad.data.profile if result.target_squad.data else null
@@ -74,6 +75,9 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
     for model in result.model_results:
         if model.hits == 0:
             continue
+        if result.target_squad.is_vehicle():
+            toughness = VehicleRules.toughness(result.target_squad, model.zone)
+            armor_save = VehicleRules.armor_save(result.target_squad, model.zone)
         model.wound_target = wound_target(model.weapon.strength, toughness)
         model.save_target = save_target(armor_save, model.weapon.armor_piercing, cover_bonus)
         for i in model.hits:

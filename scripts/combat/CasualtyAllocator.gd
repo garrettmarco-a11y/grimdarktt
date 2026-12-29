@@ -37,6 +37,18 @@ signal resolved(result: CombatResult)
 signal strike_allocated(result: CombatResult)
 ## Queue mode: every queued strike is allocated and destroyed squads removed.
 signal queue_resolved(results: Array[CombatResult])
+## A vehicle was destroyed and rolled to explode (ExplosionRules); emitted
+## once for each attack's destruction, its chained explosions inside it.
+signal vehicle_destroyed(destruction: ExplosionRules.Destruction)
+
+## Rolls system damage for vehicles that lost wounds to an attack
+## (SystemDamageRules): when a single attack is finished, and for the strikes of
+## an engagement only once all its casualties are applied. Also rolls for a
+## vehicle an attack destroyed, and its explosion (ExplosionRules): when a
+## single attack is finished, after its allocation; for an engagement's
+## strikes, when the EngagementController calls resolve_destructions once the
+## engagement is scored.
+var dice := DiceRoller.new()
 
 var _activation: ActivationController
 var _battle: BattleState
@@ -215,7 +227,13 @@ func _end_queue() -> void:
         if target.is_destroyed() and target not in removed and _battle.get_squad(target.squad_id) == target:
             removed.append(target)
             _battle.remove_squad(target.squad_id)
+    for result in results:
+        _roll_system_damage(result)
     queue_resolved.emit(results)
+
+
+func _roll_system_damage(result: CombatResult) -> void:
+    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.allocations.size(), dice)
 
 
 func _finish_strike(outcome: CombatResult) -> void:
@@ -224,14 +242,55 @@ func _finish_strike(outcome: CombatResult) -> void:
     strike_allocated.emit(outcome)
 
 
+## Rolls for each vehicle destroyed by one of `results` (an engagement's
+## strikes, already allocated) and applies any explosion, then removes the
+## squads its blasts destroyed.
+func resolve_destructions(results: Array[CombatResult]) -> void:
+    var destroyed: Array[SquadState] = []
+    for result in results:
+        _roll_destruction(result)
+        if result.destruction:
+            destroyed.append_array(result.destruction.destroyed_squads())
+    for squad in destroyed:
+        _remove_if_present(squad)
+
+
+## Rolls for the vehicle `result` destroyed, if it did, and applies its blast
+## to the squads on the battlefield (ExplosionRules). Removes nothing.
+func _roll_destruction(result: CombatResult) -> void:
+    if result.destruction or not ExplosionRules.destroyed_by(result):
+        return
+    result.destruction = ExplosionRules.resolve(result.target_squad, result.allocations.size(), _battle.get_squads(), dice)
+    if result.destruction:
+        vehicle_destroyed.emit(result.destruction)
+
+
+func _remove_if_present(squad: SquadState) -> void:
+    if _battle.get_squad(squad.squad_id) == squad:
+        _battle.remove_squad(squad.squad_id)
+
+
 func _finish(outcome: CombatResult) -> void:
     var target := outcome.target_squad
     outcome.models_remaining = target.get_model_count()
     outcome.target_destroyed = target.is_destroyed()
+    _roll_system_damage(outcome)
+    _roll_destruction(outcome)
     _activation.locked = false
     if outcome.target_destroyed:
         _battle.remove_squad(target.squad_id)
+    # Squads an explosion destroyed go too; the attacker last, once the attack
+    # is reported, as removing it ends its activation.
+    var attacker_destroyed := false
+    if outcome.destruction:
+        for squad in outcome.destruction.destroyed_squads():
+            if squad == outcome.attacker_squad:
+                attacker_destroyed = true
+            else:
+                _remove_if_present(squad)
     resolved.emit(outcome)
+    if attacker_destroyed:
+        _remove_if_present(outcome.attacker_squad)
     # A listener may already have removed the attacker (ending its activation
     # through BattleState); never end an activation twice.
     if _activation.is_active_squad(outcome.attacker_squad):

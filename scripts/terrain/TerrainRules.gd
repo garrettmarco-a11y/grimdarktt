@@ -10,7 +10,9 @@ class_name TerrainRules
 ##   - A squad's cover is the category holding most of its living models; ties
 ##     go to the less protective category (NONE < LIGHT < HEAVY).
 ##   - A squad's armour save is the most common among its living models; ties go
-##     to the worse save (higher target number; 0, no save, is worst).
+##     to the worse save (higher target number; 0, no save, is worst). For a
+##     vehicle this is its front save; the save each attack really meets is
+##     decided by the zone it strikes (VehicleRules).
 ##   - LIGHT and HEAVY cover give +1 to armour saves; HEAVY also gives -1 to
 ##     enemy hit rolls. Both are always recalculated from current positions.
 
@@ -39,6 +41,8 @@ static func squad_cover(state: SquadState, terrain: TerrainMap) -> TerrainPiece.
 
 
 static func model_armor_save(state: SquadState, model: ModelState) -> int:
+    if state.is_vehicle():
+        return VehicleRules.armor_save(state, VehicleRules.Zone.FRONT)
     var override := model.definition.armor_save_override if model.definition else -1
     if override >= 0:
         return override

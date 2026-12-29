@@ -29,6 +29,9 @@ var stages: Array = []
 
 var _rows: Array[DiceRow] = []
 var _headers: Array[Label] = []
+## The target vehicle's system damage or destruction roll, shown once the
+## dice have settled.
+var _system_label: Label
 var _clock := 0.0
 var _tumble := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -62,6 +65,10 @@ func _init() -> void:
         row.name = "%sDice" % stage_name
         column.add_child(row)
         _rows.append(row)
+    _system_label = _label(11, Color(1.0, 0.75, 0.45))
+    _system_label.name = "SystemDamage"
+    _system_label.visible = false
+    column.add_child(_system_label)
     set_process(false)
 
 
@@ -107,11 +114,38 @@ static func stages_for(result: CombatResult) -> Array:
         saves_header = "Saves: none possible, %d unsaved" % wounds
     elif unsavable > 0:
         saves_header += "; %d had no save" % unsavable
+    if result.target_squad and result.target_squad.is_vehicle() and not save_faces.is_empty():
+        saves_header = "Saves  " + _saves_by_zone(result)
     return [
         {"name": "Hits", "faces": hit_faces, "success": hit_ok, "header": hits_header},
         {"name": "Wounds", "faces": wound_faces, "success": wound_ok, "header": wounds_header},
         {"name": "Saves", "faces": save_faces, "success": save_ok, "header": saves_header},
     ]
+
+
+## The saves of a target vehicle by the zone struck: "front 1 of 3 (4+), rear 0
+## of 2 (6+)". Dice are in model order, as everywhere.
+static func _saves_by_zone(result: CombatResult) -> String:
+    var parts := PackedStringArray()
+    for zone in VehicleRules.Zone.values():
+        var rolled := 0
+        var saved := 0
+        var unsavable := 0
+        var targets := PackedStringArray()
+        for model in result.model_results:
+            if model.zone != zone or model.wounds == 0:
+                continue
+            if not model.save_rolls.is_empty() and not targets.has("%d+" % model.save_target):
+                targets.append("%d+" % model.save_target)
+            rolled += model.save_rolls.size()
+            saved += model.saves
+            if model.save_rolls.is_empty():
+                unsavable += model.wounds
+        if rolled > 0:
+            parts.append("%s %d of %d (%s)" % [VehicleText.ZONE_NAMES[zone], saved, rolled, "/".join(targets)])
+        if unsavable > 0:
+            parts.append("%s %d with no save" % [VehicleText.ZONE_NAMES[zone], unsavable])
+    return ", ".join(parts)
 
 
 ## Shows `shown`'s dice, replacing the previous attack, and starts rolling.
@@ -168,8 +202,23 @@ func advance(delta: float) -> void:
             row.show = DiceRow.Show.ROLLING
         else:
             row.show = DiceRow.Show.SETTLED
+    _system_label.visible = is_settled() and (result.system_damage != null or result.destruction != null)
+    if _system_label.visible:
+        _system_label.text = vehicle_text(result)
     if is_settled():
         set_process(false)
+
+
+## The target vehicle's system damage roll, or the roll for its destruction
+## and how many models the blast removed, in short.
+static func vehicle_text(shown: CombatResult) -> String:
+    if shown.system_damage:
+        return VehicleText.system_roll(shown.system_damage)
+    var text := VehicleText.destruction_roll(shown.destruction)
+    if shown.destruction.exploded:
+        var removed := shown.destruction.models_removed()
+        text += "; blast removes %d model%s" % [removed, "" if removed == 1 else "s"]
+    return text
 
 
 ## Ends the animation at once on the actual results.
