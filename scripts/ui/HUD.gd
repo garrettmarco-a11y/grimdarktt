@@ -557,7 +557,7 @@ static func format_morale_phase(results: Array[MoraleResult]) -> String:
     for result in results:
         var ld := "Ld %d" % result.leadership
         if result.below_half:
-            ld += " (%d, -1 below half)" % result.base_leadership
+            ld += " (%d, %+d below half)" % [result.base_leadership, result.below_half_modifier]
         lines.append("%s (Player %d): %d+%d=%d vs %s - %s, %s" % [result.squad.data.display_name,
             result.squad.get_player(), result.dice[0], result.dice[1], result.total, ld,
             "Passed" if result.passed else "Failed", SquadState.MoraleStatus.keys()[result.status_after].capitalize()])
@@ -733,6 +733,8 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
         var effects := PackedStringArray()
         if result.has_extra_damage() and not result.allocations.is_empty():
             effects.append(damage_line(result))
+        if result.target_adapted and not result.target_squad.is_destroyed():
+            effects.append(FactionText.adaptation(result.target_squad))
         if result.system_damage:
             effects.append(VehicleText.system_damage(result.system_damage))
         var vehicle_lines := PackedStringArray()
@@ -754,6 +756,8 @@ static func format_strikes(results: Array) -> String:
         lines.append("%s -> %s: %d fight, %d attacks, %d hit, %d unsaved" % [result.attacker_squad.data.display_name,
             result.target_squad.data.display_name, result.get_eligible_count(), result.get_total_attacks(),
             result.get_hits(), result.get_unsaved_wounds()])
+        if result.get_rending_wounds() > 0:
+            lines[-1] += ", %d Rending" % result.get_rending_wounds()
         if result.has_extra_damage():
             lines[-1] += " (Damage %s)" % damages_text(result)
     if results.is_empty():
@@ -935,7 +939,8 @@ static func format_combat_result(result: CombatResult) -> String:
     else:
         lines.append(fired_line(result))
     lines.append("Attacks %d: %d hit, %d miss" % [result.get_total_attacks(), result.get_hits(), result.get_misses()])
-    lines.append("Wounds %d: %d saved, %d unsaved" % [result.get_wounds(), result.get_saves(), result.get_unsaved_wounds()])
+    lines.append("Wounds %d%s: %d saved, %d unsaved" % [result.get_wounds(), rending_note(result), result.get_saves(),
+        result.get_unsaved_wounds()])
     if result.get_eligible_count() == 0:
         lines.append("No model could %s" % ("fight" if melee else "fire"))
     if melee:
@@ -947,16 +952,26 @@ static func format_combat_result(result: CombatResult) -> String:
             else:
                 lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [model.model_name, model.hits,
                     model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
+                if model.rending_wounds > 0:
+                    lines[-1] += ", %d Rending (%s)" % [model.rending_wounds, save_text(model.rending_save_target)]
     if result.has_extra_damage() and not result.allocations.is_empty():
         lines.append(damage_line(result))
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
+    if result.target_adapted and not result.target_squad.is_destroyed():
+        lines.append(FactionText.adaptation(result.target_squad))
     if result.system_damage:
         lines.append(VehicleText.system_damage(result.system_damage))
     if result.destruction:
         lines.append_array(VehicleText.destruction_lines(result.destruction))
     lines.append(target_status_text(result))
     return "\n".join(lines)
+
+
+## " (2 Rending)" if any of the wounds were, else "".
+static func rending_note(result: CombatResult) -> String:
+    var rending := result.get_rending_wounds()
+    return " (%d Rending)" % rending if rending > 0 else ""
 
 
 ## A shot that hit nothing, read from its resolved model results: either no
@@ -1048,7 +1063,7 @@ static func format_morale_result(result: MoraleResult) -> String:
         var kind: String = ["morale test", "rally test", "assault-loss test", "charged while Broken: test"][result.kind]
         var ld := "Ld %d" % result.leadership
         if result.below_half:
-            ld += " (%d, -1 below half)" % result.base_leadership
+            ld += " (%d, %+d below half)" % [result.base_leadership, result.below_half_modifier]
         lines.append("%s %s: %d+%d=%d vs %s" % [result.squad.data.display_name, kind, result.dice[0],
             result.dice[1], result.total, ld])
     match result.kind:

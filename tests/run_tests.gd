@@ -4369,7 +4369,8 @@ func test_weapon_profile_resource() -> void:
     _check_eq(weapon.armor_piercing, 1, "armor_piercing")
     _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
-        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL, "is_heavy": TYPE_BOOL})
+        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL, "is_heavy": TYPE_BOOL,
+        "is_rending": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -12987,6 +12988,67 @@ func test_thinking_in_steps_changes_no_choice() -> void:
     await process_frame
 
 
+## Counts how often it is asked whether a charge is wanted.
+class CountingBot extends "res://scripts/computer/AggressiveBot.gd":
+    var asked := 0
+
+    func wants_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
+        asked += 1
+        return super(game, squad, target)
+
+
+## With large squads, working that out again at every step took most of a turn.
+func test_steps_of_a_charge_plan_do_not_judge_the_charge_again() -> void:
+    var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.AGGRESSIVE)
+    var steps := 0
+    while steps == 0 and not main.turn_manager.is_game_over():
+        var decision := main.computer.decisions.next_decision()
+        if decision == null or decision.options.is_empty():
+            await process_frame
+            continue
+        for option in decision.options:
+            var bot := CountingBot.new()
+            var steps_here := 0
+            while not bot.prepare(decision, option):
+                steps_here += 1
+            if steps_here:
+                steps += steps_here
+                _check(bot.asked <= main.battle.get_squads().size(), "asked once per target: %d in %d steps" % [bot.asked, steps_here])
+        main.computer.decisions.apply(decision, decision.options[AggressiveBot.new().choose(decision)])
+    _check(steps > 20, "a charge was planned in %d steps" % steps)
+    main.queue_free()
+    await process_frame
+
+
+## TerrainMap passes over pieces whose bounds a path misses: the answers must
+## be those of checking every piece.
+func test_terrain_bounds_change_no_answer() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 5
+    var wrong := 0
+    var crossed := 0
+    var slowed := 0
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var map := TerrainMap.new(load(path).terrain_setups)
+        for n in 3000:
+            var from := Vector2(rng.randf_range(0.0, BOARD.x), rng.randf_range(0.0, BOARD.y))
+            var to := from + Vector2(rng.randf_range(0.0, [0.2, 6.0][n % 2]), 0.0).rotated(rng.randf_range(0.0, TAU))
+            var radius: float = [0.5, 1.5][n / 2 % 2]
+            var crosses := false
+            var inside: Array[Vector2] = []
+            for placed in map.get_placed():
+                crosses = crosses or TerrainGeometry.swept_circle_overlaps(from, to, radius, placed.impassable_area, 0.0)
+                if placed.piece.difficult:
+                    inside.append_array(TerrainGeometry.interior_intervals(from, to, placed.footprint))
+            var cost := from.distance_to(to) * (1.0 + TerrainGeometry.total_length(TerrainGeometry.merge_intervals(inside)))
+            if map.base_crosses_impassable(from, to, radius, 0.0) != crosses or map.movement_cost(from, to) != cost:
+                wrong += 1
+            crossed += int(crosses)
+            slowed += int(not inside.is_empty())
+    _check_eq(wrong, 0, "every answer is the same")
+    _check(crossed > 50 and slowed > 50, "with paths over both kinds of terrain: %d, %d" % [crossed, slowed])
+
+
 # --- Vehicles: the armored walker ---
 
 const WALKER := preload("res://data/forces/armored_walker.tres")
@@ -13737,7 +13799,7 @@ func test_damage_values_of_weapons() -> void:
     _check_eq([_damage_blade(2).damage_text(), _damage_blade(0).damage_text()], ["Damage 2", "Damage 1 to 3"], "and how")
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name == "Power fist" else 1, false], weapon.weapon_name)
+        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name in ["Power fist", "Breaker hammer"] else 1, false], weapon.weapon_name)
     var stomp: WeaponProfile = load("res://data/forces/weapons/stomp.tres")
     _check_eq([stomp.damage, stomp.rolls_damage, stomp.has_extra_damage()], [1, false, false], "the walker's Stomp has Damage 1")
 
@@ -14480,3 +14542,329 @@ func test_computer_follows_the_heavy_weapon_rule() -> void:
         _check_eq(record.problem, "", "%s: nothing goes wrong" % style)
         _check(seen.fired, "%s: Heavy weapons were fired" % style)
         _check(not seen.broken, "%s: no squad that fired one was selected to charge" % style)
+
+
+# --- Faction forces ---
+
+const FORCES := "res://data/forces/"
+
+
+## [M, Q, T, W, Sv, Ld], models, leader's bonus and base radius of squad `file`.
+func _roster_line(file: String) -> Array:
+    var data: SquadData = load(FORCES + file + ".tres")
+    _check(data.models.slice(1).all(func(m: SquadModel) -> bool: return m.leadership_bonus == 0), "%s: one leader" % file)
+    _check(data.models.all(func(m: SquadModel) -> bool: return m.base_radius == data.models[0].base_radius), "%s: one base size" % file)
+    return [_profile_of(data), data.models.size(), data.models[0].leadership_bonus, data.models[0].base_radius]
+
+
+## [ranged, melee] weapon names of squad `file`, the same for every model.
+func _arms(file: String) -> Array:
+    var names := {}
+    for m in load(FORCES + file + ".tres").models:
+        names[[m.weapon.weapon_name if m.weapon else "", m.melee_weapon.weapon_name if m.melee_weapon else ""]] = true
+        _check(m.alternate_weapons.is_empty(), "%s: one gun at most" % file)
+    _check_eq(names.size(), 1, "%s: all armed alike" % file)
+    return names.keys()[0]
+
+
+## [range, attacks, S, AP, Damage, rolls Damage, Heavy, Rending] of weapon `file`.
+func _arm_stats(file: String) -> Array:
+    var w: WeaponProfile = load(FORCES + "weapons/" + file + ".tres")
+    return [w.range, w.attacks, w.strength, w.armor_piercing, w.damage, w.rolls_damage, w.is_heavy, w.is_rending]
+
+
+func test_tribes_and_alchemists_match_the_approved_tables() -> void:
+    _check_eq(_roster_line("tribal_levy"), [[6.0, 5, 3, 1, 6, 6], 12, 1, 0.5], "Tribal Levy")
+    _check_eq(_roster_line("machine_breakers"), [[7.0, 4, 3, 1, 6, 7], 6, 1, 0.5], "Machine-Breakers")
+    _check_eq(_roster_line("hunters"), [[6.0, 4, 3, 1, 6, 6], 5, 1, 0.5], "Hunters")
+    _check_eq(_roster_line("pressure_born"), [[5.0, 4, 4, 2, 6, 6], 6, 1, 0.5], "Pressure-Born")
+    _check_eq(_roster_line("acid_gardeners"), [[5.0, 4, 4, 2, 6, 6], 3, 1, 0.75], "Acid Gardeners")
+    _check_eq(_roster_line("chrysalids"), [[7.0, 4, 4, 3, 0, 6], 3, 1, 0.75], "Chrysalids")
+    _check_eq(_arms("tribal_levy"), ["Scrap gun", "Club"], "Tribal Levy arms")
+    _check_eq(_arms("machine_breakers"), ["", "Breaker hammer"], "Machine-Breaker arms")
+    _check_eq(_arms("hunters"), ["Hunting gun", "Club"], "Hunter arms")
+    _check_eq(_arms("pressure_born"), ["Dart gun", "Pressure claws"], "Pressure-Born arms")
+    _check_eq(_arms("acid_gardeners"), ["Acid sprayer", "Pressure claws"], "Acid Gardener arms")
+    _check_eq(_arms("chrysalids"), ["", "Chrysalid limbs"], "Chrysalid arms")
+    _check_eq(_arm_stats("scrap_gun"), [12.0, 1, 3, 0, 1, false, false, false], "Scrap gun")
+    _check_eq(_arm_stats("hunting_gun"), [24.0, 1, 4, 1, 1, false, false, false], "Hunting gun")
+    _check_eq(_arm_stats("club"), [0.0, 1, 3, 0, 1, false, false, false], "Club")
+    _check_eq(_arm_stats("breaker_hammer"), [0.0, 1, 6, 2, 2, false, false, true], "Breaker hammer")
+    _check_eq(_arm_stats("dart_gun"), [12.0, 1, 4, 0, 1, false, false, false], "Dart gun")
+    _check_eq(_arm_stats("acid_sprayer"), [18.0, 2, 3, 2, 1, false, false, false], "Acid sprayer")
+    _check_eq(_arm_stats("pressure_claws"), [0.0, 1, 4, 0, 1, false, false, false], "Pressure claws")
+    _check_eq(_arm_stats("chrysalid_limbs"), [0.0, 3, 5, 0, 1, false, false, false], "Chrysalid limbs")
+
+
+func test_faction_forces_are_complete() -> void:
+    var tribes := SeatSettings.FORCE_DATA[SeatSettings.Force.TRIBES].entries_for(P2) as Array[ForceEntry]
+    _check_eq(tribes.map(func(e: ForceEntry) -> Array: return [String(e.squad_id), e.create_squad_data().display_name, e.player]),
+        [["p2_tribal_levy_1", "Tribal Levy 1", P2], ["p2_tribal_levy_2", "Tribal Levy 2", P2],
+        ["p2_machine_breakers", "Machine-Breakers", P2], ["p2_hunters", "Hunters", P2]], "the Tribes, their Levies numbered")
+    var alchemists := SeatSettings.FORCE_DATA[SeatSettings.Force.ALCHEMISTS].entries_for(P1) as Array[ForceEntry]
+    _check_eq(alchemists.map(func(e: ForceEntry) -> String: return e.create_squad_data().display_name),
+        ["Pressure-Born", "Acid Gardeners", "Chrysalids", "Armored Walker"], "the Alchemists, with a walker")
+    _check(alchemists.back().squad == load(FORCES + "armored_walker.tres"), "the walker is today's")
+    _check_eq(load(FORCES + "tribal_levy.tres").display_name, "Tribal Levy", "the squad itself is unchanged")
+    for entry in tribes:
+        _check_eq(entry.squad.rules.rule_name, "Last Tribe Standing", "%s's rule" % entry.squad_id)
+    for entry in alchemists.slice(0, 3):
+        _check_eq(entry.squad.rules.rule_name, "Bioadaptation", "%s's rule" % entry.squad_id)
+    _check(alchemists.back().squad.rules == null, "the walker does not adapt")
+
+
+func _rending_blade() -> WeaponProfile:
+    var hammer := _make_melee(3, 6, 2)
+    hammer.is_rending = true
+    return hammer
+
+
+func test_rending_changes_the_ap_of_natural_sixes_only() -> void:
+    var target := _make_shooter(&"p2_t", P2, Vector2(10, 11), [["A", null, Vector2.ZERO]], 4, 9)
+    target.data.profile.toughness = 3
+    target.data.profile.armor_save = 2
+    var hammers := _make_shooter(&"p1_a", P1, Vector2(10, 10), [["H", null, Vector2.ZERO, _rending_blade()]])
+    # Three hits; wounds 6, 2 and 1 (S6 against T3: 2+). Saves: 6+ against the 6, 4+ against the 2.
+    var dice := ScriptedDice.new([4, 4, 4, 6, 2, 1, 5, 4])
+    var result := _melee_strike(hammers, target, dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    var model: CombatResult.ModelResult = result.model_results[0]
+    _check_eq([model.wounds, model.rending_wounds, model.save_target, model.rending_save_target], [2, 1, 4, 6],
+        "AP -4 in place of AP -2, not added to it, on the 6 alone")
+    _check_eq([model.save_rolls, model.save_targets, model.save_success], [[5, 4], [6, 4], [false, true]],
+        "each save meets its own wound's target, in the order wounded")
+    _check(dice.rolls.is_empty(), "no other dice")
+    _check(HUD.format_combat_result(result).contains("Wounds 2 (1 Rending): 1 saved, 1 unsaved"), "reported")
+    _check(HUD.format_combat_result(result).contains("1 Rending (6+)"), "with the save it left")
+    _check(HUD.format_strikes([result]).contains("1 unsaved, 1 Rending"), "and among an engagement's strikes")
+    hammers.get_leader().get_melee_weapon().is_rending = false
+    dice = ScriptedDice.new([4, 4, 4, 6, 2, 1, 5, 4])
+    result = _melee_strike(hammers, target, dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    _check_eq([result.get_rending_wounds(), result.get_saves()], [0, 2], "other weapons are unchanged")
+
+
+func test_rending_with_cover_and_saves_that_cannot_be_made() -> void:
+    var gun := _make_weapon(24.0, 2)
+    gun.strength = 4
+    gun.is_rending = true
+    var target := _make_shooter(&"p2_t", P2, Vector2(20, 10), [["A", null, Vector2.ZERO]], 4, 9)
+    target.data.profile.toughness = 4
+    target.data.profile.armor_save = 4
+    var shooter := _make_shooter(&"p1_a", P1, Vector2(10, 10), [["G", gun, Vector2.ZERO]])
+    # Two hits; wounds 4 and 6; one save, for the 4: 8+ cannot be rolled against the 6.
+    var dice := ScriptedDice.new([4, 4, 4, 6, 4])
+    var result := ShootingRules.resolve(shooter, target, LineOfSight.new(), dice)
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    var model: CombatResult.ModelResult = result.model_results[0]
+    _check(dice.rolls.is_empty(), "no save die for the Rending wound")
+    _check_eq([model.saves, model.get_unsaved(), model.get_unsavable(), model.rending_save_target], [1, 1, 1, 8], "it is unsaved")
+    var saves: Dictionary = DiceSidebar.stages_for(result)[2]
+    _check_eq([saves.faces, saves.header], [[4] as Array[int], "Saves  1 of 1 saved  (4+); 1 had no save"], "the sidebar says so")
+    # In light cover a 2+ save meets a Rending wound on 5+.
+    target.data.profile.armor_save = 2
+    dice = ScriptedDice.new([4, 4, 4, 6, 2, 5])
+    result = ShootingRules.resolve(shooter, target, LineOfSight.new(), dice)
+    result.target_cover = TerrainPiece.Cover.LIGHT
+    DamageRules.resolve_wounds_and_saves(result, dice)
+    _check_eq([result.model_results[0].save_targets, result.get_saves()], [[2, 5], 2], "cover helps against both")
+    _check(DiceSidebar.stages_for(result)[2].header.contains("(2+/5+)"), "each save's number is shown")
+
+
+func test_computer_counts_rending() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS)
+    var breakers := main.battle.get_squad(&"p1_machine_breakers")
+    var walker := main.battle.get_squad(&"p2_armored_walker")
+    var hammer: WeaponProfile = breakers.get_leader().get_melee_weapon()
+    var bot := ObjectiveBot.new()
+    var front := walker.board_position + Vector2.from_angle(deg_to_rad(walker.facing_degrees)) * 3.0
+    # Hits on 4+, wounds on 4+ (S6, T6), save 3+: 5+ at AP -2, none at AP -4; Damage 2.
+    _near(bot._expected_wounds(main, breakers, hammer, walker, front), 0.5 * (2.0 / 6.0 * 4.0 / 6.0 + 1.0 / 6.0) * 2.0,
+        "sixes are never saved")
+    var plain: WeaponProfile = hammer.duplicate()
+    plain.is_rending = false
+    _near(bot._expected_wounds(main, breakers, plain, walker, front), 0.5 * 3.0 / 6.0 * 4.0 / 6.0 * 2.0, "without Rending")
+    main.queue_free()
+    await process_frame
+
+
+func _alchemist(file: String, player := P2, at := Vector2(20, 10)) -> SquadState:
+    var data: SquadData = load(FORCES + file + ".tres").duplicate()
+    data.player = player
+    return SquadState.new(data, at)
+
+
+func test_bioadaptation_improves_the_save_once() -> void:
+    var born := _alchemist("pressure_born")
+    born.take_wound(0)
+    _check_eq([born.adapted, TerrainRules.majority_armor_save(born)], [false, 6], "a wound alone changes nothing")
+    born.take_wound(0)
+    _check_eq([born.adapted, TerrainRules.majority_armor_save(born)], [true, 5], "its first lost model improves the save")
+    born.take_wound(1, false, 2)
+    _check_eq(TerrainRules.majority_armor_save(born), 5, "the second does not")
+    var limbs := _alchemist("chrysalids")
+    _check_eq(TerrainRules.majority_armor_save(limbs), 0, "Chrysalids start without a save")
+    limbs.take_wound(2, false, 3)
+    _check_eq(TerrainRules.majority_armor_save(limbs), 6, "and gain a 6+, in close combat too")
+    var walker := _walker(&"w", P2, Vector2(30, 10))
+    walker.data.rules = load(FORCES + "rules/bioadaptation.tres")
+    walker.take_wound(0, true, 6)
+    _check(not walker.adapted, "a vehicle never adapts")
+    var line := _squad(&"p2_l", P2, Vector2(30, 20), 3)
+    line.take_wound(0)
+    _check(not line.adapted, "nor does a squad without the rule")
+    var best := _alchemist("pressure_born")
+    best.data.profile = best.data.profile.duplicate()
+    best.data.profile.armor_save = 2
+    best.take_wound(0, true, 2)
+    _check_eq(TerrainRules.majority_armor_save(best), 2, "never better than 2+")
+
+
+func test_bioadaptation_waits_for_the_next_attack() -> void:
+    var born := _alchemist("pressure_born")
+    var attacker := _squad(&"p1_a", P1, Vector2(10, 10), 1)
+    var f := _queue_fixture([attacker, born])
+    var strikes: Array[CombatResult] = [_damage_strike(attacker, born, _damage_blade(2), 2)]
+    f.allocator.enqueue(strikes)
+    f.allocator.allocate_wound(0)
+    _check(born.adapted, "adapted between the two hits")
+    f.allocator.allocate_wound(1)
+    _check_eq(born.get_model_count(), 4, "the second hit, already unsaved, still counts")
+    _check(strikes[0].target_adapted, "recorded")
+    _check(HUD.format_combat_result(strikes[0]).contains("Pressure-Born adapt: armor save now 5+"), "and reported")
+    # A blast: every model in it saves as the squad stood when it went off.
+    var dead := _walker(&"p1_dead", P1, Vector2(20, 13))
+    dead.take_wound(0, true, 6)
+    var gardeners := _alchemist("acid_gardeners", P2, Vector2(20, 12))
+    for model in gardeners.get_living_models():
+        model.wounds_remaining = 1
+    var dice := ScriptedDice.new([6, 1, 5, 6])
+    var blast := ExplosionRules.resolve(dead, 1, [gardeners], dice)
+    _check_eq([blast.hits[0].save_targets, blast.hits[0].saves, blast.hits[0].adapted], [[6, 6, 6], 1, true],
+        "all save on 6+, the first model's loss notwithstanding")
+    _check("Acid Gardeners adapt: armor save now 5+" in VehicleText.blast(blast), "the blast's report says so")
+    _free_queue_fixture(f)
+
+
+func test_last_tribe_standing_raises_leadership() -> void:
+    var hunters := SquadState.new(load(FORCES + "machine_breakers.tres").duplicate(true), Vector2(20, 10))
+    for id in [1, 2, 3]:
+        hunters.take_wound(id)
+    _check_eq([hunters.is_below_half_strength(), MoraleRules.effective_leadership(hunters)], [false, 8], "half strength: no change")
+    hunters.take_wound(4)
+    _check_eq(MoraleRules.effective_leadership(hunters), 9, "below half: +1, not -1")
+    hunters.take_wound(0)
+    _check_eq(MoraleRules.effective_leadership(hunters), 8, "the leader's bonus is lost separately")
+    var f := _morale_fixture([hunters], [4, 4, 4, 5])
+    var result: MoraleResult = f.morale.resolve_assault_loss(hunters)
+    _check_eq([result.leadership, result.below_half_modifier, result.passed], [8, 1, true], "in every kind of test")
+    _check(HUD.format_morale_result(result).contains("Ld 8 (7, +1 below half)"), "shown: %s" % HUD.format_morale_result(result))
+    _free_morale_fixture(f)
+    var line := _squad(&"p2_l", P2, Vector2(30, 20), 3)
+    line.take_wound(0)
+    line.take_wound(1)
+    _check_eq(MoraleRules.below_half_modifier(line), -1, "other squads still lose 1")
+
+
+## A match between two forces, deployed by the computer's own placements.
+func _faction_match(force1: SeatSettings.Force, force2: SeatSettings.Force, path := FIXED_SCENARIO) -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(path)
+    main.seats.set_force(P1, force1)
+    main.seats.set_force(P2, force2)
+    root.add_child(main)
+    await process_frame
+    var decisions := main.computer.decisions
+    decisions.sampler.seed = 11
+    var bot := ObjectiveBot.new()
+    while main.deployment.is_deploying():
+        var decision := decisions.next_decision()
+        if decision == null or decision.options.is_empty():
+            _check(false, "nowhere left to deploy")
+            break
+        _check_eq(decisions.apply(decision, decision.options[bot.choose(decision)]), "", "a legal placement")
+    return main
+
+
+func test_every_force_deploys_in_both_zones_on_both_maps() -> void:
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        for force in SeatSettings.Force.values():
+            var main: Main = await _faction_match(force, force, path)
+            _check_eq(main.turn_manager.turn_number, 1, "%s against itself starts on %s" % [SeatSettings.force_name(force), path])
+            var expected: int = main.seats.get_force_data(P1).squads.size() if main.seats.get_force_data(P1) else 3
+            for player in [P1, P2]:
+                _check_eq(main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() == player).size(),
+                    expected, "player %d's squads" % player)
+            main.queue_free()
+            await process_frame
+
+
+func test_force_choice_on_the_selection_screen() -> void:
+    var selector := await _open_selector()
+    var names := range(selector.force_options[P1].item_count).map(func(i: int) -> String: return selector.force_options[P1].get_item_text(i))
+    _check_eq(names, ["Standard", "Tribes of the Last Earth", "Venusian Alchemists"], "the forces offered")
+    _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 0], "Standard by default")
+    selector.force_options[P2].select(1)
+    selector.force_options[P2].item_selected.emit(1)
+    _click(selector.walkers_check.get_global_rect().get_center())
+    var main: Main = await _choose_and_start(selector, 1)
+    for i in 2:
+        _check_eq(main.deployment.get_pending(P1).map(func(s: SquadState) -> String: return s.data.display_name),
+            ["Line Squad", "Assault Squad", "Support Squad", "Armored Walker"], "Standard, with the walker asked for")
+        _check_eq(main.deployment.get_pending(P2).map(func(s: SquadState) -> String: return s.data.display_name),
+            ["Tribal Levy 1", "Tribal Levy 2", "Machine-Breakers", "Hunters"], "the Tribes never bring one")
+        if i == 0:
+            main = main.start_new_match()  # and Rematch keeps both forces
+            await process_frame
+    selector = main.return_to_scenario_selection()
+    await process_frame
+    _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 1], "Choose scenario keeps them")
+    var panel_size: Vector2 = selector.get_node("Center/Panel").size
+    _check(panel_size.x <= 1280.0 and panel_size.y <= 720.0, "the screen fits: %s" % panel_size)
+    _check_eq(load(OFFSET_FRONT).forces.size(), 6, "the scenario itself is unchanged")
+    selector.queue_free()
+    await process_frame
+
+
+func test_faction_squads_in_the_panels() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS)
+    var info := main.hud.squad_info_panel
+    var breakers := main.battle.get_squad(&"p1_machine_breakers")
+    main.selection.select(breakers)
+    _check_eq([info.rule_label.text, info.leadership_value.text], ["Last Tribe Standing: +1 Leadership below half strength", "8"],
+        "the rule, not yet active")
+    _check_eq(info.weapons_label.text, "Breaker hammer: Damage 2, Rending", "the hammer is marked")
+    for id in [2, 3, 4, 5]:
+        breakers.take_wound(id)
+    _check_eq([info.rule_label.text.ends_with("(active)"), info.leadership_value.text], [true, "9"], "then active, with its Leadership")
+    var limbs := main.battle.get_squad(&"p2_chrysalids")
+    main.selection.select(limbs)
+    _check_eq([info.save_value.text, info.rule_label.text], ["-", "Bioadaptation: +1 armor save after its first loss"], "no save yet")
+    limbs.take_wound(1, true, 3)
+    _check_eq([info.save_value.text, info.rule_label.text.ends_with("(active)")], ["6+", true], "a 6+ once adapted")
+    main.selection.select(main.battle.get_squad(&"p2_armored_walker"))
+    _check(not info.rule_label.visible, "the walker has no rule")
+    # The longest allocation: a full Levy, wounded by a Damage 2 strike in a larger fight.
+    var levy := main.battle.get_squad(&"p1_tribal_levy_2")
+    var walker := main.battle.get_squad(&"p2_armored_walker")
+    var strikes: Array[CombatResult] = [_damage_strike(walker, levy, _damage_blade(2), 2), _damage_strike(walker, levy, _damage_blade(2), 1)]
+    main.casualties.enqueue(strikes)
+    await process_frame
+    await process_frame
+    var panel := main.hud.allocation_panel
+    _check_eq(panel.model_buttons.get_child_count(), 12, "every model is offered")
+    _check(panel.get_global_rect().end.y <= 720.0, "and all of them fit on the screen: %s" % panel.get_global_rect())
+    main.queue_free()
+    await process_frame
+
+
+func test_playtest_bot_plays_the_factions() -> void:
+    var forces := [SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS]
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var scenario: ScenarioData = load(path).duplicate()
+        scenario.round_limit = 3
+        var record: Dictionary = await BotMatch.new().play(self, scenario, "test", "aggressive", "objective", 4, false, forces)
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % path)
+        _check_eq(record.forces, forces.map(func(f: int) -> String: return SeatSettings.Force.keys()[f].to_lower()), "the record names the forces")
+        _check_eq(record.models_left.size(), 8, "four squads each")
+        forces.reverse()

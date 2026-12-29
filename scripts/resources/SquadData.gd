@@ -16,3 +16,5 @@ class_name SquadData
 @export var models: Array[SquadModel] = []
 ## Set only for a vehicle: a squad of one model that follows the vehicle rules.
 @export var vehicle: VehicleProfile
+## Its faction's special rule; null if it has none.
+@export var rules: FactionRules

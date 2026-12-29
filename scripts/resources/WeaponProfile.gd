@@ -24,6 +24,9 @@ class_name WeaponProfile
 ## True for Heavy weapons: a squad that fires one may not charge that round,
 ## unless it is a vehicle (ChargeRules.is_held_by_heavy_fire).
 @export var is_heavy: bool = false
+## True for Rending weapons: a natural 6 to wound has DamageRules.RENDING_AP
+## in place of armor_piercing.
+@export var is_rending: bool = false
 
 
 ## True if an unsaved hit can take more than one wound.
@@ -34,3 +37,13 @@ func has_extra_damage() -> bool:
 ## "Damage 2" or "Damage 1 to 3".
 func damage_text() -> String:
     return "Damage 1 to 3" if rolls_damage else "Damage %d" % damage
+
+
+## What sets the weapon apart, for its label: "Damage 2, Rending"; "" for most.
+func special_text() -> String:
+    var parts := PackedStringArray()
+    if has_extra_damage():
+        parts.append(damage_text())
+    if is_rending:
+        parts.append("Rending")
+    return ", ".join(parts)

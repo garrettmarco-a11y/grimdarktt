@@ -29,6 +29,13 @@ class ModelResult:
     var save_target := 0
     var save_rolls: Array[int] = []
     var saves := 0
+    ## The save target each entry of save_rolls needed. A wound nothing can save
+    ## has no roll.
+    var save_targets: Array[int] = []
+    ## How many of `wounds` were Rending (a natural 6 to wound), and the save
+    ## target against those, as save_target; both 0 without any.
+    var rending_wounds := 0
+    var rending_save_target := 0
     ## Damage of each unsaved hit, in order, and the dice that gave it (empty
     ## unless the weapon rolls its Damage).
     var damages: Array[int] = []
@@ -47,6 +54,10 @@ class ModelResult:
 
     func get_unsaved() -> int:
         return wounds - saves
+
+    ## Wounds that nothing could save, so that no die was rolled.
+    func get_unsavable() -> int:
+        return wounds - save_rolls.size()
 
 
 ## One unsaved wound placed by the defender.
@@ -75,6 +86,9 @@ var allocations: Array[Allocation] = []
 var wasted_wounds := 0
 var models_remaining := 0
 var target_destroyed := false
+## True if this attack removed the target squad's first model and its faction
+## rule improved its armor save (SquadState.adapted).
+var target_adapted := false
 ## The target vehicle's system damage from this attack; null if none was rolled.
 var system_damage: SystemDamageRules.Roll
 ## The target vehicle's destruction roll and blast, if this attack destroyed
@@ -137,6 +151,14 @@ func get_wounds() -> int:
     var total := 0
     for r in model_results:
         total += r.wounds
+    return total
+
+
+## How many of the wounds were Rending.
+func get_rending_wounds() -> int:
+    var total := 0
+    for r in model_results:
+        total += r.rending_wounds
     return total
 
 

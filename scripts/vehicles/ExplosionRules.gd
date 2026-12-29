@@ -84,6 +84,8 @@ class BlastHit:
     ## Models removed.
     var removed := 0
     var destroyed := false
+    ## True if the squad survived and its faction rule improved its armor save.
+    var adapted := false
     ## A vehicle's system damage from the blast, or null.
     var system_damage: SystemDamageRules.Roll
     ## A vehicle the blast destroyed: its own roll (and blast), or null.
@@ -146,9 +148,12 @@ static func _blast(destruction: Destruction, squads: Array, dice: DiceRoller) ->
         var hit := BlastHit.new()
         hit.squad = squad
         hit.models_hit = models.size()
+        # Every save is set before the blast removes anyone, as for any attack.
         for model in models:
-            var target := save_against(squad, model, destruction.centre)
-            hit.save_targets.append(target)
+            hit.save_targets.append(save_against(squad, model, destruction.centre))
+        var had_adapted := squad.adapted
+        for i in models.size():
+            var target := hit.save_targets[i]
             if DamageRules.can_be_saved(target):
                 var roll := dice.roll_d6()
                 hit.save_rolls.append(roll)
@@ -156,9 +161,10 @@ static func _blast(destruction: Destruction, squads: Array, dice: DiceRoller) ->
                     hit.saves += 1
                     continue
             hit.wounds_lost += 1
-            if squad.take_wound(model.model_id, true, 1):
+            if squad.take_wound(models[i].model_id, true, 1):
                 hit.removed += 1
         hit.destroyed = squad.is_destroyed()
+        hit.adapted = squad.adapted and not had_adapted and not hit.destroyed
         destruction.hits.append(hit)
     for hit in destruction.hits:
         if hit.wounds_lost == 0 or not hit.squad.is_vehicle():

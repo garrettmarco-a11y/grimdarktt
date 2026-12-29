@@ -103,6 +103,9 @@ var systems: VehicleSystems
 ## engagement this turn, or repaired itself this turn.
 var left_combat_this_turn := false
 var repaired_this_turn := false
+## True for the rest of the match once a squad whose faction rule improves its
+## armor save has lost its first model (see adapted_save).
+var adapted := false
 
 var _squad_id: StringName
 var _data: SquadData
@@ -335,10 +338,24 @@ func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
         if was_leader:
             _remember_leader(model)
         model.removed = true
+        adapted = adapted or _adapts_to_losses()
         if counts_for_morale:
             lost_models_since_morale = true
     models_changed.emit(self)
     return model.removed
+
+
+## True if the squad's faction rule improves its save when it loses a model.
+func _adapts_to_losses() -> bool:
+    return not is_vehicle() and _data != null and _data.rules != null and _data.rules.first_loss_save_bonus > 0
+
+
+## Armor save `save` (0: none) as the squad has it now: better once it has
+## adapted, from no save to 6+ first, and never better than DamageRules.BEST_SAVE.
+func adapted_save(save: int) -> int:
+    if not adapted:
+        return save
+    return maxi((save if save > 0 else 7) - _data.rules.first_loss_save_bonus, DamageRules.BEST_SAVE)
 
 
 ## Removes every surviving model at once, e.g. when the squad falls back off

@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/acid_sprayer.tres" id="w_acid_sprayer"]
+[ext_resource type="Resource" path="res://data/forces/weapons/pressure_claws.tres" id="w_pressure_claws"]
+[ext_resource type="Resource" path="res://data/forces/rules/bioadaptation.tres" id="r_bioadaptation"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 5.0
+quality = 4
+toughness = 4
+wounds = 2
+leadership = 6
+armor_save = 6
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Head gardener"
+weapon = ExtResource("w_acid_sprayer")
+melee_weapon = ExtResource("w_pressure_claws")
+leadership_bonus = 1
+formation_offset = Vector2(0, 0)
+base_radius = 0.75
+
+[sub_resource type="Resource" id="Resource_model_1"]
+script = ExtResource("3_model")
+model_name = "Gardener"
+weapon = ExtResource("w_acid_sprayer")
+melee_weapon = ExtResource("w_pressure_claws")
+formation_offset = Vector2(0, -1.7)
+base_radius = 0.75
+
+[sub_resource type="Resource" id="Resource_model_2"]
+script = ExtResource("3_model")
+model_name = "Gardener"
+weapon = ExtResource("w_acid_sprayer")
+melee_weapon = ExtResource("w_pressure_claws")
+formation_offset = Vector2(0, 1.7)
+base_radius = 0.75
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"acid_gardeners"
+display_name = "Acid Gardeners"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
+rules = ExtResource("r_bioadaptation")

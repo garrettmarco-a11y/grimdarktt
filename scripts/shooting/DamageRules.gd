@@ -11,6 +11,8 @@ class_name DamageRules
 ##     heavy cover. The best possible save is 2+; worse than 6+ cannot be
 ##     saved. A squad with no save (0) gets 6+ from cover.
 ##   - A natural 1 always fails, both to wound and to save.
+##   - A wound from a Rending weapon rolled as a natural 6 has RENDING_AP in
+##     place of the weapon's AP. The attack's other wounds keep its own.
 ##   - Each unsaved wound (an unsaved hit, to the player) takes as many wounds
 ##     as its weapon's Damage from one model: a fixed number, 1 for most
 ##     weapons, or for a few a D6 each: 1-2 is 1, 3-4 is 2, 5-6 is 3. Those
@@ -31,6 +33,10 @@ enum AllocationResult { OK, NO_PENDING_WOUNDS, UNKNOWN_MODEL, MODEL_REMOVED, MUS
 const BEST_POSSIBLE_TARGET := 6
 ## No save target is better than this.
 const BEST_SAVE := 2
+## The AP of a Rending wound.
+const RENDING_AP := 4
+## The natural wound roll that makes a Rending weapon's wound Rending.
+const RENDING_ROLL := 6
 
 
 static func wound_target(strength: int, toughness: int) -> int:
@@ -84,24 +90,31 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
             armor_save = VehicleRules.armor_save(result.target_squad, model.zone)
         model.wound_target = wound_target(model.weapon.strength, toughness)
         model.save_target = save_target(armor_save, model.weapon.armor_piercing, cover_bonus)
+        # The save target of each wound, in the order the wounds were rolled.
+        var targets: Array[int] = []
         for i in model.hits:
             var roll := dice.roll_d6()
             model.wound_rolls.append(roll)
             var wounded := is_wound(roll, model.wound_target)
             model.wound_success.append(wounded)
-            if wounded:
-                model.wounds += 1
-        if not can_be_saved(model.save_target):
-            continue
-        for i in model.wounds:
+            if not wounded:
+                continue
+            model.wounds += 1
+            targets.append(model.save_target)
+            if model.weapon.is_rending and roll == RENDING_ROLL:
+                model.rending_wounds += 1
+                model.rending_save_target = save_target(armor_save, RENDING_AP, cover_bonus)
+                targets[-1] = model.rending_save_target
+        for target in targets:
+            if not can_be_saved(target):
+                continue
             var save := dice.roll_d6()
             model.save_rolls.append(save)
-            var saved := is_saved(save, model.save_target)
+            model.save_targets.append(target)
+            var saved := is_saved(save, target)
             model.save_success.append(saved)
             if saved:
                 model.saves += 1
-
-
     _resolve_damage(result, dice)
 
 

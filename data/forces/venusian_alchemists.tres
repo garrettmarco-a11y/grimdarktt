@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ForceData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
+[ext_resource type="Resource" path="res://data/forces/pressure_born.tres" id="s_pressure_born"]
+[ext_resource type="Resource" path="res://data/forces/acid_gardeners.tres" id="s_acid_gardeners"]
+[ext_resource type="Resource" path="res://data/forces/chrysalids.tres" id="s_chrysalids"]
+[ext_resource type="Resource" path="res://data/forces/armored_walker.tres" id="s_armored_walker"]
+
+[resource]
+script = ExtResource("1_force")
+force_name = "Venusian Alchemists"
+squads = Array[ExtResource("2_squad")]([ExtResource("s_pressure_born"), ExtResource("s_acid_gardeners"), ExtResource("s_chrysalids"), ExtResource("s_armored_walker")])

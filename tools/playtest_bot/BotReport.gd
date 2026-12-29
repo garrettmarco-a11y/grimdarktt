@@ -24,6 +24,8 @@ static func summarize(records: Array, command: String) -> String:
     for record in records:
         builds["commit %s, Godot %s" % [record.commit, record.godot]] = true
         var key := "%s: %s (Player 1) against %s (Player 2)" % [record.scenario, record.p1, record.p2]
+        if record.has("forces"):
+            key += ", %s against %s" % [record.forces[0], record.forces[1]]
         if not groups.has(key):
             groups[key] = []
         groups[key].append(record)
@@ -50,6 +52,10 @@ static func _failures(records: Array, command: String) -> PackedStringArray:
             record.problem])
         lines.append("  - Replay: `%s --scenario=%s --p1=%s --p2=%s --matches=1 --seed=%d --trace`" % [command,
             record.scenario, record.p1, record.p2, int(record.seed)])
+        if record.has("armored_walkers"):
+            lines[-1] = lines[-1].trim_suffix("`") + " --walkers`"
+        if record.has("forces"):
+            lines[-1] = lines[-1].trim_suffix("`") + " --force1=%s --force2=%s`" % [record.forces[0], record.forces[1]]
     lines.append("")
     return lines
 

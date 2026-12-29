@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.36 |
+| **Version** | 0.37 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 29, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -144,8 +144,8 @@ the movement rules, but the +1 is lost for the rest of the game.
 
 ### Fixed forces
 
-**Status: Implemented.** Both players receive identical forces of three squads.
-They are not yet balance-tested.
+**Status: Implemented.** This is the Standard force, three squads. Both players have it
+unless they choose another ([Faction forces](#faction-forces)). It is not yet balance-tested.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -198,13 +198,81 @@ force-profile reconciliation, not a balance pass.
 - **Earlier placeholders:** the two placeholder squads (`data/squads/`) and their
   weapons (`data/weapons/`) remain for the test suite.
 
+### Faction forces
+
+**Status: Implemented.** On the scenario-selection screen each player chooses a
+force: **Standard** (the fixed force above, and the default), the **Tribes of the
+Last Earth** or the **Venusian Alchemists**. Both players may choose the same one.
+The choice works on both battlefields and for people and computers; Rematch and
+Choose scenario keep it. All numbers are starting values, not balance-tested.
+
+**Tribes of the Last Earth.** They have no vehicle.
+
+| Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|
+| Tribal Levy (two squads) | 12 | 6 | 5+ | 3 | 1 | 6+ | 6 (7 with leader) | Scrap gun; Club |
+| Machine-Breakers | 6 | 7 | 4+ | 3 | 1 | 6+ | 7 (8 with leader) | Breaker hammer |
+| Hunters | 5 | 6 | 4+ | 3 | 1 | 6+ | 6 (7 with leader) | Hunting gun; Club |
+
+| Weapon | Range | S | AP | Attacks | D |
+|---|---|---|---|---|---|
+| Scrap gun | 12 | 3 | 0 | 1 | 1 |
+| Hunting gun | 24 | 4 | -1 | 1 | 1 |
+| Club | Melee | 3 | 0 | 1 | 1 |
+| Breaker hammer (Rending) | Melee | 6 | -2 | 1 | 2 |
+
+*Last Tribe Standing:* a Tribes squad below half strength adds 1 to its
+Leadership instead of subtracting 1. Exactly half strength is not below it.
+
+**Venusian Alchemists.** They always bring an armored walker as well.
+
+| Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
+|---|---|---|---|---|---|---|---|---|
+| Pressure-Born | 6 | 5 | 4+ | 4 | 2 | 6+ | 6 (7 with leader) | Dart gun; Pressure claws |
+| Acid Gardeners | 3, larger bases | 5 | 4+ | 4 | 2 | 6+ | 6 (7 with leader) | Acid sprayer; Pressure claws |
+| Chrysalids | 3, larger bases | 7 | 4+ | 4 | 3 | none | 6 (7 with leader) | Chrysalid limbs |
+
+| Weapon | Range | S | AP | Attacks | D |
+|---|---|---|---|---|---|
+| Dart gun | 12 | 4 | 0 | 1 | 1 |
+| Acid sprayer | 18 | 3 | -2 | 2 | 1 |
+| Pressure claws | Melee | 4 | 0 | 1 | 1 |
+| Chrysalid limbs | Melee | 5 | 0 | 3 | 1 |
+
+*Bioadaptation:* when an Alchemist squad first loses a model, its armor save
+improves by 1 for the rest of the match, so a squad without one gets a 6+. It
+happens once, by itself, whatever removed the model, and counts from the next
+attack: hits already rolled are not saved again. The walker does not adapt.
+
+**Rending** is a weapon rule any weapon may have; only the Breaker hammer does.
+A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The other
+wounds of the attack keep the weapon's AP, and cover helps against both. No
+weapon of either faction is Heavy.
+
+**The armored walker setting** affects only players with the Standard force.
+
+*Implementation notes:*
+
+- **Forces:** `SeatSettings` holds each player's choice. A faction is a `ForceData`
+  (`data/forces/tribes_of_the_last_earth.tres`,
+  `data/forces/venusian_alchemists.tres`); `Main.chosen_forces()` puts it in
+  place of the scenario's squads for that player. Scenarios are not changed.
+  Squads a force has twice are numbered ("Tribal Levy 1").
+- **Rules:** `SquadData.rules` holds a `FactionRules` (`data/forces/rules/`): the
+  Leadership change below half strength, and the save gained at the first loss.
+  `SquadState.adapted` records that a squad has adapted. A save never gets better
+  than 2+. All saves against one explosion use the armor from before it.
+- **Rending:** `WeaponProfile.is_rending`; `DamageRules` gives each wound its own
+  save target. Saves are rolled together, in the order of the wounds.
+
 ### Vehicles: the armored walker
 
 **Status: Implemented.** All vehicle rules are in this section. Where it says
-nothing, a vehicle follows the same rules as a squad. A match has vehicles only
-if the scenario-selection screen's setting is on: each side then brings one
-armored walker as its fourth unit, on either battlefield. The setting is off by
-default, and Rematch and Choose scenario keep it.
+nothing, a vehicle follows the same rules as a squad. The Alchemists
+always bring an armored walker ([Faction forces](#faction-forces)). Players with
+the Standard force bring one as their fourth unit, on either battlefield, if the
+scenario-selection screen's setting is on. The setting is off by default, and
+Rematch and Choose scenario keep it.
 
 | Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|---|
@@ -372,7 +440,7 @@ The phase sequence of each round is:
 Squads are the activation unit. Individual models move and fight according to
 their own positions and eligibility.
 
-**Who acts first (in review).** At the start of every round, including round 1,
+**Who acts first.** At the start of every round, including round 1,
 each player rolls a D6. The higher roll has priority: that player acts first for
 the whole round. Equal rolls are rolled again. Nothing modifies the roll, and the
 winner may not choose to go second.
@@ -724,7 +792,8 @@ Wounds are resolved using the Strength-versus-Toughness table:
 A natural 1 fails.
 
 Armor saves use the model's armor save, modified by weapon AP and applicable
-cover. A natural 1 fails. A target worse than 6+ receives no save, except that
+cover. A natural 1 fails. Against a Rending weapon, a wound rolled on a natural 6 has AP -4
+([section 3](#faction-forces)). A target worse than 6+ receives no save, except that
 cover may grant a 6+ save to an otherwise unarmored model.
 
 Each unsaved wound is one unsaved hit on a model. It takes as many wounds from
@@ -740,7 +809,8 @@ weapons, rolls it:
   the defender allocates anything. The hits are allocated in the order rolled.
 - Damage beyond the model's remaining wounds is lost. One hit never harms two
   models.
-- The power fist has Damage 2. No weapon in the game rolls its Damage yet.
+- The power fist and the Breaker hammer have Damage 2. No weapon in the game rolls
+  its Damage yet.
 
 The defender allocates unsaved wounds to living models in the target squad. The
 model receiving a wound does not have to be the model that was hit, and does
@@ -878,7 +948,8 @@ Non-assault casualties can trigger an ordinary morale test.
 Morale states are **Steady**, **Shaken** and **Broken**.
 
 Leadership tests use 2D6. A result equal to or below Leadership succeeds.
-Squads below half strength suffer a -1 modifier to the test.
+Squads below half strength suffer a -1 modifier to the test (the Tribes gain +1
+instead, [section 3](#faction-forces)).
 
 Ordinary morale tests follow non-assault losses. Assault losses are handled
 separately by the assault resolution rules.
@@ -1427,7 +1498,7 @@ rules outcomes.
 - **Phase banner:** shows the turn, the phase and who acts first this round
   ("Turn 2 - Movement - Player 1 acts first"), plus a score line that updates only
   at scoring checkpoints and then shows the final result.
-- **Roll for who acts first (in review):** the game rolls by itself. The order
+- **Roll for who acts first:** the game rolls by itself. The order
   feedback reports it under the finished round's scoring ("Round 2: Player 1
   rolled 5, Player 2 rolled 3. Player 1 acts first."), with any tie that was
   rolled again.
@@ -1562,8 +1633,8 @@ rules outcomes.
 **Status: Implemented.** The rules are in
 [section 3](#vehicles-the-armored-walker).
 
-- **Setting:** "Each side also brings an armored walker", on the
-  scenario-selection screen.
+- **Setting:** "Each player with the Standard force also brings an armored
+  walker", on the scenario-selection screen.
 - **Facing:** an arrow on the token points to its front, and a dark band marks
   its rear.
 - **Moving:** the outline shows where it can get to with turning paid for.
@@ -1595,6 +1666,21 @@ rules outcomes.
   beside it again or the next shot. Each report gets the least of these it
   needs.
 
+### Factions on screen
+
+**Status: Implemented.** The rules are in [section 3](#faction-forces).
+
+- **Choosing a force:** a list beside each player's seat on the scenario-selection
+  screen.
+- **Squad panel:** names the squad's rule and whether it is active, marks Rending
+  weapons, and shows the armor save and Leadership the squad has now, for every
+  squad.
+- **Weapon button:** marks a Rending weapon.
+- **Reports:** give the number of Rending wounds and the save they left, and say
+  when a squad adapts. The dice sidebar shows the save each wound needed.
+- **Casualties:** a squad of more than six models gets smaller buttons in the
+  allocation panel, so that twelve fit on a 1280x720 screen.
+
 ### Computer opponent
 
 **Status: Implemented.** The computer can play either seat, or both. It follows
@@ -1620,6 +1706,8 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   charge with an armored walker, and fight against one.
 - **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
+- **Factions:** both styles play every force, and count Rending when they choose
+  targets and charges. They do not plan for the two faction rules.
 - **Heavy weapons:** both styles follow the rule but do not plan for
   it. They fire the weapon expected to hurt most, so their Support Squads usually
   give up the charge.
@@ -1690,7 +1778,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #60, except the last, which is in review:
+through PR #61, except the last, which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1740,12 +1828,13 @@ through PR #60, except the last, which is in review:
 | Weapon Damage | A Damage value for each weapon, fixed or rolled; the power fist has 2 (PR #58) |
 | Keeping clear of the enemy | Ordinary moves end more than 1.0 from every enemy model (PR #59) |
 | Heavy weapons | An infantry squad that fires one cannot charge that round (PR #60) |
-| Roll for who acts first (in review) | A D6 each at the start of every round; the higher acts first |
+| Roll for who acts first | A D6 each at the start of every round; the higher acts first (PR #61) |
+| First two factions (in review) | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** the current `main` baseline, through PR #60 (merge commit
-`1c114b0`), is **570 tests, 0 failed** on a fresh full run.
+**Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
+the first two factions it is **584 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -1867,3 +1956,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.34 | December 28, 2026 | Keeping clear of the enemy (in review): a move in the Movement phase may not end with any model within 1.0 of an enemy model, edge to edge. Models may pass closer on the way. A squad already that close may stay, but any move must end clear. Only charges and consolidation bring models into close combat; fall-back and deployment are unchanged. The computer opponent offers only such moves, and the playtest bot checks them. |
 | 0.35 | December 29, 2026 | Heavy weapons (in review): if any model of an infantry squad fires a Heavy weapon, the squad cannot charge for the rest of that round. Vehicles are exempt, and a squad that is charged fights as usual. Only the Support Squad's Heavy weapon is one. No weapon or unit numbers change. |
 | 0.36 | December 29, 2026 | Who acts first (in review): each player rolls a D6 at the start of every round, and the higher roll acts first for that round. Ties are rolled again and nothing modifies the roll. It replaces priority for the player with more squads able to act, and Player 1's opening priority. The banner names who acts first, and the order feedback reports the roll. Player 2 still deploys first. The Heavy weapons rule is recorded as merged (PR #60). |
+| 0.37 | December 29, 2026 | The first two factions (in review): each player chooses the Standard force, the Tribes of the Last Earth or the Venusian Alchemists. New rules: Rending (a natural 6 to wound has AP -4), Last Tribe Standing (+1 Leadership below half strength) and Bioadaptation (+1 armor save after the first loss). The squad panel shows every squad's current armor save and Leadership. Matches between Standard forces are unchanged. The roll for who acts first is recorded as merged (PR #61). |

@@ -6,6 +6,8 @@ class_name AllocationPanel
 ## or assault. It sends each choice to the CasualtyAllocator and never changes
 ## game state itself.
 ##
+## The options of a large squad are smaller, so that they all fit on the screen.
+##
 ## Hovering a model's button reports that model (model_hovered), so the
 ## battlefield can ring it; leaving the button, or any change to the options
 ## (an allocation made, the allocation finished), reports none.
@@ -13,6 +15,11 @@ class_name AllocationPanel
 ## The model whose option the pointer is over: `squad` and its `model_id`, or
 ## null and -1 for none.
 signal model_hovered(squad: SquadState, model_id: int)
+
+## With more living models than this, the options are drawn small.
+const FULL_SIZE_OPTIONS := 6
+const SMALL_FONT_SIZE := 10
+const SMALL_TITLE_SIZE := 11
 
 @onready var title_label: Label = %TitleLabel
 @onready var model_buttons: VBoxContainer = %ModelButtons
@@ -60,9 +67,14 @@ func refresh() -> void:
     if result.strike_count > 0:
         # Queued simultaneous strikes: say which strike these wounds come from.
         title_label.text += "\nfrom %s" % result.describe_strike()
+    var small := target.get_model_count() > FULL_SIZE_OPTIONS
+    model_buttons.add_theme_constant_override("separation", 1 if small else 4)
+    title_label.add_theme_font_size_override("font_size", SMALL_TITLE_SIZE if small else 16)
     for model in target.get_living_models():
         var button := Button.new()
         button.text = "%s (%d W)" % [model.get_model_name(), model.wounds_remaining]
+        if small:
+            _make_small(button)
         button.set_meta("model_id", model.model_id)
         button.disabled = _seats.is_computer(result.get_allocating_player()) \
             or not _allocator.can_allocate(model.model_id)
@@ -70,6 +82,15 @@ func refresh() -> void:
         button.mouse_entered.connect(_set_hovered.bind(target, model.model_id))
         button.mouse_exited.connect(_on_option_exited.bind(model.model_id))
         model_buttons.add_child(button)
+
+
+static func _make_small(button: Button) -> void:
+    button.add_theme_font_size_override("font_size", SMALL_FONT_SIZE)
+    for state in ["normal", "hover", "pressed", "disabled"]:
+        var style := button.get_theme_stylebox(state).duplicate()
+        style.content_margin_top = 2.0
+        style.content_margin_bottom = 2.0
+        button.add_theme_stylebox_override(state, style)
 
 
 func _on_option_exited(model_id: int) -> void:
