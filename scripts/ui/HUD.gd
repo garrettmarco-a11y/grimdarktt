@@ -202,7 +202,9 @@ static func label_text_height(label: Label) -> float:
 
 func bind_turn_manager(turn_manager: TurnManager) -> void:
     _turn_manager = turn_manager
-    turn_manager.phase_changed.connect(phase_banner.show_phase)
+    turn_manager.phase_changed.connect(func(phase: TurnManager.Phase, turn: int) -> void:
+        phase_banner.show_phase(phase, turn, turn_manager.priority_player))
+    turn_manager.priority_rolled.connect(_on_priority_rolled)
     turn_manager.game_ended.connect(phase_banner.show_game_over)
     turn_manager.game_ended.connect(func(_turn: int) -> void: activation_panel.show_game_over())
     new_match_button = Button.new()
@@ -227,6 +229,30 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
     choose_scenario_button.pressed.connect(func() -> void: choose_scenario_requested.emit())
     add_child(choose_scenario_button)
     turn_manager.game_ended.connect(func(_turn: int) -> void: choose_scenario_button.visible = true)
+
+
+## The roll for who acts first goes under the finished round's scoring, if that
+## is still the last thing reported; it then counts as part of that summary, so
+## the next checkpoint replaces both. Anything else (deployment's last message)
+## it replaces.
+func _on_priority_rolled(turn: int, player: int, rolls: Array) -> void:
+    var text := format_priority_roll(turn, player, rolls)
+    if not _scoring_feedback.is_empty() and order_feedback.text == _scoring_feedback:
+        text = _joined(_scoring_feedback, text)
+    else:
+        _feedback_before_scoring = ""
+    _scoring_feedback = text
+    order_feedback.modulate = Color.WHITE
+    order_feedback.text = text
+
+
+## "Round 2: Player 1 rolled 5, Player 2 rolled 3. Player 1 acts first.", with a
+## sentence before the result for each tie.
+static func format_priority_roll(turn: int, player: int, rolls: Array) -> String:
+    var text := "Round %d: " % turn
+    for tie in rolls.slice(0, -1):
+        text += "Both rolled %d and rolled again. " % tie[0]
+    return text + "Player 1 rolled %d, Player 2 rolled %d. Player %d acts first." % [rolls[-1][0], rolls[-1][1], player]
 
 
 ## Shows who plays each seat, and builds the Leave match and speed buttons in

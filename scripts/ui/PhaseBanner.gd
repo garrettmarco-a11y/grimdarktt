@@ -1,14 +1,15 @@
 extends Control
 class_name PhaseBanner
-## Minimal labels showing the current turn and phase, and the objective score
+## Minimal labels showing the current turn and phase with who acts first this
+## turn, and the objective score
 ## as of the last scoring checkpoint (never live control).
 
 @onready var label: Label = $Label
 @onready var score_label: Label = $ScoreLabel
 
 
-func show_phase(phase: TurnManager.Phase, turn: int) -> void:
-    label.text = "Turn %d - %s" % [turn, TurnManager.phase_to_string(phase)]
+func show_phase(phase: TurnManager.Phase, turn: int, first_player: int) -> void:
+    label.text = "Turn %d - %s - Player %d acts first" % [turn, TurnManager.phase_to_string(phase), first_player]
 
 
 ## `player_name` as SeatSettings.label gives it.

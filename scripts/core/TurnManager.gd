@@ -22,10 +22,10 @@ class_name TurnManager
 ##   - The round is Movement, Shooting (alternating squad activations), Morale
 ##     (a procedure phase), Charge (squad activations), then Assault and
 ##     Consolidation (procedure phases). The turn ends after Consolidation.
-##   - Priority is set once per game turn, at the start of the Movement phase:
-##     the player with more activations gets it, a tie keeps the previous
-##     priority. It then holds for every later phase of the turn (procedures
-##     use it too, e.g. to order Assault declarations).
+##   - Priority is rolled for once per game turn, before its Movement phase:
+##     each player rolls a D6, the higher roll gets it and a tie is rolled
+##     again. Nothing modifies the roll. It then holds for every phase of the
+##     turn (procedures use it too, e.g. to order Assault declarations).
 ##   - Eligible activation counts are supplied by the caller at each phase start;
 ##     the manager does not decide which squads are eligible.
 ##   - Within every activation phase (Movement, Shooting, Charge),
@@ -51,6 +51,9 @@ signal phase_changed(phase: Phase, turn: int)
 signal phase_started(phase: Phase, turn: int, priority_player: int)
 signal phase_ended(phase: Phase, turn: int)
 signal turn_started(turn: int)
+## Priority for `turn` was rolled: `rolls` holds each [Player 1, Player 2] pair in
+## order, all ties but the last. Emitted after turn_started, before phase_changed.
+signal priority_rolled(turn: int, player: int, rolls: Array)
 signal activation_started(player: int, phase: Phase)
 signal activation_ended(player: int, phase: Phase)
 ## The game is over: `turn`, the last round, has ended (after its phase_ended).
@@ -77,6 +80,9 @@ var state: State = State.NOT_STARTED
 ## Rounds the game lasts; the game ends after the last one's Consolidation.
 ## 0 means no limit. Set by the scenario before start_game().
 var round_limit := 0
+
+## Rolls for priority. Replaceable, like the other controllers' dice.
+var dice := DiceRoller.new()
 
 var _remaining := {PLAYER_ONE: 0, PLAYER_TWO: 0}
 ## Phase -> Callable started when that procedure phase begins.
@@ -158,18 +164,14 @@ func start_game() -> void:
         return
     turn_number = 1
     current_phase = Phase.MOVEMENT
-    priority_player = PLAYER_ONE
     active_player = NO_PLAYER
     _remaining = {PLAYER_ONE: 0, PLAYER_TWO: 0}
     state = State.AWAITING_PHASE_START
-    turn_started.emit(turn_number)
-    phase_changed.emit(current_phase, turn_number)
-    _begin_procedure_if_any(Phase.MOVEMENT, turn_number)
+    _enter_round()
 
 
 ## Starts the current phase with each player's eligible squad activations.
-## In the Movement phase, priority goes to the player with more activations and a
-## tie keeps the previous priority; later phases keep that turn's priority.
+## The counts do not affect priority, which was rolled when the turn began.
 ## If neither player has an activation, the phase ends immediately.
 func begin_phase(player_one_activations: int, player_two_activations: int) -> bool:
     if state != State.AWAITING_PHASE_START:
@@ -184,11 +186,6 @@ func begin_phase(player_one_activations: int, player_two_activations: int) -> bo
 
     _remaining[PLAYER_ONE] = player_one_activations
     _remaining[PLAYER_TWO] = player_two_activations
-    if current_phase == Phase.MOVEMENT:
-        if player_one_activations > player_two_activations:
-            priority_player = PLAYER_ONE
-        elif player_two_activations > player_one_activations:
-            priority_player = PLAYER_TWO
 
     state = State.IN_PHASE
     phase_started.emit(current_phase, turn_number, priority_player)
@@ -324,10 +321,28 @@ func _start_next_round() -> void:
 func _begin_round() -> void:
     turn_number += 1
     current_phase = Phase.MOVEMENT
+    _enter_round()
+
+
+## Rolls for the priority of the round just numbered, then announces the round
+## and its Movement phase.
+func _enter_round() -> void:
     var turn := turn_number
+    var rolls := _roll_priority()
     turn_started.emit(turn_number)
+    priority_rolled.emit(turn_number, priority_player, rolls)
     phase_changed.emit(current_phase, turn_number)
     _begin_procedure_if_any(Phase.MOVEMENT, turn)
+
+
+## Rolls a D6 for each player until they differ and gives priority to the
+## higher. Returns every [Player 1, Player 2] pair rolled.
+func _roll_priority() -> Array:
+    var rolls := []
+    while rolls.is_empty() or rolls[-1][0] == rolls[-1][1]:
+        rolls.append([dice.roll_d6(), dice.roll_d6()])
+    priority_player = PLAYER_ONE if rolls[-1][0] > rolls[-1][1] else PLAYER_TWO
+    return rolls
 
 
 ## Enters the procedure of `phase` (just entered in `turn`) if it is a

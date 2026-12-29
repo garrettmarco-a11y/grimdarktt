@@ -70,21 +70,22 @@ unless they distorted a match.
 
 ## 4. Who starts
 
-Two things are fixed by the rules and scenarios:
+- **Player 2 always deploys first.** This is fixed by the rules.
+- **Who acts first is rolled each round.** Each player rolls a D6 at the start of
+  every round, including round 1, and the higher roll acts first for that round.
+  The game rolls by itself, reports the roll and names the player in the banner.
 
-- **Player 2 always deploys first.**
-- **Player 1 has opening priority.** With three squads each, Player 1 also
-  acts first in round 1, and priority is then recalculated each round.
+This is newer than the build named at the top. On that build Player 1 acts first
+in round 1, and later the player with more squads able to act does.
 
-"Alternating the starting player" therefore means **swapping who plays
-Player 1**. The person playing Player 1 acts first in round 1; the person
-playing Player 2 deploys first.
+Swapping who plays Player 1 therefore alternates who deploys first, not who acts
+first. Note who acted first in each round.
 
 ## 5. Suggested sequence
 
 At least four matches, with unchanged forces and rules:
 
-| Match | Scenario | Player 1 (acts first in round 1) | Player 2 (deploys first) |
+| Match | Scenario | Player 1 (deploys second) | Player 2 (deploys first) |
 |---|---|---|---|
 | 1 | Fixed Scenario | Player A | Player B |
 | 2 | Fixed Scenario | Player B | Player A |
@@ -129,7 +130,7 @@ during the match; label it as such.
 | Scenario | Fixed Scenario / Offset Front |
 | Commit played | |
 | Date | |
-| Player 1 (acts first in round 1) | |
+| Player 1 (deploys second) | |
 | Player 2 (deploys first) | |
 | Recorder | |
 | Match duration (deployment start to game over) | |
@@ -139,13 +140,13 @@ during the match; label it as such.
 
 **Round-by-round scoring** (facts: copy each round's scoring line)
 
-| Round | Scoring line | Notes |
-|---|---|---|
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4 | | |
-| 5 | | |
+| Round | Acted first | Scoring line | Notes |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+| 3 | | | |
+| 4 | | | |
+| 5 | | | |
 
 **Squad performance** (facts)
 
@@ -235,8 +236,8 @@ same four kinds of note.
   scenario problem rather than a rules or profile problem. Address it in the
   scenario first.
 - **Seat effects:** an effect that follows the seat rather than the player,
-  for example Player 1 winning every match, is evidence about priority or
-  deployment order, not about squads.
+  for example Player 1 winning every match, is evidence about
+  deployment order or the battlefield, not about squads.
 - **Confounding factors:** a misread rule, a bug or an interruption can
   explain a result. Note it and weigh that match accordingly.
 - **No conclusions about the seat or the first player** from fewer than four
