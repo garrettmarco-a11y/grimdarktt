@@ -13,7 +13,8 @@ class_name Main
 
 ## The scenario-selection screen (the application's entry point).
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
-## The squad each player also deploys if SeatSettings.armored_walkers is on.
+## The squad each player with the Standard force also deploys if
+## SeatSettings.armored_walkers is on.
 const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
 
 ## The scenario this match is built from. Never changed by play.
@@ -118,16 +119,14 @@ func _ready() -> void:
             battle.add_squad(state)
     # The forces still to deploy: fresh squads built from the scenario, kept
     # off the battlefield until placed.
-    deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, terrain)
+    var forces := chosen_forces()
+    deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, terrain, forces)
     for error in deployment_errors:
         push_error("Invalid deployment setup: %s" % error)
     var to_deploy: Array[SquadState] = []
     if deployment_errors.is_empty():
-        for entry in scenario.forces:
+        for entry in forces:
             to_deploy.append(SquadState.new(entry.create_squad_data()))
-        if seats.armored_walkers and not scenario.forces.is_empty():
-            for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
-                to_deploy.append(SquadState.new(_walker_entry(player).create_squad_data()))
     deployment.setup(battle, to_deploy, {TurnManager.PLAYER_ONE: scenario.player_one_zone,
         TurnManager.PLAYER_TWO: scenario.player_two_zone}, scenario.first_deployer, game_board.board_size, terrain)
     squad_layer.bind_battle(battle)
@@ -261,6 +260,25 @@ func _ready() -> void:
         # Round 1 begins once every squad is placed (at once if none are to be).
         deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
         deployment.start()
+
+
+## The squads both players deploy: for each, the scenario's own (with a walker
+## if SeatSettings.armored_walkers is on), or the faction force they chose. None
+## if the scenario has no forces to deploy.
+func chosen_forces() -> Array[ForceEntry]:
+    var forces: Array[ForceEntry] = []
+    if scenario.forces.is_empty():
+        return forces
+    for entry in scenario.forces:
+        if entry == null or seats.get_force_data(entry.player) == null:
+            forces.append(entry)
+    for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+        var faction := seats.get_force_data(player)
+        if faction:
+            forces.append_array(faction.entries_for(player))
+        elif seats.armored_walkers:
+            forces.append(_walker_entry(player))
+    return forces
 
 
 static func _walker_entry(player: int) -> ForceEntry:

@@ -57,9 +57,11 @@ var _fingerprint := ""
 
 
 ## Plays `scenario` with players named in PLAYERS, each side with an armored
-## walker if asked, and returns the record.
+## walker if asked, and returns the record. `forces` are both players' forces,
+## as SeatSettings.Force.
 func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: String, p2: String,
-        match_seed: int, armored_walkers := false) -> Dictionary:
+        match_seed: int, armored_walkers := false,
+        forces := [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD]) -> Dictionary:
     OS.add_logger(_errors)
     _record = {"scenario": scenario_id, "p1": p1, "p2": p2, "seed": match_seed, "status": "finished", "problem": "",
         "winner": -1, "score": [0, 0], "rounds": [], "decisions": 0, "choices": {}, "models_left": {}, "lost_in_round": {},
@@ -68,6 +70,10 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
             "charges": 0, "charges_successful": 0}}
     if armored_walkers:
         _record["armored_walkers"] = true
+    var factions: bool = forces != [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD]
+    if factions:
+        _record["forces"] = forces.map(func(f: int) -> String: return SeatSettings.Force.keys()[f].to_lower())
+    if armored_walkers or factions:
         _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
             "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
             "blast_wounds": 0})
@@ -76,6 +82,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _game = load(MATCH_SCENE).instantiate()
     _game.scenario = scenario
     _game.seats.armored_walkers = armored_walkers
+    _game.seats.set_force(TurnManager.PLAYER_ONE, forces[0])
+    _game.seats.set_force(TurnManager.PLAYER_TWO, forces[1])
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
@@ -189,7 +197,7 @@ func _follow_events() -> void:
             var what := "%s %s" % [VehicleSystems.SEVERITY_NAMES[result.system_damage.severity],
                 VehicleSystems.SYSTEM_NAMES[result.system_damage.system].to_lower()]
             stats.system_damage[what] = stats.system_damage.get(what, 0) + 1
-    if _record.has("armored_walkers"):
+    if stats.has("walkers_destroyed"):
         _game.casualties.vehicle_destroyed.connect(_count_destruction)
     _game.casualties.resolved.connect(count_damage)
     _game.casualties.queue_resolved.connect(func(results: Array[CombatResult]) -> void: results.map(count_damage))

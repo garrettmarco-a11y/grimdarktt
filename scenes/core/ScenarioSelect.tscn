@@ -57,20 +57,25 @@ theme_override_constants/separation = 8
 [node name="SeatsLabel" type="Label" parent="Center/Panel/Margin/Rows"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.86, 0.35, 1)
-text = "Choose who plays"
+text = "Choose who plays, and with which force"
 horizontal_alignment = 1
 
 [node name="Seats" type="GridContainer" parent="Center/Panel/Margin/Rows"]
 layout_mode = 2
 theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 6
-columns = 2
+columns = 3
 
 [node name="PlayerOneLabel" type="Label" parent="Center/Panel/Margin/Rows/Seats"]
 layout_mode = 2
 text = "Player 1"
 
 [node name="PlayerOneSeat" type="OptionButton" parent="Center/Panel/Margin/Rows/Seats"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PlayerOneForce" type="OptionButton" parent="Center/Panel/Margin/Rows/Seats"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -84,10 +89,15 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="PlayerTwoForce" type="OptionButton" parent="Center/Panel/Margin/Rows/Seats"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="WalkersCheck" type="CheckBox" parent="Center/Panel/Margin/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Each side also brings an armored walker"
+text = "Each player with the Standard force also brings an armored walker"
 
 [node name="StartButton" type="Button" parent="Center/Panel/Margin/Rows"]
 unique_name_in_owner = true

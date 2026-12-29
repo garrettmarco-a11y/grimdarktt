@@ -205,8 +205,8 @@ func refresh() -> void:
         if firing:
             var weapon := _shooting.get_selected_weapon(firing)
             var described := weapon.weapon_name
-            if weapon.has_extra_damage():
-                described += " (%s)" % weapon.damage_text()
+            if not weapon.special_text().is_empty():
+                described += " (%s)" % weapon.special_text()
             if weapon.is_heavy and not firing.is_vehicle():
                 described += "\n(no charge this round)"
             weapon_button.text = "Weapon: %s" % described

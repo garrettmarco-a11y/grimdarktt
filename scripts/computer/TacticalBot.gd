@@ -192,8 +192,15 @@ func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, t
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
     var save := _chance(save_target) if DamageRules.can_be_saved(save_target) else 0.0
-    return weapon.attacks * hit * wound * (1.0 - save) * DamageRules.average_wounds_lost(weapon,
+    var wounds_lost := DamageRules.average_wounds_lost(weapon,
         target.get_living_models().map(func(m: ModelState) -> int: return m.wounds_remaining))
+    if weapon.is_rending:
+        # One wound roll in six is Rending, and any 6 wounds.
+        var rending_target := DamageRules.save_target(armor_save, DamageRules.RENDING_AP,
+            TerrainRules.cover_save_bonus(cover))
+        var rending_save := _chance(rending_target) if DamageRules.can_be_saved(rending_target) else 0.0
+        return weapon.attacks * hit * ((wound - 1.0 / 6.0) * (1.0 - save) + (1.0 - rending_save) / 6.0) * wounds_lost
+    return weapon.attacks * hit * wound * (1.0 - save) * wounds_lost
 
 
 ## Chance of a D6 rolling `target` or more.

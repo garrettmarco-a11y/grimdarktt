@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ForceData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
+[ext_resource type="Resource" path="res://data/forces/tribal_levy.tres" id="s_tribal_levy"]
+[ext_resource type="Resource" path="res://data/forces/machine_breakers.tres" id="s_machine_breakers"]
+[ext_resource type="Resource" path="res://data/forces/hunters.tres" id="s_hunters"]
+
+[resource]
+script = ExtResource("1_force")
+force_name = "Tribes of the Last Earth"
+squads = Array[ExtResource("2_squad")]([ExtResource("s_tribal_levy"), ExtResource("s_tribal_levy"), ExtResource("s_machine_breakers"), ExtResource("s_hunters")])

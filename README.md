@@ -11,7 +11,8 @@ The game is under active development. Two fixed scenarios are playable from
 deployment to the final result: the baseline *fixed scenario* (symmetrical) and
 *Offset Front* (objectives on an offset diagonal, non-mirrored terrain). Both
 have:
-- two identical fixed forces of three squads (Line, Assault and Support);
+- a choice of force for each player: the Standard force of three squads (Line,
+  Assault and Support), the Tribes of the Last Earth or the Venusian Alchemists;
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
 - objective scoring over five rounds, with Rematch and Choose scenario buttons
@@ -40,8 +41,8 @@ developed and tested with Godot 4.7.2.
    `project.godot`.
 2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
    scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
-3. Click **Fixed Scenario** or **Offset Front**, choose who plays each seat, then
-   click **Start Match**.
+3. Click **Fixed Scenario** or **Offset Front**, choose who plays each seat and
+   with which force, then click **Start Match**.
 
 In a match with a computer, the button in the top left corner sets its speed.
 **Leave match**, beside it, returns to the selection screen at any time.

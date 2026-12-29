@@ -154,9 +154,10 @@ static func base_in_zone(center: Vector2, radius: float, zone: Rect2) -> bool:
 
 ## Why `scenario`'s deployment cannot be used on a battlefield of `board_size`
 ## with `terrain` (none if null); empty when it is valid.
-static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: TerrainMap) -> PackedStringArray:
+static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: TerrainMap,
+        forces: Array[ForceEntry] = scenario.forces) -> PackedStringArray:
     var errors := PackedStringArray()
-    if scenario.forces.is_empty():
+    if forces.is_empty():
         return errors
     if scenario.first_deployer not in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         errors.append("the first deployer must be player 1 or 2, not %d" % scenario.first_deployer)
@@ -164,8 +165,8 @@ static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: T
     for setup in scenario.squad_setups:
         if setup and setup.squad:
             ids[setup.squad.squad_id] = true
-    for i in scenario.forces.size():
-        var entry := scenario.forces[i]
+    for i in forces.size():
+        var entry := forces[i]
         if entry == null or entry.squad == null:
             errors.append("force entry #%d has no squad" % i)
             continue
@@ -177,7 +178,7 @@ static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: T
     var board := Rect2(Vector2.ZERO, board_size)
     for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         var zone := scenario.zone_for(player)
-        if not scenario.forces.any(func(e: ForceEntry) -> bool: return e != null and e.player == player):
+        if not forces.any(func(e: ForceEntry) -> bool: return e != null and e.player == player):
             continue
         if zone.size.x <= 0.0 or zone.size.y <= 0.0 or not board.encloses(zone):
             errors.append("player %d's deployment zone %s is not a non-empty area on the battlefield" % [player, zone])

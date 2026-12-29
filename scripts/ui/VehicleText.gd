@@ -132,6 +132,8 @@ static func blast(roll: ExplosionRules.Destruction) -> PackedStringArray:
         if hit.destroyed:
             line += ", destroyed"
         lines.append(line)
+        if hit.adapted:
+            lines.append(FactionText.adaptation(hit.squad))
         if hit.system_damage:
             lines.append(system_damage(hit.system_damage))
         if hit.destruction:

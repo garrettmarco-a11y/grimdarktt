@@ -15,7 +15,8 @@ const SCENARIOS := {
 }
 
 var _options := {"scenario": "both", "p1": "objective", "p2": "objective", "matches": "10", "seed": "1", "out": "",
-    "summarize": "", "trace": "", "walkers": ""}
+    "summarize": "", "trace": "", "walkers": "",
+    "force1": "standard", "force2": "standard"}
 
 
 func _initialize() -> void:
@@ -26,9 +27,10 @@ func _main() -> void:
     var problem := _read_options()
     if problem:
         printerr(problem)
-        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers")
+        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --force1=FORCE --force2=FORCE")
         printerr("         --summarize=FOLDER,FOLDER --out=FOLDER")
         printerr("Players: %s" % ", ".join(PackedStringArray(BotMatch.PLAYERS.keys())))
+        printerr("Forces: %s" % ", ".join(PackedStringArray(SeatSettings.Force.keys())).to_lower())
         quit(2)
         return
     var records := []
@@ -77,7 +79,8 @@ func _play_batch() -> Array:
             print("%s, seed %d ..." % [scenario, match_seed])
             var bot_match := BotMatch.new()
             var record: Dictionary = await bot_match.play(self, load(SCENARIOS[scenario]), scenario, _options.p1,
-                _options.p2, match_seed, _options.walkers != "")
+                _options.p2, match_seed, _options.walkers != "",
+                [SeatSettings.Force[_options.force1.to_upper()], SeatSettings.Force[_options.force2.to_upper()]])
             record["commit"] = commit
             record["godot"] = Engine.get_version_info().string
             if _options.trace:
@@ -106,6 +109,9 @@ func _read_options() -> String:
     for seat in ["p1", "p2"]:
         if not BotMatch.PLAYERS.has(_options[seat]):
             return "Unknown player %s" % _options[seat]
+    for force in ["force1", "force2"]:
+        if not SeatSettings.Force.has(_options[force].to_upper()):
+            return "Unknown force %s" % _options[force]
     if not _options.matches.is_valid_int() or int(_options.matches) < 1:
         return "--matches must be a whole number above 0"
     if not _options.seed.is_valid_int() or int(_options.seed) < 0:
@@ -119,8 +125,11 @@ func _read_options() -> String:
 func _out_folder() -> String:
     if _options.out:
         return _absolute(_options.out)
-    return _absolute("build/playtest_bot/%s-%s-vs-%s-seed%s-x%s%s" % [_options.scenario, _options.p1, _options.p2,
-        _options.seed, _options.matches, "-walkers" if _options.walkers else ""])
+    var forces := ""
+    if _options.force1 != "standard" or _options.force2 != "standard":
+        forces = "-%s-vs-%s" % [_options.force1, _options.force2]
+    return _absolute("build/playtest_bot/%s-%s-vs-%s-seed%s-x%s%s%s" % [_options.scenario, _options.p1, _options.p2,
+        _options.seed, _options.matches, "-walkers" if _options.walkers else "", forces])
 
 
 ## Relative paths start at the project folder.

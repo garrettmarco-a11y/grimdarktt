@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/hunting_gun.tres" id="w_hunting_gun"]
+[ext_resource type="Resource" path="res://data/forces/weapons/club.tres" id="w_club"]
+[ext_resource type="Resource" path="res://data/forces/rules/last_tribe_standing.tres" id="r_last_tribe_standing"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 6.0
+quality = 4
+toughness = 3
+wounds = 1
+leadership = 6
+armor_save = 6
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Lead hunter"
+weapon = ExtResource("w_hunting_gun")
+melee_weapon = ExtResource("w_club")
+leadership_bonus = 1
+formation_offset = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_model_1"]
+script = ExtResource("3_model")
+model_name = "Hunter"
+weapon = ExtResource("w_hunting_gun")
+melee_weapon = ExtResource("w_club")
+formation_offset = Vector2(0, -1.2)
+
+[sub_resource type="Resource" id="Resource_model_2"]
+script = ExtResource("3_model")
+model_name = "Hunter"
+weapon = ExtResource("w_hunting_gun")
+melee_weapon = ExtResource("w_club")
+formation_offset = Vector2(0, 1.2)
+
+[sub_resource type="Resource" id="Resource_model_3"]
+script = ExtResource("3_model")
+model_name = "Hunter"
+weapon = ExtResource("w_hunting_gun")
+melee_weapon = ExtResource("w_club")
+formation_offset = Vector2(0, -2.4)
+
+[sub_resource type="Resource" id="Resource_model_4"]
+script = ExtResource("3_model")
+model_name = "Hunter"
+weapon = ExtResource("w_hunting_gun")
+melee_weapon = ExtResource("w_club")
+formation_offset = Vector2(0, 2.4)
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"hunters"
+display_name = "Hunters"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2"), SubResource("Resource_model_3"), SubResource("Resource_model_4")])
+rules = ExtResource("r_last_tribe_standing")

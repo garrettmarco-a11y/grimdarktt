@@ -93,16 +93,16 @@ static func stages_for(result: CombatResult) -> Array:
     for model in result.model_results:
         if not model.wound_rolls.is_empty() and not wound_targets.has("%d+" % model.wound_target):
             wound_targets.append("%d+" % model.wound_target)
-        if not model.save_rolls.is_empty() and not save_targets.has("%d+" % model.save_target):
-            save_targets.append("%d+" % model.save_target)
+        for target in model.save_targets:
+            if not save_targets.has("%d+" % target):
+                save_targets.append("%d+" % target)
         hit_faces.append_array(model.rolls)
         hit_ok.append_array(model.hit_success)
         wound_faces.append_array(model.wound_rolls)
         wound_ok.append_array(model.wound_success)
         save_faces.append_array(model.save_rolls)
         save_ok.append_array(model.save_success)
-        if model.wounds > 0 and model.save_rolls.is_empty():
-            unsavable += model.wounds
+        unsavable += model.get_unsavable()
     var wounds := wound_ok.count(true)
     var hits_header := "Hits: no attack dice (no model could fire)"
     if not hit_faces.is_empty():
@@ -151,12 +151,12 @@ static func _saves_by_zone(result: CombatResult) -> String:
         for model in result.model_results:
             if model.zone != zone or model.wounds == 0:
                 continue
-            if not model.save_rolls.is_empty() and not targets.has("%d+" % model.save_target):
-                targets.append("%d+" % model.save_target)
+            for target in model.save_targets:
+                if not targets.has("%d+" % target):
+                    targets.append("%d+" % target)
             rolled += model.save_rolls.size()
             saved += model.saves
-            if model.save_rolls.is_empty():
-                unsavable += model.wounds
+            unsavable += model.get_unsavable()
         if rolled > 0:
             parts.append("%s %d of %d (%s)" % [VehicleText.ZONE_NAMES[zone], saved, rolled, "/".join(targets)])
         if unsavable > 0:

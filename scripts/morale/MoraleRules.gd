@@ -6,7 +6,8 @@ class_name MoraleRules
 ##
 ## Rules (approved by the project lead):
 ##   - A morale test rolls 2D6 and passes on a total equal to or below the
-##     squad's Leadership, -1 if the squad is below half its starting strength.
+##     squad's Leadership, -1 if the squad is below half its starting strength
+##     (a faction rule may change that: below_half_modifier).
 ##     A model with a Leadership bonus (a sergeant) adds it while alive; the
 ##     bonus is lost when that model is removed (base_leadership).
 ##   - Shaken: movement allowance halved; -1 to hit, applied as a Quality
@@ -42,7 +43,15 @@ static func base_leadership(state: SquadState) -> int:
 
 
 static func effective_leadership(state: SquadState) -> int:
-    return base_leadership(state) - (1 if state.is_below_half_strength() else 0)
+    return base_leadership(state) + below_half_modifier(state)
+
+
+## Added to Leadership now for being below half strength: -1, or what the
+## squad's faction rule says; 0 at half strength or more.
+static func below_half_modifier(state: SquadState) -> int:
+    if not state.is_below_half_strength():
+        return 0
+    return state.data.rules.below_half_leadership if state.data and state.data.rules else -1
 
 
 static func passes(total: int, leadership: int) -> bool:

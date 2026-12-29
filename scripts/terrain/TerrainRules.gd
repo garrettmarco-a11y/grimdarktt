@@ -45,8 +45,8 @@ static func model_armor_save(state: SquadState, model: ModelState) -> int:
         return VehicleRules.armor_save(state, VehicleRules.Zone.FRONT)
     var override := model.definition.armor_save_override if model.definition else -1
     if override >= 0:
-        return override
-    return state.data.profile.armor_save if state.data and state.data.profile else 0
+        return state.adapted_save(override)
+    return state.adapted_save(state.data.profile.armor_save if state.data and state.data.profile else 0)
 
 
 ## The squad's armour save: the most common among living models, ties to the

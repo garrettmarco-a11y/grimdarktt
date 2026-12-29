@@ -1,17 +1,25 @@
 extends RefCounted
 class_name SeatSettings
-## The choices made before a match: who plays each seat, how fast the computer
-## gives its orders, and whether both sides bring an armored walker. One object
+## The choices made before a match: who plays each seat and with which force,
+## how fast the computer gives its orders, and whether players with the Standard
+## force bring an armored walker. One object
 ## is handed from the scenario-selection screen to the match and on to every
 ## rematch, so the choices last until they are changed.
 
 signal speed_changed
 
 enum Seat { PERSON, OBJECTIVE, AGGRESSIVE }
+## The force a player deploys: the scenario's own, or a faction's.
+enum Force { STANDARD, TRIBES, ALCHEMISTS }
 enum Speed { SLOW, NORMAL, FAST }
 
 ## Shown on the scenario-selection screen, by Seat.
 const SEAT_NAMES := ["Person", "Computer (Objective)", "Computer (Aggressive)"]
+## Each faction's force, by Force.
+const FORCE_DATA := {
+    Force.TRIBES: preload("res://data/forces/tribes_of_the_last_earth.tres"),
+    Force.ALCHEMISTS: preload("res://data/forces/venusian_alchemists.tres"),
+}
 const SPEED_NAMES := ["Slow", "Normal", "Fast"]
 ## Seconds the computer waits between orders, by Speed.
 const SPEED_DELAYS := [2.0, 1.0, 0.25]
@@ -21,10 +29,11 @@ var speed := Speed.NORMAL:
         speed = value
         speed_changed.emit()
 
-## Each player deploys an armored walker besides the scenario's force.
+## Each player with the Standard force also deploys an armored walker.
 var armored_walkers := false
 
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
+var _forces := {TurnManager.PLAYER_ONE: Force.STANDARD, TurnManager.PLAYER_TWO: Force.STANDARD}
 
 
 func set_seat(player: int, seat: Seat) -> void:
@@ -33,6 +42,24 @@ func set_seat(player: int, seat: Seat) -> void:
 
 func get_seat(player: int) -> Seat:
     return _seats.get(player, Seat.PERSON)
+
+
+func set_force(player: int, force: Force) -> void:
+    _forces[player] = force
+
+
+func get_force(player: int) -> Force:
+    return _forces.get(player, Force.STANDARD)
+
+
+## The faction force `player` deploys, or null for the scenario's own.
+func get_force_data(player: int) -> ForceData:
+    return FORCE_DATA.get(get_force(player))
+
+
+## "Standard", or the faction's name.
+static func force_name(force: Force) -> String:
+    return FORCE_DATA[force].force_name if FORCE_DATA.has(force) else "Standard"
 
 
 func is_computer(player: int) -> bool:

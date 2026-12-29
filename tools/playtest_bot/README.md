@@ -27,7 +27,8 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 | `--matches` | Matches per scenario | `10` |
 | `--seed` | The first match's seed; each further match adds 1 | `1` |
 | `--out` | Output folder | a folder in `build/playtest_bot/` named after the batch |
-| `--walkers` | Each side also brings an armored walker | off |
+| `--walkers` | Each player with the Standard force also brings an armored walker | off |
+| `--force1`, `--force2` | Each player's force: `standard`, `tribes` or `alchemists` | `standard` |
 | `--trace` | Also print every order | off |
 
 A match takes a few seconds on one processor core. To go faster, run several
@@ -54,7 +55,8 @@ godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=1
 
 It plays that many matches of both scenarios with every mix of the two styles.
 Add `--people` to include seats played by random orders in place of a person, and
-`--walkers` to give each side an armored walker.
+`--walkers` to give each player with the Standard force an armored walker.
+`--forces` plays that many matches of every pairing of forces.
 
 ## The players
 

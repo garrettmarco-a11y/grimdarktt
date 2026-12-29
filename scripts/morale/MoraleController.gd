@@ -263,6 +263,7 @@ func _test(state: SquadState, kind: MoraleResult.Kind) -> MoraleResult:
     result.status_after = state.morale_status
     result.base_leadership = MoraleRules.base_leadership(state)
     result.below_half = state.is_below_half_strength()
+    result.below_half_modifier = MoraleRules.below_half_modifier(state)
     result.leadership = MoraleRules.effective_leadership(state)
     result.dice = MoraleRules.roll_2d6(dice)
     result.total = result.dice[0] + result.dice[1]
