@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.35 |
+| **Version** | 0.36 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 29, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -372,8 +372,10 @@ The phase sequence of each round is:
 Squads are the activation unit. Individual models move and fight according to
 their own positions and eligibility.
 
-The player with more eligible squad activations has priority. Player 1 has
-opening priority.
+**Who acts first (in review).** At the start of every round, including round 1,
+each player rolls a D6. The higher roll has priority: that player acts first for
+the whole round. Equal rolls are rolled again. Nothing modifies the roll, and the
+winner may not choose to go second.
 
 Squads engaged in combat (committed to an engagement this round, or in base
 contact with an enemy now) may not activate in the Movement, Shooting or
@@ -401,7 +403,8 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   the battlefield. Normal base collision and impassable terrain apply.
 - All squads must be placed before round 1 begins. No squad may activate during
   deployment.
-- Once deployment is complete, round 1 begins with the normal priority rules.
+- Once deployment is complete, round 1 begins with the roll for
+  priority, so nobody knows who acts first while placing squads.
 
 *Implementation notes:*
 
@@ -412,9 +415,9 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   - Morale, Assault and Consolidation are automatic procedure phases with no
     squad activations. Morale resolves its ordinary tests at once
     ([section 7](#7-morale)) and the game moves on to Charge.
-- **Priority:** decided once per round, at the start of the Movement phase, from
-  each player's count of eligible activations. A tie keeps the previous priority.
-  It then holds for every phase of that round.
+- **Priority:** rolled once per round, before the Movement phase, and held for
+  every phase of that round. How many squads each player has does not matter. If
+  the priority player has no squad able to act in a phase, the other player acts.
 - **Phase eligibility:** Movement and Shooting: every squad on the battlefield.
   Charge: only squads that may declare a charge (see
   [section 9](#9-charge-and-engagement)). No squad activates in Morale.
@@ -1027,7 +1030,7 @@ Charges occur in the Charge phase and use alternating squad activations.
 Shaken and Broken squads cannot declare charges, nor can a squad that is
 engaged, or that regrouped or attempted a rally this turn.
 
-**Heavy weapons (in review).** If any model of an infantry squad fires a Heavy
+**Heavy weapons.** If any model of an infantry squad fires a Heavy
 weapon, the whole squad cannot charge for the rest of that round. Vehicles are
 exempt. A squad held this way fights as usual if it is charged.
 
@@ -1421,8 +1424,13 @@ rules outcomes.
     at the mouse: all green where the placement would be accepted. Otherwise the
     models at fault are red and the rest amber. An arrow shows the facing.
   - A refused placement shows its reason.
-- **Phase banner:** shows the turn and phase, plus a score line that updates only at
-  scoring checkpoints and then shows the final result.
+- **Phase banner:** shows the turn, the phase and who acts first this round
+  ("Turn 2 - Movement - Player 1 acts first"), plus a score line that updates only
+  at scoring checkpoints and then shows the final result.
+- **Roll for who acts first (in review):** the game rolls by itself. The order
+  feedback reports it under the finished round's scoring ("Round 2: Player 1
+  rolled 5, Player 2 rolled 3. Player 1 acts first."), with any tie that was
+  rolled again.
 - **Activation panel:** shows who may activate and the active squad, with
   Activate / End activation and Regroup buttons. In the Shooting phase it shows a
   Weapon button for a squad that has a choice of weapons. After the game ends it
@@ -1612,7 +1620,7 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   charge with an armored walker, and fight against one.
 - **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
-- **Heavy weapons (in review):** both styles follow the rule but do not plan for
+- **Heavy weapons:** both styles follow the rule but do not plan for
   it. They fire the weapon expected to hurt most, so their Support Squads usually
   give up the charge.
 - **Leave match:** in every match, a button in the top left corner returns to
@@ -1682,7 +1690,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #59, except the last, which is in review:
+through PR #60, except the last, which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1731,12 +1739,13 @@ through PR #59, except the last, which is in review:
 | Armored walker | The first vehicle: facing, armor zones, system damage and repair, as an optional fourth unit (PR #56) |
 | Weapon Damage | A Damage value for each weapon, fixed or rolled; the power fist has 2 (PR #58) |
 | Keeping clear of the enemy | Ordinary moves end more than 1.0 from every enemy model (PR #59) |
-| Heavy weapons (in review) | An infantry squad that fires one cannot charge that round |
+| Heavy weapons | An infantry squad that fires one cannot charge that round (PR #60) |
+| Roll for who acts first (in review) | A D6 each at the start of every round; the higher acts first |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** the current `main` baseline, through PR #58 (merge commit
-`dc7589c`), is **562 tests, 0 failed** on a fresh full run.
+**Test suite:** the current `main` baseline, through PR #60 (merge commit
+`1c114b0`), is **570 tests, 0 failed** on a fresh full run.
 
 ## 16. Remaining Design and Development Work
 
@@ -1765,8 +1774,8 @@ about implemented features:
 
 ### Known cleanup items
 
-- **Round terminology in the UI:** the phase banner shows "Turn N - Phase" for what
-  this document calls a round.
+- **Round terminology in the UI:** the phase banner shows "Turn N - Phase" and who acts
+  first, for what this document calls a round.
 - **Weapon type keywords:** Assault, Pistol and Melee have no rules effect yet;
   they are recorded only as attack counts. The Support Squad's Heavy weapon still
   beats its Support rifle on every number; its one drawback is that firing it
@@ -1857,3 +1866,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.33 | December 24, 2026 | Weapon Damage (in review): each unsaved hit takes the weapon's Damage from one model, and the excess is lost. A few weapons may roll it, 1 to 3; none does yet. The armored walker's power fist has Damage 2; every other weapon has 1. System damage, a destroyed walker's explosion roll and the assault score count the wounds a vehicle actually lost. Matches without walkers are unchanged. |
 | 0.34 | December 28, 2026 | Keeping clear of the enemy (in review): a move in the Movement phase may not end with any model within 1.0 of an enemy model, edge to edge. Models may pass closer on the way. A squad already that close may stay, but any move must end clear. Only charges and consolidation bring models into close combat; fall-back and deployment are unchanged. The computer opponent offers only such moves, and the playtest bot checks them. |
 | 0.35 | December 29, 2026 | Heavy weapons (in review): if any model of an infantry squad fires a Heavy weapon, the squad cannot charge for the rest of that round. Vehicles are exempt, and a squad that is charged fights as usual. Only the Support Squad's Heavy weapon is one. No weapon or unit numbers change. |
+| 0.36 | December 29, 2026 | Who acts first (in review): each player rolls a D6 at the start of every round, and the higher roll acts first for that round. Ties are rolled again and nothing modifies the roll. It replaces priority for the player with more squads able to act, and Player 1's opening priority. The banner names who acts first, and the order feedback reports the roll. Player 2 still deploys first. The Heavy weapons rule is recorded as merged (PR #60). |

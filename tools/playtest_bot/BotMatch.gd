@@ -63,6 +63,7 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     OS.add_logger(_errors)
     _record = {"scenario": scenario_id, "p1": p1, "p2": p2, "seed": match_seed, "status": "finished", "problem": "",
         "winner": -1, "score": [0, 0], "rounds": [], "decisions": 0, "choices": {}, "models_left": {}, "lost_in_round": {},
+        "acted_first": [],
         "stats": {"moves": 0, "moves_short": 0, "regroups": 0, "shots": {}, "shooting_passes": 0, "auto_passes": 0,
             "charges": 0, "charges_successful": 0}}
     if armored_walkers:
@@ -79,7 +80,7 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
     var dice := DiceRoller.new(_derived_seed(match_seed, "dice"))
-    for controller in [_game.shooting, _game.charge, _game.engagement, _game.morale, _game.casualties]:
+    for controller in [_game.turn_manager, _game.shooting, _game.charge, _game.engagement, _game.morale, _game.casualties]:
         controller.dice = dice
     _follow_events()
     await _run(tree)
@@ -194,6 +195,8 @@ func _follow_events() -> void:
     _game.casualties.queue_resolved.connect(func(results: Array[CombatResult]) -> void: results.map(count_damage))
     _game.battle.squad_removed.connect(func(state: SquadState) -> void:
         _record.lost_in_round[String(state.squad_id)] = _game.turn_manager.turn_number)
+    _game.turn_manager.priority_rolled.connect(func(_turn: int, player: int, _rolls: Array) -> void:
+        _record.acted_first.append(player))
     _game.objective_scoring.round_scored.connect(_on_round_scored)
 
 

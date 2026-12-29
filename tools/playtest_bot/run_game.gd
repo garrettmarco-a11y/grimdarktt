@@ -88,7 +88,7 @@ func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool) -> St
     game.computer.set_process(false)  # driven below, many frames of match time to each real one
     var decisions := game.computer.decisions
     decisions.sampler.seed = match_seed
-    for controller in [game.shooting, game.charge, game.engagement, game.morale, game.casualties]:
+    for controller in [game.turn_manager, game.shooting, game.charge, game.engagement, game.morale, game.casualties]:
         controller.dice = DiceRoller.new(match_seed)
     var person := RandomBot.new()
     person.rng.seed = match_seed

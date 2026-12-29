@@ -70,6 +70,13 @@ static func _group(title: String, records: Array) -> PackedStringArray:
     lines.append_array(["", "Average final score: Player 1 %.1f, Player 2 %.1f." % [
         _mean(done, func(r: Dictionary) -> float: return r.score[0]),
         _mean(done, func(r: Dictionary) -> float: return r.score[1])], ""])
+    var firsts := [0, 0, 0]
+    for record in done:
+        for player in record.get("acted_first", []):
+            firsts[int(player)] += 1
+    if firsts[1] + firsts[2] > 0:
+        lines.append_array(["Won the roll to act first: Player 1 in %d of %d rounds, %s." % [firsts[1], firsts[1] + firsts[2],
+            _rate(firsts[1], firsts[1] + firsts[2])], ""])
     lines.append_array(_rounds(done))
     lines.append_array(_squads(done))
     lines.append_array(_actions(done))

@@ -108,6 +108,20 @@ class ScriptedDice extends DiceRoller:
         return rolls.pop_front()
 
 
+## Rolls for who acts first that always go to `player`. Tests use it unless they
+## are about the roll, so that a random one never decides them.
+class FirstPlayerDice extends DiceRoller:
+    var player: int
+    var _for_player_one := false
+
+    func _init(first_player: int) -> void:
+        player = first_player
+
+    func roll_d6() -> int:
+        _for_player_one = not _for_player_one
+        return 6 if _for_player_one == (player == TurnManager.PLAYER_ONE) else 1
+
+
 ## Counts end_activation calls, to catch an activation being ended twice.
 class CountingActivation extends ActivationController:
     var end_calls := 0
@@ -119,6 +133,11 @@ class CountingActivation extends ActivationController:
 
 func _initialize() -> void:
     OS.add_logger(_error_log)
+    # Every match a test opens starts with Player 1 acting first (see
+    # FirstPlayerDice), unless the test chose its own dice beforehand.
+    node_added.connect(func(node: Node) -> void:
+        if node is TurnManager and not (node.dice is ScriptedDice or node.dice is FirstPlayerDice):
+            node.dice = FirstPlayerDice.new(P1))
     _run_all.call_deferred()
 
 
@@ -191,8 +210,15 @@ func _check_eq(actual: Variant, expected: Variant, message: String) -> void:
         _failures.append("%s: expected %s, got %s" % [message, str(expected), str(actual)])
 
 
-func _new_game() -> TurnManager:
+## A TurnManager whose rolls for who acts first always go to `first`.
+func _new_turn_manager(first := P1) -> TurnManager:
     var tm := TurnManager.new()
+    tm.dice = FirstPlayerDice.new(first)
+    return tm
+
+
+func _new_game(first := P1) -> TurnManager:
+    var tm := _new_turn_manager(first)
     tm.start_game()
     return tm
 
@@ -246,45 +272,99 @@ func test_alternating_activation() -> void:
     tm.free()
 
 
-func test_priority_to_player_with_more_activations() -> void:
-    var tm := _new_game()
-    var started := []
-    tm.phase_started.connect(func(_phase, _turn, priority): started.append(priority))
-    _check_eq(_play_phase(tm, 2, 3), [P2, P1, P2, P1, P2], "actors with 2 vs 3")
-    _check_eq(started, [P2], "priority reported by phase_started")
+func test_higher_roll_acts_first_whatever_the_squad_counts() -> void:
+    for case in [[[5, 3], P1, 1, 3, [P1, P2, P2, P2]], [[2, 4], P2, 3, 1, [P2, P1, P1, P1]]]:
+        var tm := _new_turn_manager()
+        tm.dice = ScriptedDice.new(Array(case[0], TYPE_INT, "", null))
+        var started := []
+        tm.phase_started.connect(func(_phase, _turn, priority): started.append(priority))
+        tm.start_game()
+        _check_eq(_play_phase(tm, case[2], case[3]), case[4], "rolls %s: actors in round 1" % [case[0]])
+        _check_eq(started, [case[1]], "priority reported by phase_started")
+        tm.free()
+
+
+func test_priority_rolled_each_round_and_held_through_it() -> void:
+    var tm := _new_turn_manager()
+    tm.dice = ScriptedDice.new([1, 2, 6, 5, 3, 4])
+    var log := {"rolled": [], "phases": []}
+    tm.priority_rolled.connect(func(turn, player, rolls): log.rolled.append([turn, player, rolls]))
+    tm.phase_started.connect(func(phase, turn, priority): log.phases.append([turn, phase, priority]))
+    tm.start_game()
+    for turn in 2:
+        _finish_turn(tm)
+    _check_eq(log.rolled, [[1, P2, [[1, 2]]], [2, P1, [[6, 5]]], [3, P2, [[3, 4]]]], "one roll a round, round 1 included")
+    var expected := []
+    for turn in [1, 2]:
+        for phase in Phase.values():
+            expected.append([turn, phase, P2 if turn == 1 else P1])
+    _check_eq(log.phases, expected, "the result holds for all six phases")
     tm.free()
 
 
-func test_priority_set_at_turn_start_and_held_for_turn() -> void:
-    var tm := _new_game()
-    _check_eq(_play_phase(tm, 1, 3), [P2, P1, P2, P2], "Movement 1 vs 3")
-    _check_eq(_play_phase(tm, 3, 1), [P2, P1, P1, P1], "Shooting keeps Player 2 priority")
-    _check_eq(tm.current_phase, Phase.CHARGE, "Morale is a procedure phase: no activations")
-    _check_eq(_play_phase(tm, 4, 2), [P2, P1, P2, P1, P1, P1], "Charge keeps Player 2 priority")
-    _check_eq(tm.priority_player, P2, "priority held through the turn")
-    _check_eq(tm.turn_number, 2, "turn advanced after Consolidation")
-    _check_eq(_play_phase(tm, 3, 1), [P1, P2, P1, P1], "next turn's Movement recalculates")
-    _check_eq(tm.priority_player, P1, "priority after next turn's Movement")
+func test_equal_priority_rolls_are_rolled_again() -> void:
+    var tm := _new_turn_manager()
+    tm.dice = ScriptedDice.new([4, 4, 1, 1, 2, 6])
+    var seen := []
+    tm.priority_rolled.connect(func(turn, player, rolls): seen.append([turn, player, rolls]))
+    tm.start_game()
+    _check_eq(seen, [[1, P2, [[4, 4], [1, 1], [2, 6]]]], "rolled until they differ, every tie reported")
+    _check_eq(HUD.format_priority_roll(1, P2, seen[0][2]), "Round 1: Both rolled 4 and rolled again. " +
+        "Both rolled 1 and rolled again. Player 1 rolled 2, Player 2 rolled 6. Player 2 acts first.", "the report shows each tie")
     tm.free()
 
 
-func test_tie_retains_previous_priority() -> void:
-    var tm := _new_game()
-    _play_phase(tm, 2, 2)
-    _check_eq(tm.priority_player, P1, "tie at game start keeps Player 1")
-    _finish_turn(tm)
-    _play_phase(tm, 1, 2)
-    _check_eq(tm.priority_player, P2, "Player 2 gains priority with more activations")
-    _finish_turn(tm)
-    _check_eq(_play_phase(tm, 2, 2), [P2, P1, P2, P1], "tie keeps Player 2 acting first")
-    _check_eq(tm.priority_player, P2, "priority after tie")
+func test_priority_roll_is_fair() -> void:
+    var tm := _new_turn_manager()
+    tm.dice = DiceRoller.new(1)
+    var firsts := {P1: 0, P2: 0}
+    for i in 4000:
+        tm._roll_priority()
+        firsts[tm.priority_player] += 1
+    _check(absi(firsts[P1] - firsts[P2]) < 260, "each player wins about half: %s" % firsts)  # about 4 sigma
     tm.free()
+
+
+func test_priority_roll_on_screen() -> void:
+    var main: Node = await _fixed_main()
+    main.turn_manager.dice = ScriptedDice.new([3, 3, 2, 5, 6, 1, 1, 4])
+    _deploy_all(main)
+    var label: Label = main.hud.order_feedback
+    var banner: Label = main.hud.phase_banner.label
+    _check_eq(label.text, "Round 1: Both rolled 3 and rolled again. Player 1 rolled 2, Player 2 rolled 5. Player 2 acts first.",
+        "the first roll comes after deployment and is reported")
+    _check_eq(banner.text, "Turn 1 - Movement - Player 2 acts first", "the banner names who acts first")
+    _check_eq(main.activation.get_active_player(), P2, "and Player 2 does")
+    while main.turn_manager.turn_number == 1:
+        _check(banner.text.ends_with("Player 2 acts first"), "all round long: %s" % banner.text)
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    var roll := "Round 2: Player 1 rolled 6, Player 2 rolled 1. Player 1 acts first."
+    _check(label.text.contains("Round 1 scoring:") and label.text.ends_with(roll),
+        "the finished round's scoring stays above the roll: %s" % label.text)
+    _check_eq(banner.text, "Turn 2 - Movement - Player 1 acts first", "the banner follows the new roll")
+    # Nothing else is reported in round 2: its summary replaces round 1's.
+    while main.turn_manager.turn_number == 2:
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(label.text.contains("Round 2 scoring:") and not label.text.contains("Round 1") and not label.text.contains(roll),
+        "summaries and rolls do not pile up: %s" % label.text)
+    await process_frame
+    _check(banner.get_theme_font("font").get_string_size("Turn 5 - Consolidation - Player 2 acts first",
+        HORIZONTAL_ALIGNMENT_LEFT, -1, banner.get_theme_font_size("font_size")).x < 800.0,
+        "the longest banner stays clear of the corner buttons")
+    var fresh: Main = main.start_new_match()
+    await process_frame
+    fresh.turn_manager.dice = ScriptedDice.new([1, 2])
+    _deploy_all(fresh)
+    _check_eq(fresh.hud.order_feedback.text, "Round 1: Player 1 rolled 1, Player 2 rolled 2. Player 2 acts first.",
+        "a rematch rolls again, with nothing left of the last match")
+    fresh.queue_free()
+    await process_frame
 
 
 func test_skips_player_with_no_remaining_activations() -> void:
     var tm := _new_game()
     _check_eq(_play_phase(tm, 0, 2), [P2, P2], "Player 1 has none")
-    _check_eq(_play_phase(tm, 1, 3), [P2, P1, P2, P2], "Player 1 runs out mid-phase")
+    _check_eq(_play_phase(tm, 1, 3), [P1, P2, P2, P2], "Player 1 runs out mid-phase")
     tm.free()
 
 
@@ -292,7 +372,7 @@ func test_empty_phase_ends_immediately() -> void:
     var tm := _new_game()
     _check_eq(_play_phase(tm, 0, 0), [], "no activations")
     _check_eq(tm.current_phase, Phase.SHOOTING, "phase advanced")
-    _check_eq(tm.priority_player, P1, "0 vs 0 is a tie")
+    _check_eq(tm.priority_player, P1, "priority stays as rolled")
     tm.free()
 
 
@@ -732,7 +812,7 @@ func _movement_fixture(squads: Array) -> Dictionary:
     var battle := BattleState.new()
     for state in squads:
         battle.add_squad(state)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var movement := MovementController.new()
     movement.bind(battle, tm, Vector2(48.0, 32.0))
     tm.start_game()
@@ -939,7 +1019,7 @@ func _complete_phase(activation: ActivationController, battle: BattleState, tm: 
 
 
 ## A started game with `p1` and `p2` squads per player and an ActivationController.
-func _activation_fixture(p1: int, p2: int) -> Dictionary:
+func _activation_fixture(p1: int, p2: int, first := P1) -> Dictionary:
     var battle := BattleState.new()
     for i in p1:
         battle.add_squad(_make_state(StringName("p1_%d" % i), P1, Vector2(5.0 + i, 5.0)))
@@ -948,7 +1028,7 @@ func _activation_fixture(p1: int, p2: int) -> Dictionary:
     for state in battle.get_squads():
         # Temporary test fixture value, not game balance data.
         state.data.profile.movement = 6.0
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager(first)
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var movement := MovementController.new()
@@ -965,12 +1045,12 @@ func _free_activation_fixture(fixture: Dictionary) -> void:
 
 
 func test_activation_starts_movement_phase_with_squad_counts() -> void:
-    var f := _activation_fixture(2, 3)
+    var f := _activation_fixture(2, 3, P2)
     var tm: TurnManager = f.tm
     _check_eq(tm.state, TurnManager.State.IN_PHASE, "phase begun automatically")
     _check_eq(tm.get_remaining_activations(P1), 2, "Player 1 eligible squads")
     _check_eq(tm.get_remaining_activations(P2), 3, "Player 2 eligible squads")
-    _check_eq(f.activation.get_active_player(), P2, "more squads takes priority")
+    _check_eq(f.activation.get_active_player(), P2, "the winner of the roll acts first")
     _free_activation_fixture(f)
 
 
@@ -1300,7 +1380,7 @@ func _shooting_fixture(extra_p1 := false) -> Dictionary:
     if extra_p1:
         battle.add_squad(_make_shooter(&"p1_b", P1, Vector2(10.0, 20.0), [["Rifle", rifle, Vector2.ZERO]]))
     battle.add_squad(_make_shooter(&"p2_a", P2, Vector2(30.0, 10.0), [["Rifle", rifle, Vector2.ZERO]]))
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -1612,7 +1692,7 @@ func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_
     var firing := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), models)
     battle.add_squad(firing)
     battle.add_squad(target)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -2284,7 +2364,7 @@ func _allocation_fixture(target_models: Array, wounds: int, attacks: int) -> Dic
     var battle := BattleState.new()
     battle.add_squad(_make_shooter(&"p1_a", P1, Vector2(10.0, 10.0), [["Gun", _make_weapon(24.0, attacks), Vector2.ZERO]]))
     battle.add_squad(_make_shooter(&"p2_a", P2, Vector2(20.0, 10.0), target_models, 4, wounds))
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -2419,7 +2499,7 @@ func test_morale_eligibility_follows_losses() -> void:
     var fresh := _make_shooter(&"p2_fresh", P2, Vector2(30.0, 5.0), [["C", null, Vector2.ZERO]])
     battle.add_squad(hurt)
     battle.add_squad(fresh)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     tm.start_game()
@@ -2528,7 +2608,7 @@ func _battle_fixture(squads: Array) -> Dictionary:
     var battle := BattleState.new()
     for state in squads:
         battle.add_squad(state)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var movement := MovementController.new()
@@ -2607,7 +2687,6 @@ func test_leader_succession_after_movement() -> void:
 func test_destroyed_target_discards_unallocated_wounds() -> void:
     var gun := _make_weapon(30.0, 4)
     var shooter := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), [["Gun", gun, Vector2.ZERO]])
-    # A second Player 1 squad ties the squad count, so Player 1 keeps priority.
     var spare := _make_shooter(&"p1_spare", P1, Vector2(5.0, 30.0), [["S", null, Vector2.ZERO]])
     var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["A", null, Vector2.ZERO], ["B", null, Vector2(1.0, 0.0)]])
     var other := _make_shooter(&"p2_o", P2, Vector2(40.0, 30.0), [["O", null, Vector2.ZERO]])
@@ -2911,12 +2990,12 @@ func test_hud_assault_report() -> void:
 
 ## A started game with every controller bound, including morale with scripted
 ## dice. Squads are [SquadState] built by _make_shooter; Leadership 7.
-func _morale_fixture(squads: Array, morale_rolls: Array[int] = []) -> Dictionary:
+func _morale_fixture(squads: Array, morale_rolls: Array[int] = [], first := P1) -> Dictionary:
     var battle := BattleState.new()
     for state in squads:
         state.data.profile.leadership = 7
         battle.add_squad(state)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager(first)
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var movement := MovementController.new()
@@ -3002,7 +3081,7 @@ func test_ordinary_morale_phase() -> void:
     var lucky := _squad(&"p2_lucky", P2, Vector2(30.0, 10.0), 3)
     var fresh := _squad(&"p2_fresh", P2, Vector2(30.0, 20.0), 1)
     # p2_lucky rolls 3+4=7 (passes Ld 7); p1_hurt rolls 6+5=11 (fails).
-    var f := _morale_fixture([hurt, lucky, fresh], [3, 4, 6, 5])
+    var f := _morale_fixture([hurt, lucky, fresh], [3, 4, 6, 5], P2)
     hurt.take_wound(3)
     hurt.take_wound(2)
     hurt.take_wound(1)
@@ -3010,7 +3089,7 @@ func test_ordinary_morale_phase() -> void:
     var tested := []
     f.morale.morale_tested.connect(func(r): tested.append(r.squad.squad_id))
     _advance_to(f, Phase.SHOOTING, 1)
-    _check_eq(f.tm.priority_player, P2, "Player 2 has priority (more squads)")
+    _check_eq(f.tm.priority_player, P2, "Player 2 won the roll")
     _complete_phase(f.activation, f.battle, f.tm)  # Morale follows by itself
     _check_eq(lucky.morale_status, SquadState.MoraleStatus.STEADY, "pass: no status change")
     _check(not lucky.lost_models_since_morale, "loss flag cleared")
@@ -3322,7 +3401,7 @@ func test_allocator_handles_attacker_removed_during_resolution() -> void:
     var target := _squad(&"p2_t", P2, Vector2(20.0, 10.0), 1)
     battle.add_squad(attacker)
     battle.add_squad(target)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := CountingActivation.new()
     activation.bind(battle, tm)
     var allocator := CasualtyAllocator.new()
@@ -3822,7 +3901,7 @@ func test_difficult_terrain_with_shaken_allowance() -> void:
     var terrain := _terrain([_piece(_rect_poly(10.0, 0.0, 20.0, 10.0), PackedVector2Array(), TerrainPiece.Cover.NONE, true)])
     var squad := _squad_at(&"s", P1, [Vector2(9.0, 5.0)])
     squad.morale_status = SquadState.MoraleStatus.SHAKEN
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var battle := BattleState.new()
     battle.add_squad(squad)
     var movement := MovementController.new()
@@ -4311,13 +4390,13 @@ func test_main_scene_wiring() -> void:
     var label := main.get_node_or_null("HUD/PhaseBanner/Label") as Label
     _check(label != null, "PhaseBanner label exists")
     if label:
-        _check_eq(label.text, "Turn 1 - Movement", "banner text")
+        _check_eq(label.text, "Turn 1 - Movement - Player 1 acts first", "banner text")
     var tm := main.get_node("TurnManager") as TurnManager
     var activation := main.get_node("ActivationController") as ActivationController
     for i in 3:
         _complete_phase(activation, main.battle, tm)
     if label:
-        _check_eq(label.text, "Turn 2 - Movement",
+        _check_eq(label.text, "Turn 2 - Movement - Player 1 acts first",
             "banner text after a full turn: Movement, Shooting and Charge (each squad holds); Assault and Consolidation are procedures")
     main.queue_free()
     await process_frame
@@ -5132,7 +5211,7 @@ func test_six_phase_round_names_and_kinds() -> void:
     _check(TurnManager.is_procedure_phase(Phase.MORALE), "Morale is a procedure phase")
     _check(TurnManager.is_procedure_phase(Phase.ASSAULT), "Assault is a procedure phase")
     _check(TurnManager.is_procedure_phase(Phase.CONSOLIDATION), "Consolidation is a procedure phase")
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     _check(tm.is_procedure(Phase.ASSAULT), "Assault is a procedure phase whether or not a procedure is registered")
     tm.free()
     for phase in [Phase.MOVEMENT, Phase.SHOOTING, Phase.CHARGE]:
@@ -5209,7 +5288,7 @@ func test_melee_casualties_do_not_set_morale_flag() -> void:
         var battle := BattleState.new()
         battle.add_squad(target)
         var allocator := CasualtyAllocator.new()
-        var tm := TurnManager.new()
+        var tm := _new_turn_manager()
         var activation := ActivationController.new()
         activation.bind(battle, tm)
         allocator.bind(activation, battle)
@@ -5432,7 +5511,7 @@ func test_destroyed_and_resolved_squads_in_the_record() -> void:
     _check(groups.is_empty(), "squads of a resolved engagement take no further part this round, though W touches A")
     print("        (the next error is expected)")
     _check(tracker.commit([&"p1_c", &"p1_a"]) == null, "nobody can be committed into a resolved engagement")
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     tracker.bind(tm)
     tm.start_game()
     _check(tracker.get_engagements().is_empty() and not tracker.is_committed(&"p1_a") and not tracker.is_committed(&"p2_x"),
@@ -5460,7 +5539,7 @@ func _charge_fixture(squads: Array, rolls: Array[int] = [], terrain: TerrainMap 
     var battle := BattleState.new()
     for squad in squads:
         battle.add_squad(squad)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var tracker := EngagementTracker.new()
@@ -5873,7 +5952,7 @@ func _queue_fixture(squads: Array) -> Dictionary:
     var battle := BattleState.new()
     for squad in squads:
         battle.add_squad(squad)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := CountingActivation.new()
     activation.bind(battle, tm)
     var allocator := CasualtyAllocator.new()
@@ -6473,7 +6552,7 @@ func _consolidation_setup(squads: Array, targets: Dictionary, terrain: TerrainMa
     for squad_id in targets:
         tracker.set_attack_target(squad_id, targets[squad_id])
     tracker.mark_resolved(engagement)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var controller := ConsolidationController.new()
     controller.bind(tm, battle, tracker, null, Vector2(48.0, 32.0))
     controller.terrain = terrain
@@ -6647,7 +6726,7 @@ func _restricted_fixture(squads: Array) -> Dictionary:
     var battle := BattleState.new()
     for squad in squads:
         battle.add_squad(squad)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var tracker := EngagementTracker.new()
@@ -6763,7 +6842,7 @@ class UnregisteredConsolidation extends ConsolidationController:
 
 
 func test_required_procedures_are_checked() -> void:
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     _check_eq(tm.missing_procedures(), [Phase.MORALE, Phase.ASSAULT, Phase.CONSOLIDATION], "a bare TurnManager has none")
     tm.register_procedure(Phase.MORALE, func(): pass)
     tm.register_procedure(Phase.ASSAULT, func(): pass)
@@ -6772,7 +6851,7 @@ func test_required_procedures_are_checked() -> void:
     tm.register_procedure(Phase.CONSOLIDATION, func(): pass)
     _check(tm.missing_procedures().is_empty() and Main.required_procedure_errors(tm).is_empty(), "complete")
     tm.free()
-    var bare := TurnManager.new()
+    var bare := _new_turn_manager()
     bare.start_game()
     _check_eq(bare.turn_number, 1, "isolated TurnManagers still start without procedures (test setups)")
     bare.free()
@@ -6873,7 +6952,7 @@ func test_squads_in_contact_cannot_move_or_shoot() -> void:
     _check_eq([f.tm.current_phase, f.tm.turn_number], [Phase.MOVEMENT, 2], "round 2")
     _check_eq(f.activation.can_activate(a), ActivationController.Result.ENGAGED, "still in contact: still restricted")
     var unbound := ActivationController.new()
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     unbound.bind(f.battle, tm)
     _check(not unbound.is_engaged_restricted(a, Phase.MOVEMENT), "without a tracker bound (isolated tests) nothing is restricted")
     unbound.free()
@@ -6911,7 +6990,7 @@ func test_rounds_without_input_never_chain_unbounded() -> void:
     var battle := BattleState.new()
     battle.add_squad(a)
     battle.add_squad(x)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var tracker := EngagementTracker.new()
@@ -6955,7 +7034,7 @@ func _engaged_shooting_fixture() -> Dictionary:
             _squad_at(&"p2_z", P2, [Vector2(20.0, 25.0)]),
             _squad_at(&"p1_c", P1, [Vector2(21.0, 25.0)])]:
         battle.add_squad(squad)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var tracker := EngagementTracker.new()
@@ -7555,7 +7634,7 @@ func _totals(score: VictoryRules.RoundScore) -> Array:
 ## at once). Free with _free_scoring_fixture.
 func _scoring_fixture(squads: Array, round_limit: int) -> Dictionary:
     var battle := _battle_of(squads)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     tm.round_limit = round_limit
     var activation := ActivationController.new()
     activation.bind(battle, tm)
@@ -7967,7 +8046,7 @@ func _engaged_rally_fixture(morale_rolls: Array[int]) -> Dictionary:
     x.morale_status = SquadState.MoraleStatus.BROKEN
     var battle := _battle_of([a, x, _formation(&"p1_zz", P1, [Vector2(1.0, 31.0)]),
         _formation(&"p2_zz", P2, [Vector2(47.0, 31.0)])])
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager(P2)
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var tracker := EngagementTracker.new()
@@ -7997,7 +8076,7 @@ func test_engaged_broken_squad_may_attempt_its_rally() -> void:
     _check(not f.activation.is_squad_eligible(a, Phase.MOVEMENT), "the engaged Steady squad stays restricted")
     _check_eq([f.tm.get_remaining_activations(P1), f.tm.get_remaining_activations(P2)], [1, 2],
         "Player 1: only its reserve; Player 2: its reserve and X's rally")
-    _check_eq(f.tm.active_player, P2, "Player 2 has priority (more activations)")
+    _check_eq(f.tm.active_player, P2, "Player 2 won the roll")
     _check_eq(f.activation.can_activate(x), ActivationController.Result.OK, "the engaged Broken squad may activate to rally")
     var before := x.get_living_models().map(func(m): return m.position)
     _check_eq(f.activation.activate(x), ActivationController.Result.OK, "X activates")
@@ -8348,7 +8427,7 @@ func test_support_squad_chooses_its_weapon_each_shot() -> void:
     var line := SquadState.new(scenario.forces[0].create_squad_data(), Vector2(10.0, 4.0))
     var target := SquadState.new(scenario.forces[3].create_squad_data(), Vector2(30.0, 16.0))
     var battle := _battle_of([support, line, target])
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -8720,9 +8799,9 @@ func test_round_one_begins_after_deployment() -> void:
     _check(main.deployment.is_complete(), "deployment is over")
     _check_eq([main.turn_manager.turn_number, main.turn_manager.current_phase], [1, Phase.MOVEMENT], "round 1, Movement")
     _check_eq(main.battle.get_squads().size(), 6, "all six squads on the battlefield")
-    _check_eq(main.activation.get_active_player(), P1, "3 activations each: Player 1 keeps opening priority")
+    _check_eq(main.activation.get_active_player(), P1, "Player 1 won the roll and acts first")
     _check(main.hud.activation_panel.visible and not main.hud.deployment_panel.visible, "the activation panel returns")
-    _check_eq(main.hud.phase_banner.label.text, "Turn 1 - Movement", "the banner shows round 1")
+    _check_eq(main.hud.phase_banner.label.text, "Turn 1 - Movement - Player 1 acts first", "the banner shows round 1")
     _check_eq(main.activation.can_activate(main.battle.get_squad(&"p1_line_squad")), ActivationController.Result.OK,
         "ordinary activations may begin")
     main.queue_free()
@@ -8784,7 +8863,7 @@ func _support_target_fixture() -> Dictionary:
     var scenario: ScenarioData = load(FIXED_SCENARIO)
     var support := SquadState.new(scenario.forces[5].create_squad_data(), Vector2(25.0, 15.0))
     battle.add_squad(support)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -8900,7 +8979,7 @@ func test_assault_strikes_use_the_same_allocation_rule() -> void:
 ## sight blockers in `blockers` (Rect2s). Free with _free_shooting_fixture.
 func _feedback_fixture(squads: Array, shooter_id: StringName, blockers: Array = []) -> Dictionary:
     var battle := _battle_of(squads)
-    var tm := TurnManager.new()
+    var tm := _new_turn_manager()
     var activation := ActivationController.new()
     activation.bind(battle, tm)
     var shooting := ShootingController.new()
@@ -9538,14 +9617,14 @@ func test_allocation_panel_only_for_genuine_choices() -> void:
 # --- Refinement 4.4: automatic Morale phase ---
 
 func test_morale_phase_tests_every_flagged_squad_automatically() -> void:
-    # Player 2 has three squads to Player 1's two, so holds priority.
+    # Player 2 wins the roll for priority.
     var a := _squad(&"p1_a", P1, Vector2(5.0, 5.0), 4)
     var b := _squad(&"p1_b", P1, Vector2(5.0, 20.0), 4)
     var x := _squad(&"p2_x", P2, Vector2(40.0, 5.0), 4)
     var y := _squad(&"p2_y", P2, Vector2(40.0, 15.0), 4)
     var z := _squad(&"p2_z", P2, Vector2(40.0, 25.0), 4)
     # x: 1+1=2 passes; a: 6+6=12 fails; b: 3+4=7 passes (Ld 7).
-    var f := _morale_fixture([a, b, x, y, z], [1, 1, 6, 6, 3, 4])
+    var f := _morale_fixture([a, b, x, y, z], [1, 1, 6, 6, 3, 4], P2)
     for squad in [b, a, x]:
         squad.take_wound(3)
     var log := {"tested": [], "phase": [], "batches": [], "activations": [], "phases": []}
@@ -12493,6 +12572,7 @@ func test_playtest_bot_repeats_a_match_from_its_seed() -> void:
     var second := await _play_bot_match(path, "random", "random", 7)
     var other := await _play_bot_match(path, "random", "random", 8)
     _check_eq(JSON.stringify(second), JSON.stringify(first), "the same seed gives the same record")
+    _check_eq(first.acted_first.size(), first.rounds.size(), "with a roll for who acts first each round")
     _check(other.fingerprint != first.fingerprint, "another seed gives another match")
 
 
