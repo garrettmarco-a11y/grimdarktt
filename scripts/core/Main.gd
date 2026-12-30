@@ -123,7 +123,7 @@ func _ready() -> void:
             battle.add_squad(state)
     # The forces still to deploy: fresh squads built from the scenario, kept
     # off the battlefield until placed.
-    var forces := chosen_forces()
+    var forces := forces_for(scenario, seats)
     deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, forces)
     for error in deployment_errors:
         push_error("Invalid deployment setup: %s" % error)
@@ -272,10 +272,10 @@ func _ready() -> void:
         deployment.start()
 
 
-## The squads both players deploy: for each, the scenario's own (with a walker
-## if SeatSettings.armored_walkers is on), or the faction force they chose. None
+## The squads both players deploy in `scenario` with the choices in `seats`: for
+## each, the scenario's own (with a walker if SeatSettings.armored_walkers is on), or the faction force they chose. None
 ## if the scenario has no forces to deploy.
-func chosen_forces() -> Array[ForceEntry]:
+static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[ForceEntry]:
     var forces: Array[ForceEntry] = []
     if scenario.forces.is_empty():
         return forces
