@@ -5,6 +5,9 @@ class_name UiTheme
 ## the main button, the selected squad); blue and red mean only the players.
 ## Sizes are in the pixels of the 1600 x 900 design; none is under SMALL.
 
+## The screen every size and place is given in; the window scales it.
+const DESIGN_SIZE := Vector2(1600, 900)
+
 const BACKGROUND := Color("12100e")
 const BOX := Color("1d1a16")
 const BOX_BORDER := Color("4a3f2e")
@@ -103,7 +106,16 @@ static func _build() -> Theme:
     made.set_color("font_hover_color", "TextButton", TEXT)
     made.set_color("font_pressed_color", "TextButton", BRASS)
     made.set_color("font_disabled_color", "TextButton", Color(DIM_TEXT, 0.35))
+    for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+        made.set_stylebox(state, "CheckBox", StyleBoxEmpty.new())
+    made.set_icon("unchecked", "CheckBox", _check_icon(false))
+    made.set_icon("checked", "CheckBox", _check_icon(true))
+    made.set_constant("h_separation", "CheckBox", 9)
     made.set_stylebox("panel", "AcceptDialog", _padded(style(BOX, BOX_BORDER), 14, 12))
+    made.set_stylebox("panel", "PopupMenu", _padded(style(BOX, BUTTON_BORDER), 6, 6))
+    made.set_stylebox("hover", "PopupMenu", style(BUTTON, BUTTON, 0))
+    made.set_color("font_color", "PopupMenu", TEXT)
+    made.set_color("font_hover_color", "PopupMenu", BRASS_LIGHT)
     made.set_stylebox("panel", "TooltipPanel", _padded(style(WELL, BOX_BORDER), 8, 5))
     made.set_color("font_color", "TooltipLabel", TEXT)
     made.set_font_size("font_size", "TooltipLabel", SMALL)
@@ -123,6 +135,14 @@ static func _add_button(to: Theme, type: String, fill: Color, border: Color, tex
         to.set_color(state, type, text)
     to.set_color("font_disabled_color", type, Color(text, 0.4))
     to.set_font_size("font_size", type, 14)
+
+
+## A box as large as a line of text, brass with a tick when `on`.
+static func _check_icon(on: bool) -> Texture2D:
+    var tick := '<path d="M5 10.5l3.5 3.5L15 6.5" fill="none" stroke="#%s" stroke-width="2.4"/>' % ON_BRASS.to_html(false)
+    return DPITexture.create_from_string(('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">'
+        + '<rect x="1.5" y="1.5" width="17" height="17" rx="2" fill="#%s" stroke="#%s" stroke-width="1.5"/>%s</svg>') % [
+        (BRASS if on else WELL).to_html(false), (BRASS_LIGHT if on else DIM_TEXT).to_html(false), tick if on else ""])
 
 
 static func _padded(box: StyleBox, sides: float, ends: float) -> StyleBox:

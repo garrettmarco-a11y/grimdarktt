@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.40 |
+| **Version** | 0.41 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -1554,11 +1554,17 @@ rules outcomes.
 
 - **Scenario selection:** the application opens on a scenario-selection screen
   (`scenes/core/ScenarioSelect.tscn`).
-  - **Entries:** one per scenario, showing its name, a short description and a
-    summary read from its data (objectives, terrain pieces, rounds). The selected
-    entry has a yellow border and name.
-  - **Choices:** clicking an entry selects it; **Start Match** starts a match of
-    the selected scenario, which begins with deployment as usual.
+  - **Scenario cards:** one per scenario, showing its name, a short description, a
+    summary (objectives, terrain pieces, rounds) and a small map. The map shows the
+    scenario's own terrain, objectives and deployment zones, drawn from its data by
+    the same code as the battlefield. The selected card has a brass border and name;
+    clicking a card selects it.
+  - **Player boxes:** for each player, who plays the seat, the force, and the squads
+    that force brings, with their models (wounds, for a vehicle).
+  - **Armored walker:** the choice shows only while a player has the Standard force,
+    and applies to every player with that force.
+  - **Start Match** starts a match of the selected scenario, which begins with
+    deployment as usual.
   - **Offered scenarios:** the Fixed Scenario and Offset Front, listed explicitly
     in the scene. There is no file discovery.
   - **Returning to it:** through **Choose scenario** after a game ends, or
@@ -1725,8 +1731,8 @@ rules outcomes.
 
 **Status: Implemented.** The rules are in [section 3](#faction-forces).
 
-- **Choosing a force:** a list beside each player's seat on the scenario-selection
-  screen.
+- **Choosing a force:** a list in each player's box on the scenario-selection
+  screen, with the squads it brings.
 - **Squad box:** names the squad's rule and whether it is active, marks Rending
   weapons, and shows the armor save and Leadership the squad has now, for every
   squad.
@@ -1897,12 +1903,13 @@ through PR #61, except the last two, which are in review:
 | First two factions | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
 | Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
 | Match screen (in review) | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies |
+| Scenario screen (in review) | A map of each scenario, and a box for each player with the squads the chosen force brings |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
-all four factions and the display fixes (PR #64) it is 599. With the match screen it
-is **604 tests, 0 failed**.
+all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
+screens it is **606 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2026,3 +2033,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.38 | December 29, 2026 | The HTO Remnant and the True Sons of Aries (in review). New rules: Agile vehicles (free turning, any direction), Command Net (the ISO Frame as commander), Speed Burst (one reroll of a short charge), Breakaway and Dust-Born. The Alter cannon is the first weapon that rolls its Damage. Long vehicle reports no longer hide the dice sidebar. Matches without these factions are unchanged. |
 | 0.39 | December 29, 2026 | Display fixes only: a long report no longer runs off the bottom of the screen when no squad is selected, and the Weapon button wraps its text, so the activation panel no longer covers the edge of the battlefield. No rules change. |
 | 0.40 | December 30, 2026 | Interface only: the match screen is rebuilt (in review). Every box has a fixed place around the battlefield: a top strip, "Your move", the squad, "What just happened" and a strip of both armies. Results show their outcome and dice first, close combat included, with the full report a click away and every earlier result kept. Refused orders and previews no longer replace the last result. The design size is 1600 x 900 instead of 1280 x 720. It replaces the ranged dice sidebar, the order feedback text, the action prompt line and the separate panels. No rules, numbers or computer decisions change. |
+| 0.41 | December 30, 2026 | Interface only: the scenario-selection screen is rebuilt in the same look (in review). Each scenario has a small map drawn from its data, and each player has a box with who plays, the force and the squads it brings. The armored walker choice shows only while a player has the Standard force. No rules or numbers change. |

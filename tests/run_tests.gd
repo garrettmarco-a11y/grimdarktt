@@ -14954,6 +14954,65 @@ func test_every_force_deploys_in_both_zones_on_both_maps() -> void:
             await process_frame
 
 
+## Each player's box lists the squads the match would deploy for them, and the
+## walker is offered only while a player has the Standard force.
+func test_selection_screen_lists_the_squads() -> void:
+    var selector := await _open_selector()
+    var listed := func(player: int) -> Array:
+        return selector.squad_lists[player].get_children().map(func(row: Node) -> Array:
+            return ["Name", "Strength"].map(func(part: String) -> String: return row.find_child(part, true, false).text))
+    _check_eq(listed.call(P1), [["Line Squad", "10 models"], ["Assault Squad", "5 models"], ["Support Squad", "3 models"]], "Standard")
+    var pick := func(player: int, force: int) -> void:
+        selector.force_options[player].select(force)
+        selector.force_options[player].item_selected.emit(force)
+    pick.call(P1, SeatSettings.Force.TRUE_SONS)
+    _check(selector.walkers_check.visible, "Player 2 still has the Standard force")
+    _click(selector.walkers_check.get_global_rect().get_center())
+    _check_eq([listed.call(P1).size(), listed.call(P2).back()], [4, ["Armored Walker", "Vehicle, 6 wounds"]], "a walker for the Standard force only")
+    for force1 in SeatSettings.Force.values():
+        for force2 in SeatSettings.Force.values():
+            pick.call(P1, force1)
+            pick.call(P2, force2)
+            _check_eq(selector.walkers_check.visible, SeatSettings.Force.STANDARD in [force1, force2], "%d, %d: walker offered" % [force1, force2])
+            await process_frame
+            for player in [P1, P2]:
+                var entries := Main.forces_for(selector.get_selected_scenario(), selector.seats).filter(
+                    func(entry: ForceEntry) -> bool: return entry.player == player)
+                _check_eq(listed.call(player).map(func(row: Array) -> String: return row[0]),
+                    entries.map(func(entry: ForceEntry) -> String: return entry.create_squad_data().display_name), "the squads deployed")
+                _check_eq(selector.player_boxes[player].overflow(), 0.0, "force %d fits its box" % selector.seats.get_force(player))
+    selector.queue_free()
+    await process_frame
+
+
+## Each card's map is its scenario's battlefield, and everything has its place on
+## the screen whatever the window's shape.
+func test_selection_screen_maps_and_layout() -> void:
+    var window_size := root.size
+    for shape in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1600, 1200)]:
+        root.size = shape
+        var selector := await _open_selector()
+        await process_frame
+        var screen := Rect2(selector.frame.position, HUD.DESIGN_SIZE)
+        _check(selector.get_viewport_rect().encloses(screen), "%s: on the screen: %s" % [shape, screen])
+        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.walkers_check, selector.start_button]
+        for i in parts.size():
+            var rect: Rect2 = parts[i].get_global_rect()
+            _check(screen.encloses(rect), "%s: part %d inside it: %s" % [shape, i, rect])
+            for j in i:
+                _check(not rect.intersects(parts[j].get_global_rect()), "%s: parts %d and %d apart" % [shape, i, j])
+        for i in selector.scenarios.size():
+            var map: ScenarioMap = selector.get_entry(i).find_child("Map", true, false)
+            _check_eq(map.board.board_size, selector.scenarios[i].board_size, "its battlefield")
+            _check(selector.get_entry(i).get_global_rect().encloses(Rect2(map.global_position, map.board.get_board_rect().size)), "in its card")
+            var layers := map.board.get_children()
+            _check_eq(layers.filter(func(n: Node) -> bool: return n is ObjectiveLayer)[0].get_objectives(),
+                selector.scenarios[i].objective_setups, "its objectives")
+        selector.queue_free()
+        await process_frame
+    root.size = window_size
+
+
 func test_force_choice_on_the_selection_screen() -> void:
     var selector := await _open_selector()
     var names := range(selector.force_options[P1].item_count).map(func(i: int) -> String: return selector.force_options[P1].get_item_text(i))
@@ -14975,8 +15034,6 @@ func test_force_choice_on_the_selection_screen() -> void:
     selector = main.return_to_scenario_selection()
     await process_frame
     _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 1], "Choose scenario keeps them")
-    var panel_size: Vector2 = selector.get_node("Center/Panel").size
-    _check(panel_size.x <= HUD.DESIGN_SIZE.x and panel_size.y <= HUD.DESIGN_SIZE.y, "the screen fits: %s" % panel_size)
     _check_eq(load(OFFSET_FRONT).forces.size(), 6, "the scenario itself is unchanged")
     selector.queue_free()
     await process_frame

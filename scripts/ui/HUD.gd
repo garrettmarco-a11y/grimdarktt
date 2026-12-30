@@ -24,7 +24,7 @@ signal choose_scenario_requested
 signal leave_match_requested
 
 ## Where everything is on the design, in its pixels.
-const DESIGN_SIZE := Vector2(1600.0, 900.0)
+const DESIGN_SIZE := UiTheme.DESIGN_SIZE
 const BATTLEFIELD := Rect2(8.0, 50.0, 1200.0, 800.0)
 const TOP_STRIP := Rect2(8.0, 4.0, 1200.0, 42.0)
 const ARMY_STRIP := Rect2(8.0, 856.0, 1200.0, 38.0)
