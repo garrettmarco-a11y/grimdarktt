@@ -73,6 +73,7 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         return Result.NO_SQUAD
     if VehicleRules.is_immobile(state):
         return Result.IMMOBILE
+    terrain = TerrainRules.for_squad(state, terrain)
     var radius := leader.get_base_radius()
     if not ModelPlacement.base_on_board(destination, radius, board_size):
         return Result.OFF_BOARD

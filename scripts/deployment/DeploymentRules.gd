@@ -12,8 +12,8 @@ class_name DeploymentRules
 ##     model's whole base must lie inside the player's deployment zone (edges
 ##     included) and on the battlefield; bases may touch but never overlap any
 ##     other base or impassable terrain.
-##   - Deployment zones lie on the battlefield and are free of terrain: no
-##     footprint, line-of-sight or impassable geometry overlaps them.
+##   - Deployment zones lie on the battlefield. Terrain may stand in them; a
+##     squad may deploy on any of it that it could enter (TerrainRules.for_squad).
 ##   - Before placing, the player may rotate the formation as a whole about its
 ##     centre in 15 degree steps (ROTATION_STEP_DEGREES). Rotation keeps every
 ##     model's position relative to the others. A rotation that takes models
@@ -87,6 +87,7 @@ static func formation_positions(squad: SquadState, anchor: Vector2, rotation_ste
 static func flagged_models(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
         terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Dictionary:
     var flagged := {}
+    terrain = TerrainRules.for_squad(squad, terrain)
     var positions := formation_positions(squad, anchor, rotation_steps)
     for key in positions:
         var model: ModelState = key
@@ -119,6 +120,7 @@ static func _overlaps_placed(squad: SquadState, at: Vector2, radius: float, plac
 ## `placed`.
 static func check_placement(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
         terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Result:
+    terrain = TerrainRules.for_squad(squad, terrain)
     var positions := formation_positions(squad, anchor, rotation_steps)
     for model in positions:
         if not base_in_zone(positions[model], model.get_base_radius(), zone):
@@ -152,10 +154,9 @@ static func base_in_zone(center: Vector2, radius: float, zone: Rect2) -> bool:
         and center.y - radius >= zone.position.y - tolerance and center.y + radius <= zone.end.y + tolerance
 
 
-## Why `scenario`'s deployment cannot be used on a battlefield of `board_size`
-## with `terrain` (none if null); empty when it is valid.
-static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: TerrainMap,
-        forces: Array[ForceEntry] = scenario.forces) -> PackedStringArray:
+## Why `scenario`'s deployment cannot be used on a battlefield of `board_size`;
+## empty when it is valid.
+static func setup_errors(scenario: ScenarioData, board_size: Vector2, forces: Array[ForceEntry] = scenario.forces) -> PackedStringArray:
     var errors := PackedStringArray()
     if forces.is_empty():
         return errors
@@ -183,15 +184,4 @@ static func setup_errors(scenario: ScenarioData, board_size: Vector2, terrain: T
         if zone.size.x <= 0.0 or zone.size.y <= 0.0 or not board.encloses(zone):
             errors.append("player %d's deployment zone %s is not a non-empty area on the battlefield" % [player, zone])
             continue
-        if terrain:
-            for placed in terrain.get_placed():
-                for polygon in [placed.footprint, placed.los_blocker, placed.impassable_area]:
-                    if polygon.size() >= 3 and TerrainGeometry.polygons_overlap(polygon, rect_polygon(zone)):
-                        errors.append("player %d's deployment zone overlaps terrain '%s'" % [player, placed.piece.terrain_name])
-                        break
     return errors
-
-
-static func rect_polygon(rect: Rect2) -> PackedVector2Array:
-    return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
-        Vector2(rect.position.x, rect.end.y)])

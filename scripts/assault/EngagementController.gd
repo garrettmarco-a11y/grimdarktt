@@ -49,8 +49,6 @@ signal engagement_resolved(outcome: EngagementOutcome)
 signal assault_completed
 
 var dice := DiceRoller.new()
-## Battlefield terrain, for the defenders' cover.
-var terrain: TerrainMap
 ## Takes the losing side's assault-loss tests; with none bound, losers are
 ## identified but untested.
 var morale: MoraleController
@@ -210,7 +208,7 @@ func _roll_strikes() -> void:
         snapshot.append([squad, target, AssaultRules.engagement_eligible(squad, enemies)])
     var results: Array[CombatResult] = []
     for entry in snapshot:
-        var result := AssaultRules.resolve_strike(entry[0], entry[1], entry[2], dice, terrain)
+        var result := AssaultRules.resolve_strike(entry[0], entry[1], entry[2], dice)
         DamageRules.resolve_wounds_and_saves(result, dice)
         result.engagement_id = _current.id
         results.append(result)

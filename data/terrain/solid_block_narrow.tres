@@ -4,7 +4,8 @@
 
 [resource]
 script = ExtResource("1_piece")
-terrain_name = "Crater"
-footprint = PackedVector2Array(1.5, 0, 1.0606602, 1.0606602, 0, 1.5, -1.0606602, 1.0606602, -1.5, 0, -1.0606602, -1.0606602, 0, -1.5, 1.0606602, -1.0606602)
-difficult = true
-cover = 2
+terrain_name = "Solid Block"
+kind = 3
+summary = "Nobody can enter. Blocks sight."
+los_blocker = PackedVector2Array(-1, -2, 1, -2, 1, 2, -1, 2)
+impassable_area = PackedVector2Array(-1, -2, 1, -2, 1, 2, -1, 2)

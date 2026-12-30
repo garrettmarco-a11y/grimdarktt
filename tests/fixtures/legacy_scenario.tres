@@ -6,11 +6,11 @@
 [ext_resource type="Script" path="res://scripts/resources/SquadSetup.gd" id="4_squad_setup"]
 [ext_resource type="Resource" path="res://data/squads/p1_line_squad.tres" id="s_p1"]
 [ext_resource type="Resource" path="res://data/squads/p2_raider_squad.tres" id="s_p2"]
-[ext_resource type="Resource" path="res://data/terrain/scrubland.tres" id="t_scrubland"]
-[ext_resource type="Resource" path="res://data/terrain/ruins.tres" id="t_ruins"]
-[ext_resource type="Resource" path="res://data/terrain/mud_flats.tres" id="t_mud_flats"]
-[ext_resource type="Resource" path="res://data/terrain/wall.tres" id="t_wall"]
-[ext_resource type="Resource" path="res://data/terrain/crater.tres" id="t_crater"]
+[ext_resource type="Resource" path="res://tests/fixtures/terrain/scrubland.tres" id="t_scrubland"]
+[ext_resource type="Resource" path="res://tests/fixtures/terrain/ruins.tres" id="t_ruins"]
+[ext_resource type="Resource" path="res://tests/fixtures/terrain/mud_flats.tres" id="t_mud_flats"]
+[ext_resource type="Resource" path="res://tests/fixtures/terrain/wall.tres" id="t_wall"]
+[ext_resource type="Resource" path="res://tests/fixtures/terrain/crater.tres" id="t_crater"]
 
 [sub_resource type="Resource" id="Squad_p1"]
 script = ExtResource("4_squad_setup")

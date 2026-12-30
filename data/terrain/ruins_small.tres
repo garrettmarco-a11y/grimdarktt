@@ -5,7 +5,11 @@
 [resource]
 script = ExtResource("1_piece")
 terrain_name = "Ruins"
-footprint = PackedVector2Array(-2, -2, 2, -2, 2, 2, -2, 2)
-los_blocker = PackedVector2Array(-2, -2, 2, -2, 2, 2, -2, 2)
+kind = 2
+summary = "Heavy cover from shots. Slow to cross, blocks sight. Vehicles need Ruin Walker."
+footprint = PackedVector2Array(-2.25, -2, 2.25, -2, 2.25, 2, -2.25, 2)
+los_blocker = PackedVector2Array(-2.25, -2, 2.25, -2, 2.25, 2, -2.25, 2)
 difficult = true
 cover = 2
+covers_behind = true
+bars_vehicles = true

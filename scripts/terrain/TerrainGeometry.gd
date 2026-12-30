@@ -22,6 +22,14 @@ static func distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float
     return Geometry2D.get_closest_point_to_segment(point, a, b).distance_to(point)
 
 
+## Shortest distance from `point` to the edges of `polygon`.
+static func distance_to_polygon(point: Vector2, polygon: PackedVector2Array) -> float:
+    var nearest := INF
+    for i in polygon.size():
+        nearest = minf(nearest, distance_to_segment(point, polygon[i], polygon[(i + 1) % polygon.size()]))
+    return nearest
+
+
 static func is_on_boundary(point: Vector2, polygon: PackedVector2Array) -> bool:
     var n := polygon.size()
     for i in n:

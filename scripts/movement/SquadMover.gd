@@ -515,7 +515,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         resolution.vehicle = squad
         resolution.turn = turn
     resolution.heading = heading
-    resolution.terrain = terrain
+    resolution.terrain = TerrainRules.for_squad(squad, terrain)
     resolution.board_size = board_size
     resolution.pay_terrain = pay_terrain and not squad.ignores_difficult_ground()
     resolution.cohesion = cohesion

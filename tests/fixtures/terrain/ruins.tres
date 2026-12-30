@@ -4,7 +4,8 @@
 
 [resource]
 script = ExtResource("1_piece")
-terrain_name = "Scrubland"
-footprint = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
+terrain_name = "Ruins"
+footprint = PackedVector2Array(-3.0, -3.0, 3.0, -3.0, 3.0, 3.0, -3.0, 3.0)
+los_blocker = PackedVector2Array(-3.0, -3.0, 3.0, -3.0, 3.0, 3.0, -3.0, 3.0)
 difficult = true
-cover = 1
+cover = 2
