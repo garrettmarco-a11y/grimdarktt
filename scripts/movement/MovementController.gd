@@ -45,6 +45,40 @@ class MovePreview:
     ## model would end within MovementRules.ENEMY_GAP of an enemy model.
     var too_close := {}
 
+
+## check_move in small pieces, so that a long plan need not hold up a frame:
+## call advance() until it returns true, then read `result`. Nothing on the
+## battlefield may change meanwhile.
+class MoveCheck:
+    extends RefCounted
+    var result := MovementRules.Result.OK
+    var _movement: MovementController
+    var _state: SquadState
+    var _destination := Vector2.ZERO
+    var _signature := []
+    ## The plan being worked out; null when none is needed (any more).
+    var _resolution: SquadMover.Resolution
+
+    ## Works out a little more. Returns true once `result` stands.
+    func advance() -> bool:
+        if _resolution == null:
+            return true
+        if not _resolution.advance():
+            return false
+        var plan := _resolution.finish()
+        _resolution = null
+        _movement._keep_plan(_signature, plan)
+        if not _movement._ends_near_enemy(_state, plan).is_empty():
+            result = MovementRules.Result.TOO_CLOSE_TO_ENEMY
+        return true
+
+
+## The last plan worked out and what it was worked out from (_plan_signature):
+## the order that follows a preview or a check takes it instead of planning the
+## same move again.
+var _kept_plan: SquadMover.Plan
+var _kept_signature := []
+
 var _battle: BattleState
 var _turn_manager: TurnManager
 
@@ -151,14 +185,26 @@ func can_order_move(state: SquadState) -> bool:
 ## only if a model could end near an enemy (MovementRules.could_end_near_enemy),
 ## so this is cheap enough to test many destinations (the computer players).
 func check_move(state: SquadState, destination: Vector2) -> MovementRules.Result:
-    var activated := activation == null or activation.is_active_squad(state)
-    var result := MovementRules.validate(state, destination, _turn_manager.current_phase, board_size, activated,
-        terrain, _battle.get_squads())
-    if result != MovementRules.Result.OK or not MovementRules.could_end_near_enemy(state, _battle.get_squads()):
-        return result
-    if not _ends_near_enemy(state, _plan_move(state, destination)).is_empty():
-        return MovementRules.Result.TOO_CLOSE_TO_ENEMY
-    return result
+    var check := begin_check(state, destination)
+    while not check.advance():
+        pass
+    return check.result
+
+
+## check_move, prepared but not yet worked out (MoveCheck).
+func begin_check(state: SquadState, destination: Vector2) -> MoveCheck:
+    var check := MoveCheck.new()
+    var squads := _battle.get_squads()
+    check.result = MovementRules.validate(state, destination, _turn_manager.current_phase, board_size,
+        activation == null or activation.is_active_squad(state), terrain, squads)
+    if check.result != MovementRules.Result.OK or not MovementRules.could_end_near_enemy(state, squads):
+        return check
+    check._movement = self
+    check._state = state
+    check._destination = destination
+    check._signature = _plan_signature(state, destination)
+    check._resolution = SquadMover.begin_move(state, destination, squads, terrain, board_size)
+    return check
 
 
 ## Checks and plans a move of `state` to `destination` exactly as order_move
@@ -205,7 +251,26 @@ func report_rejection(state: SquadState, destination: Vector2, result: MovementR
 ## The one movement plan both order_move and preview_move use. `observer` only
 ## watches; it never changes the plan.
 func _plan_move(state: SquadState, destination: Vector2, observer := Callable()) -> SquadMover.Plan:
-    return SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer)
+    var signature := _plan_signature(state, destination)
+    if observer.is_valid() or signature != _kept_signature:
+        _keep_plan(signature, SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer))
+    return _kept_plan
+
+
+func _keep_plan(signature: Array, plan: SquadMover.Plan) -> void:
+    _kept_signature = signature
+    _kept_plan = plan
+
+
+## Everything about the battlefield that a plan depends on: the move ordered,
+## how far each of the squad's models may still go, and where every model stands.
+func _plan_signature(state: SquadState, destination: Vector2) -> Array:
+    var signature := [state, destination, terrain, board_size, state.movement_allowance, state.facing_degrees]
+    for squad in _battle.get_squads():
+        signature.append(squad)
+        for model in squad.get_living_models():
+            signature.append_array([model.model_id, model.position, model.movement_used])
+    return signature
 
 
 ## The models of `state` that would end within MovementRules.ENEMY_GAP of an

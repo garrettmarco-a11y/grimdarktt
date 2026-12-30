@@ -273,18 +273,21 @@ func _ready() -> void:
 
 
 ## The squads both players deploy in `scenario` with the choices in `seats`: for
-## each, the scenario's own (with a walker if SeatSettings.armored_walkers is on), or the faction force they chose. None
-## if the scenario has no forces to deploy.
+## each, the army chosen, or without one the fixed force: the scenario's own (with
+## a walker if SeatSettings.armored_walkers is on) or a faction's. None if the
+## scenario has no forces to deploy.
 static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[ForceEntry]:
     var forces: Array[ForceEntry] = []
     if scenario.forces.is_empty():
         return forces
     for entry in scenario.forces:
-        if entry == null or seats.get_force_data(entry.player) == null:
+        if entry == null or seats.get_army(entry.player) == null and seats.get_force_data(entry.player) == null:
             forces.append(entry)
     for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         var faction := seats.get_force_data(player)
-        if faction:
+        if seats.get_army(player):
+            forces.append_array(ArmyRules.entries_for(seats.get_army(player), player))
+        elif faction:
             forces.append_array(faction.entries_for(player))
         elif seats.armored_walkers:
             forces.append(_walker_entry(player))

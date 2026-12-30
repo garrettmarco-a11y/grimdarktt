@@ -111,6 +111,12 @@ static func _build() -> Theme:
     made.set_icon("unchecked", "CheckBox", _check_icon(false))
     made.set_icon("checked", "CheckBox", _check_icon(true))
     made.set_constant("h_separation", "CheckBox", 9)
+    for state in ["normal", "focus", "read_only"]:
+        made.set_stylebox(state, "LineEdit", _padded(style(WELL, BRASS if state == "focus" else BUTTON_BORDER), 9, 5))
+    made.set_color("font_color", "LineEdit", TEXT)
+    made.set_color("font_placeholder_color", "LineEdit", Color(DIM_TEXT, 0.7))
+    made.set_color("caret_color", "LineEdit", BRASS_LIGHT)
+    made.set_color("font_disabled_color", "PopupMenu", Color(DIM_TEXT, 0.5))
     made.set_stylebox("panel", "AcceptDialog", _padded(style(BOX, BOX_BORDER), 14, 12))
     made.set_stylebox("panel", "PopupMenu", _padded(style(BOX, BUTTON_BORDER), 6, 6))
     made.set_stylebox("hover", "PopupMenu", style(BUTTON, BUTTON, 0))

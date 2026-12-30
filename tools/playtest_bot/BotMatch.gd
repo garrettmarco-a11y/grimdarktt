@@ -58,10 +58,11 @@ var _fingerprint := ""
 
 ## Plays `scenario` with players named in PLAYERS, each side with an armored
 ## walker if asked, and returns the record. `forces` are both players' forces,
-## as SeatSettings.Force.
+## as SeatSettings.Force; with a `size` (a name in ArmyRules.SIZES) each fields
+## its faction's ready-made army of that size instead.
 func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: String, p2: String,
         match_seed: int, armored_walkers := false,
-        forces := [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD]) -> Dictionary:
+        forces := [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD], size := "") -> Dictionary:
     OS.add_logger(_errors)
     _record = {"scenario": scenario_id, "p1": p1, "p2": p2, "seed": match_seed, "status": "finished", "problem": "",
         "winner": -1, "score": [0, 0], "rounds": [], "decisions": 0, "choices": {}, "models_left": {}, "lost_in_round": {},
@@ -73,6 +74,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     var factions: bool = forces != [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD]
     if factions:
         _record["forces"] = forces.map(func(f: int) -> String: return SeatSettings.Force.keys()[f].to_lower())
+    if size:
+        _record["size"] = size.to_lower()
     if armored_walkers or factions:
         _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
             "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
@@ -84,6 +87,11 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _game.seats.armored_walkers = armored_walkers
     _game.seats.set_force(TurnManager.PLAYER_ONE, forces[0])
     _game.seats.set_force(TurnManager.PLAYER_TWO, forces[1])
+    if size:
+        _game.seats.match_size = ArmyRules.SIZES[size]
+        for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+            var faction := _game.seats.get_force_data(player)
+            _game.seats.set_army(player, faction.ready_made[ArmyRules.SIZES.keys().find(size)] if faction else null)
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
@@ -106,7 +114,7 @@ func _run(tree: SceneTree) -> void:
     var idle_frames := 0
     _find_problems()
     while _record.status == "finished" and not _game.turn_manager.is_game_over():
-        var decision := _decisions.next_decision()
+        var decision := _decisions.next_decision(false)
         if decision == null or decision.options.is_empty():
             idle_frames += 1
             if idle_frames > STUCK_FRAMES:
@@ -121,7 +129,7 @@ func _run(tree: SceneTree) -> void:
         if decision.options.size() > 1:
             var kind := BotDecision.kind_name(decision.kind)
             _record.choices[kind] = _record.choices.get(kind, 0) + 1
-            index = _players[decision.player].choose(decision)
+            index = _decisions.choose_confirmed(decision, _players[decision.player])
             if index < 0 or index >= decision.options.size():
                 _stop("failed", "player %d chose option %d of %d" % [decision.player, index, decision.options.size()])
                 return

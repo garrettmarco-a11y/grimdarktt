@@ -132,6 +132,9 @@ class CountingActivation extends ActivationController:
 
 func _initialize() -> void:
     OS.add_logger(_error_log)
+    # Never the armies of whoever runs the tests.
+    ArmyStore.path = "user://test_armies.json"
+    DirAccess.remove_absolute(ArmyStore.path)
     # Every match a test opens starts with Player 1 acting first (see
     # FirstPlayerDice), unless the test chose its own dice beforehand.
     node_added.connect(func(node: Node) -> void:
@@ -11359,10 +11362,13 @@ func _root_child(type_name: String) -> Node:
     return found
 
 
-## Clicks entry `index`, then Start Match, with real pointer clicks. Returns the match started.
+## Clicks entry `index`, then Start Match, with real pointer clicks. Returns the
+## match started, with the scenario's own forces in place of the armies chosen.
 func _choose_and_start(selector: ScenarioSelect, index: int) -> Node:
     _click(selector.get_entry(index).get_global_rect().get_center())
     _check_eq(selector.selected_index, index, "entry %d selected by clicking it" % index)
+    for player in [P1, P2]:
+        selector.seats.set_army(player, null)
     _click(selector.start_button.get_global_rect().get_center())
     await process_frame
     return _root_child("Main")
@@ -13474,15 +13480,13 @@ func test_vehicle_fights_with_system_damage_after_the_engagement() -> void:
 
 
 func test_walker_setting_is_off_and_kept() -> void:
-    var selector := await _open_selector()
-    _check(not selector.walkers_check.button_pressed, "off by default")
-    var main: Main = await _choose_and_start(selector, 0)
-    _check_eq(main.deployment.get_pending(P1).size(), 3, "three squads each without it")
-    selector = main.return_to_scenario_selection()
-    await process_frame
-    _click(selector.walkers_check.get_global_rect().get_center())
     for index in 2:
-        main = await _choose_and_start(selector, index)
+        var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+        main.scenario = load([FIXED_SCENARIO, OFFSET_FRONT][index])
+        _check(not main.seats.armored_walkers, "off by default")
+        main.seats.armored_walkers = true
+        root.add_child(main)
+        await process_frame
         for player in [P1, P2]:
             var fourth: SquadState = main.deployment.get_pending(player).back()
             _check_eq([main.deployment.get_pending(player).size(), fourth.data.display_name, fourth.get_player()],
@@ -13490,12 +13494,9 @@ func test_walker_setting_is_off_and_kept() -> void:
         var again: Main = main.start_new_match()
         await process_frame
         _check_eq(again.deployment.get_pending(P1).size(), 4, "Rematch keeps it")
-        selector = again.return_to_scenario_selection()
+        again.queue_free()
         await process_frame
-        _check(selector.walkers_check.button_pressed, "Choose scenario keeps it")
     _check_eq(load(FIXED_SCENARIO).forces.size(), 6, "the scenario itself is unchanged")
-    selector.queue_free()
-    await process_frame
 
 
 ## A match with a walker each, in round 1's Movement phase with player 1 to act.
@@ -13769,20 +13770,20 @@ func test_strike_on_a_vehicle_destroyed_since() -> void:
     _check_eq(HUD.target_status_text(strike), "%s destroyed" % walker.data.display_name, "and said so")
 
 
-## A squad of twelve takes its wounds from one grid, every button in the box.
-func test_twelve_models_fit_the_move_box() -> void:
-    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS)
+## The largest squad takes its wounds from one grid, every button in the box.
+func test_sixteen_models_fit_the_move_box() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS, FIXED_SCENARIO, 0)
     var levy: SquadState
     for state in main.battle.get_squads():
-        if state.get_model_count() == 12:
+        if state.get_model_count() == 16:
             levy = state
     var shooter := _make_shooter(&"p2_gun", P2, levy.board_position + Vector2(3, 0), [["A", _make_weapon(24.0, 2), Vector2.ZERO]])
     var shot := ShootingRules.resolve(shooter, levy, LineOfSight.new(), ScriptedDice.new([6, 6]))
     DamageRules.resolve_wounds_and_saves(shot, ScriptedDice.new([6, 6, 1, 1]))
     main.casualties.begin(shot)
     var panel := main.hud.allocation_panel
-    _check_eq(panel.get_child_count(), 12, "a button for each model")
-    await _check_screen(main, "twelve models")
+    _check_eq(panel.get_child_count(), 16, "a button for each model")
+    await _check_screen(main, "sixteen models")
     for button in panel.get_children():
         _check(main.hud.move_box.get_global_rect().encloses(button.get_global_rect()), "in the box: %s" % button.get_global_rect())
     _check_eq([main.hud.squad_info_panel.caption.text, main.hud.squad_info_panel.name_label.text],
@@ -14942,11 +14943,16 @@ func test_last_tribe_standing_raises_leadership() -> void:
 
 
 ## A match between two forces, deployed by the computer's own placements.
-func _faction_match(force1: SeatSettings.Force, force2: SeatSettings.Force, path := FIXED_SCENARIO) -> Main:
+## With `ready_made`, they are each faction's ready-made army of that size (an
+## index into ArmyRules.SIZES) instead of its fixed force.
+func _faction_match(force1: SeatSettings.Force, force2: SeatSettings.Force, path := FIXED_SCENARIO, ready_made := -1) -> Main:
     var main: Main = load("res://scenes/core/Main.tscn").instantiate()
     main.scenario = load(path)
     main.seats.set_force(P1, force1)
     main.seats.set_force(P2, force2)
+    if ready_made >= 0:
+        for player in [P1, P2]:
+            main.seats.set_army(player, main.seats.get_force_data(player).ready_made[ready_made])
     root.add_child(main)
     await process_frame
     var decisions := main.computer.decisions
@@ -14974,37 +14980,6 @@ func test_every_force_deploys_in_both_zones_on_both_maps() -> void:
             await process_frame
 
 
-## Each player's box lists the squads the match would deploy for them, and the
-## walker is offered only while a player has the Standard force.
-func test_selection_screen_lists_the_squads() -> void:
-    var selector := await _open_selector()
-    var listed := func(player: int) -> Array:
-        return selector.squad_lists[player].get_children().map(func(row: Node) -> Array:
-            return ["Name", "Strength"].map(func(part: String) -> String: return row.find_child(part, true, false).text))
-    _check_eq(listed.call(P1), [["Line Squad", "10 models"], ["Assault Squad", "5 models"], ["Support Squad", "3 models"]], "Standard")
-    var pick := func(player: int, force: int) -> void:
-        selector.force_options[player].select(force)
-        selector.force_options[player].item_selected.emit(force)
-    pick.call(P1, SeatSettings.Force.TRUE_SONS)
-    _check(selector.walkers_check.visible, "Player 2 still has the Standard force")
-    _click(selector.walkers_check.get_global_rect().get_center())
-    _check_eq([listed.call(P1).size(), listed.call(P2).back()], [4, ["Armored Walker", "Vehicle, 6 wounds"]], "a walker for the Standard force only")
-    for force1 in SeatSettings.Force.values():
-        for force2 in SeatSettings.Force.values():
-            pick.call(P1, force1)
-            pick.call(P2, force2)
-            _check_eq(selector.walkers_check.visible, SeatSettings.Force.STANDARD in [force1, force2], "%d, %d: walker offered" % [force1, force2])
-            await process_frame
-            for player in [P1, P2]:
-                var entries := Main.forces_for(selector.get_selected_scenario(), selector.seats).filter(
-                    func(entry: ForceEntry) -> bool: return entry.player == player)
-                _check_eq(listed.call(player).map(func(row: Array) -> String: return row[0]),
-                    entries.map(func(entry: ForceEntry) -> String: return entry.create_squad_data().display_name), "the squads deployed")
-                _check_eq(selector.player_boxes[player].overflow(), 0.0, "force %d fits its box" % selector.seats.get_force(player))
-    selector.queue_free()
-    await process_frame
-
-
 ## Each card's map is its scenario's battlefield, and everything has its place on
 ## the screen whatever the window's shape.
 func test_selection_screen_maps_and_layout() -> void:
@@ -15015,7 +14990,7 @@ func test_selection_screen_maps_and_layout() -> void:
         await process_frame
         var screen := Rect2(selector.frame.position, HUD.DESIGN_SIZE)
         _check(selector.get_viewport_rect().encloses(screen), "%s: on the screen: %s" % [shape, screen])
-        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.walkers_check, selector.start_button]
+        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.size_option, selector.builder_button, selector.start_button]
         for i in parts.size():
             var rect: Rect2 = parts[i].get_global_rect()
             _check(screen.encloses(rect), "%s: part %d inside it: %s" % [shape, i, rect])
@@ -15032,32 +15007,6 @@ func test_selection_screen_maps_and_layout() -> void:
         selector.queue_free()
         await process_frame
     root.size = window_size
-
-
-func test_force_choice_on_the_selection_screen() -> void:
-    var selector := await _open_selector()
-    var names := range(selector.force_options[P1].item_count).map(func(i: int) -> String: return selector.force_options[P1].get_item_text(i))
-    _check_eq(names, ["Standard", "Tribes of the Last Earth", "Venusian Alchemists", "HTO Remnant",
-        "True Sons of Aries"], "the forces offered")
-    _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 0], "Standard by default")
-    selector.force_options[P2].select(1)
-    selector.force_options[P2].item_selected.emit(1)
-    _click(selector.walkers_check.get_global_rect().get_center())
-    var main: Main = await _choose_and_start(selector, 1)
-    for i in 2:
-        _check_eq(main.deployment.get_pending(P1).map(func(s: SquadState) -> String: return s.data.display_name),
-            ["Line Squad", "Assault Squad", "Support Squad", "Armored Walker"], "Standard, with the walker asked for")
-        _check_eq(main.deployment.get_pending(P2).map(func(s: SquadState) -> String: return s.data.display_name),
-            ["Tribal Levy 1", "Tribal Levy 2", "Machine-Breakers", "Hunters"], "the Tribes never bring one")
-        if i == 0:
-            main = main.start_new_match()  # and Rematch keeps both forces
-            await process_frame
-    selector = main.return_to_scenario_selection()
-    await process_frame
-    _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 1], "Choose scenario keeps them")
-    _check_eq(load(OFFSET_FRONT).forces.size(), 6, "the scenario itself is unchanged")
-    selector.queue_free()
-    await process_frame
 
 
 func test_faction_squads_in_the_panels() -> void:
@@ -15664,3 +15613,341 @@ func test_terrain_is_drawn_to_its_outline() -> void:
                 "%s: %s" % [scenario.scenario_name, placed.piece.terrain_name])
             for point in outline:
                 _check(Rect2(Vector2.ZERO, scenario.board_size).grow(0.001).has_point(point), "on the board: %s" % point)
+
+
+# --- Army building ---
+
+const UnitType := UnitEntry.Type
+
+
+func _army(faction: StringName, units: Array, size := 500) -> ArmyData:
+    var army := ArmyData.new()
+    army.army_name = "Test army"
+    army.faction = faction
+    army.size = size
+    for unit in units:
+        army.units.append({"unit": unit[0], "models": unit[1]})
+    return army
+
+
+## [type, base cost, extra model's cost, base models, most models] of every unit.
+func test_army_units_match_the_approved_table() -> void:
+    var table := {}
+    var slots := {}
+    for faction in ArmyRules.FACTIONS:
+        slots[faction.faction_id] = [faction.least_slots, faction.most_slots]
+        for entry in faction.units:
+            table[String(entry.id())] = [entry.type, entry.base_cost, entry.extra_model_cost, entry.base_models(), entry.most_models()]
+            _check_eq(entry.max_in_army, 1 if entry.id() == &"alter_frame" else 0, "%s: only Nilen is limited" % entry.id())
+    _check_eq(table, {
+        "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
+        "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
+        "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 65, 22, 3, 5],
+        "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 150, 0, 1, 1],
+        "compliance_troopers": [UnitType.TROOP, 70, 22, 3, 5], "suppression_team": [UnitType.SUPPORT, 110, 35, 3, 4],
+        "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 100, 12, 8, 12],
+        "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
+    # HQ, Troop, Elite, Support. The Tribes and Alchemists need no HQ until they have one.
+    _check_eq(slots, {&"tribes": [[0, 2, 0, 0], [2, 5, 3, 1]], &"alchemists": [[0, 1, 0, 0], [2, 3, 3, 2]],
+        &"hto": [[1, 2, 0, 0], [2, 4, 2, 2]], &"true_sons": [[1, 1, 0, 0], [2, 3, 1, 3]]}, "slots")
+
+
+func test_larger_units_keep_their_formation() -> void:
+    for faction in ArmyRules.FACTIONS:
+        for entry in faction.units:
+            _check(entry.squad_with(entry.base_models()) == entry.squad, "%s: its own squad at base size" % entry.id())
+            for i in entry.base_models():
+                _check(entry.squad.models[i].formation_offset.is_equal_approx(
+                    FormationRules.slot(i, FormationRules.spacing_for(entry.squad.models[i].base_radius))), "%s: place %d follows the pattern" % [entry.id(), i])
+            var before := entry.base_models()
+            var largest := SquadState.new(entry.squad_with(entry.most_models()), Vector2(20, 15))
+            _check_eq(largest.get_model_count(), entry.most_models(), "%s at its largest" % entry.id())
+            _check_eq(entry.squad.models.size(), before, "%s: the unit itself is unchanged" % entry.id())
+            _check(ModelPlacement.find_overlaps([largest] as Array[SquadState]).is_empty() and CohesionRules.is_coherent(largest),
+                "%s: no overlaps, in cohesion" % entry.id())
+            _check_eq(largest.data.models.filter(func(m: SquadModel) -> bool: return m.leadership_bonus > 0).size(),
+                entry.squad.models.filter(func(m: SquadModel) -> bool: return m.leadership_bonus > 0).size(), "%s: one leader" % entry.id())
+
+
+func test_army_cost_and_problems() -> void:
+    var army := _army(&"true_sons", [["alter_frame", 1], ["enclave_warband", 10], ["dust_riders", 3]])
+    _check_eq(ArmyRules.cost(army), 210 + 124 + 95, "base costs and two extra models")
+    _check_eq(ArmyRules.slots_filled(army), [1, 1, 0, 1] as Array[int], "a slot each, whatever its size")
+    _check(ArmyRules.is_legal(army, 500), "legal")
+    _check_eq(ArmyRules.problems(army, 350), PackedStringArray(["79 points over the limit of 350."]), "too large for a Small match")
+    army.units = [{"unit": "alter_frame", "models": 1}, {"unit": "alter_frame", "models": 1}, {"unit": "dust_riders", "models": 6}]
+    _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["Needs 1 more Troop unit.", "Only 1 Nilen's Alter Frame in an army.",
+        "Dust Riders: 3 to 5 models, not 6."]), "every rule broken, in words")
+    var tribes := _army(&"tribes", [["hunters", 5], ["hunters", 5], ["hunters", 5], ["hunters", 5]], 750)
+    _check_eq(ArmyRules.problems(tribes, 750), PackedStringArray(["Needs 2 more Troop units.",
+        "1 Elite unit too many: the most is 3."]), "slots")
+    _check_eq(ArmyRules.problems(_army(&"hto", []), 500).size(), 3, "an empty army needs an HQ and Troops")
+    _check(not ArmyRules.is_legal(_army(&"martians", [["hunters", 5]]), 500), "an unknown faction")
+    var later := _army(&"tribes", [["tribal_levy", 12], ["tribal_levy", 12], ["lone_hero", 1]])
+    _check_eq(ArmyRules.problems(later, 500), PackedStringArray(["1 unit this version of the game does not know."]), "an unknown unit")
+
+
+func test_ready_made_armies_are_legal() -> void:
+    var names := {}
+    for faction in ArmyRules.FACTIONS:
+        _check_eq(faction.ready_made.map(func(a: ArmyData) -> int: return a.size), ArmyRules.SIZES.values(), "%s: one of each size" % faction.force_name)
+        for army in faction.ready_made:
+            _check_eq([army.faction, ArmyRules.problems(army, army.size)], [faction.faction_id, PackedStringArray()], army.army_name)
+            names[army.army_name] = true
+    _check_eq(names.size(), 12, "all named differently")
+
+
+func test_army_entries_are_numbered() -> void:
+    var entries := ArmyRules.entries_for(_army(&"tribes", [["tribal_levy", 12], ["hunters", 6], ["tribal_levy", 16]]), P2)
+    _check_eq(entries.map(func(e: ForceEntry) -> Array:
+        return [String(e.squad_id), e.create_squad_data().display_name, e.player, e.create_squad_data().models.size()]),
+        [["p2_tribal_levy_1", "Tribal Levy 1", P2, 12], ["p2_hunters", "Hunters", P2, 6],
+        ["p2_tribal_levy_2", "Tribal Levy 2", P2, 16]], "of whatever size")
+
+
+func _empty_store() -> ArmyStore:
+    for file in [ArmyStore.path, ArmyStore.path + ".damaged"]:
+        DirAccess.remove_absolute(file)
+    return ArmyStore.new()
+
+
+func test_saved_armies_come_back_unchanged() -> void:
+    var store := _empty_store()
+    _check(store.armies.is_empty() and store.problem.is_empty(), "none to begin with")
+    var army := _army(&"tribes", [["tribal_levy", 14], ["lone_hero", 1]], 750)
+    army.units[1]["role"] = "Killer"  # as a later version might save it
+    _check(store.save(army), "saved, legal or not")
+    army.units[0].models = 12
+    var again := ArmyStore.new()
+    _check_eq(again.armies.size(), 1, "it survives closing the game")
+    _check_eq(again.armies[0].units, [{"unit": "tribal_levy", "models": 14}, {"unit": "lone_hero", "models": 1, "role": "Killer"}] as Array[Dictionary],
+        "as it was when saved, with what this version does not know")
+    _check_eq([again.armies[0].army_name, again.armies[0].faction, again.armies[0].size], ["Test army", &"tribes", 750], "and the rest")
+    _check(not again.save(_army(&"hto", [])), "another army may not take its name")
+    _check(again.problem.contains("already called"), "and it says so")
+    army.army_name = "  "
+    _check(not again.save(army), "nor may an army have no name")
+    army.army_name = "Renamed"
+    _check(again.save(army, "Test army"), "saving in its place, renamed")
+    again = ArmyStore.new()
+    _check_eq(again.armies.map(func(a: ArmyData) -> String: return a.army_name), ["Renamed"], "leaves one")
+    _check_eq(again.free_name("renamed"), "renamed 2", "a free name")
+    _check(again.delete("Renamed") and ArmyStore.new().armies.is_empty(), "deleted for good")
+
+
+func test_damaged_army_file_is_kept() -> void:
+    _empty_store()
+    var file := FileAccess.open(ArmyStore.path, FileAccess.WRITE)
+    file.store_string("not an army {")
+    file.close()
+    var store := ArmyStore.new()
+    _check(store.armies.is_empty() and store.problem.contains("could not be read"), "it says so: %s" % store.problem)
+    _check_eq(FileAccess.get_file_as_string(ArmyStore.path + ".damaged"), "not an army {", "and keeps a copy")
+    _check(store.save(_army(&"tribes", [])), "and works from then on")
+    file = FileAccess.open(ArmyStore.path, FileAccess.WRITE)
+    file.store_string('{"version": 9, "armies": [{"odd": 1}, {"name": "Good", "faction": "hto", "units": []}]}')
+    file.close()
+    store = ArmyStore.new()
+    _check_eq(store.armies.map(func(a: ArmyData) -> String: return a.army_name), ["Good"], "one entry it cannot read costs no other")
+    store.save(_army(&"tribes", []))
+    _check(FileAccess.get_file_as_string(ArmyStore.path).contains("odd"), "nor is it thrown away")
+    _empty_store()
+
+
+func _press(button: Button) -> void:
+    _click(button.get_global_rect().get_center())
+
+
+func test_army_screen_builds_saves_and_deletes() -> void:
+    _empty_store()
+    var selector := await _open_selector()
+    _press(selector.builder_button)
+    var screen: ArmyScreen = root.get_children().filter(func(n: Node) -> bool: return n is ArmyScreen)[0]
+    _check(not selector.is_inside_tree(), "it takes the scenario screen's place")
+    await process_frame
+    screen.open_new(ArmyRules.FACTIONS[0])
+    await process_frame
+    _check(not screen.has_unsaved_changes(), "nothing to lose yet")
+    _check(screen.problems_label.text.contains("Needs 2 more Troop units."), "it says what is missing: %s" % screen.problems_label.text)
+    var adds := screen.unit_rows.find_children("Add", "Button", true, false)
+    _check_eq(adds.size(), 3, "every unit of the Tribes")
+    _press(adds[0])
+    await process_frame
+    _press(screen.unit_rows.find_children("Add", "Button", true, false)[0])
+    await process_frame
+    _check_eq([screen.army.units.size(), screen.points_label.text, screen.problems_label.text], [2, "180 of 500 points", "Ready to field."], "two Levies")
+    for i in 4:
+        _press(screen.options_rows.find_child("More", true, false))
+        await process_frame
+    _check_eq([screen.army.units[1].models, screen.points_label.text], [16, "208 of 500 points"], "the second grown to its largest")
+    _check(screen.options_rows.find_child("More", true, false).disabled, "and no further")
+    _press(screen.save_button)
+    _check(screen.notice_label.text.contains("name"), "it needs a name")
+    screen.name_edit.text = "Dust walkers"
+    screen.name_edit.text_changed.emit("Dust walkers")
+    _press(screen.save_button)
+    await process_frame
+    _check_eq(ArmyStore.new().armies.map(func(a: ArmyData) -> Array: return [a.army_name, a.units[1].models]), [["Dust walkers", 16]], "saved")
+    _check(not screen.has_unsaved_changes() and screen.save_button.disabled, "nothing left to save")
+    _press(screen.options_rows.find_child("Remove", true, false))
+    await process_frame
+    _check(screen.has_unsaved_changes(), "a change")
+    _press(screen.back_button)
+    _check(screen.unsaved_dialog.visible and screen.is_inside_tree(), "leaving asks first")
+    screen.unsaved_dialog.hide()
+    screen.open_saved(screen.store.armies[0])
+    _press(screen.copy_button)
+    _check_eq([screen.store.armies.size(), screen.army.army_name], [2, "Dust walkers copy"], "copied")
+    _press(screen.delete_button)
+    _check(screen.delete_dialog.visible and screen.store.armies.size() == 2, "deleting asks first")
+    screen.delete_dialog.hide()
+    screen.delete_dialog.confirmed.emit()
+    _check_eq([ArmyStore.new().armies.size(), screen.army.army_name], [1, "Dust walkers"], "deleted")
+    screen.open_ready_made(ArmyRules.FACTIONS[3].ready_made[0])
+    _check_eq([screen.saved_name, screen.problems_label.text], ["", "Ready to field."], "a ready-made army starts a new one")
+    screen.army.units[1].models = 12
+    _check_eq(ArmyRules.FACTIONS[3].ready_made[0].units[1].models, 11, "and stays as it is")
+    selector = screen.close()
+    await process_frame
+    _check(selector is ScenarioSelect and selector.is_inside_tree(), "Back returns to the scenario screen")
+    _check("Dust walkers (208)" in range(selector.army_options[P1].item_count).map(func(i: int) -> String:
+        return selector.army_options[P1].get_item_text(i)), "where the army is offered")
+    selector.queue_free()
+    _empty_store()
+    await process_frame
+
+
+func test_army_strip_keeps_squad_numbers() -> void:
+    _check_eq(ArmyChip.fitted_title("Hunters 2", 200.0, 13), "Hunters 2", "a name that fits")
+    for title in ["Compliance Troopers 4", "Nilen's Alter Frame"]:
+        var short := ArmyChip.fitted_title(title, 62.0, 13)
+        _check(UiTheme.HEADING_FONT.get_string_size(short, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= 62.0, "%s fits" % short)
+        _check(short.contains("…") and short.begins_with(title.left(4)) and (title.right(1) != "4" or short.ends_with(" 4")), "cut, its number kept: %s" % short)
+
+
+func test_army_screen_layout() -> void:
+    _empty_store()
+    var window_size := root.size
+    for shape in [Vector2i(1600, 900), Vector2i(1280, 720)]:
+        root.size = shape
+        var screen := ArmyScreen.new()
+        root.add_child(screen)
+        await process_frame
+        for faction in ArmyRules.FACTIONS:
+            screen.open_ready_made(faction.ready_made[2])
+            for i in screen.army.units.size():
+                screen.choose(i)
+                await process_frame
+                _check(screen.options_rows.size.x <= ArmyScreen.OPTIONS_RECT.size.x and
+                    screen.options_rows.get_parent().get_rect().size.y >= screen.options_rows.size.y, "%s: unit %d's options fit" % [faction.force_name, i])
+            _check(screen.army_rows.get_parent().size.y >= screen.army_rows.size.y, "%s: its army fits" % faction.force_name)
+        # The most that can go wrong at once.
+        screen.army.units.append_array(screen.army.units.duplicate(true))
+        screen.choose(0)
+        await process_frame
+        for box in screen.frame.get_children():
+            if box is UiBox:
+                _check_eq(box.overflow(), 0.0, "%s: nothing cut off in %s" % [shape, box.caption.text])
+        screen.queue_free()
+        await process_frame
+    root.size = window_size
+
+
+## Each player's box offers the armies that are legal at the match size, and
+## lists the squads the match would deploy.
+func test_selection_screen_offers_armies() -> void:
+    var store := _empty_store()
+    var mine := _army(&"tribes", [["tribal_levy", 16], ["tribal_levy", 12], ["hunters", 5], ["hunters", 5]])
+    mine.army_name = "Mine"
+    store.save(mine)
+    var selector := await _open_selector()
+    var pick := func(option: OptionButton, index: int) -> void:
+        option.select(index)
+        option.item_selected.emit(index)
+    var listed := func(player: int) -> Array:
+        return selector.squad_lists[player].get_children().map(func(row: Node) -> Array:
+            return ["Name", "Strength"].map(func(part: String) -> String: return row.find_child(part, true, false).text))
+    _check_eq(selector.seats.match_size, 500, "Standard to begin with")
+    _check_eq([selector.faction_of(P1).faction_id, selector.faction_of(P2).faction_id], [&"tribes", &"alchemists"], "two factions")
+    _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Mine"], "ready-made, then saved")
+    pick.call(selector.army_options[P1], 1)
+    _check_eq(listed.call(P1), [["Tribal Levy 1", "16 models"], ["Tribal Levy 2", "12 models"], ["Hunters 1", "5 models"], ["Hunters 2", "5 models"]], "its squads")
+    _check_eq(selector.points_labels[P1].text, "408 of 500 points", "its cost")
+    pick.call(selector.size_option, 0)
+    _check(selector.army_options[P1].is_item_disabled(1), "too large for a Small match")
+    _check_eq(selector.army_options[P1].get_item_tooltip(1), "58 points over the limit of 350.", "and why")
+    _check_eq(selector.seats.get_army(P1).army_name, "Raiding party", "so the ready-made one takes its place")
+    for size in 3:
+        pick.call(selector.size_option, size)
+        for index in 4:
+            pick.call(selector.faction_options[P1], index)
+            pick.call(selector.faction_options[P2], 3 - index)
+            await process_frame
+            for player in [P1, P2]:
+                _check(ArmyRules.is_legal(selector.seats.get_army(player), selector.seats.match_size), "always a legal army")
+                _check_eq(selector.player_boxes[player].overflow(), 0.0, "which fits its box")
+    pick.call(selector.faction_options[P1], 0)
+    pick.call(selector.faction_options[P2], 3)
+    pick.call(selector.army_options[P1], 1)
+    var names := [listed.call(P1).map(func(r: Array) -> String: return r[0]), listed.call(P2).map(func(r: Array) -> String: return r[0])]
+    var main: Main = selector.start_match()
+    await process_frame
+    for i in 2:
+        _check_eq([P1, P2].map(func(p: int) -> Array: return main.deployment.get_pending(p).map(func(s: SquadState) -> String: return s.data.display_name)),
+            names, "the match deploys the armies listed")
+        if i == 0:
+            main = main.start_new_match()  # and Rematch keeps them
+            await process_frame
+    store.delete("Mine")
+    selector = main.return_to_scenario_selection()
+    await process_frame
+    _check_eq([selector.seats.get_army(P1).army_name, selector.seats.get_army(P2).army_name, selector.seats.match_size],
+        ["Gathering of the tribes", "Red dust rising", 750], "Choose scenario keeps them, except one deleted since")
+    selector.queue_free()
+    _empty_store()
+    await process_frame
+
+
+## The largest Levies crowd a deployment zone: the computer still finds room for
+## every squad, which it did not when it placed them in any order.
+func test_computer_deploys_the_most_crowded_armies() -> void:
+    var levies := _army(&"tribes", [["hunters", 8], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16]], 750)
+    var hto := _army(&"hto", [["iso_frame", 1], ["compliance_troopers", 3], ["compliance_troopers", 3], ["compliance_troopers", 4],
+        ["compliance_troopers", 5], ["suppression_team", 3], ["suppression_team", 3]], 750)
+    for army in [levies, hto]:
+        _check(ArmyRules.is_legal(army, 750), "a legal army: %s" % ArmyRules.problems(army, 750))
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        for armies in [[levies, hto], [hto, levies], [levies, levies]]:
+            var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+            main.scenario = load(path)
+            main.seats.set_army(P1, armies[0])
+            main.seats.set_army(P2, armies[1])
+            root.add_child(main)
+            main.computer.decisions.sampler.seed = 5
+            var bot := ObjectiveBot.new()
+            while main.deployment.is_deploying():
+                var decision := main.computer.decisions.next_decision()
+                if decision.options.is_empty():
+                    _check(false, "no room left for %s" % [main.deployment.get_pending(decision.player)[0].squad_id])
+                    break
+                _check_eq(main.computer.decisions.apply(decision, decision.options[bot.choose(decision)]), "", "a legal placement")
+            main.queue_free()
+            await process_frame
+
+
+## An order given after a preview or a check takes the plan already made, but
+## never one made for another place or another state of the battlefield.
+func test_a_move_plan_is_kept_only_while_it_holds() -> void:
+    var main: Node = await _main_with_raiders_ahead()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.activation.activate(line)
+    var to := line.board_position + Vector2(1.5, 0.0)
+    var plan: SquadMover.Plan = main.movement.preview_move(line, to).plan
+    _check(main.movement._plan_move(line, to) == plan, "the same move: the plan is kept")
+    _check(main.movement._plan_move(line, to + Vector2(0.1, 0.0)) != plan, "another place")
+    main.movement.preview_move(line, to)
+    plan = main.movement._plan_move(line, to)
+    main.battle.get_squad(&"p2_raider_squad").get_living_models()[1].position += Vector2(0.5, 0.0)
+    _check(main.movement._plan_move(line, to) != plan, "another squad has moved")
+    main.queue_free()
+    await process_frame

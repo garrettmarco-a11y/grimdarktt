@@ -11,9 +11,9 @@ The game is under active development. Two fixed scenarios are playable from
 deployment to the final result: the baseline *fixed scenario* (symmetrical) and
 *Offset Front* (objectives on an offset diagonal, non-mirrored terrain). Both
 have:
-- a choice of force for each player: the Standard force of three squads (Line,
-  Assault and Support), the Tribes of the Last Earth, the Venusian Alchemists,
-  the HTO Remnant or the True Sons of Aries;
+- an army for each player from one of four factions: the Tribes of the Last Earth,
+  the Venusian Alchemists, the HTO Remnant or the True Sons of Aries. Armies are
+  ready-made, or built from points and slots in the army builder and saved;
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
 - objective scoring over five rounds, with Rematch and Choose scenario buttons
@@ -23,7 +23,7 @@ The game opens on a scenario-selection screen, where each seat can be a person o
 the computer, in one of two playing styles. Every shot and close combat
 shows its result with the dice behind it, and earlier results can be stepped
 back through. The profiles are not yet
-balance-tested. Army construction and network play are not built.
+balance-tested. Network play is not built.
 
 The full rules, design decisions and per-feature implementation status are in
 the [Game Design Document](docs/GAME_DESIGN.md).
@@ -43,8 +43,9 @@ developed and tested with Godot 4.7.2.
    `project.godot`.
 2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
    scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
-3. Click **Fixed Scenario** or **Offset Front**, choose who plays each seat and
-   with which force, then click **Start Match**.
+3. Click **Fixed Scenario** or **Offset Front**, choose the match size, who plays
+   each seat and with which army, then click **Start Match**. **Army builder**, at
+   the bottom left, makes and saves armies of your own.
 
 In a match with a computer, the button in the top left corner sets its speed.
 **Leave match**, beside it, returns to the selection screen at any time.
@@ -62,7 +63,7 @@ A match starts with deployment:
 - "Your move", at the top right, says what to do and can switch which of your
   squads to place. So can a click on a squad in the strip under the battlefield.
 
-Round 1 begins once all six squads are placed. In play:
+Round 1 begins once every squad is placed. In play:
 
 - left-click selects a squad (or click it in the strip under the battlefield), and
   the buttons in "Your move" activate it or end its activation; double-clicking one of your squads also activates it;
@@ -76,7 +77,7 @@ Round 1 begins once all six squads are placed. In play:
   squad if needed; a target out of reach needs a second right-click to confirm,
   and a right-click elsewhere cancels. In Charge the first right-click shows a
   maximum-reach preview and the second charges (rolling the D6);
-- a Support Squad's Weapon button chooses which weapon it fires.
+- the Weapon button of a squad with a choice of weapons chooses which weapon it fires.
 
 The line under the battlefield always says what you can do next and how.
 
@@ -122,7 +123,7 @@ checkout. The second runs the native GDScript test suite in
 - `data/`: resources (`.tres`):
   - `scenarios/fixed_scenario.tres` and `scenarios/offset_front.tres`, the
     playable scenarios;
-  - `forces/`, the fixed squads and their weapons;
+  - `forces/`, the factions, their units and weapons;
   - `terrain/`, terrain presets;
   - `squads/` and `weapons/`, the earlier placeholders used by tests.
 - `assets/`: art, audio and font files, not yet used by the game (everything on

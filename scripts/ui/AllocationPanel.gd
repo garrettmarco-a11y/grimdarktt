@@ -7,7 +7,7 @@ class_name AllocationPanel
 ## person: the computer places its own squads' wounds. It sends each choice to
 ## the CasualtyAllocator and never changes game state itself. The ActionPrompt says how many wounds there are and where from.
 ##
-## A squad of twelve gets a grid of three columns, so that it fits in the box.
+## A large squad gets a grid of more columns, so that it fits in the box.
 ##
 ## Hovering a model's button reports that model (model_hovered), so the
 ## battlefield can ring it; leaving the button, or any change to the options
@@ -17,8 +17,10 @@ class_name AllocationPanel
 ## null and -1 for none.
 signal model_hovered(squad: SquadState, model_id: int)
 
-## With more living models than this, there are three columns instead of two.
+## With more living models than this, there are three columns instead of two,
+## and four with more than THREE_COLUMN_OPTIONS.
 const TWO_COLUMN_OPTIONS := 6
+const THREE_COLUMN_OPTIONS := 12
 
 var _allocator: CasualtyAllocator
 var _seats := SeatSettings.new()
@@ -58,10 +60,10 @@ func refresh() -> void:
         return
     var target := result.target_squad
     var many := target.get_model_count() > TWO_COLUMN_OPTIONS
-    columns = 3 if many else 2
+    columns = 4 if target.get_model_count() > THREE_COLUMN_OPTIONS else 3 if many else 2
     for model in target.get_living_models():
         var button := UiTheme.button("%s (%d W)" % [model.get_model_name(), model.wounds_remaining])
-        # In three columns a model's last wound goes without saying.
+        # In narrow columns a model's last wound goes without saying.
         if many and model.wounds_remaining == 1:
             button.text = model.get_model_name()
         button.tooltip_text = "%s, %d wound%s left" % [model.get_model_name(), model.wounds_remaining,
