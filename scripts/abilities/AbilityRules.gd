@@ -22,6 +22,9 @@ class_name AbilityRules
 ##   - Repair: instead of shooting, a Frame crew gives one of the player's Frames
 ##     (VehicleProfile.is_frame) within REPAIR_RANGE one lost wound back, or
 ##     repairs one of its systems with major damage.
+##   - Link: once a round, one of the player's Frames within RANGE rerolls each of
+##     its hit rolls of 1, once, for the rest of the round, in shooting and in
+##     close combat. No Frame is linked twice in a round.
 ##   - Mark (a weapon, WeaponProfile.is_mark): instead of shooting, the squad
 ##     marks a visible enemy squad in range. For the rest of the round attacks on it
 ##     hit on 1 less. A mark may be put on a squad in combat or a shielded hero.
@@ -68,6 +71,11 @@ static func reaches(helper: SquadState, squad: SquadState) -> bool:
 ## True if `target` is a Frame that `crew` stands near enough to repair.
 static func reaches_frame(crew: SquadState, target: SquadState) -> bool:
     return is_friendly_frame(crew, target) and is_within(crew, target, REPAIR_RANGE)
+
+
+## True if `cyborg` can link to `target` from where they stand.
+static func can_link(cyborg: SquadState, target: SquadState) -> bool:
+    return is_friendly_frame(cyborg, target) and not target.is_linked and is_within(cyborg, target, RANGE)
 
 
 static func is_friendly_frame(crew: SquadState, target: SquadState) -> bool:

@@ -1,7 +1,7 @@
 extends Node
 class_name AbilityController
-## The abilities a player chooses to use (AbilityRules): a Surgeon's and a
-## Catalyst's, during their squad's activation in the Movement or Shooting phase,
+## The abilities a player chooses to use (AbilityRules): a Surgeon's, a
+## Catalyst's and a linked cyborg's, during their squad's activation in the Movement or Shooting phase,
 ## a Frame crew's repair, which is its activation in the Shooting phase,
 ## and the Strategist's. It also gives warding squads their Ward back each phase.
 ## Has no input or drawing code.
@@ -48,7 +48,7 @@ func _on_phase_changed(_phase: TurnManager.Phase, _turn: int) -> void:
         squad.ward_used = false
 
 
-# --- Surgeon, Catalyst and Frame crew ---
+# --- Surgeon, Catalyst, link and Frame crew ---
 
 ## Everything `squad` can do for a squad now, one entry for each ability and
 ## target. Empty unless it is activated, or could be.
@@ -58,12 +58,14 @@ func uses_for(squad: SquadState) -> Array[Use]:
             or squad.morale_status == SquadState.MoraleStatus.BROKEN \
             or not _activation.is_active_squad(squad) and _activation.can_activate(squad) != ActivationController.Result.OK:
         return uses
-    for ability: SquadModel.Ability in [SquadModel.Ability.SURGEON, SquadModel.Ability.CATALYST]:
+    for ability: SquadModel.Ability in [SquadModel.Ability.SURGEON, SquadModel.Ability.CATALYST, SquadModel.Ability.LINK]:
         var model := _ready_model(squad, ability)
         if model == null:
             continue
         for target in _battle.get_squads():
-            if AbilityRules.reaches(squad, target) and _helps(ability, target):
+            var helps := AbilityRules.can_link(squad, target) if ability == SquadModel.Ability.LINK \
+                else AbilityRules.reaches(squad, target) and _helps(ability, target)
+            if helps:
                 var use := Use.new()
                 use.ability = ability
                 use.squad = squad
@@ -113,6 +115,9 @@ func apply(use: Use) -> bool:
         SquadModel.Ability.CATALYST:
             use.model.ability_spent = true
             use.target.adapt()
+        SquadModel.Ability.LINK:
+            use.model.ability_round = _turn_manager.turn_number
+            use.target.is_linked = true
         SquadModel.Ability.REPAIR:
             if use.system >= 0:
                 use.target.mend_system(use.system as VehicleSystems.System)

@@ -125,6 +125,13 @@ var is_marked := false:
             return
         is_marked = value
         morale_changed.emit(self)
+## True for the rest of the round once a cyborg has linked to this Frame (AbilityRules).
+var is_linked := false:
+    set(value):
+        if value == is_linked:
+            return
+        is_linked = value
+        morale_changed.emit(self)
 ## True once its Ward has prevented a hit this phase.
 var ward_used := false
 

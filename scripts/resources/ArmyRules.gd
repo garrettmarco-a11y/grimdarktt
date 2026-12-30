@@ -15,6 +15,7 @@ class_name ArmyRules
 ##     upgrade for its leader, a weapon or a bonus for the squad; other weapons
 ##     for a whole Support unit; and the roles an HQ unit must take.
 ##   - A unit may be limited to so many in an army (there is one Nilen).
+##   - A unit that is set aside (ForceData.set_aside) may not be fielded.
 ##   - An army that breaks a rule can be saved, but not fielded.
 
 ## Points a side, by name.
@@ -39,7 +40,7 @@ static func faction_of(id: StringName) -> ForceData:
 ## The faction's unit that `unit` of an army (ArmyData.units) is, or null.
 static func entry_of(faction: ForceData, unit: Dictionary) -> UnitEntry:
     if faction:
-        for entry in faction.units:
+        for entry: UnitEntry in faction.units + faction.set_aside:
             if String(entry.id()) == unit.unit:
                 return entry
     return null
@@ -91,6 +92,9 @@ static func problems(army: ArmyData, size: int) -> PackedStringArray:
     for entry in faction.units:
         if entry.max_in_army > 0 and count_of(army, entry) > entry.max_in_army:
             found.append("Only %d %s in an army." % [entry.max_in_army, entry.squad.display_name])
+    for entry in faction.set_aside:
+        if count_of(army, entry) > 0:
+            found.append("%s is not available for now." % entry.squad.display_name)
     var unknown := 0
     for unit in army.units:
         var entry := entry_of(faction, unit)

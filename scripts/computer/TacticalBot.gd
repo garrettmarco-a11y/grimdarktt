@@ -19,6 +19,8 @@ const FACING_RANGE := 26.0
 const FIGHT_VALUE := 3.0
 ## How near a squad that helps others keeps to them.
 const HELPER_DISTANCE := 3.0
+## More than any move or shot is worth.
+const LINK_VALUE := 10000.0
 
 ## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
 var _charge_plans := {}
@@ -97,7 +99,7 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
         "regroup":
             return INF if wants_regroup(game, decision.squad) else -INF
         "ability":
-            return INF  # it costs nothing
+            return link_value(game, option.use.target) if option.use.ability == SquadModel.Ability.LINK else INF  # it costs nothing
         "strategist":
             # Two shots before the enemy's next do more than two moves.
             return INF if game.turn_manager.current_phase == TurnManager.Phase.SHOOTING else -INF
@@ -195,6 +197,22 @@ func mark_value(game: Main, squad: SquadState, target: SquadState) -> float:
     return value
 
 
+## Linking costs nothing, so it is always worth doing: most for the Frame that
+## can expect to cause the most against one enemy squad this round.
+func link_value(game: Main, frame: SquadState) -> float:
+    var most := 0.0
+    var weapon: WeaponProfile = frame.get_leader().get_weapon()
+    for enemy in game.battle.get_squads():
+        if enemy.get_player() == frame.get_player():
+            continue
+        var gap := ChargeRules.closest_edge_distance(frame, enemy)
+        if weapon and gap <= weapon.range + frame.movement_allowance:
+            most = maxf(most, _expected_wounds(frame, weapon, enemy, frame.board_position))
+        if gap <= FAIR_CHARGE_ROLL + frame.movement_allowance:
+            most = maxf(most, melee_damage(game, frame, enemy))
+    return LINK_VALUE + most
+
+
 ## For a squad whose abilities or marks help others: minus how far `at` is
 ## from beside the nearest of them. INF for any other squad, or with nobody
 ## left to help.
@@ -202,7 +220,7 @@ func helper_score(game: Main, squad: SquadState, at: Vector2) -> float:
     if not AbilityRules.helps_others(squad) and not AbilityRules.marks(squad):
         return INF
     var nearest := INF
-    var crew := AbilityRules.has(squad, SquadModel.Ability.REPAIR)
+    var crew := AbilityRules.has(squad, SquadModel.Ability.REPAIR) or AbilityRules.has(squad, SquadModel.Ability.LINK)
     for friend in game.battle.get_squads():
         if AbilityRules.is_friendly_frame(squad, friend) if crew else friend != squad and AbilityRules.same_faction(friend, squad) \
                 and not AbilityRules.helps_others(friend) and not AbilityRules.marks(friend):
@@ -248,7 +266,7 @@ func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: Squad
         var zone := VehicleRules.zone_facing(target, from)
         toughness = VehicleRules.toughness(target, zone)
         armor_save = VehicleRules.armor_save(target, zone)
-    var hit := _chance(CombatModifiers.hit_target(attacker, cover, target))
+    var hit := _chance(CombatModifiers.hit_target(attacker, cover, target)) * (7.0 / 6.0 if attacker.is_linked else 1.0)
     var wound := _chance(DamageRules.wound_target(CombatModifiers.strength(attacker, weapon, weapon.range <= 0.0), toughness))
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))

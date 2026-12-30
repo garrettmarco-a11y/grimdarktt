@@ -74,6 +74,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
     if target.is_vehicle():
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
+    result.attacker_linked = attacker.is_linked
     result.hit_target = CombatModifiers.hit_target(attacker, result.target_cover, target)
     var targets := ShootingRules.target_points(target)
     var models := attacker.get_models().filter(func(m: ModelState) -> bool: return not m.removed or m in eligible)
@@ -87,12 +88,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         model_result.eligibility = engagement_eligibility(model, eligible)
         if model_result.is_eligible():
-            model_result.rolls = ShootingRules.roll_attacks(model_result.weapon.attacks, dice)
-            for roll in model_result.rolls:
-                var hit := ShootingRules.is_hit(roll, result.hit_target)
-                model_result.hit_success.append(hit)
-                if hit:
-                    model_result.hits += 1
+            ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked, dice)
         result.model_results.append(model_result)
     return result
 

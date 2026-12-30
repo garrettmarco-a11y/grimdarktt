@@ -88,6 +88,8 @@ func _refresh_chip(chip: ArmyChip) -> void:
         chip.status = "Shaken" if state.morale_status == SquadState.MoraleStatus.SHAKEN else "Broken"
     elif state.is_marked:
         chip.status = "Marked"
+    elif state.is_linked:
+        chip.status = "Linked"
     chip.queue_redraw()
 
 

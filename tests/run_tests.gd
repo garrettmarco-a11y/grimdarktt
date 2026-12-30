@@ -15663,12 +15663,13 @@ func test_army_units_match_the_approved_table() -> void:
         slots[faction.faction_id] = [faction.least_slots, faction.most_slots]
         for entry in faction.units:
             table[String(entry.id())] = [entry.type, entry.base_cost, entry.extra_model_cost, entry.base_models(), entry.most_models()]
-            _check_eq(entry.max_in_army, 1 if entry.id() == &"alter_frame" else 0, "%s: only Nilen is limited" % entry.id())
+            _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame"] else 0, "%s: how many an army may have" % entry.id())
     _check_eq(table, {
         "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
         "command_squad": [UnitType.HQ, 75, 0, 3, 3], "perfected_body": [UnitType.HQ, 120, 0, 1, 1],
         "kill_team_officer": [UnitType.HQ, 110, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 100, 0, 1, 1],
-        "frame_crew": [UnitType.HQ, 70, 0, 3, 3], "elite_alter_frame": [UnitType.ELITE, 135, 0, 1, 1],
+        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 120, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
+        "elite_alter_frame": [UnitType.ELITE, 135, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 65, 22, 3, 5],
@@ -16539,11 +16540,16 @@ func test_hto_and_true_sons_new_units_match_the_approved_table() -> void:
     _check_eq(_roster_line("kill_team_officer"), [[6.0, 3, 3, 2, 4, 7], 3, 1, 0.5], "Kill-Team Officer")
     _check_eq(_roster_line("frame_crew"), [[7.0, 4, 3, 1, 5, 6], 3, 1, 0.5], "Frame Crew")
     _check_eq(_arms("frame_crew"), ["", "Heavy tools"], "crew's arms")
+    _check_eq(_roster_line("linked_cyborg"), [[7.0, 3, 4, 4, 4, 8], 1, 0, 0.5], "Linked Cyborg")
+    _check_eq(_arms("linked_cyborg"), ["Link carbine", "Cyborg fist"], "cyborg's arms")
+    _check(load(FORCES + "linked_cyborg.tres").is_lone_hero, "a lone hero")
     var team: SquadData = load(FORCES + "kill_team_officer.tres")
     _check_eq(team.models.map(func(m: SquadModel) -> Array: return [m.weapon.weapon_name, m.melee_weapon.weapon_name]),
         [["Heavy carbine", "Power baton"], ["Heavy carbine", "Shock baton"], ["Heavy carbine", "Shock baton"]], "kill team's arms")
     for spec in [["elite_iso_frame", "iso_frame", 7.0, 3, "Rotary cannon", "Frame fist"],
-            ["elite_alter_frame", "alter_frame", 8.0, 4, "Light Alter cannon", "Alter blade"]]:
+            ["elite_alter_frame", "alter_frame", 8.0, 4, "Light Alter cannon", "Alter blade"],
+            ["blade_frame", "alter_frame", 8.0, 4, "Scatter gun", "Great blade"],
+            ["long_range_frame", "alter_frame", 8.0, 4, "Rail cannon", "Stomp"]]:
         var data: SquadData = load(FORCES + spec[0] + ".tres")
         var hero: SquadData = load(FORCES + spec[1] + ".tres")
         var model := data.models[0]
@@ -16640,19 +16646,18 @@ func test_frame_crew_repairs() -> void:
 
 func test_crew_without_a_frame_is_pointed_out() -> void:
     var lone := _army(&"true_sons", [["frame_crew", 3], ["enclave_warband", 8]])
-    _check(ArmyRules.is_legal(lone, 500), "legal")
-    _check_eq(ArmyRules.warnings(lone).size(), 1, "but odd")
+    _check_eq(ArmyRules.warnings(lone).size(), 1, "a crew alone is odd")
     for id in ["alter_frame", "elite_alter_frame"]:
         _check(ArmyRules.warnings(_army(&"true_sons", [["frame_crew", 3], [id, 1]])).is_empty(), "%s is one to repair" % id)
-    var screen := ArmyScreen.new()
-    root.add_child(screen)
-    await process_frame
-    screen.army = lone
-    screen.set_models(0, 3)
-    await process_frame
-    _check_eq(screen.problems_label.text, "Ready to field. But its Frame crew has no Frame to repair.", "the builder says so")
-    screen.queue_free()
-    await process_frame
+
+
+func test_a_unit_set_aside_is_kept_but_not_fielded() -> void:
+    var sons := ArmyRules.faction_of(&"true_sons")
+    _check_eq(sons.set_aside.map(func(entry: UnitEntry) -> StringName: return entry.id()), [&"frame_crew"], "the Frame Crew")
+    _check(not sons.units.any(func(entry: UnitEntry) -> bool: return entry.id() == &"frame_crew"), "is not offered")
+    var army := _army(&"true_sons", [["alter_frame", 1], ["frame_crew", 3], ["enclave_warband", 8]])
+    _check_eq(ArmyRules.cost(army), 380, "a saved army still knows it")
+    _check_eq(Array(ArmyRules.problems(army, 500)), ["Frame Crew is not available for now."], "but cannot be fielded")
 
 
 func test_targeting_link_ignores_light_cover() -> void:
@@ -16715,5 +16720,58 @@ func test_computer_repairs_a_frame() -> void:
     _check_eq(option.type, "ability", "and repairs it")
     _check_eq(main.computer.decisions.apply(decision, option), "", "allowed")
     _check_eq(frame.get_leader().wounds_remaining, 4, "whole")
+    main.queue_free()
+    await process_frame
+
+
+func test_cyborg_links_to_one_frame_a_round() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["elite_alter_frame", 1], ["blade_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    var cyborg := main.battle.get_squad(&"p1_linked_cyborg")
+    var frame := main.battle.get_squad(&"p1_elite_alter_frame")
+    var blade := main.battle.get_squad(&"p1_blade_frame")
+    _place(main, {&"p1_linked_cyborg": Vector2(12, 3), &"p1_elite_alter_frame": Vector2(19.6, 3), &"p1_blade_frame": Vector2(5, 3),
+        &"p2_compliance_troopers": Vector2(44, 28)})
+    _check_eq(main.abilities.uses_for(cyborg).map(AbilityText.target_item), ["Blade Frame"], "a Frame within 6, in the Movement phase too")
+    frame.place_formation(Vector2(18, 3))
+    var uses := main.abilities.uses_for(cyborg)
+    _check_eq(uses.size(), 2, "either of two")
+    main.selection.select(cyborg)
+    main.hud.ability_panel.refresh()
+    _check(main.hud.ability_panel.link_menu.is_visible_in_tree(), "offered")
+    var use: AbilityController.Use = uses.filter(func(u: AbilityController.Use) -> bool: return u.target == frame)[0]
+    _check(main.abilities.apply(use), "linked")
+    _check_eq([frame.is_linked, blade.is_linked, main.activation.active_squad == cyborg], [true, false, true], "one Frame, and the cyborg may still act")
+    _check(main.abilities.uses_for(cyborg).is_empty(), "once a round")
+    _complete_round(main)
+    _check(not frame.is_linked, "it ends with the round")
+    main.queue_free()
+    await process_frame
+
+
+func test_a_linked_frame_rerolls_ones_to_hit() -> void:
+    var frame := _unit("blade_frame", P1, Vector2(10, 10))
+    var target := _unit("compliance_troopers", P2, Vector2(12, 10))
+    var eligible: Array = frame.get_living_models()
+    var plain := AssaultRules.resolve_strike(frame, target, eligible, ScriptedDice.new([1, 1, 3, 4, 6]))
+    _check_eq([plain.model_results[0].rolls, plain.model_results[0].hits, plain.get_rerolled()], [[1, 1, 3, 4, 6] as Array[int], 2, 0], "no link, no reroll")
+    frame.is_linked = true
+    var linked := AssaultRules.resolve_strike(frame, target, eligible, ScriptedDice.new([1, 1, 3, 4, 6, 5, 1]))
+    _check_eq([linked.model_results[0].rolls, linked.model_results[0].hits, linked.get_rerolled()], [[5, 1, 3, 4, 6] as Array[int], 3, 2], "each 1 once, and a second 1 stands")
+    _check(HUD.target_line(linked).ends_with("hits on 4+, 2 rolls of 1 rerolled"), HUD.target_line(linked))
+    var shot := CombatResult.ModelResult.new()
+    shot.weapon = load(FORCES + "weapons/rail_cannon.tres")
+    ShootingRules.roll_hits(shot, 4, true, ScriptedDice.new([2, 1, 4]))
+    _check_eq([shot.rolls, shot.hits, shot.rerolled], [[2, 4] as Array[int], 1, 1], "and in shooting")
+
+
+func test_computer_links_the_frame_in_the_fight() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["elite_alter_frame", 1], ["blade_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    _place(main, {&"p1_linked_cyborg": Vector2(12, 3), &"p1_elite_alter_frame": Vector2(5, 3), &"p1_blade_frame": Vector2(18, 3),
+        &"p2_compliance_troopers": Vector2(26, 3)})
+    main.activation.activate(main.battle.get_squad(&"p1_linked_cyborg"))
+    var decision := main.computer.decisions.next_decision()
+    var option: Dictionary = decision.options[main.computer.decisions.choose_confirmed(decision, ObjectiveBot.new())]
+    _check_eq(option.type, "ability", "it links at once")
+    _check_eq(option.use.target.squad_id, &"p1_blade_frame", "to the Frame that will do most")
     main.queue_free()
     await process_frame

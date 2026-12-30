@@ -10,6 +10,7 @@ const NAMES := {
     SquadModel.Ability.SURGEON: "Surgeon",
     SquadModel.Ability.CATALYST: "Catalyst",
     SquadModel.Ability.REPAIR: "Frame crew",
+    SquadModel.Ability.LINK: "Frame link",
 }
 const SUMMARIES := {
     SquadModel.Ability.AURA: "your other squads within 6 roll a failed charge again",
@@ -18,6 +19,7 @@ const SUMMARIES := {
     SquadModel.Ability.SURGEON: "once a round, a squad within 6 regains 1 lost wound",
     SquadModel.Ability.CATALYST: "once a match, a squad within 6 adapts at once",
     SquadModel.Ability.REPAIR: "instead of shooting, repairs major damage on a Frame within 3 or gives it 1 lost wound back",
+    SquadModel.Ability.LINK: "once a round, a Frame within 6 rerolls its hit rolls of 1 until the round ends",
 }
 
 
@@ -51,7 +53,7 @@ static func target_item(use: AbilityController.Use) -> String:
     var target := use.target
     if use.system >= 0:
         return "%s: repair %s" % [target.data.display_name, VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
-    if use.ability != SquadModel.Ability.CATALYST:
+    if use.ability not in [SquadModel.Ability.CATALYST, SquadModel.Ability.LINK]:
         var left := 0
         for model in target.get_living_models():
             left += model.wounds_remaining
@@ -69,6 +71,8 @@ static func used(use: AbilityController.Use) -> String:
         SquadModel.Ability.REPAIR:
             return "%s: %s" % [use.target.data.display_name, "1 wound restored" if use.system < 0
                 else "%s repaired" % VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
+        SquadModel.Ability.LINK:
+            return "%s rerolls hit rolls of 1 this round" % use.target.data.display_name
     return "Player %d acts again" % use.squad.get_player()
 
 

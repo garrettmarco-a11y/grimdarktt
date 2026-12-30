@@ -8,6 +8,9 @@ class_name ForceData
 ## Names the faction in saved armies, so it must never change.
 @export var faction_id: StringName = &""
 @export var units: Array[UnitEntry] = []
+## Units kept for later: complete, but not offered, and no army with one may be
+## fielded.
+@export var set_aside: Array[UnitEntry] = []
 ## The least and most slots of each UnitEntry.Type in an army: HQ, Troop,
 ## Elite, Support.
 @export var least_slots: Array[int] = [0, 0, 0, 0]

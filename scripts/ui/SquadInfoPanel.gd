@@ -275,4 +275,6 @@ func _update_status(state: SquadState) -> void:
     status_label.text = "Status: %s" % status_text(state)
     if state.is_marked:
         status_label.text += " · Marked: +1 to hit it"
-    status_label.visible = not state.is_vehicle() or state.is_marked
+    if state.is_linked:
+        status_label.text += " · Linked: rerolls 1s to hit"
+    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked

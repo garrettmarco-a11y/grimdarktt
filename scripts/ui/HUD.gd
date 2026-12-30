@@ -1139,6 +1139,8 @@ static func target_line(result: CombatResult) -> String:
     var cover := "" if result.attack_type == CombatResult.AttackType.MELEE \
         else "%s cover, " % TerrainPiece.cover_name(result.target_cover)
     var marked := " (marked)" if result.target_marked else ""
+    if result.attacker_linked:
+        marked += ", %d roll%s of 1 rerolled" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "s"]
     if result.target_rear_armor_save >= 0:
         return "Target: %sarmour %s front, %s rear; hits on %d+%s" % [
             cover, VehicleText.save_name(result.target_armor_save),

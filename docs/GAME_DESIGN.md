@@ -298,13 +298,15 @@ attack: hits already rolled are not saved again. The walker does not adapt.
 The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst. The Elite ISO
 Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 
-**True Sons of Aries.** Both Alter Frames are vehicles. No weapon of theirs is Heavy.
+**True Sons of Aries.** All four of their Frames are vehicles. No weapon of theirs is Heavy.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Enclave Warband | 8 | 7 | 5+ | 3 | 1 | 5+ | 6 (7 with leader) | Clan rifle; Knife |
 | Dust Riders (two squads) | 3, larger bases | 10 | 4+ | 3 | 2 | 5+ | 6 (7 with leader) | Rider pistol; Dust lance |
-| Frame Crew | 3 | 7 | 4+ | 3 | 1 | 5+ | 6 (7 with leader) | Heavy tools |
+| Linked Cyborg | 1 | 7 | 3+ | 4 | 4 | 4+ | 8 | Link carbine; Cyborg fist |
+| Blade Frame | 1, base radius 1.0 | 8 | 4+ | 5 | 4 | 3+ front, 4+ rear | none | Scatter gun; Great blade (Stomp without it) |
+| Long-Range Frame | 1, base radius 1.0 | 8 | 4+ | 5 | 4 | 3+ front, 4+ rear | none | Rail cannon; Stomp |
 | Elite Alter Frame | 1, base radius 1.0 | 8 | 4+ | 5 | 4 | 3+ front, 4+ rear | none | Light Alter cannon; Alter blade (Stomp without it) |
 | Nilen's Alter Frame | 1, base radius 1.0 | 8 | 3+ | 5 | 6 | 3+ front, 4+ rear | none | Alter cannon; Alter blade (Stomp without it) |
 
@@ -320,15 +322,19 @@ Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 | Rail rifle | 24 | 5 | -2 | 1 | 1 |
 | Rider carbine | 18 | 4 | -1 | 1 | 1 |
 | Saber | Melee | 4 | -1 | 3 | 1 |
-| Heavy tools | Melee | 5 | -1 | 2 | 1 |
+| Link carbine | 18 | 4 | -1 | 2 | 1 |
+| Cyborg fist | Melee | 5 | -1 | 4 | 1 |
+| Scatter gun | 12 | 4 | 0 | 3 | 1 |
+| Great blade | Melee | 7 | -2 | 5 | 1 |
+| Rail cannon | 36 | 7 | -3 | 2 | 1 |
 
-*Dust-Born:* the Warband, the Dust Riders and the Frame Crew pay nothing extra for difficult ground
-in any move, charges included. Impassable terrain still blocks them, and they gain
-cover as usual. The Alter Frames pay for difficult ground.
+*Dust-Born:* the Warband, the Dust Riders and the Linked Cyborg pay nothing extra for difficult
+ground in any move, charges included. Impassable terrain still blocks them, and they gain
+cover as usual. The Frames pay for difficult ground.
 
 *Breakaway* (Nilen only): after walking out of close combat, the Alter Frame may still
 shoot and charge that round. The move must end more than 1 from every enemy, as any
-move, and it may charge the squad it just left. The Alter Frame is Agile.
+move, and it may charge the squad it just left. All the True Sons' Frames are Agile Ruin Walkers.
 
 **Speed Burst** is a trait any unit may have; only the ISO Frame does. When its charge
 roll is too low to reach the target, it rolls once more and the second roll stands. A
@@ -377,9 +383,10 @@ tests and the playtest bot use it.
 - **Leader upgrade:** a leader may take a weapon or the faction's squad bonus, not both.
   The weapon is lost with the leader; the bonus stays with the squad. HQ units have none.
 - **Roles:** some HQ units must take a role, or one for each attendant.
-- **Only one Nilen** in an army.
+- **Only one Nilen** in an army, one Blade Frame and one Long-Range Frame.
 - **Elite ISO Frame:** has one gun, chosen when it is bought, at no extra cost.
-- **Frame Crew without a Frame:** legal, but the army builder points it out.
+- **Units set aside:** a unit can be kept in the game without being offered. An army with one
+  can't be fielded. The True Sons' Frame Crew is set aside ([below](#set-aside-the-frame-crew)).
 - **Legality:** an army that breaks a rule can be saved, but not fielded.
 
 | Faction | HQ | Troop | Elite | Support |
@@ -407,7 +414,9 @@ tests and the playtest bot use it.
 | ISO Frame | HQ | 1 | 150 | |
 | Compliance Troopers | Troop | 3 to 5 | 70 | 22 |
 | Suppression Team | Support | 3 to 4 | 110 | 35 |
-| Frame Crew | HQ | 3 | 70 | |
+| Linked Cyborg | HQ | 1 | 110 | |
+| Blade Frame | Support | 1 | 120 | |
+| Long-Range Frame | Support | 1 | 135 | |
 | Elite Alter Frame | Elite | 1 | 135 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 100 | 12 |
@@ -480,9 +489,11 @@ with the last model that has it.
   a wound, and takes no morale tests.
 - **Kill-Team Officer:** carries Command Net ([above](#faction-forces)) for as long as any
   model of the kill team is left.
-- **Frame Crew:** as its activation in the Shooting phase, it repairs one system of a
-  friendly Frame within 3 that has major damage, or gives the Frame back 1 lost wound. Any
-  Frame counts, Nilen's or Elite. The Frame loses nothing by it. A Broken crew cannot.
+- **Linked Cyborg:** a lone hero, shielded like the Tribes'. Once a round, during its
+  activation in the Movement or Shooting phase, it links to one friendly Frame within 6. For
+  the rest of the round the Frame rolls each hit roll of 1 again, once, in shooting and in
+  close combat. The cyborg may still move, shoot and fight. No Frame is linked twice in a
+  round, and a Broken cyborg can't link.
 
 *Implementation notes:*
 
@@ -494,6 +505,15 @@ with the last model that has it.
 - **Traits:** `SquadData.is_lone_hero`, `adapts_to_wounds`, `is_fearless`, `is_commander`,
   `charge_bonus`, `adaptation_bonus`, `charge_strength` and `ignores_light_cover`;
   `VehicleProfile.is_frame`.
+- **Set aside:** `ForceData.set_aside`. Moving the entry back to `units` offers the unit again.
+
+#### Set aside: the Frame Crew
+
+An HQ unit of 3 models for 70 points: M7, Q4+, T3, W1, save 5+, Leadership 6 (7 with its
+leader), Dust-Born, armed with heavy tools (melee, Strength 5, AP -1, 2 attacks). As its
+activation in the Shooting phase it repairs one system of a friendly Frame within 3 that has
+major damage, or gives the Frame back 1 lost wound. In 24 computer matches it made 2 repairs,
+because Frames are seldom damaged. Its data, code and tests are kept.
 
 ### Vehicles: the armored walker
 
@@ -523,7 +543,7 @@ each vehicle type. The rules below give the armored walker's values; a larger
 vehicle may have a larger blast.
 
 **Ruins.** A vehicle may not enter ruins, in any move or when it is deployed, unless
-its type has the *Ruin Walker* trait. The ISO Frame and the Alter Frame have it; the
+its type has the *Ruin Walker* trait. Every Frame has it; the
 armored walker does not. A vehicle has light cover at most
 ([section 8](#8-terrain-line-of-sight-and-cover)).
 
@@ -646,7 +666,7 @@ model lost. Sections [10](#10-assault) and
 
 #### Agile vehicles
 
-The ISO Frame and the Alter Frame are Agile:
+Every Frame is Agile:
 
 - Turning costs no movement. They move in any direction and keep their facing.
 - They may turn at any point in their Movement activation, even with no movement
@@ -1965,10 +1985,12 @@ rules outcomes.
 - **Reports:** give the number of Rending wounds and the save they left, and say
   when a squad adapts. The dice show the save each wound needed.
 - **Abilities:** buttons under Activate list the squads a Surgeon or a Catalyst can help
-  and what a Frame Crew can repair, and ask for a Strategist's second activation. Selecting a squad with an ability draws a
+  and the Frames a Linked Cyborg can link to, and ask for a Strategist's second activation. Selecting a squad with an ability draws a
   dashed line as far as it reaches. The squad box lists its abilities.
 - **Marks:** the elders mark with a right-click, as if shooting. A marked squad has four
   pink ticks around its leader and "Marked" in the army strip.
+- **Linked Frames:** have three pale green arcs around them and "Linked" in the army strip. Reports
+  say how many rolls of 1 were rolled again; the dice show the second rolls.
 - **Shielded heroes:** are not ringed as targets, and the screen names the squad that
   shields them.
 - **Wards:** the report says when one prevented a hit.
@@ -2016,7 +2038,8 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   the ISO Frame's guns by expected damage, and walk Nilen out of combat when that
   gives a better position. They do not plan for the other faction rules: they neither
   guard nor hunt the commander, nor plan routes over difficult ground.
-- **Abilities:** both styles use a Surgeon, a Catalyst or a Frame Crew as soon as they can, ask for the
+- **Abilities:** both styles use a Surgeon or a Catalyst as soon as they can, link the
+  Frame that can expect to do the most this round, ask for the
   Strategist in the Shooting phase, count an Aura when judging a charge, and mark the enemy
   most of their squads are near before anyone else shoots. Squads that help others stay close
   to them. Neither style plans around enemy Wards or shields its own hero on purpose.
@@ -2150,14 +2173,14 @@ through PR #66, except the last, which is in review:
 | Terrain overhaul | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look (PR #67) |
 | Army builder, first step | Points, slots and unit sizes with today's units, saved and ready-made armies, the army screen, faster computer moves, and room for every squad in deployment (PR #68) |
 | Army builder, second step | HQ units, special weapons, leader upgrades and abilities for the Tribes and the Alchemists (PR #69) |
-| Army builder, third step (in review) | The same for HTO and the True Sons, with an Elite Frame each |
+| Army builder, third step (in review) | The same for HTO and the True Sons, with an Elite Frame each and two Support Frames for the True Sons |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
-the army builder (PR #68) it is 628, with the second (PR #69) 650, and with the third **660 tests, 0 failed**.
+the army builder (PR #68) it is 628, with the second (PR #69) 650, and with the third **664 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2285,4 +2308,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.42 | December 30, 2026 | The terrain overhaul. Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
 | 0.43 | December 30, 2026 | The army builder, first step (PR #68). Players field armies built from points and slots instead of fixed forces: three match sizes, unit types, growing units, one ready-made army for each faction and size, and saved armies. A new army screen builds them. The Standard force and the walker setting remain for tests only. The computer judges moves by one point for each squad and works out the models only for the move it picks, with the same orders as before, and places its largest squads first, so that none is left without room. The army strip keeps the number of a squad whose name is cut, and the wound choices fit a squad of 16. No combat rule changes. PR #67 is recorded as merged. |
 | 0.44 | December 30, 2026 | The army builder, second step (PR #69). The Tribes get the Lone Hero and the Council of Elders, the Alchemists the Command Squad and the Perfected Body, and both now need 1 to 2 HQ units, so earlier saved armies of theirs need one added. Their other units can take special weapons and leader upgrades. New rules: abilities, shielding a lone hero, marks and Wards. New ready-made armies for both. The computer uses all of it. The fixed forces and the armies of HTO and the True Sons are unchanged. |
-| 0.45 | December 30, 2026 | The army builder, third step (in review). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Frame Crew, who repair Frames. Each gets an Elite Frame, weaker than its hero's. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
+| 0.45 | December 30, 2026 | The army builder, third step (in review). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Linked Cyborg, a lone hero who lets one Frame a round reroll its hit rolls of 1. Each gets an Elite Frame, weaker than its hero's, and the True Sons two Support Frames, for close combat and for long range. The Frame Crew, who repair Frames, is built but set aside. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
