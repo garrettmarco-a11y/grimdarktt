@@ -202,9 +202,10 @@ func helper_score(game: Main, squad: SquadState, at: Vector2) -> float:
     if not AbilityRules.helps_others(squad) and not AbilityRules.marks(squad):
         return INF
     var nearest := INF
+    var crew := AbilityRules.has(squad, SquadModel.Ability.REPAIR)
     for friend in game.battle.get_squads():
-        if friend != squad and AbilityRules.same_faction(friend, squad) and not AbilityRules.helps_others(friend) \
-                and not AbilityRules.marks(friend):
+        if AbilityRules.is_friendly_frame(squad, friend) if crew else friend != squad and AbilityRules.same_faction(friend, squad) \
+                and not AbilityRules.helps_others(friend) and not AbilityRules.marks(friend):
             nearest = minf(nearest, at.distance_to(friend.board_position))
     return INF if nearest == INF else -maxf(nearest - HELPER_DISTANCE, 0.0)
 
@@ -248,7 +249,7 @@ func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: Squad
         toughness = VehicleRules.toughness(target, zone)
         armor_save = VehicleRules.armor_save(target, zone)
     var hit := _chance(CombatModifiers.hit_target(attacker, cover, target))
-    var wound := _chance(DamageRules.wound_target(weapon.strength, toughness))
+    var wound := _chance(DamageRules.wound_target(CombatModifiers.strength(attacker, weapon, weapon.range <= 0.0), toughness))
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
     var save := _chance(save_target) if DamageRules.can_be_saved(save_target) else 0.0

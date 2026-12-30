@@ -9,6 +9,7 @@ const NAMES := {
     SquadModel.Ability.WARD: "Ward",
     SquadModel.Ability.SURGEON: "Surgeon",
     SquadModel.Ability.CATALYST: "Catalyst",
+    SquadModel.Ability.REPAIR: "Frame crew",
 }
 const SUMMARIES := {
     SquadModel.Ability.AURA: "your other squads within 6 roll a failed charge again",
@@ -16,6 +17,7 @@ const SUMMARIES := {
     SquadModel.Ability.WARD: "prevents the first unsaved hit of each phase on a squad within 6",
     SquadModel.Ability.SURGEON: "once a round, a squad within 6 regains 1 lost wound",
     SquadModel.Ability.CATALYST: "once a match, a squad within 6 adapts at once",
+    SquadModel.Ability.REPAIR: "instead of shooting, repairs major damage on a Frame within 3 or gives it 1 lost wound back",
 }
 
 
@@ -35,6 +37,10 @@ static func lines(state: SquadState) -> PackedStringArray:
         found.append("Fearless: takes no morale tests")
     if state.data.charge_bonus > 0:
         found.append("War drum: +%d to charge rolls" % state.data.charge_bonus)
+    if state.data.charge_strength > 0:
+        found.append("Momentum: +%d Strength in close combat in a round when it charged" % state.data.charge_strength)
+    if state.data.ignores_light_cover:
+        found.append("Targeting link: its shooting ignores light cover")
     if state.data.adaptation_bonus > 0:
         found.append("Deeper adaptation: its armor save improves by %d more" % state.data.adaptation_bonus)
     return found
@@ -43,7 +49,9 @@ static func lines(state: SquadState) -> PackedStringArray:
 ## "Chrysalids 1 (4 of 9 wounds)", or the save a squad would have.
 static func target_item(use: AbilityController.Use) -> String:
     var target := use.target
-    if use.ability == SquadModel.Ability.SURGEON:
+    if use.system >= 0:
+        return "%s: repair %s" % [target.data.display_name, VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
+    if use.ability != SquadModel.Ability.CATALYST:
         var left := 0
         for model in target.get_living_models():
             left += model.wounds_remaining
@@ -58,6 +66,9 @@ static func used(use: AbilityController.Use) -> String:
             return "%s regain 1 wound" % use.target.data.display_name
         SquadModel.Ability.CATALYST:
             return FactionText.adaptation(use.target)
+        SquadModel.Ability.REPAIR:
+            return "%s: %s" % [use.target.data.display_name, "1 wound restored" if use.system < 0
+                else "%s repaired" % VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
     return "Player %d acts again" % use.squad.get_player()
 
 

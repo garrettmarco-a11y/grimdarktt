@@ -32,9 +32,9 @@ func remove_squad(squad_id: StringName) -> bool:
         push_error("BattleState.remove_squad: no squad %s" % squad_id)
         return false
     _squads.erase(squad_id)
-    if state.is_commander() and state.is_destroyed():
+    if state.is_destroyed() and state.is_last_commander():
         for other: SquadState in _squads.values():
-            if other.commander == state:
+            if state in other.commanders:
                 other.lost_commander_since_morale = true
     squad_removed.emit(state)
     return true
@@ -52,8 +52,8 @@ func get_squads() -> Array[SquadState]:
 
 
 ## Puts `squad` under `commander` if that is what they are: the same player's,
-## with the same faction rule.
+## with the same faction rule. Commanders know of each other too.
 func _link_commander(squad: SquadState, commander: SquadState) -> void:
-    if commander.is_commander() and not squad.is_vehicle() and squad.get_player() == commander.get_player() \
+    if commander.is_commander() and (squad.is_commander() or not squad.is_vehicle()) and squad.get_player() == commander.get_player() \
             and squad.data.rules == commander.data.rules:
-        squad.commander = commander
+        squad.commanders.append(commander)

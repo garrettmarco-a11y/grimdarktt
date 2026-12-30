@@ -108,6 +108,18 @@ static func problems(army: ArmyData, size: int) -> PackedStringArray:
     return found
 
 
+## What is odd about a legal `army`, in plain words.
+static func warnings(army: ArmyData) -> PackedStringArray:
+    var crew := false
+    var frame := false
+    for unit in army.units:
+        var entry := entry_of(faction_of(army.faction), unit)
+        if entry:
+            crew = crew or entry.squad.models.any(func(m: SquadModel) -> bool: return m.ability == SquadModel.Ability.REPAIR)
+            frame = frame or entry.squad.vehicle != null and entry.squad.vehicle.is_frame
+    return PackedStringArray(["But its Frame crew has no Frame to repair."] if crew and not frame else [])
+
+
 ## The rules a unit with `models` models and the options `taken` breaks.
 static func _option_problems(entry: UnitEntry, models: int, taken: Array) -> PackedStringArray:
     var found := PackedStringArray()
@@ -128,7 +140,7 @@ static func _option_problems(entry: UnitEntry, models: int, taken: Array) -> Pac
     if counts.get(UnitOption.Kind.SWAP, 0) > 1:
         found.append("%s: only one change of weapons for the squad." % unit)
     if counts.get(UnitOption.Kind.ROLE, 0) != entry.roles:
-        found.append("%s: needs %d role%s, not %d." % [unit, entry.roles, "" if entry.roles == 1 else "s",
+        found.append("%s: needs %d %s%s, not %d." % [unit, entry.roles, entry.role_name, "" if entry.roles == 1 else "s",
             counts.get(UnitOption.Kind.ROLE, 0)])
     if unknown > 0:
         found.append("%s: %d option%s this version of the game does not know." % [unit, unknown, "" if unknown == 1 else "s"])

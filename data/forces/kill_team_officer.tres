@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/heavy_carbine.tres" id="w_heavy_carbine"]
+[ext_resource type="Resource" path="res://data/forces/weapons/power_baton.tres" id="w_power_baton"]
+[ext_resource type="Resource" path="res://data/forces/weapons/shock_baton.tres" id="w_shock_baton"]
+[ext_resource type="Resource" path="res://data/forces/rules/command_net.tres" id="r_command_net"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 6.0
+quality = 3
+toughness = 3
+wounds = 2
+leadership = 7
+armor_save = 4
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Officer"
+weapon = ExtResource("w_heavy_carbine")
+melee_weapon = ExtResource("w_power_baton")
+leadership_bonus = 1
+formation_offset = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_model_1"]
+script = ExtResource("3_model")
+model_name = "Operative"
+weapon = ExtResource("w_heavy_carbine")
+melee_weapon = ExtResource("w_shock_baton")
+formation_offset = Vector2(0, -1.2)
+
+[sub_resource type="Resource" id="Resource_model_2"]
+script = ExtResource("3_model")
+model_name = "Operative"
+weapon = ExtResource("w_heavy_carbine")
+melee_weapon = ExtResource("w_shock_baton")
+formation_offset = Vector2(0, 1.2)
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"kill_team_officer"
+display_name = "Kill-Team Officer"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
+rules = ExtResource("r_command_net")
+is_commander = true

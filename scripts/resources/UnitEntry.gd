@@ -26,6 +26,8 @@ const TYPE_NAMES := ["HQ", "Troop", "Elite", "Support"]
 ## rather than one model each.
 @export var roles := 0
 @export var roles_are_shared := false
+## What the screen calls a role.
+@export var role_name := "role"
 
 
 func id() -> StringName:
@@ -116,6 +118,8 @@ func squad_with(models: int, taken: Array = []) -> SquadData:
             _give(option, model)
         made.charge_bonus += option.charge_bonus
         made.adaptation_bonus += option.adaptation_bonus
+        made.charge_strength += option.charge_strength
+        made.ignores_light_cover = made.ignores_light_cover or option.ignores_light_cover
     made.models = list
     return made
 

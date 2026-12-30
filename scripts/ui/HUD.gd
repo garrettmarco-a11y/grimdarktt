@@ -749,6 +749,8 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
             effects.append(AbilityText.ward(result))
         if result.has_extra_damage() and not result.allocations.is_empty():
             effects.append(damage_line(result))
+        if FactionText.lost_on_foot(result.target_squad):
+            effects.append(FactionText.commander_lost(result.target_squad))
         if result.target_adapted and not result.target_squad.is_destroyed():
             effects.append(FactionText.adaptation(result.target_squad))
         if result.system_damage:
@@ -986,6 +988,8 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
     if attack.get_eligible_count() > 0 and attack.get_ineligible_count() > 0:
         lines.append("%d of %d models %s (%s)" % [attack.get_eligible_count(), attack.model_results.size(),
             "fought" if melee else "fired", ineligibility_summary(attack)])
+    if FactionText.lost_on_foot(attack.target_squad):
+        lines.append(FactionText.commander_lost(attack.target_squad))
     if attack.target_adapted and not attack.target_squad.is_destroyed():
         lines.append(FactionText.adaptation(attack.target_squad))
     if attack.system_damage:
@@ -1047,6 +1051,8 @@ static func format_combat_result(result: CombatResult) -> String:
         lines.append(damage_line(result))
     var casualties := result.get_casualties()
     lines.append("Casualties: %s" % (", ".join(casualties) if not casualties.is_empty() else "none"))
+    if FactionText.lost_on_foot(result.target_squad):
+        lines.append(FactionText.commander_lost(result.target_squad))
     if result.target_adapted and not result.target_squad.is_destroyed():
         lines.append(FactionText.adaptation(result.target_squad))
     if result.system_damage:

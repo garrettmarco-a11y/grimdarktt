@@ -266,7 +266,7 @@ static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> Pac
     return outline
 
 
-## How far from its centre the selected commander's reach is drawn: a squad
+## How far from the centre of each of its models the selected commander's reach is drawn: a squad
 ## with a base inside or touching the ring is in reach. 0 if no commander is
 ## selected.
 func command_radius() -> float:
@@ -278,7 +278,9 @@ func command_radius() -> float:
 ## How far from each model's centre the reach of the selected squad's
 ## abilities is drawn, as command_radius; 0 if they reach no other squads.
 func ability_radius(model: ModelState) -> float:
-    return AbilityRules.RANGE + model.get_base_radius() if AbilityRules.helps_others(_squad) else 0.0
+    if not AbilityRules.helps_others(_squad):
+        return 0.0
+    return model.get_base_radius() + (AbilityRules.REPAIR_RANGE if AbilityRules.has(_squad, SquadModel.Ability.REPAIR) else AbilityRules.RANGE)
 
 
 ## A dashed line round everything within one of `circles` (centre and radius, in
@@ -332,7 +334,8 @@ func _draw() -> void:
             draw_circle(start, 3.0, PATH_COLOR)
             draw_line(start, current, PATH_COLOR, 2.0)
     if command_radius() > 0.0:
-        _draw_help_reach(board, [Vector3(_squad.board_position.x, _squad.board_position.y, command_radius())])
+        _draw_help_reach(board, _squad.get_living_models().map(func(model: ModelState) -> Vector3:
+            return Vector3(model.position.x, model.position.y, command_radius())))
     elif _squad and AbilityRules.helps_others(_squad):
         _draw_help_reach(board, _squad.get_living_models().map(func(model: ModelState) -> Vector3:
             return Vector3(model.position.x, model.position.y, ability_radius(model))))

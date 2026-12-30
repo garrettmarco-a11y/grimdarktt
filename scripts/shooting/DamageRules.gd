@@ -88,7 +88,8 @@ static func resolve_wounds_and_saves(result: CombatResult, dice: DiceRoller) -> 
         if result.target_squad.is_vehicle():
             toughness = VehicleRules.toughness(result.target_squad, model.zone)
             armor_save = VehicleRules.armor_save(result.target_squad, model.zone)
-        model.wound_target = wound_target(model.weapon.strength, toughness)
+        model.wound_target = wound_target(CombatModifiers.strength(result.attacker_squad, model.weapon,
+            result.attack_type == CombatResult.AttackType.MELEE and result.attacker_squad.charged_this_turn), toughness)
         model.save_target = save_target(armor_save, model.weapon.armor_piercing, cover_bonus)
         # The save target of each wound, in the order the wounds were rolled.
         var targets: Array[int] = []

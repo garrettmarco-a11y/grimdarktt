@@ -1,12 +1,80 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=14 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
 [ext_resource type="Script" path="res://scripts/resources/UnitEntry.gd" id="3_unit"]
 [ext_resource type="Script" path="res://scripts/resources/ArmyData.gd" id="4_army"]
+[ext_resource type="Script" path="res://scripts/resources/UnitOption.gd" id="5_option"]
+[ext_resource type="Resource" path="res://data/forces/weapons/rail_rifle.tres" id="w_rail_rifle"]
+[ext_resource type="Resource" path="res://data/forces/weapons/saber.tres" id="w_saber"]
+[ext_resource type="Resource" path="res://data/forces/weapons/rider_carbine.tres" id="w_rider_carbine"]
+[ext_resource type="Resource" path="res://data/forces/frame_crew.tres" id="s_frame_crew"]
+[ext_resource type="Resource" path="res://data/forces/elite_alter_frame.tres" id="s_elite_alter_frame"]
 [ext_resource type="Resource" path="res://data/forces/enclave_warband.tres" id="s_enclave_warband"]
 [ext_resource type="Resource" path="res://data/forces/dust_riders.tres" id="s_dust_riders"]
 [ext_resource type="Resource" path="res://data/forces/alter_frame.tres" id="s_alter_frame"]
+
+[sub_resource type="Resource" id="Option_enclave_warband_rail_rifle"]
+script = ExtResource("5_option")
+option_id = &"rail_rifle"
+option_name = "Rail rifle"
+cost = 10
+weapon = ExtResource("w_rail_rifle")
+model_name = "Warband rail gunner"
+
+[sub_resource type="Resource" id="Option_enclave_warband_saber"]
+script = ExtResource("5_option")
+option_id = &"saber"
+option_name = "Saber"
+kind = 1
+cost = 10
+melee_weapon = ExtResource("w_saber")
+
+[sub_resource type="Resource" id="Option_enclave_warband_momentum"]
+script = ExtResource("5_option")
+option_id = &"momentum"
+option_name = "Momentum"
+summary = "Adds 1 to its Strength in close combat in a round when it charged"
+kind = 1
+cost = 15
+charge_strength = 1
+
+[sub_resource type="Resource" id="Option_dust_riders_rider_carbines"]
+script = ExtResource("5_option")
+option_id = &"rider_carbines"
+option_name = "Rider carbines"
+kind = 2
+cost = 15
+weapon = ExtResource("w_rider_carbine")
+
+[sub_resource type="Resource" id="Option_dust_riders_saber"]
+script = ExtResource("5_option")
+option_id = &"saber"
+option_name = "Saber"
+kind = 1
+cost = 10
+melee_weapon = ExtResource("w_saber")
+
+[sub_resource type="Resource" id="Option_dust_riders_momentum"]
+script = ExtResource("5_option")
+option_id = &"momentum"
+option_name = "Momentum"
+summary = "Adds 1 to its Strength in close combat in a round when it charged"
+kind = 1
+cost = 15
+charge_strength = 1
+
+[sub_resource type="Resource" id="Unit_frame_crew"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_frame_crew")
+type = 0
+base_cost = 70
+
+[sub_resource type="Resource" id="Unit_elite_alter_frame"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_elite_alter_frame")
+type = 2
+base_cost = 135
 
 [sub_resource type="Resource" id="Unit_alter_frame"]
 script = ExtResource("3_unit")
@@ -22,6 +90,7 @@ type = 1
 base_cost = 100
 extra_model_cost = 12
 max_models = 12
+options = Array[ExtResource("5_option")]([SubResource("Option_enclave_warband_rail_rifle"), SubResource("Option_enclave_warband_saber"), SubResource("Option_enclave_warband_momentum")])
 
 [sub_resource type="Resource" id="Unit_dust_riders"]
 script = ExtResource("3_unit")
@@ -30,6 +99,7 @@ type = 3
 base_cost = 95
 extra_model_cost = 31
 max_models = 5
+options = Array[ExtResource("5_option")]([SubResource("Option_dust_riders_rider_carbines"), SubResource("Option_dust_riders_saber"), SubResource("Option_dust_riders_momentum")])
 
 [sub_resource type="Resource" id="Army_0"]
 script = ExtResource("4_army")
@@ -40,7 +110,8 @@ units = Array[Dictionary]([{
 "models": 1,
 "unit": "alter_frame"
 }, {
-"models": 11,
+"models": 9,
+"options": ["momentum", "rail_rifle"],
 "unit": "enclave_warband"
 }])
 
@@ -72,16 +143,20 @@ units = Array[Dictionary]([{
 "models": 1,
 "unit": "alter_frame"
 }, {
-"models": 12,
+"models": 3,
+"unit": "frame_crew"
+}, {
+"models": 1,
+"unit": "elite_alter_frame"
+}, {
+"models": 9,
+"options": ["momentum", "rail_rifle"],
 "unit": "enclave_warband"
 }, {
 "models": 8,
 "unit": "enclave_warband"
 }, {
-"models": 5,
-"unit": "dust_riders"
-}, {
-"models": 4,
+"models": 3,
 "unit": "dust_riders"
 }])
 
@@ -89,7 +164,7 @@ units = Array[Dictionary]([{
 script = ExtResource("1_force")
 force_name = "True Sons of Aries"
 faction_id = &"true_sons"
-units = Array[ExtResource("3_unit")]([SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_dust_riders")])
+units = Array[ExtResource("3_unit")]([SubResource("Unit_frame_crew"), SubResource("Unit_elite_alter_frame"), SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_dust_riders")])
 least_slots = Array[int]([1, 1, 0, 0])
 most_slots = Array[int]([2, 3, 1, 3])
 ready_made = Array[ExtResource("4_army")]([SubResource("Army_0"), SubResource("Army_1"), SubResource("Army_2")])

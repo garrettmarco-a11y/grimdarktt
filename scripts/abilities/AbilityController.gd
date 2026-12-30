@@ -2,6 +2,7 @@ extends Node
 class_name AbilityController
 ## The abilities a player chooses to use (AbilityRules): a Surgeon's and a
 ## Catalyst's, during their squad's activation in the Movement or Shooting phase,
+## a Frame crew's repair, which is its activation in the Shooting phase,
 ## and the Strategist's. It also gives warding squads their Ward back each phase.
 ## Has no input or drawing code.
 
@@ -19,9 +20,11 @@ class Use:
     var squad: SquadState
     var model: ModelState
     var target: SquadState
+    ## For a repair, the VehicleSystems.System; -1 to give back a wound.
+    var system := -1
 
     func matches(other: Use) -> bool:
-        return ability == other.ability and squad == other.squad and target == other.target
+        return ability == other.ability and squad == other.squad and target == other.target and system == other.system
 
 
 var _turn_manager: TurnManager
@@ -45,7 +48,7 @@ func _on_phase_changed(_phase: TurnManager.Phase, _turn: int) -> void:
         squad.ward_used = false
 
 
-# --- Surgeon and Catalyst ---
+# --- Surgeon, Catalyst and Frame crew ---
 
 ## Everything `squad` can do for a squad now, one entry for each ability and
 ## target. Empty unless it is activated, or could be.
@@ -67,6 +70,32 @@ func uses_for(squad: SquadState) -> Array[Use]:
                 use.model = model
                 use.target = target
                 uses.append(use)
+    if _turn_manager.current_phase == TurnManager.Phase.SHOOTING:
+        uses.append_array(_repairs_for(squad))
+    return uses
+
+
+## The repairs crew `squad` can make: each system of a Frame with major damage,
+## then its wounds.
+func _repairs_for(squad: SquadState) -> Array[Use]:
+    var uses: Array[Use] = []
+    var model := _ready_model(squad, SquadModel.Ability.REPAIR)
+    if model == null:
+        return uses
+    for target in _battle.get_squads():
+        if not AbilityRules.reaches_frame(squad, target):
+            continue
+        var options: Array = target.systems.repairable()
+        if AbilityRules.wounded_model(target):
+            options.append(-1)
+        for system: int in options:
+            var use := Use.new()
+            use.ability = SquadModel.Ability.REPAIR
+            use.squad = squad
+            use.model = model
+            use.target = target
+            use.system = system
+            uses.append(use)
     return uses
 
 
@@ -84,7 +113,14 @@ func apply(use: Use) -> bool:
         SquadModel.Ability.CATALYST:
             use.model.ability_spent = true
             use.target.adapt()
+        SquadModel.Ability.REPAIR:
+            if use.system >= 0:
+                use.target.mend_system(use.system as VehicleSystems.System)
+            else:
+                use.target.restore_wound(AbilityRules.wounded_model(use.target).model_id)
     ability_used.emit(use)
+    if use.ability == SquadModel.Ability.REPAIR:
+        _activation.end_activation()
     return true
 
 

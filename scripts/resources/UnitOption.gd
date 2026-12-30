@@ -26,3 +26,5 @@ enum Kind { SPECIAL, LEADER, SWAP, ROLE }
 ## Added to the squad's own (SquadData).
 @export var charge_bonus := 0
 @export var adaptation_bonus := 0
+@export var charge_strength := 0
+@export var ignores_light_cover := false

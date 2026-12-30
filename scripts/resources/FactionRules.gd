@@ -3,7 +3,7 @@ class_name FactionRules
 ## A faction's special rule, shared by its squads (SquadData.rules). Data only:
 ## each field is one point where the core rules ask whether a squad differs,
 ## and its default leaves the core rule as it is. A vehicle takes no part, except
-## as the commander (commander_range).
+## as a commander (SquadData.is_commander).
 
 @export var rule_name := ""
 ## What the rule does, in a few words, for the squad panel.
@@ -17,12 +17,12 @@ class_name FactionRules
 ## True if the squad's moves pay nothing extra for difficult ground
 ## (SquadState.ignores_difficult_ground).
 @export var ignores_difficult_ground := false
-## Above 0 if the vehicle with this rule is its faction's commander: the
+## For a rule with commanders (SquadData.is_commander): the
 ## player's other squads with the rule add commander_leadership while any of
-## their models is within this range of it, base to base
-## (MoraleRules.command_modifier). When it is destroyed they all test in the
+## their models is within this range of one, base to base
+## (MoraleRules.command_modifier). When the last is destroyed they all test in the
 ## next Morale phase (BattleState.remove_squad).
 @export var commander_range := 0.0
 @export var commander_leadership := 0
-## `summary` for the commander itself.
+## `summary` for a commander itself.
 @export var commander_summary := ""

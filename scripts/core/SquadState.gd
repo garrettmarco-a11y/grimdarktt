@@ -90,6 +90,8 @@ var rally_attempted_this_turn := false
 ## weapon; set and reset by ShootingController. Vehicles ignore it
 ## (ChargeRules.is_held_by_heavy_fire).
 var fired_heavy_this_turn := false
+## True once the squad has made a successful charge this turn.
+var charged_this_turn := false
 ## Which way the squad faces, in degrees clockwise on screen from +x (the
 ## direction its formation's front rank faces unrotated). Set from the
 ## formation rotation at deployment. Voluntary movement turns the formation
@@ -107,10 +109,10 @@ var repaired_this_turn := false
 ## of an engagement with Breakaway, which costs it nothing.
 var turned_this_turn := false
 var broke_away_this_turn := false
-## The vehicle that commands this squad (FactionRules.commander_range), or null;
-## set by BattleState. It may be destroyed.
-var commander: SquadState
-## True once the commander has been destroyed, until the squad's next
+## The other squads that command this one (SquadData.is_commander), set by
+## BattleState. Some or all may be destroyed.
+var commanders: Array[SquadState] = []
+## True once the last of them has been destroyed, until the squad's next
 ## Morale-phase opportunity.
 var lost_commander_since_morale := false
 ## True for the rest of the match once a squad whose faction rule improves its
@@ -229,6 +231,15 @@ func repair_system(system: VehicleSystems.System) -> void:
     movement_changed.emit(self)
 
 
+## Vehicles only: others repair `system`'s major damage, which takes nothing
+## from the vehicle.
+func mend_system(system: VehicleSystems.System) -> void:
+    if not systems.repair(system):
+        push_error("SquadState.mend_system: %s has no major damage" % VehicleSystems.SYSTEM_NAMES[system])
+        return
+    systems_changed.emit(self)
+
+
 ## A new turn begins: clears what a vehicle may not do for the rest of the last
 ## one, and ends minor damage whose time is up.
 func start_vehicle_turn() -> void:
@@ -269,9 +280,14 @@ func tests_morale() -> bool:
     return not is_vehicle() and not (_data and _data.is_fearless)
 
 
-## True if the squad is a vehicle that commands its faction's other squads.
+## True if the squad commands its faction's other squads.
 func is_commander() -> bool:
-    return is_vehicle() and _data.rules != null and _data.rules.commander_range > 0.0
+    return _data != null and _data.is_commander and _data.rules != null
+
+
+## True if no other commander of its faction is left beside it.
+func is_last_commander() -> bool:
+    return is_commander() and commanders.all(func(other: SquadState) -> bool: return other.is_destroyed())
 
 
 ## True if the squad's faction rule spares it the extra cost of difficult

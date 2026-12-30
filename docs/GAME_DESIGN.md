@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.44 |
+| **Version** | 0.45 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -262,12 +262,14 @@ improves by 1 for the rest of the match, so a squad without one gets a 6+. It
 happens once, by itself, whatever removed the model, and counts from the next
 attack: hits already rolled are not saved again. The walker does not adapt.
 
-**HTO Remnant.** The ISO Frame is a vehicle and always comes with the force.
+**HTO Remnant.** Both ISO Frames are vehicles.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Compliance Troopers (three squads) | 3 | 6 | 4+ | 3 | 1 | 4+ | 6 (7 with leader) | Compliance carbine; Shock baton |
 | Suppression Team | 3, larger bases | 4 | 4+ | 3 | 2 | 4+ | 6 (7 with leader) | Suppression gun; Shock baton |
+| Kill-Team Officer | 3 | 6 | 3+ | 3 | 2 | 4+ | 7 (8 with leader) | Heavy carbine; Power baton (officer), Shock baton (others) |
+| Elite ISO Frame | 1, base radius 1.0 | 7 | 4+ | 5 | 3 | 3+ front, 4+ rear | none | Rotary cannon or Plasma gun, chosen in the army builder; Frame fist (Stomp without it) |
 | ISO Frame | 1, base radius 1.0 | 7 | 3+ | 5 | 4 | 3+ front, 4+ rear | none | Rotary cannon or Plasma gun; Frame fist (Stomp without it) |
 
 | Weapon | Range | S | AP | Attacks | D |
@@ -278,24 +280,32 @@ attack: hits already rolled are not saved again. The walker does not adapt.
 | Rotary cannon | 18 | 5 | 0 | 4 | 1 |
 | Plasma gun | 24 | 6 | -3 | 1 | 2 |
 | Frame fist | Melee | 5 | 0 | 3 | 1 |
+| Plasma carbine | 18 | 5 | -2 | 1 | 1 |
+| Breach cannon (Heavy) | 24 | 7 | -2 | 1 | 1 |
+| Heavy carbine | 18 | 4 | -1 | 2 | 1 |
+| Power baton | Melee | 4 | -1 | 3 | 1 |
 
-*Command Net:* the ISO Frame is the commander.
+*Command Net:* the ISO Frame and the Kill-Team Officer are commanders.
 
-- An HTO squad adds 1 to its Leadership while any of its models is within 6 of the
-  Frame, base to base. This adds to the other modifiers.
-- When the Frame is destroyed, every HTO squad takes an ordinary morale test in the
-  next Morale phase, even if it lost nobody. A squad that also lost models takes only
-  one. A Broken squad skips it.
+- An HTO squad adds 1 to its Leadership while any of its models is within 6 of a
+  commander, base to base: for the officer, of any model of the kill team. Two in reach
+  add no more than one, and one commander's reach helps the other on foot. This adds to
+  the other modifiers.
+- When the last commander is destroyed, every HTO squad takes an ordinary morale test in
+  the next Morale phase, even if it lost nobody. A squad that also lost models takes only
+  one. A Broken squad skips it. Losing one while another is left changes nothing.
 
-The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst.
+The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst. The Elite ISO
+Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 
-**True Sons of Aries.** Nilen's Alter Frame is a vehicle and always comes with the
-force. No weapon of theirs is Heavy.
+**True Sons of Aries.** Both Alter Frames are vehicles. No weapon of theirs is Heavy.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Enclave Warband | 8 | 7 | 5+ | 3 | 1 | 5+ | 6 (7 with leader) | Clan rifle; Knife |
 | Dust Riders (two squads) | 3, larger bases | 10 | 4+ | 3 | 2 | 5+ | 6 (7 with leader) | Rider pistol; Dust lance |
+| Frame Crew | 3 | 7 | 4+ | 3 | 1 | 5+ | 6 (7 with leader) | Heavy tools |
+| Elite Alter Frame | 1, base radius 1.0 | 8 | 4+ | 5 | 4 | 3+ front, 4+ rear | none | Light Alter cannon; Alter blade (Stomp without it) |
 | Nilen's Alter Frame | 1, base radius 1.0 | 8 | 3+ | 5 | 6 | 3+ front, 4+ rear | none | Alter cannon; Alter blade (Stomp without it) |
 
 | Weapon | Range | S | AP | Attacks | D |
@@ -305,11 +315,16 @@ force. No weapon of theirs is Heavy.
 | Rider pistol | 12 | 3 | 0 | 2 | 1 |
 | Dust lance | Melee | 4 | -1 | 2 | 1 |
 | Alter cannon | 24 | 6 | -2 | 2 | rolled, 1 to 3 |
+| Light Alter cannon | 24 | 6 | -2 | 2 | 1 |
 | Alter blade | Melee | 6 | -2 | 4 | 1 |
+| Rail rifle | 24 | 5 | -2 | 1 | 1 |
+| Rider carbine | 18 | 4 | -1 | 1 | 1 |
+| Saber | Melee | 4 | -1 | 3 | 1 |
+| Heavy tools | Melee | 5 | -1 | 2 | 1 |
 
-*Dust-Born:* the Warband and the Dust Riders pay nothing extra for difficult ground
+*Dust-Born:* the Warband, the Dust Riders and the Frame Crew pay nothing extra for difficult ground
 in any move, charges included. Impassable terrain still blocks them, and they gain
-cover as usual. The Alter Frame pays for difficult ground.
+cover as usual. The Alter Frames pay for difficult ground.
 
 *Breakaway* (Nilen only): after walking out of close combat, the Alter Frame may still
 shoot and charge that round. The move must end more than 1 from every enemy, as any
@@ -322,7 +337,7 @@ first roll of 6 is never too low.
 **Rending** is a weapon rule any weapon may have; only the Tribes' three hammers do.
 A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The other
 wounds of the attack keep the weapon's AP, and cover helps against both. The
-Suppression gun and the acid mortar are the only Heavy weapons of the four factions.
+Suppression gun, the breach cannon and the acid mortar are the only Heavy weapons of the four factions.
 
 **The armored walker setting** affects only players with the Standard force, so only
 tests and the playtest bot use it.
@@ -340,17 +355,16 @@ tests and the playtest bot use it.
   than 2+. All saves against one explosion use the armor from before it.
 - **Rending:** `WeaponProfile.is_rending`; `DamageRules` gives each wound its own
   save target. Saves are rolled together, in the order of the wounds.
-- **Commander:** the vehicle whose `FactionRules.commander_range` is above 0.
-  `BattleState` puts the player's other squads with the same rule under it
-  (`SquadState.commander`) and marks them for a test when it is destroyed;
+- **Commanders:** squads with `SquadData.is_commander`.
+  `BattleState` puts the player's other squads with the same rule under them
+  (`SquadState.commanders`) and marks them for a test when the last is destroyed;
   `MoraleRules.command_modifier` gives the bonus.
 - **Traits:** `VehicleProfile.is_agile`, `has_breakaway` and `is_ruin_walker`,
   `SquadData.has_speed_burst`, `FactionRules.ignores_difficult_ground`.
 
 ### Army building
 
-**Status: Implemented, except for the new units and options of HTO and the True Sons**,
-which are designed but not built. Costs are drafts until people have played them.
+**Status: Implemented.** Costs are drafts until people have played them.
 
 - **Match size:** both players share one: Small 350, Standard 500 or Large 750 points.
   An army may not cost more.
@@ -364,6 +378,8 @@ which are designed but not built. Costs are drafts until people have played them
   The weapon is lost with the leader; the bonus stays with the squad. HQ units have none.
 - **Roles:** some HQ units must take a role, or one for each attendant.
 - **Only one Nilen** in an army.
+- **Elite ISO Frame:** has one gun, chosen when it is bought, at no extra cost.
+- **Frame Crew without a Frame:** legal, but the army builder points it out.
 - **Legality:** an army that breaks a rule can be saved, but not fielded.
 
 | Faction | HQ | Troop | Elite | Support |
@@ -386,9 +402,13 @@ which are designed but not built. Costs are drafts until people have played them
 | Chrysalids | Elite | 3 to 5 | 75 | 25 |
 | Acid Gardeners | Support | 3 to 5 | 65 | 22 |
 | Armored Walker (Alchemists) | Support | 1 | 130 | |
+| Kill-Team Officer | HQ | 3 | 110 | |
+| Elite ISO Frame | Elite | 1 | 100 | |
 | ISO Frame | HQ | 1 | 150 | |
 | Compliance Troopers | Troop | 3 to 5 | 70 | 22 |
 | Suppression Team | Support | 3 to 4 | 110 | 35 |
+| Frame Crew | HQ | 3 | 70 | |
+| Elite Alter Frame | Elite | 1 | 135 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 100 | 12 |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
@@ -406,6 +426,14 @@ which are designed but not built. Costs are drafts until people have played them
 | Acid mortars | Acid Gardeners, the whole squad | 15 |
 | Hooked talons | Alchemist leaders | 10 |
 | Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 15 |
+| Plasma carbine | Compliance Troopers, one model | 10 |
+| Breach cannons | Suppression Team, the whole squad | 15 |
+| Power baton | HTO leaders | 10 |
+| Targeting link: the squad's shooting ignores light cover | HTO leaders | 15 |
+| Rail rifle | Enclave Warband, one model | 10 |
+| Rider carbines | Dust Riders, the whole squad | 15 |
+| Saber | True Sons leaders | 10 |
+| Momentum: adds 1 to the squad's Strength in close combat in a round when it charged | True Sons leaders | 15 |
 | A role | Lone Hero and Council of Elders one, Command Squad two | 10 each |
 
 *Implementation notes:*
@@ -422,7 +450,7 @@ which are designed but not built. Costs are drafts until people have played them
 
 ### HQ units and abilities
 
-**Status: Implemented** for the Tribes and the Alchemists. An ability reaches squads of
+**Status: Implemented.** Unless it says otherwise, an ability reaches squads of
 its own faction with a model within 6, base to base, and never vehicles. It is lost
 with the last model that has it.
 
@@ -450,6 +478,11 @@ with the last model that has it.
     still move or shoot.
 - **Perfected Body:** a large creature without vehicle rules. It adapts when it first loses
   a wound, and takes no morale tests.
+- **Kill-Team Officer:** carries Command Net ([above](#faction-forces)) for as long as any
+  model of the kill team is left.
+- **Frame Crew:** as its activation in the Shooting phase, it repairs one system of a
+  friendly Frame within 3 that has major damage, or gives the Frame back 1 lost wound. Any
+  Frame counts, Nilen's or Elite. The Frame loses nothing by it. A Broken crew cannot.
 
 *Implementation notes:*
 
@@ -458,8 +491,9 @@ with the last model that has it.
 - **Abilities:** `SquadModel.ability`, with the rules in `AbilityRules`. `AbilityController`
   handles what a player chooses to use. A mark is a weapon (`WeaponProfile.is_mark`), and
   `CasualtyAllocator` applies Wards.
-- **Traits:** `SquadData.is_lone_hero`, `adapts_to_wounds`, `is_fearless`, `charge_bonus`
-  and `adaptation_bonus`.
+- **Traits:** `SquadData.is_lone_hero`, `adapts_to_wounds`, `is_fearless`, `is_commander`,
+  `charge_bonus`, `adaptation_bonus`, `charge_strength` and `ignores_light_cover`;
+  `VehicleProfile.is_frame`.
 
 ### Vehicles: the armored walker
 
@@ -1930,15 +1964,15 @@ rules outcomes.
 - **Weapon button:** marks a Rending weapon.
 - **Reports:** give the number of Rending wounds and the save they left, and say
   when a squad adapts. The dice show the save each wound needed.
-- **Abilities:** buttons under Activate list the squads a Surgeon or a Catalyst can help,
-  and ask for a Strategist's second activation. Selecting a squad with an ability draws a
+- **Abilities:** buttons under Activate list the squads a Surgeon or a Catalyst can help
+  and what a Frame Crew can repair, and ask for a Strategist's second activation. Selecting a squad with an ability draws a
   dashed line as far as it reaches. The squad box lists its abilities.
 - **Marks:** the elders mark with a right-click, as if shooting. A marked squad has four
   pink ticks around its leader and "Marked" in the army strip.
 - **Shielded heroes:** are not ringed as targets, and the screen names the squad that
   shields them.
 - **Wards:** the report says when one prevented a hit.
-- **Commander:** selecting the ISO Frame draws a dashed ring as far as its command
+- **Commander:** selecting the ISO Frame or the Kill-Team Officer draws a dashed ring as far as its command
   reaches. Morale reports show the bonus ("+1 Command Net") and mark tests taken
   because it was lost. The report of its destruction announces them.
 - **Charges:** the report shows both rolls when Speed Burst is used, and the charge
@@ -1982,7 +2016,7 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   the ISO Frame's guns by expected damage, and walk Nilen out of combat when that
   gives a better position. They do not plan for the other faction rules: they neither
   guard nor hunt the commander, nor plan routes over difficult ground.
-- **Abilities:** both styles use a Surgeon or a Catalyst as soon as they can, ask for the
+- **Abilities:** both styles use a Surgeon, a Catalyst or a Frame Crew as soon as they can, ask for the
   Strategist in the Shooting phase, count an Aura when judging a charge, and mark the enemy
   most of their squads are near before anyone else shoots. Squads that help others stay close
   to them. Neither style plans around enemy Wards or shields its own hero on purpose.
@@ -2115,22 +2149,22 @@ through PR #66, except the last, which is in review:
 | Scenario screen | A map of each scenario, and a box for each player with the squads the chosen force brings (PR #66) |
 | Terrain overhaul | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look (PR #67) |
 | Army builder, first step | Points, slots and unit sizes with today's units, saved and ready-made armies, the army screen, faster computer moves, and room for every squad in deployment (PR #68) |
-| Army builder, second step (in review) | HQ units, special weapons, leader upgrades and abilities for the Tribes and the Alchemists |
+| Army builder, second step | HQ units, special weapons, leader upgrades and abilities for the Tribes and the Alchemists (PR #69) |
+| Army builder, third step (in review) | The same for HTO and the True Sons, with an Elite Frame each |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
-the army builder (PR #68) it is 628, and with the second **650 tests, 0 failed**.
+the army builder (PR #68) it is 628, with the second (PR #69) 650, and with the third **660 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
 **Status: Undecided unless noted.** These are areas of future work, not claims
 about implemented features:
 
-- Army building beyond its second step: new units, weapons and leader upgrades for HTO
-  and the True Sons, the computer's own choice of army, and tuned costs. Designed and approved.
+- Army building beyond its third step: the computer's own choice of army, and tuned costs. Designed and approved.
 - Other vehicles and large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
@@ -2250,4 +2284,5 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.41 | December 30, 2026 | Interface only: the scenario-selection screen is rebuilt in the same look (in review). Each scenario has a small map drawn from its data, and each player has a box with who plays, the force and the squads it brings. The armored walker choice shows only while a player has the Standard force. No rules or numbers change. |
 | 0.42 | December 30, 2026 | The terrain overhaul. Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
 | 0.43 | December 30, 2026 | The army builder, first step (PR #68). Players field armies built from points and slots instead of fixed forces: three match sizes, unit types, growing units, one ready-made army for each faction and size, and saved armies. A new army screen builds them. The Standard force and the walker setting remain for tests only. The computer judges moves by one point for each squad and works out the models only for the move it picks, with the same orders as before, and places its largest squads first, so that none is left without room. The army strip keeps the number of a squad whose name is cut, and the wound choices fit a squad of 16. No combat rule changes. PR #67 is recorded as merged. |
-| 0.44 | December 30, 2026 | The army builder, second step (in review). The Tribes get the Lone Hero and the Council of Elders, the Alchemists the Command Squad and the Perfected Body, and both now need 1 to 2 HQ units, so earlier saved armies of theirs need one added. Their other units can take special weapons and leader upgrades. New rules: abilities, shielding a lone hero, marks and Wards. New ready-made armies for both. The computer uses all of it. The fixed forces and the armies of HTO and the True Sons are unchanged. |
+| 0.44 | December 30, 2026 | The army builder, second step (PR #69). The Tribes get the Lone Hero and the Council of Elders, the Alchemists the Command Squad and the Perfected Body, and both now need 1 to 2 HQ units, so earlier saved armies of theirs need one added. Their other units can take special weapons and leader upgrades. New rules: abilities, shielding a lone hero, marks and Wards. New ready-made armies for both. The computer uses all of it. The fixed forces and the armies of HTO and the True Sons are unchanged. |
+| 0.45 | December 30, 2026 | The army builder, third step (in review). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Frame Crew, who repair Frames. Each gets an Elite Frame, weaker than its hero's. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
