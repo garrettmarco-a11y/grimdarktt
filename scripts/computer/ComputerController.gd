@@ -163,7 +163,6 @@ func _give_order() -> void:
 
 
 func _is_animating() -> bool:
-    var dice := _game.hud.dice_sidebar
-    if dice.result != null and not dice.is_settled():
+    if not _game.hud.results.is_settled():
         return true
     return _game.squad_layer.get_tokens().any(func(token: SquadToken) -> bool: return token.is_moving())

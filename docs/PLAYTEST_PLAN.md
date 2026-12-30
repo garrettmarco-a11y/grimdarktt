@@ -61,11 +61,11 @@ unless they distorted a match.
 
 | Information | Where to find it |
 |---|---|
-| Final objective scores and winner | The banner's score line after the last round, and the "Game over" feedback text |
-| Each round's objective scoring | The order-feedback text at the end of each round ("Round N scoring: …"). Copy it each round; it is replaced later |
-| Models remaining in a squad | Select the squad: the info panel shows "Models N/M". This also works after the game ends |
-| Destroyed squads | The squad's token is gone, and the engagement or shooting report says it was destroyed |
-| Shaken / Broken | The token's morale marker (arc / cross) and the info panel's Status line. Note it each round, because nothing keeps a history |
+| Final objective scores and winner | The top strip after the last round, and the "Game over" result |
+| Each round's objective scoring | The "End of round N" result ("Round N scoring: …"). The arrows in "What just happened" step back to it later |
+| Models remaining in a squad | The strip under the battlefield shows every squad's models left. This also works after the game ends |
+| Destroyed squads | The squad is crossed out in the strip under the battlefield, and the result says it was destroyed |
+| Shaken / Broken | The token's morale marker (arc / cross) and the squad's place in the strip. The Morale results can be stepped back to |
 | Match duration | Wall-clock time from the start of deployment to "Game over" |
 
 ## 4. Who starts
@@ -73,7 +73,7 @@ unless they distorted a match.
 - **Player 2 always deploys first.** This is fixed by the rules.
 - **Who acts first is rolled each round.** Each player rolls a D6 at the start of
   every round, including round 1, and the higher roll acts first for that round.
-  The game rolls by itself, reports the roll and names the player in the banner.
+  The game rolls by itself, reports the roll and names the player in the top strip.
 
 This is newer than the build named at the top. On that build Player 1 acts first
 in round 1, and later the player with more squads able to act does.

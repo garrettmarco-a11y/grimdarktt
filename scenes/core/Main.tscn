@@ -21,7 +21,9 @@ script = ExtResource("1_main")
 scenario = ExtResource("20_scenario")
 
 [node name="GameBoard" parent="." instance=ExtResource("2_board")]
-position = Vector2(160, 64)
+position = Vector2(8, 50)
+scale = Vector2(1.25, 1.25)
+oversampling_with_scale = 2
 
 [node name="TerrainLayer" type="Node2D" parent="GameBoard"]
 script = ExtResource("17_layer")

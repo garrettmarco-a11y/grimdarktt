@@ -27,7 +27,8 @@ var computer := ComputerController.new()
 
 ## The scenario's round limit (see ScenarioData.round_limit).
 var round_limit := 0
-## The board's position at the design viewport size (from the scene).
+## The board's position at the design viewport size (from the scene, which also
+## scales the board: 20 board pixels a unit are drawn as 25).
 var _board_origin := Vector2.ZERO
 
 var battle := BattleState.new()
@@ -134,6 +135,9 @@ func _ready() -> void:
     deployment_layer.bind(deployment)
     selection.bind_battle(battle)
     activation.bind(battle, turn_manager)
+    # Connected before the interactions: the reason one gives for dropping a
+    # pending order at this change stays up.
+    activation.activation_changed.connect(hud.move_box.clear_notice)
     movement.bind(battle, turn_manager, game_board.board_size)
     movement.activation = activation
     movement.terrain = terrain
@@ -184,6 +188,7 @@ func _ready() -> void:
     hud.bind_turn_manager(turn_manager)
     hud.bind_terrain(terrain)
     hud.bind_selection(selection)
+    hud.bind_armies(battle, deployment, selection, activation)
     hud.bind_movement(movement)
     hud.bind_move_drag(move_drag)
     hud.activation_panel.bind_vehicle_orders(move_drag)
@@ -210,7 +215,7 @@ func _ready() -> void:
     hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
         "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
         "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment,
-        "computer": computer})
+        "computer": computer, "movement": movement, "scoring": objective_scoring})
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
     _board_origin = game_board.position
@@ -350,11 +355,13 @@ func _exit_tree() -> void:
         viewport.size_changed.disconnect(_layout_board)
 
 
-## Keeps the battlefield centred in whatever space the window gives beyond the
+## Keeps the battlefield and the screen around it centred in whatever space the window gives beyond the
 ## project's design size (with the "expand" stretch aspect the visible area
 ## grows with the window's shape). Board units, sizes and scale are unchanged.
 func _layout_board() -> void:
-    game_board.position = board_origin_for(_board_origin, design_size(), get_viewport().get_visible_rect().size)
+    var visible_size := get_viewport().get_visible_rect().size
+    game_board.position = board_origin_for(_board_origin, design_size(), visible_size)
+    hud.layout(visible_size)
 
 
 ## The project's design viewport size (project settings).
