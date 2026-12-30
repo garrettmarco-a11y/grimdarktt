@@ -12,8 +12,8 @@ class_name ChargeRules
 ##   - A declaration is refused, without spending the activation, unless some
 ##     living charging model is within the maximum possible charge (M + 6) of
 ##     some living target model, edge to edge in a straight line.
-##   - Charge distance is the squad's Movement plus one D6, rolled once per
-##     squad: the most each model may move, independent of (and not
+##   - Charge distance is the squad's Movement plus one D6, plus 1 with a war
+##     drum (SquadData.charge_bonus), rolled once per squad: the most each model may move, independent of (and not
 ##     consuming) its Movement-phase allowance. Difficult terrain doubles.
 ##   - Each model heads for the living target model nearest it (edge to edge)
 ##     when the charge begins, fixed for the charge; ties go to the lower
@@ -126,14 +126,14 @@ static func turn_cost_towards(charger: SquadState, target: SquadState) -> float:
     return VehicleRules.turn_cost_to(charger, nearest_target_model(charger.get_leader(), target).position)
 
 
-## Most a charge by `squad` could ever reach: Movement + 6.
+## Most a charge by `squad` could ever reach: Movement + 6, and its charge bonus.
 static func max_charge_distance(squad: SquadState) -> float:
     return charge_distance(squad, MAX_ROLL)
 
 
 ## Distance each model may move for a charge with `roll` on the D6.
 static func charge_distance(squad: SquadState, roll: int) -> float:
-    return (MovementRules.allowance_for(squad.data) + roll) * VehicleRules.movement_factor(squad)
+    return (MovementRules.allowance_for(squad.data) + roll + squad.data.charge_bonus) * VehicleRules.movement_factor(squad)
 
 
 ## Smallest straight-line edge-to-edge distance between any living model of

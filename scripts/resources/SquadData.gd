@@ -21,3 +21,13 @@ class_name SquadData
 ## Speed Burst: a charge roll too low to reach the target is rolled once more,
 ## and the second roll stands (ChargeController).
 @export var has_speed_burst := false
+## Added to its charge rolls (a war drum).
+@export var charge_bonus := 0
+## Added to its faction rule's improvement of its armor save (deeper adaptation).
+@export var adaptation_bonus := 0
+## It adapts when it first loses a wound, not only a model.
+@export var adapts_to_wounds := false
+## It takes no morale tests.
+@export var is_fearless := false
+## A hero on foot, whom nearby squads shield from shooting (AbilityRules.shield_of).
+@export var is_lone_hero := false

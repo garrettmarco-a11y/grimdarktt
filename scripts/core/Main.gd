@@ -73,6 +73,8 @@ var engagement := EngagementController.new()
 var consolidation := ConsolidationController.new()
 ## Tells the player what the mouse points at: terrain, or a target's cover.
 var pointer_info := PointerInfo.new()
+## The abilities a player chooses to use, and the Wards of each phase.
+var abilities := AbilityController.new()
 
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
@@ -137,6 +139,10 @@ func _ready() -> void:
     objective_layer.bind(objectives, battle)
     deployment_layer.bind(deployment)
     selection.bind_battle(battle)
+    # Before the activation controller: see AbilityController.bind.
+    abilities.name = "AbilityController"
+    add_child(abilities)
+    abilities.bind(turn_manager, activation, battle)
     activation.bind(battle, turn_manager)
     # Connected before the interactions: the reason one gives for dropping a
     # pending order at this change stays up.
@@ -151,6 +157,7 @@ func _ready() -> void:
     shooting.bind(turn_manager, activation, battle, casualties)
     shooting.set_terrain(terrain)
     shooting.auto_pass = true
+    shooting.has_ability_use = func(state: SquadState) -> bool: return not abilities.uses_for(state).is_empty()
     shooting_input.name = "ShootingInteraction"
     add_child(shooting_input)
     shooting_input.bind(turn_manager, activation, shooting, selection, battle)
@@ -196,6 +203,7 @@ func _ready() -> void:
     hud.activation_panel.bind_vehicle_orders(move_drag)
     hud.bind_activation(activation, selection)
     hud.bind_shooting(shooting)
+    hud.bind_abilities(abilities, activation, selection, battle)
     hud.bind_shooting_input(shooting_input)
     hud.bind_casualties(casualties)
     hud.allocation_panel.model_hovered.connect(squad_layer.highlight_model)

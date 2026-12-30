@@ -24,6 +24,7 @@ const SELECTION_COLOR := Color(1.0, 0.86, 0.35)
 const ACTIVE_COLOR := Color(1.0, 1.0, 1.0)
 ## Ring marking a squad held by its engagement this round.
 const ENGAGED_COLOR := Color(0.95, 0.35, 0.2)
+const MARK_COLOR := Color(1.0, 0.45, 0.75)
 const SHAKEN_COLOR := Color(1.0, 0.65, 0.15)
 const BROKEN_COLOR := Color(0.95, 0.15, 0.15)
 ## The temporary ring round the model a wound-allocation option points at.
@@ -246,6 +247,11 @@ func _draw() -> void:
         for i in 8:
             var from := TAU * i / 8.0
             draw_arc(leader, radius + LEADER_RING_MARGIN, from, from + TAU / 16.0, 4, ENGAGED_COLOR, 2.0)
+    if state and state.is_marked:
+        # Four ticks closing in on the leader: attacks on the squad hit more easily.
+        for i in 4:
+            var towards := Vector2.from_angle(TAU * i / 4.0 + PI / 4.0)
+            draw_line(leader + towards * (radius + 9.0), leader + towards * (radius + 1.0), MARK_COLOR, 3.0)
     if morale_status == SquadState.MoraleStatus.SHAKEN:
         draw_arc(leader, radius + 2.0, PI, TAU, 16, SHAKEN_COLOR, 4.0)
     elif morale_status == SquadState.MoraleStatus.BROKEN:

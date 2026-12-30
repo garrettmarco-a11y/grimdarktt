@@ -275,6 +275,26 @@ func command_radius() -> float:
     return _squad.data.rules.commander_range + _squad.get_leader().get_base_radius()
 
 
+## How far from each model's centre the reach of the selected squad's
+## abilities is drawn, as command_radius; 0 if they reach no other squads.
+func ability_radius(model: ModelState) -> float:
+    return AbilityRules.RANGE + model.get_base_radius() if AbilityRules.helps_others(_squad) else 0.0
+
+
+## A dashed line round everything within one of `circles` (centre and radius, in
+## board units), as far as it is on the board.
+func _draw_help_reach(board: GameBoard, circles: Array) -> void:
+    var step := TAU / COMMAND_DASHES
+    for circle: Vector3 in circles:
+        var centre := Vector2(circle.x, circle.y)
+        for i in COMMAND_DASHES:
+            var middle := centre + Vector2.from_angle((i + 0.25) * step) * circle.z
+            if Rect2(Vector2.ZERO, board.board_size).has_point(middle) and not circles.any(func(other: Vector3) -> bool:
+                    return other != circle and middle.distance_to(Vector2(other.x, other.y)) < other.z):
+                draw_arc(board.units_to_pixels(centre), circle.z * board.pixels_per_unit, i * step, (i + 0.5) * step, 4,
+                    COMMAND_COLOR, 2.0)
+
+
 func is_showing_rejection() -> bool:
     return _reject_time_left > 0.0
 
@@ -312,10 +332,10 @@ func _draw() -> void:
             draw_circle(start, 3.0, PATH_COLOR)
             draw_line(start, current, PATH_COLOR, 2.0)
     if command_radius() > 0.0:
-        var step := TAU / COMMAND_DASHES
-        for i in COMMAND_DASHES:
-            draw_arc(board.units_to_pixels(_squad.board_position), command_radius() * board.pixels_per_unit,
-                i * step, (i + 0.5) * step, 4, COMMAND_COLOR, 2.0)
+        _draw_help_reach(board, [Vector3(_squad.board_position.x, _squad.board_position.y, command_radius())])
+    elif _squad and AbilityRules.helps_others(_squad):
+        _draw_help_reach(board, _squad.get_living_models().map(func(model: ModelState) -> Vector3:
+            return Vector3(model.position.x, model.position.y, ability_radius(model))))
     if is_showing_charge_reach():
         if _squad.is_vehicle():
             _draw_reach(board, vehicle_reach(_squad, ChargeRules.max_charge_distance(_squad),

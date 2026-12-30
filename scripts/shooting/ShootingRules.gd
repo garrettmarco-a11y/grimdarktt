@@ -27,6 +27,10 @@ class_name ShootingRules
 ##   - Each attack rolls one D6 and hits on a roll >= CombatModifiers.hit_target:
 ##     the firer's Quality, one higher while Shaken, one higher again if the
 ##     target squad is in heavy cover.
+##   - A lone hero may be shielded by a squad near it (AbilityRules.shield_of).
+##   - A squad that marks (AbilityRules.marks) takes no shot: it marks a squad
+##     that one of its models can see within range, engaged or shielded or not,
+##     unless that is marked already.
 ##   - Morale may forbid shooting this turn (MoraleRules.may_attack).
 ##   - Target legality is never judged without the engagement context: every
 ##     validation takes the authoritative BattleState and finds engagements
@@ -36,7 +40,7 @@ class_name ShootingRules
 ##     error, rather than judged without the engagement check.
 
 enum OrderResult { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, ALLOCATION_PENDING, MORALE_RESTRICTED, NO_VISIBLE_TARGET,
-    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC }
+    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE }
 
 ## Tolerance for range comparisons, in board units.
 const EPSILON := 0.001
@@ -69,8 +73,12 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         if battle.get_squad(squad.squad_id) != squad:
             push_error("ShootingRules.validate_order: %s is not a squad of this battlefield" % squad.squad_id)
             return OrderResult.NO_ENGAGEMENT_CONTEXT
+    if AbilityRules.marks(firing):
+        return OrderResult.ALREADY_MARKED if target.is_marked else OrderResult.OK
     if EngagementRules.is_in_active_engagement(target, battle.get_squads()):
         return OrderResult.ENGAGED_TARGET
+    if AbilityRules.shield_of(target, firing, battle.get_squads()):
+        return OrderResult.SHIELDED
     if firing.is_vehicle() and target_points(target).all(func(point: Vector2) -> bool:
             return VehicleRules.is_in_blind_arc(firing, point)):
         return OrderResult.BLIND_ARC
@@ -92,7 +100,7 @@ static func has_visible_target(firing: SquadState, target: SquadState, los: Line
 
 
 static func is_ranged_weapon(weapon: WeaponProfile) -> bool:
-    return weapon != null and weapon.range > 0.0 and weapon.attacks > 0
+    return weapon != null and weapon.range > 0.0 and (weapon.attacks > 0 or weapon.is_mark)
 
 
 static func in_range(weapon: WeaponProfile, distance: float) -> bool:
@@ -226,7 +234,8 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.target_armor_save = TerrainRules.majority_armor_save(target)
     if target.is_vehicle():
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
-    result.hit_target = CombatModifiers.hit_target(firing, result.target_cover)
+    result.target_marked = target.is_marked
+    result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target)
     var targets := target_bases(target)
     var quality := result.hit_target
     for model in firing.get_living_models():

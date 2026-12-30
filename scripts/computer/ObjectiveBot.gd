@@ -11,6 +11,9 @@ func deploy_distance(game: Main, squad: SquadState, to: Vector2) -> float:
 
 
 func position_score(game: Main, squad: SquadState, at: Vector2) -> float:
+    var helping := helper_score(game, squad, at)
+    if helping != INF:
+        return helping
     var cover := 0.5 if game.terrain.cover_at(at) != TerrainPiece.Cover.NONE else 0.0
     # The goal is judged from where the squad stands, so every option of one
     # move is measured against the same objective.

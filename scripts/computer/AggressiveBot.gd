@@ -12,6 +12,9 @@ func deploy_distance(game: Main, _squad: SquadState, to: Vector2) -> float:
 
 
 func position_score(game: Main, squad: SquadState, at: Vector2) -> float:
+    var helping := helper_score(game, squad, at)
+    if helping != INF:
+        return helping
     var nearest := INF
     for enemy in enemies_of(game, squad):
         for model in enemy.get_living_models():

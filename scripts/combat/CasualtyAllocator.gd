@@ -27,6 +27,9 @@ class_name CasualtyAllocator
 ## crosses a damage resolution: each attack, and each queued strike, starts
 ## afresh, so its first wound is the defender's choice whenever more than one
 ## model is alive.
+##
+## A Ward (AbilityRules) prevents an attack's first unsaved hit before any is
+## placed.
 
 ## The defender must choose where the next of `wounds_left` unsaved wounds for
 ## `result` goes: emitted only when two or more models may legally take it.
@@ -135,7 +138,8 @@ func get_next_damage() -> int:
 ## With nothing to allocate the attack is finished at once; forced wounds are
 ## allocated at once (see the header).
 func begin(result: CombatResult) -> void:
-    _wounds_left = result.get_unsaved_wounds()
+    _apply_ward(result)
+    _wounds_left = result.get_wounds_to_place()
     if _wounds_left > 0 and result.target_squad.get_model_count() > 0:
         _pending = result
         _activation.locked = true
@@ -143,6 +147,15 @@ func begin(result: CombatResult) -> void:
     else:
         _wounds_left = 0
         _finish(result)
+
+
+## A Ward in reach (AbilityRules.ward_over) prevents the first unsaved hit.
+func _apply_ward(result: CombatResult) -> void:
+    if result.get_unsaved_wounds() == 0 or result.target_squad.get_model_count() == 0:
+        return
+    result.warded_by = AbilityRules.ward_over(result.target_squad, _battle.get_squads())
+    if result.warded_by:
+        result.warded_by.ward_used = true
 
 
 ## The defender allocates one pending unsaved wound to model `model_id` of the
@@ -216,7 +229,8 @@ func _apply_wound(model_id: int) -> bool:
 func _start_next_strike() -> bool:
     while not _queue.is_empty():
         var result: CombatResult = _queue.pop_front()
-        var unsaved := result.get_unsaved_wounds()
+        _apply_ward(result)
+        var unsaved := result.get_wounds_to_place()
         if unsaved > 0 and result.target_squad.get_model_count() > 0:
             _pending = result
             _wounds_left = unsaved

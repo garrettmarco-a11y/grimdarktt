@@ -2,7 +2,7 @@ extends Control
 class_name ArmyScreen
 ## The army builder, opened from the scenario-selection screen. On the left are
 ## the armies saved and the ready-made ones; beside them the faction's units, the
-## army so far, and the chosen unit's options. Its points, its slots and every
+## army so far, and the chosen unit's size, weapons, upgrades and roles. Its points, its slots and every
 ## rule it breaks always show at the bottom.
 ##
 ## It works on a copy (`army`): nothing is kept until Save, which writes to the
@@ -296,8 +296,25 @@ func remove_unit(index: int) -> void:
     _changed()
 
 
+## Fewer models may leave room for fewer special weapons: the extra ones go.
 func set_models(index: int, models: int) -> void:
     army.units[index].models = models
+    var entry := ArmyRules.entry_of(ArmyRules.faction_of(army.faction), army.units[index])
+    for option in entry.options_of_kind(UnitOption.Kind.SPECIAL):
+        var taken := army.options_of(index).duplicate()
+        while taken.count(String(option.option_id)) > entry.most_specials(models):
+            taken.erase(String(option.option_id))
+        army.set_options(index, taken)
+    _changed()
+
+
+## The unit takes `added` ("" for nothing) in place of `removed`.
+func change_option(index: int, removed: String, added: String) -> void:
+    var taken := army.options_of(index).duplicate()
+    taken.erase(removed)
+    if added:
+        taken.append(added)
+    army.set_options(index, taken)
     _changed()
 
 
@@ -397,7 +414,7 @@ func _refresh_army() -> void:
         title.text = entry.squad.display_name if entry else "Unknown unit"
         title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         parts.add_child(title)
-        for text: String in [models_text(entry, unit.models), str(entry.cost(unit.models))] if entry else []:
+        for text: String in [models_text(entry, unit.models), str(entry.cost(unit.models, army.options_of(i)))] if entry else []:
             var label := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
             label.autowrap_mode = TextServer.AUTOWRAP_OFF
             label.custom_minimum_size.x = 60.0
@@ -416,12 +433,13 @@ func _refresh_options() -> void:
     var entry := ArmyRules.entry_of(ArmyRules.faction_of(army.faction), unit)
     options_rows.add_child(_heading(entry.squad.display_name if entry else "Unknown unit"))
     if entry:
-        options_rows.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], entry.cost(unit.models)]))
+        options_rows.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], entry.cost(unit.models, army.options_of(chosen))]))
         if entry.most_models() > entry.base_models():
             options_rows.add_child(_models_row(entry, unit.models))
             options_rows.add_child(_dim("%d to %d models, %d points for each extra one." % [entry.base_models(),
                 entry.most_models(), entry.extra_model_cost]))
-        for line in unit_lines(entry.squad):
+        _add_option_rows(entry, unit.models)
+        for line in unit_lines(entry.squad_with(unit.models, army.options_of(chosen))):
             var label := UiTheme.label()
             label.text = line
             options_rows.add_child(label)
@@ -429,6 +447,69 @@ func _refresh_options() -> void:
     remove.name = "Remove"
     remove.pressed.connect(remove_unit.bind(chosen))
     options_rows.add_child(remove)
+
+
+## What the chosen unit may take: special weapons are counted, and each other
+## choice is a list.
+func _add_option_rows(entry: UnitEntry, models: int) -> void:
+    var taken := army.options_of(chosen)
+    for option in entry.options_of_kind(UnitOption.Kind.SPECIAL):
+        var id_text := String(option.option_id)
+        var count := taken.count(id_text)
+        var most := entry.most_specials(models)
+        var row := HBoxContainer.new()
+        row.name = "Special"
+        for step: int in [-1, 1]:
+            var button := UiTheme.button("−" if step < 0 else "+")
+            button.name = "Fewer" if step < 0 else "More"
+            button.custom_minimum_size = Vector2(36, 30)
+            button.disabled = count + step < 0 or count + step > most
+            button.pressed.connect(change_option.bind(chosen, id_text if step < 0 else "", "" if step < 0 else id_text))
+            row.add_child(button)
+        var label := UiTheme.label()
+        label.text = "%s: %d of %d, %d points%s" % [option.option_name, count, most, option.cost, " each" if most > 1 else ""]
+        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        row.add_child(label)
+        row.move_child(label, 1)
+        options_rows.add_child(row)
+    for kind: UnitOption.Kind in [UnitOption.Kind.LEADER, UnitOption.Kind.SWAP]:
+        var offered := entry.options_of_kind(kind)
+        if not offered.is_empty():
+            var has := taken.filter(func(id_text: String) -> bool: return offered.has(entry.option_of(id_text)))
+            _add_choice("Leader" if kind == UnitOption.Kind.LEADER else "Weapons", offered, "" if has.is_empty() else has[0], true)
+    var roles := entry.options_of_kind(UnitOption.Kind.ROLE)
+    var given := taken.filter(func(id_text: String) -> bool: return roles.has(entry.option_of(id_text)))
+    for i in entry.roles:
+        _add_choice("Role" if entry.roles == 1 else "Attendant %d" % (i + 1), roles, given[i] if i < given.size() else "", false)
+
+
+## A list of `offered`, the one with id `taken` chosen. The unit's lines below
+## say what that does; pointing at the others tells the same of them.
+func _add_choice(caption: String, offered: Array[UnitOption], taken: String, may_be_none: bool) -> void:
+    var row := HBoxContainer.new()
+    row.name = caption.replace(" ", "")
+    var label := _dim(caption)
+    label.custom_minimum_size.x = 86.0
+    label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    row.add_child(label)
+    var list := OptionButton.new()
+    list.name = "List"
+    list.focus_mode = Control.FOCUS_NONE
+    list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var ids: Array[String] = []
+    if may_be_none or taken.is_empty():
+        ids.append("")
+        list.add_item("Nothing extra" if may_be_none else "Choose one")
+    for option in offered:
+        ids.append(String(option.option_id))
+        list.add_item("%s, %d points" % [option.option_name, option.cost])
+        list.set_item_tooltip(list.item_count - 1, option.summary)
+        if String(option.option_id) == taken:
+            list.select(list.item_count - 1)
+    list.item_selected.connect(func(index: int) -> void: change_option(chosen, taken, ids[index]))
+    row.add_child(list)
+    options_rows.add_child(row)
 
 
 func _models_row(entry: UnitEntry, models: int) -> Control:
@@ -480,6 +561,8 @@ static func slot_range(faction: ForceData, type: int) -> String:
 ## "12 to 16 models, 90 points, 7 for each extra".
 static func entry_text(entry: UnitEntry) -> String:
     var text := models_text(entry, entry.base_models())
+    if entry.roles > 0:
+        return "%s, %d points and %s" % [text, entry.base_cost, "a role" if entry.roles == 1 else "%d roles" % entry.roles]
     if entry.most_models() > entry.base_models():
         return "%d to %d models, %d points, %d for each extra" % [entry.base_models(), entry.most_models(), entry.base_cost,
             entry.extra_model_cost]
@@ -497,13 +580,17 @@ static func unit_lines(squad: SquadData) -> PackedStringArray:
     var save := "none" if profile.armor_save <= 0 else "%d+" % profile.armor_save
     var numbers := "Move %s, Quality %d+, Toughness %d, Wounds %d, Save %s" % [_number(profile.movement), profile.quality,
         profile.toughness, profile.wounds, save]
-    if squad.vehicle == null:
+    if squad.is_fearless:
+        numbers += ", no Leadership"
+    elif squad.vehicle == null and squad.models.size() == 1:
+        numbers += ", Leadership %d" % profile.leadership
+    elif squad.vehicle == null:
         numbers += ", Leadership %d with its leader" % (profile.leadership + squad.models[0].leadership_bonus)
     lines.append(numbers)
     var weapons: Array[WeaponProfile] = []
     for model in squad.models:
         for weapon: WeaponProfile in [model.weapon] + model.alternate_weapons + [model.melee_weapon]:
-            if weapon and weapon not in weapons:
+            if weapon and not weapon.is_mark and weapon not in weapons:
                 weapons.append(weapon)
     for weapon in weapons:
         var reach := "range %s" % _number(weapon.range) if weapon.range > 0.0 else "melee"
@@ -518,7 +605,7 @@ static func unit_lines(squad: SquadData) -> PackedStringArray:
     var state := SquadState.new(squad)
     for line in [FactionText.traits_line(state), FactionText.rule_line(state)]:
         if line:
-            lines.append(line)
+            lines.append_array(line.split("\n"))
     return lines
 
 

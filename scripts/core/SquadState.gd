@@ -18,7 +18,7 @@ signal position_changed(state: SquadState)
 signal movement_changed(state: SquadState)
 ## Emitted when a model takes damage, is removed, or the leader changes.
 signal models_changed(state: SquadState)
-## Emitted when morale_status or a per-turn morale restriction changes.
+## Emitted when morale_status, a per-turn morale restriction or its mark changes.
 signal morale_changed(state: SquadState)
 ## Emitted when a vehicle's system damage changes.
 signal systems_changed(state: SquadState)
@@ -116,6 +116,15 @@ var lost_commander_since_morale := false
 ## True for the rest of the match once a squad whose faction rule improves its
 ## armor save has lost its first model (see adapted_save).
 var adapted := false
+## True for the rest of the round once an enemy has marked the squad (AbilityRules).
+var is_marked := false:
+    set(value):
+        if value == is_marked:
+            return
+        is_marked = value
+        morale_changed.emit(self)
+## True once its Ward has prevented a hit this phase.
+var ward_used := false
 
 var _squad_id: StringName
 var _data: SquadData
@@ -255,6 +264,11 @@ func is_vehicle() -> bool:
     return systems != null
 
 
+## True if the squad takes morale tests: not a vehicle, nor fearless.
+func tests_morale() -> bool:
+    return not is_vehicle() and not (_data and _data.is_fearless)
+
+
 ## True if the squad is a vehicle that commands its faction's other squads.
 func is_commander() -> bool:
     return is_vehicle() and _data.rules != null and _data.rules.commander_range > 0.0
@@ -356,6 +370,7 @@ func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
         return false
     var was_leader := model == get_leader()
     model.wounds_remaining -= damage
+    adapted = adapted or _data.adapts_to_wounds
     if model.wounds_remaining <= 0:
         model.wounds_remaining = 0
         if was_leader:
@@ -368,6 +383,27 @@ func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
     return model.removed
 
 
+## Gives the living model `model_id` back one lost wound.
+func restore_wound(model_id: int) -> void:
+    var model := get_model(model_id)
+    if model == null or model.removed or model.wounds_remaining >= _data.profile.wounds:
+        push_error("SquadState.restore_wound: model %d has no wound to regain" % model_id)
+        return
+    model.wounds_remaining += 1
+    models_changed.emit(self)
+
+
+## True if the squad's faction rule can still improve its save.
+func can_adapt() -> bool:
+    return not adapted and _adapts_to_losses()
+
+
+## The squad's faction rule improves its save now, losses or none.
+func adapt() -> void:
+    adapted = true
+    models_changed.emit(self)
+
+
 ## True if the squad's faction rule improves its save when it loses a model.
 func _adapts_to_losses() -> bool:
     return not is_vehicle() and _data != null and _data.rules != null and _data.rules.first_loss_save_bonus > 0
@@ -378,7 +414,8 @@ func _adapts_to_losses() -> bool:
 func adapted_save(save: int) -> int:
     if not adapted:
         return save
-    return maxi((save if save > 0 else 7) - _data.rules.first_loss_save_bonus, DamageRules.BEST_SAVE)
+    return maxi((save if save > 0 else 7) - _data.rules.first_loss_save_bonus - _data.adaptation_bonus,
+        DamageRules.BEST_SAVE)
 
 
 ## Removes every surviving model at once, e.g. when the squad falls back off

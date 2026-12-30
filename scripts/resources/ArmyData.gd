@@ -1,7 +1,7 @@
 extends Resource
 class_name ArmyData
 ## An army a player has built, or a ready-made one: its faction and its units,
-## each with its number of models. Data only; ArmyRules says what it costs and
+## each with its number of models and its options. Data only; ArmyRules says what it costs and
 ## whether it is legal, and ArmyStore saves it.
 
 @export var army_name := ""
@@ -9,12 +9,29 @@ class_name ArmyData
 @export var faction: StringName = &""
 ## The match size it was built for, in points (ArmyRules.SIZES).
 @export var size := 500
-## In the order they were added, each {"unit": UnitEntry's id, "models": int}.
+## In the order they were added, each {"unit": UnitEntry's id, "models": int,
+## "options": UnitOption ids, one for each time it is taken}. "options" is left
+## out if it has none.
 @export var units: Array[Dictionary] = []
 
 
 func add_unit(entry: UnitEntry) -> void:
     units.append({"unit": String(entry.id()), "models": entry.base_models()})
+    set_options(units.size() - 1, entry.starting_options())
+
+
+func options_of(index: int) -> Array:
+    return units[index].get("options", [])
+
+
+## Kept in one order, so that armies with the same options match.
+func set_options(index: int, taken: Array) -> void:
+    if taken.is_empty():
+        units[index].erase("options")
+        return
+    var sorted := taken.duplicate()
+    sorted.sort()
+    units[index]["options"] = sorted
 
 
 func copy() -> ArmyData:
@@ -35,7 +52,7 @@ func to_dictionary() -> Dictionary:
     return {"name": army_name, "faction": String(faction), "size": size, "units": units.duplicate(true)}
 
 
-## The army `data` describes, or null if it does not describe one. Units this
+## The army `data` describes, or null if it does not describe one. Units and options this
 ## version does not know are kept: ArmyRules reports them, and saving the
 ## army again loses nothing.
 static func from_dictionary(data: Variant) -> ArmyData:
@@ -48,6 +65,9 @@ static func from_dictionary(data: Variant) -> ArmyData:
     made.size = _whole(data.get("size"), 500)
     for unit in data.units:
         if not unit is Dictionary or not unit.get("unit") is String:
+            return null
+        var taken: Variant = unit.get("options", [])
+        if not taken is Array or not taken.all(func(id: Variant) -> bool: return id is String):
             return null
         var kept: Dictionary = unit.duplicate(true)
         kept["models"] = _whole(unit.get("models"), 1)

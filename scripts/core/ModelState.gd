@@ -29,6 +29,11 @@ var turn_start_position := Vector2.ZERO
 ## path it has actually travelled (difficult terrain counted double).
 var movement_used := 0.0
 
+## The last round in which it used its ability, for one that works once a round,
+## and whether it has used one that works once a match (AbilityController).
+var ability_round := 0
+var ability_spent := false
+
 ## Weapons system damage has destroyed (vehicles only). The getters below leave
 ## them out.
 var destroyed_weapons: Array[WeaponProfile] = []
@@ -87,6 +92,10 @@ func get_weapon_for(choice: WeaponProfile) -> WeaponProfile:
     if choice and choice in get_ranged_weapons():
         return choice
     return get_weapon()
+
+
+func get_ability() -> SquadModel.Ability:
+    return _definition.ability if _definition else SquadModel.Ability.NONE
 
 
 ## Leadership this model adds to its squad while alive.

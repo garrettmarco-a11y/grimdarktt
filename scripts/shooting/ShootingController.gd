@@ -19,6 +19,8 @@ signal shot_resolved(result: CombatResult)
 ## A ranged attack's dice are all rolled (hits, wounds, saves), before the
 ## defender allocates any casualties. For display only (the results box).
 signal shot_rolled(result: CombatResult)
+## `firing` marked `target` instead of shooting (AbilityRules).
+signal target_marked(firing: SquadState, target: SquadState)
 signal shot_rejected(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult)
 ## The defender must allocate `wounds_left` more unsaved wounds from a shot.
 signal allocation_required(result: CombatResult, wounds_left: int)
@@ -42,6 +44,9 @@ var _activation: ActivationController
 var _battle: BattleState
 ## When true, squads with no useful target pass automatically (see the header).
 var auto_pass := false
+## Whether a squad with no target has an ability to use, so that it is not
+## passed: Callable(state: SquadState) -> bool. None if unset.
+var has_ability_use := Callable()
 
 ## squad_id -> the ranged weapon chosen for that squad's next shot.
 var _weapon_choices := {}
@@ -145,6 +150,11 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
     if result != ShootingRules.OrderResult.OK:
         shot_rejected.emit(firing, target, result)
         return result
+    if AbilityRules.marks(firing):
+        target.is_marked = true
+        target_marked.emit(firing, target)
+        _activation.end_activation()
+        return result
     var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing))
     DamageRules.resolve_wounds_and_saves(outcome, dice)
     if outcome.used_heavy_weapon():
@@ -222,6 +232,9 @@ func _check_target(firing: SquadState, target: SquadState, phase: TurnManager.Ph
     var result := ShootingRules.validate_order(firing, target, phase, activated, _battle)
     if result == ShootingRules.OrderResult.OK and not ShootingRules.has_visible_target(firing, target, line_of_sight):
         result = ShootingRules.OrderResult.NO_VISIBLE_TARGET
+    if result == ShootingRules.OrderResult.OK and AbilityRules.marks(firing) \
+            and ShootingRules.shot_outlook(firing, target, line_of_sight) != ShootingRules.ShotOutlook.CAN_FIRE:
+        result = ShootingRules.OrderResult.OUT_OF_MARK_RANGE
     return result
 
 
@@ -245,7 +258,7 @@ func _auto_pass_if_due() -> void:
             if state.get_player() == _turn_manager.active_player \
                     and _activation.can_activate(state) == ActivationController.Result.OK:
                 waiting.append(state)
-        if waiting.is_empty() or waiting.any(has_useful_target):
+        if waiting.is_empty() or waiting.any(_has_use):
             break
         var passing := waiting[0]
         if _activation.activate(passing) != ActivationController.Result.OK:
@@ -255,9 +268,16 @@ func _auto_pass_if_due() -> void:
     _passing = false
 
 
+## True if `state` has something to do in the Shooting phase: a target, or an
+## ability to use (`has_ability_use`).
+func _has_use(state: SquadState) -> bool:
+    return has_useful_target(state) or has_ability_use.is_valid() and has_ability_use.call(state)
+
+
 func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_squads():
         state.fired_heavy_this_turn = false
+        state.is_marked = false
 
 
 func _on_allocation_required(result: CombatResult, wounds_left: int) -> void:

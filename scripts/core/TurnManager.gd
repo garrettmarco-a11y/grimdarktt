@@ -30,7 +30,8 @@ class_name TurnManager
 ##     the manager does not decide which squads are eligible.
 ##   - Within every activation phase (Movement, Shooting, Charge),
 ##     activations alternate starting with the priority player; a player with
-##     0 remaining activations is skipped.
+##     0 remaining activations is skipped. A Strategist lets a player act twice
+##     in a row (hold_for).
 ##   - A squad lost mid-phase is removed with remove_squad_activation(). The
 ##     squad currently activating is never removed this way; its activation
 ##     simply ends with end_activation().
@@ -56,6 +57,8 @@ signal turn_started(turn: int)
 signal priority_rolled(turn: int, player: int, rolls: Array)
 signal activation_started(player: int, phase: Phase)
 signal activation_ended(player: int, phase: Phase)
+## `player` acts again at once because of `hold_for`.
+signal activation_held(player: int)
 ## The game is over: `turn`, the last round, has ended (after its phase_ended).
 signal game_ended(turn: int)
 
@@ -83,6 +86,10 @@ var round_limit := 0
 
 ## Rolls for priority. Replaceable, like the other controllers' dice.
 var dice := DiceRoller.new()
+
+## The player who, after their next activation of this phase, acts again before the
+## opponent (AbilityController.ask_strategist). Cleared when that happens.
+var hold_for := NO_PLAYER
 
 var _remaining := {PLAYER_ONE: 0, PLAYER_TWO: 0}
 ## Phase -> Callable started when that procedure phase begins.
@@ -221,7 +228,11 @@ func end_activation() -> bool:
     activation_ended.emit(player, current_phase)
 
     var opponent := other_player(player)
-    if _remaining[opponent] > 0:
+    if hold_for == player and _remaining[player] > 0 and _remaining[opponent] > 0:
+        hold_for = NO_PLAYER
+        active_player = player
+        activation_held.emit(player)
+    elif _remaining[opponent] > 0:
         active_player = opponent
     elif _remaining[player] > 0:
         active_player = player
@@ -278,6 +289,7 @@ func get_remaining_activations(player: int) -> int:
 func _end_phase() -> void:
     _chain_depth += 1
     var ended_phase := current_phase
+    hold_for = NO_PLAYER
     active_player = NO_PLAYER
     state = State.AWAITING_PHASE_START
     phase_ended.emit(ended_phase, turn_number)

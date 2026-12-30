@@ -18,7 +18,7 @@ static func rule_line(state: SquadState) -> String:
 
 
 ## "Agile (free turns), Speed Burst (charge reroll)": the traits of
-## `state`'s own unit; "" for most.
+## `state`'s own unit, then its abilities, a line each; "" for most.
 static func traits_line(state: SquadState) -> String:
     var traits := PackedStringArray()
     if VehicleRules.is_agile(state):
@@ -29,7 +29,7 @@ static func traits_line(state: SquadState) -> String:
         traits.append("Breakaway (leaves combat, still shoots and charges)")
     if state.is_vehicle() and state.data.vehicle.is_ruin_walker:
         traits.append("Ruin Walker (enters ruins)")
-    return ", ".join(traits)
+    return "\n".join(PackedStringArray([", ".join(traits)] if not traits.is_empty() else []) + AbilityText.lines(state))
 
 
 ## "Ld 8 (6, +1 below half, +1 Command Net)" for a morale test.

@@ -80,6 +80,8 @@ class BlastHit:
     var save_targets: Array[int] = []
     var save_rolls: Array[int] = []
     var saves := 0
+    ## True if a Ward prevented one of the wounds (AbilityRules).
+    var warded := false
     var wounds_lost := 0
     ## Models removed.
     var removed := 0
@@ -160,6 +162,11 @@ static func _blast(destruction: Destruction, squads: Array, dice: DiceRoller) ->
                 if DamageRules.is_saved(roll, target):
                     hit.saves += 1
                     continue
+            var ward := AbilityRules.ward_over(squad, squads)
+            if ward:
+                ward.ward_used = true
+                hit.warded = true
+                continue
             hit.wounds_lost += 1
             if squad.take_wound(models[i].model_id, true, 1):
                 hit.removed += 1

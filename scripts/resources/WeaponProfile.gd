@@ -27,6 +27,9 @@ class_name WeaponProfile
 ## True for Rending weapons: a natural 6 to wound has DamageRules.RENDING_AP
 ## in place of armor_piercing.
 @export var is_rending: bool = false
+## True for the elders' mark, used in place of a ranged weapon: it rolls nothing
+## and marks its target (AbilityRules).
+@export var is_mark: bool = false
 
 
 ## True if an unsaved hit can take more than one wound.
@@ -46,4 +49,6 @@ func special_text() -> String:
         parts.append(damage_text())
     if is_rending:
         parts.append("Rending")
+    if is_mark:
+        parts.append("attacks on its target hit on 1 less this round")
     return ", ".join(parts)

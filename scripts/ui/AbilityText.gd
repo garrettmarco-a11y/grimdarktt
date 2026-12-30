@@ -1,0 +1,72 @@
+extends RefCounted
+class_name AbilityText
+## The words the interface uses for abilities (AbilityRules). Pure; it decides
+## nothing.
+
+const NAMES := {
+    SquadModel.Ability.AURA: "Aura",
+    SquadModel.Ability.STRATEGIST: "Strategist",
+    SquadModel.Ability.WARD: "Ward",
+    SquadModel.Ability.SURGEON: "Surgeon",
+    SquadModel.Ability.CATALYST: "Catalyst",
+}
+const SUMMARIES := {
+    SquadModel.Ability.AURA: "your other squads within 6 roll a failed charge again",
+    SquadModel.Ability.STRATEGIST: "once a round, two of your squads act back to back",
+    SquadModel.Ability.WARD: "prevents the first unsaved hit of each phase on a squad within 6",
+    SquadModel.Ability.SURGEON: "once a round, a squad within 6 regains 1 lost wound",
+    SquadModel.Ability.CATALYST: "once a match, a squad within 6 adapts at once",
+}
+
+
+## "Surgeon: once a round, ..." for each ability `state` still has.
+static func lines(state: SquadState) -> PackedStringArray:
+    var found := PackedStringArray()
+    for ability: SquadModel.Ability in NAMES:
+        if AbilityRules.has(state, ability):
+            found.append("%s: %s" % [NAMES[ability], SUMMARIES[ability]])
+    if AbilityRules.marks(state):
+        found.append("Mark: instead of shooting, marks an enemy squad it sees within 18; attacks on it add 1 to hit this round")
+    if state.data.is_lone_hero:
+        found.append("Lone hero: can't be shot within 3 of a friendly squad of 3 or more models, unless it is the closest target")
+    if state.data.adapts_to_wounds:
+        found.append("Adapts when it first loses a wound")
+    if state.data.is_fearless:
+        found.append("Fearless: takes no morale tests")
+    if state.data.charge_bonus > 0:
+        found.append("War drum: +%d to charge rolls" % state.data.charge_bonus)
+    if state.data.adaptation_bonus > 0:
+        found.append("Deeper adaptation: its armor save improves by %d more" % state.data.adaptation_bonus)
+    return found
+
+
+## "Chrysalids 1 (4 of 9 wounds)", or the save a squad would have.
+static func target_item(use: AbilityController.Use) -> String:
+    var target := use.target
+    if use.ability == SquadModel.Ability.SURGEON:
+        var left := 0
+        for model in target.get_living_models():
+            left += model.wounds_remaining
+        return "%s (%d of %d wounds)" % [target.data.display_name, left, target.get_model_count() * target.data.profile.wounds]
+    return target.data.display_name
+
+
+## What `use` did.
+static func used(use: AbilityController.Use) -> String:
+    match use.ability:
+        SquadModel.Ability.SURGEON:
+            return "%s regain 1 wound" % use.target.data.display_name
+        SquadModel.Ability.CATALYST:
+            return FactionText.adaptation(use.target)
+    return "Player %d acts again" % use.squad.get_player()
+
+
+## "Ward of Council of Elders prevents 1 hit".
+static func ward(result: CombatResult) -> String:
+    return "%s ward off 1 unsaved hit" % result.warded_by.data.display_name
+
+
+## Why `firing` may not shoot lone hero `target`.
+static func shielded(target: SquadState, shield: SquadState) -> String:
+    return "%s is shielded by %s: it can't be shot unless it is the closest target" % [target.data.display_name,
+        shield.data.display_name if shield else "a nearby squad"]
