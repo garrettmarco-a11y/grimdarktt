@@ -7,9 +7,10 @@ class_name ComputerController
 ## has no other access to the game: no bonuses, and no sight of future dice.
 ##
 ##   - Thinking is spread over frames, at most THINKING_BUDGET_MSEC in each
-##     (one step of the work can overrun it). Checking a move option in full,
-##     which may mean planning it (MatchDecisions.confirm), is such a step: an
-##     option that fails is dropped before it is judged.
+##     (one step of the work can overrun it). A move is judged by where it
+##     would take the squad's leader, and only the best is checked in full,
+##     which may mean planning every model's way (MatchDecisions.advance_confirm):
+##     if it fails, it is dropped and the next best is checked.
 ##   - An order is given once the current speed's delay has passed since the
 ##     last one, models have finished gliding and dice have finished rolling.
 ##   - While a person must choose (their turn, or their squad's casualties in
@@ -42,11 +43,11 @@ var _choosing := TurnManager.NO_PLAYER
 var _waited := 0.0
 ## The delay in force: a new speed applies from the next order.
 var _delay := 0.0
-## The choice being thought about, the next option to judge, and the best yet.
+## The choice being thought about, the scores of the options judged so far, and
+## the best of them.
 var _decision: BotDecision
-var _next_option := 0
+var _scores := PackedFloat64Array()
 var _best := 0
-var _best_score := -INF
 
 
 func bind(game: Main, seat_settings: SeatSettings) -> void:
@@ -105,7 +106,12 @@ func _drop_decision() -> void:
 
 
 func _is_decided() -> bool:
-    return _decision != null and (_decision.options.size() == 1 or _next_option == _decision.options.size())
+    return _decision != null and (_decision.options.size() == 1 or _is_judged()) \
+        and not _decision.options[_best].get("unconfirmed", false)
+
+
+func _is_judged() -> bool:
+    return _scores.size() == _decision.options.size()
 
 
 ## One small step of thinking. Returns false if there is nothing to choose.
@@ -117,30 +123,45 @@ func _think() -> bool:
         _decision = found
         _start_judging()
         return true
+    if _is_judged() or _decision.options.size() == 1:
+        return _confirm_best()
     var player: BotPlayer = _players[_decision.player]
-    var option := _decision.options[_next_option]
-    if not decisions.confirm(_decision, option):
-        # Not a legal order after all (a move would end near an enemy). The
-        # options judged so far, and the best of them, keep their places.
-        _decision.options.remove_at(_next_option)
-        if _decision.options.is_empty():
-            _drop_decision()
-            return false
-        return true
+    var option := _decision.options[_scores.size()]
     if not player.prepare(_decision, option):
         return true
-    var score := player.score_option(_decision, option)
-    if score > _best_score:
-        _best = _next_option
-        _best_score = score
-    _next_option += 1
+    _scores.append(player.score_option(_decision, option))
+    if _is_judged():
+        _find_best()
     return true
 
 
-func _start_judging() -> void:
-    _next_option = 0
+## A step of checking the best option in full. Not a legal order after all (a
+## move would end near an enemy): the next best takes its place. Returns false
+## if none is left.
+func _confirm_best() -> bool:
+    if not decisions.advance_confirm(_decision, _decision.options[_best]) or not decisions.confirm_failed():
+        return true
+    _decision.options.remove_at(_best)
+    if _best < _scores.size():
+        _scores.remove_at(_best)
+    if _decision.options.is_empty():
+        _drop_decision()
+        return false
+    _find_best()
+    return true
+
+
+## The first of the highest scores.
+func _find_best() -> void:
     _best = 0
-    _best_score = -INF
+    for i in _scores.size():
+        if _scores[i] > _scores[_best]:
+            _best = i
+
+
+func _start_judging() -> void:
+    _scores.clear()
+    _best = 0
 
 
 func _give_order() -> void:

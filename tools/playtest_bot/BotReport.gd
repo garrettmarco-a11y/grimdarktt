@@ -26,6 +26,8 @@ static func summarize(records: Array, command: String) -> String:
         var key := "%s: %s (Player 1) against %s (Player 2)" % [record.scenario, record.p1, record.p2]
         if record.has("forces"):
             key += ", %s against %s" % [record.forces[0], record.forces[1]]
+        if record.has("size"):
+            key += ", %s armies" % record.size
         if not groups.has(key):
             groups[key] = []
         groups[key].append(record)
@@ -56,6 +58,8 @@ static func _failures(records: Array, command: String) -> PackedStringArray:
             lines[-1] = lines[-1].trim_suffix("`") + " --walkers`"
         if record.has("forces"):
             lines[-1] = lines[-1].trim_suffix("`") + " --force1=%s --force2=%s`" % [record.forces[0], record.forces[1]]
+        if record.has("size"):
+            lines[-1] = lines[-1].trim_suffix("`") + " --size=%s`" % record.size
     lines.append("")
     return lines
 

@@ -9,6 +9,7 @@ extends RefCounted
 ## positions, drawn from `sampler`.
 
 const BotDecision := preload("BotDecision.gd")
+const BotPlayer := preload("BotPlayer.gd")
 
 ## Move orders one squad may be given in an activation.
 const MAX_MOVE_ORDERS := 4
@@ -19,11 +20,19 @@ const MOVE_SAMPLES := 24
 ## Legal placements offered per squad in deployment, and tries to find them.
 const DEPLOY_SAMPLES := 12
 const DEPLOY_TRIES := 400
+## Distance between the places tried one after another (_first_free_place).
+const DEPLOY_GRID := 0.25
+## An army whose formations take more than this part of its zone is tight.
+const TIGHT_ZONE := 0.3
+const QUARTER_TURN := 90 / DeploymentRules.ROTATION_STEP_DEGREES
 
 var sampler := RandomNumberGenerator.new()
 
 var _game: Main
 var _move_orders := 0
+## The check of the option last given to advance_confirm.
+var _check: MovementController.MoveCheck
+var _checked_option := {}
 
 
 func _init(game: Main) -> void:
@@ -52,8 +61,10 @@ func choosing_player() -> int:
 ## The decision the match is waiting for, or null if it is waiting for none.
 ## With `check_moves` false, move options are checked only as far as is cheap
 ## (MovementRules.validate) and marked "unconfirmed": the caller must confirm
-## each before judging it, which can mean planning the move, so the work can be
-## spread over frames (ComputerController).
+## the one it chooses, which can mean planning the move, before giving it as an
+## order, and choose again without it if it is refused (choose_confirmed). So
+## a squad is judged by where its leader would stand, as one shape, and its
+## models are placed only for the move chosen.
 func next_decision(check_moves := true) -> BotDecision:
     var decision := BotDecision.new()
     decision.game = _game
@@ -103,30 +114,98 @@ func next_decision(check_moves := true) -> BotDecision:
     return null
 
 
-## Legal placements for each squad the player has left. Half the tries use
-## quarter turns, which fit the zones best, or for a vehicle its default
-## facing (towards the opponent's zone).
+## Legal placements for the squad that needs most room of those the player has
+## left, so that no large squad is left until there is nowhere to put it. Half
+## the tries use quarter turns, which fit the zones best, or for a vehicle its
+## default facing (towards the opponent's zone). An army that nearly fills its
+## zone is offered only the first place that is free (_first_free_place), as is
+## a squad for which chance finds no place: placed at random, the first squads
+## would leave gaps too small for the last.
 func _deploy_options() -> Array[Dictionary]:
     var options: Array[Dictionary] = []
     var player := _game.deployment.current_player
     var zone := _game.deployment.zone_for(player)
-    for state in _game.deployment.get_pending(player):
-        var found := 0
-        for i in DEPLOY_TRIES:
+    var pending := _game.deployment.get_pending(player)
+    pending.sort_custom(func(a: SquadState, b: SquadState) -> bool:
+        return _room_for(a) > _room_for(b) or _room_for(a) == _room_for(b) and a.squad_id < b.squad_id)
+    var room := 0.0
+    for state in pending + _game.battle.get_squads():
+        if state.get_player() == player:
+            room += _room_for(state)
+    var is_tight := room > zone.get_area() * TIGHT_ZONE
+    for state in pending:
+        for i in (0 if is_tight else DEPLOY_TRIES):
             var at := Vector2(sampler.randf_range(zone.position.x, zone.end.x),
                 sampler.randf_range(zone.position.y, zone.end.y))
             var steps := sampler.randi_range(0, DeploymentRules.STEPS_PER_TURN - 1)
             if i % 2 == 0:
-                steps -= steps % (90 / DeploymentRules.ROTATION_STEP_DEGREES)
+                steps -= steps % QUARTER_TURN
                 if state.is_vehicle():
                     steps = _game.deployment.default_vehicle_steps(player)
-            if DeploymentRules.check_placement(state, at, zone, _game.game_board.board_size, _game.terrain,
-                    _game.battle.get_squads(), steps) == DeploymentRules.Result.OK:
+            if _may_place(state, at, steps, zone):
                 options.append({"type": "place", "squad": state, "to": at, "steps": steps})
-                found += 1
-                if found == DEPLOY_SAMPLES:
+                if options.size() == DEPLOY_SAMPLES:
                     break
+        if options.is_empty():
+            options.append_array(_first_free_place(state, zone))
+        if not options.is_empty():
+            break
     return options
+
+
+## The first place on a fine grid, along the zone's length, where `state` may
+## stand, as a list of one option; none if there is no such place.
+func _first_free_place(state: SquadState, zone: Rect2) -> Array[Dictionary]:
+    var formations := {}
+    for steps in range(0, DeploymentRules.STEPS_PER_TURN, QUARTER_TURN):
+        formations[steps] = PackedVector2Array(DeploymentRules.formation_positions(state, Vector2.ZERO, steps).values())
+    var radius := state.get_leader().get_base_radius()
+    # Most places are taken, and by the same base as the place before, so a
+    # look at that one first saves checking them in full.
+    var taken: Array[Vector3] = []
+    for squad in _game.battle.get_squads():
+        for model in squad.get_living_models():
+            taken.append(Vector3(model.position.x, model.position.y, model.get_base_radius() + radius - DEPLOY_GRID / 100.0))
+    for y in range(floori(zone.size.y / DEPLOY_GRID) + 1):
+        for x in range(floori(zone.size.x / DEPLOY_GRID) + 1):
+            var at := zone.position + Vector2(x, y) * DEPLOY_GRID
+            for steps in formations:
+                if _is_clear(formations[steps], at, radius, zone, taken) and _may_place(state, at, steps, zone):
+                    return [{"type": "place", "squad": state, "to": at, "steps": steps}]
+    return []
+
+
+## False if one of the bases of `radius` at `offsets` from `at` is plainly out
+## of `zone` or on one of the `taken` bases (centre, and the distance to keep):
+## a quick look before _may_place. Moves the base found in the way to the front.
+static func _is_clear(offsets: PackedVector2Array, at: Vector2, radius: float, zone: Rect2, taken: Array[Vector3]) -> bool:
+    var inside := zone.grow(0.01 - radius)
+    for offset in offsets:
+        if not inside.has_point(at + offset):
+            return false
+    for i in taken.size():
+        var base := taken[i]
+        var center := Vector2(base.x, base.y) - at
+        for offset in offsets:
+            if offset.distance_squared_to(center) < base.z * base.z:
+                taken[i] = taken[0]
+                taken[0] = base
+                return false
+    return true
+
+
+func _may_place(state: SquadState, at: Vector2, steps: int, zone: Rect2) -> bool:
+    return DeploymentRules.check_placement(state, at, zone, _game.game_board.board_size, _game.terrain,
+        _game.battle.get_squads(), steps) == DeploymentRules.Result.OK
+
+
+## The ground `state` takes in deployment: a square for each of its models, as
+## its formation spaces them.
+static func _room_for(state: SquadState) -> float:
+    var room := 0.0
+    for model in state.get_living_models():
+        room += pow(FormationRules.spacing_for(model.get_base_radius()), 2.0)
+    return room
 
 
 ## Legal destinations: a spread of random ones, and some straight towards every
@@ -187,8 +266,38 @@ static func _turn_options(state: SquadState, options: Array[Dictionary]) -> Arra
 func confirm(decision: BotDecision, option: Dictionary) -> bool:
     if not option.get("unconfirmed", false):
         return true
+    while not advance_confirm(decision, option):
+        pass
+    return _check.result == MovementRules.Result.OK
+
+
+## confirm in small pieces: call it until it returns true. `option` is then no
+## longer marked, and confirm_failed() says whether it was refused.
+func advance_confirm(decision: BotDecision, option: Dictionary) -> bool:
+    if not is_same(option, _checked_option):
+        _checked_option = option
+        _check = _game.movement.begin_check(decision.squad, option.to)
+    if not _check.advance():
+        return false
     option.erase("unconfirmed")
-    return _game.movement.check_move(decision.squad, option.to) == MovementRules.Result.OK
+    _checked_option = {}
+    return true
+
+
+## Whether the option last confirmed was refused.
+func confirm_failed() -> bool:
+    return _check.result != MovementRules.Result.OK
+
+
+## The index of the option `player` chooses among those that may be given.
+## Refused ones are removed from `decision.options`; -1 if none are left.
+func choose_confirmed(decision: BotDecision, player: BotPlayer) -> int:
+    while not decision.options.is_empty():
+        var index := player.choose(decision) if decision.options.size() > 1 else 0
+        if index < 0 or index >= decision.options.size() or confirm(decision, decision.options[index]):
+            return index
+        decision.options.remove_at(index)
+    return -1
 
 
 ## How much of `reach` is left once a vehicle has turned towards `point`.

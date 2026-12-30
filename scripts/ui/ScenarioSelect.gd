@@ -2,9 +2,11 @@ extends Control
 class_name ScenarioSelect
 ## The application's entry point. Each playable scenario has a card with its name,
 ## description, a summary and a small map, all read from its ScenarioData; one is
-## selected. Each player has a box: who plays the seat, its force, and the squads
-## that force brings. Players with the Standard force can have an armored walker.
-## Start Match plays the selected scenario in the shared match scene.
+## selected. Each player has a box: who plays the seat, its faction, its army (one
+## ready-made for the match size, or one saved) and the squads that army brings.
+## An army that is not legal at the match size cannot be chosen. The army builder
+## opens from here, and Start Match plays the selected scenario in the shared
+## match scene.
 ##
 ## The scenarios are the ScenarioData resources listed in `scenarios` (set in
 ## ScenarioSelect.tscn); the screen copies nothing from them and builds no
@@ -27,7 +29,7 @@ const FOOT_RECT := Rect2(40, 816, 1520, 48)
 ## The scenario selected when the screen opens, if it is one of `scenarios`
 ## (matched by resource path, else by name); otherwise the first.
 var initial_scenario: ScenarioData
-## Who plays each seat, with which force and with or without a walker, as chosen here;
+## The match size, who plays each seat and with which army, as chosen here;
 ## handed on to the match.
 var seats := SeatSettings.new()
 ## Index in `scenarios` of the selected scenario.
@@ -38,11 +40,16 @@ var frame := Control.new()
 var entries_box := HBoxContainer.new()
 var player_boxes := {}
 var seat_options := {}
-var force_options := {}
-## The squads each player's force brings, a row each.
+var faction_options := {}
+var army_options := {}
+## The squads each player's army brings, a row each, and what it costs.
 var squad_lists := {}
-var walkers_check := CheckBox.new()
+var points_labels := {}
+var size_option := OptionButton.new()
+var builder_button := UiTheme.button("Army builder")
 var start_button := UiTheme.button("Start Match")
+
+var store := ArmyStore.new()
 
 var _group := ButtonGroup.new()
 var _entries: Array[Button] = []
@@ -68,6 +75,7 @@ func _ready() -> void:
     for player in PLAYERS:
         _build_player(player)
     _build_foot()
+    _refresh_choices()
     select(maxi(index_of(initial_scenario), 0))
 
 
@@ -88,7 +96,7 @@ func _build_title() -> void:
     var title := UiTheme.label(38, UiTheme.BRASS_LIGHT, UiTheme.HEADING_FONT)
     title.text = "Grimdark TT"
     var prompt := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
-    prompt.text = "Choose a battlefield, then who plays and with which force."
+    prompt.text = "Choose a battlefield, then who plays and with which army."
     prompt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     for part in [title, prompt]:
         part.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -109,15 +117,27 @@ func _build_player(player: int) -> void:
     var seat := _option(choices, "Played by", SeatSettings.SEAT_NAMES, seats.get_seat(player))
     seat.item_selected.connect(func(index: int) -> void: seats.set_seat(player, index as SeatSettings.Seat))
     seat_options[player] = seat
-    var names := SeatSettings.Force.values().map(func(force: int) -> String:
-        return SeatSettings.force_name(force as SeatSettings.Force))
-    var force := _option(choices, "Force", names, seats.get_force(player))
-    force.item_selected.connect(func(index: int) -> void:
-        seats.set_force(player, index as SeatSettings.Force)
-        _refresh_forces())
-    force_options[player] = force
-    var squads := VBoxContainer.new()
-    squads.add_theme_constant_override("separation", 4)
+    var names := ArmyRules.FACTIONS.map(func(faction: ForceData) -> String: return faction.force_name)
+    var army := seats.get_army(player)
+    var chosen := ArmyRules.FACTIONS.find(ArmyRules.faction_of(army.faction)) if army else player - 1
+    var faction := _option(choices, "Faction", names, chosen)
+    faction.item_selected.connect(func(_index: int) -> void: _refresh_choices())
+    faction_options[player] = faction
+    var option := _option(choices, "Army", [], -1)
+    option.fit_to_longest_item = false
+    option.clip_text = true
+    option.get_parent().size_flags_stretch_ratio = 1.7
+    option.item_selected.connect(func(index: int) -> void:
+        seats.set_army(player, armies_for(player)[index])
+        _refresh_armies())
+    army_options[player] = option
+    var points := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
+    points.autowrap_mode = TextServer.AUTOWRAP_OFF
+    box.caption_row.add_child(points)
+    points_labels[player] = points
+    # Two columns, so that the largest army fits in the box.
+    var squads := GridContainer.new()
+    squads.columns = 2
     box.rows.add_child(squads)
     squad_lists[player] = squads
 
@@ -141,15 +161,22 @@ static func _option(to: Control, caption: String, choices: Array, chosen: int) -
 
 func _build_foot() -> void:
     var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 12)
     _place(row, FOOT_RECT)
-    walkers_check.text = "Each player with the Standard force also brings an armored walker"
-    walkers_check.focus_mode = Control.FOCUS_NONE
-    walkers_check.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    walkers_check.button_pressed = seats.armored_walkers
-    walkers_check.toggled.connect(func(on: bool) -> void:
-        seats.armored_walkers = on
-        _refresh_forces())
-    row.add_child(walkers_check)
+    var caption := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
+    caption.text = "Match size"
+    caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+    size_option.focus_mode = Control.FOCUS_NONE
+    for label: String in ArmyRules.SIZES:
+        size_option.add_item("%s, %d points" % [label, ArmyRules.SIZES[label]])
+    size_option.select(ArmyRules.SIZES.values().find(seats.match_size))
+    size_option.item_selected.connect(func(index: int) -> void:
+        seats.match_size = ArmyRules.SIZES.values()[index]
+        _refresh_choices())
+    builder_button.pressed.connect(open_army_builder)
+    for part: Control in [caption, size_option, builder_button]:
+        part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        row.add_child(part)
     var gap := Control.new()
     gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     row.add_child(gap)
@@ -162,16 +189,69 @@ func _build_foot() -> void:
     row.add_child(start_button)
 
 
-## The squads both forces bring to the selected scenario, and whether there is a
-## walker to offer: only the Standard force can bring it.
-func _refresh_forces() -> void:
-    walkers_check.visible = PLAYERS.any(func(player: int) -> bool:
-        return seats.get_force(player) == SeatSettings.Force.STANDARD)
+# --- Armies ---
+
+## The faction `player`'s armies are chosen from.
+func faction_of(player: int) -> ForceData:
+    return ArmyRules.FACTIONS[faction_options[player].selected]
+
+
+## The armies offered to `player`: the ready-made ones of this match size, then
+## every saved one of the faction, legal or not.
+func armies_for(player: int) -> Array[ArmyData]:
+    var faction := faction_of(player)
+    var offered: Array[ArmyData] = []
+    offered.append_array(faction.ready_made.filter(func(army: ArmyData) -> bool: return army.size == seats.match_size))
+    offered.append_array(store.armies.filter(func(army: ArmyData) -> bool: return army.faction == faction.faction_id))
+    return offered
+
+
+## Offers each player the armies for this match size. A player keeps the army
+## they had, as it is saved now, unless it is gone or may no longer be fielded.
+func _refresh_choices() -> void:
+    for player in PLAYERS:
+        var offered := armies_for(player)
+        var before := seats.get_army(player)
+        var option: OptionButton = army_options[player]
+        option.clear()
+        var kept := 0
+        for i in offered.size():
+            var army := offered[i]
+            var is_saved := army in store.armies
+            var problems := ArmyRules.problems(army, seats.match_size)
+            option.add_item("%s (%d)%s" % [army.army_name, ArmyRules.cost(army), "" if is_saved else ", ready-made"])
+            option.set_item_disabled(i, not problems.is_empty())
+            option.set_item_tooltip(i, " ".join(problems))
+            if not problems.is_empty():
+                option.set_item_text(i, "%s (%d), not legal here" % [army.army_name, ArmyRules.cost(army)])
+            elif before and before.faction == army.faction and before.army_name == army.army_name \
+                    and (before in _ready_made(army.faction)) != is_saved:
+                kept = i
+        option.select(kept)
+        seats.set_army(player, offered[kept])
+    _refresh_armies()
+
+
+static func _ready_made(faction: StringName) -> Array[ArmyData]:
+    return ArmyRules.faction_of(faction).ready_made
+
+
+## Opens the army builder in place of this screen. Returns it.
+func open_army_builder() -> Node:
+    var builder := ArmyScreen.new()
+    builder.scenario = get_selected_scenario()
+    builder.seats = seats
+    return Main.replace_scene(self, builder)
+
+
+## The squads both armies bring to the selected scenario.
+func _refresh_armies() -> void:
     var scenario := get_selected_scenario()
     for player in PLAYERS:
         for row in squad_lists[player].get_children():
             squad_lists[player].remove_child(row)
             row.queue_free()
+        points_labels[player].text = "%d of %d points" % [ArmyRules.cost(seats.get_army(player)), seats.match_size]
     if scenario == null:
         return
     for entry in Main.forces_for(scenario, seats):
@@ -181,6 +261,7 @@ func _refresh_forces() -> void:
 
 static func _squad_row(data: SquadData) -> Control:
     var row := PanelContainer.new()
+    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var look := UiTheme.style(UiTheme.WELL, UiTheme.WELL)
     look.set_content_margin_all(5.0)
     look.content_margin_left = 10.0
@@ -234,7 +315,7 @@ func select(index: int) -> void:
         _entries[i].set_pressed_no_signal(on)
         (_entries[i].find_child("Name", true, false) as Label).add_theme_color_override("font_color",
             UiTheme.BRASS_LIGHT if on else UiTheme.TEXT)
-    _refresh_forces()
+    _refresh_armies()
     selection_changed.emit(index)
 
 

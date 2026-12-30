@@ -1,15 +1,18 @@
 extends RefCounted
 class_name SeatSettings
-## The choices made before a match: who plays each seat and with which force,
-## how fast the computer gives its orders, and whether players with the Standard
-## force bring an armored walker. One object
+## The choices made before a match: the match size, who plays each seat and with
+## which army, and how fast the computer gives its orders. Without an army a
+## player has a fixed force: the scenario's own (the Standard force, with an
+## armored walker if asked) or a faction's. Only tests and the playtest bot use
+## those; the scenario-selection screen offers armies. One object
 ## is handed from the scenario-selection screen to the match and on to every
 ## rematch, so the choices last until they are changed.
 
 signal speed_changed
 
 enum Seat { PERSON, OBJECTIVE, AGGRESSIVE }
-## The force a player deploys: the scenario's own, or a faction's.
+## The fixed force a player without an army deploys: the scenario's own, or a
+## faction's.
 enum Force { STANDARD, TRIBES, ALCHEMISTS, HTO, TRUE_SONS }
 enum Speed { SLOW, NORMAL, FAST }
 
@@ -34,6 +37,10 @@ var speed := Speed.NORMAL:
 ## Each player with the Standard force also deploys an armored walker.
 var armored_walkers := false
 
+## The most points either army may cost.
+var match_size: int = ArmyRules.SIZES.Standard
+
+var _armies := {TurnManager.PLAYER_ONE: null, TurnManager.PLAYER_TWO: null}
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
 var _forces := {TurnManager.PLAYER_ONE: Force.STANDARD, TurnManager.PLAYER_TWO: Force.STANDARD}
 
@@ -44,6 +51,15 @@ func set_seat(player: int, seat: Seat) -> void:
 
 func get_seat(player: int) -> Seat:
     return _seats.get(player, Seat.PERSON)
+
+
+## The army `player` fields; null for the fixed force set_force chose.
+func set_army(player: int, army: ArmyData) -> void:
+    _armies[player] = army
+
+
+func get_army(player: int) -> ArmyData:
+    return _armies.get(player)
 
 
 func set_force(player: int, force: Force) -> void:

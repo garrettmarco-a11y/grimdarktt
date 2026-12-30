@@ -252,10 +252,16 @@ class Resolution:
 ## Dictionary model_id -> current position (for tests).
 static func plan_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
         board_size: Vector2, observer := Callable()) -> Plan:
+    return begin_move(squad, destination, others, terrain, board_size, observer).run()
+
+
+## plan_move, prepared but not yet worked out (as begin_charge).
+static func begin_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
+        board_size: Vector2, observer := Callable()) -> Resolution:
     var leader := squad.get_leader()
     var targets := assign_slots(squad, destination) if leader else {}
     var direction := (destination - leader.position) if leader else Vector2.ZERO
-    return _resolve(squad, targets, direction, others, terrain, board_size, true, squad.movement_allowance, 0.0, observer,
+    return _begin(squad, targets, direction, others, terrain, board_size, true, squad.movement_allowance, 0.0, observer,
         false, null, false, true)
 
 
@@ -441,9 +447,9 @@ static func plan_consolidate(squad: SquadState, moving: Array, target: SquadStat
 static func _resolve(squad: SquadState, targets: Dictionary, direction: Vector2, others: Array,
         terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, allowance: float,
         fixed_budget: float, observer: Callable, leader_leaves := false, charge_target: SquadState = null,
-        all_slide := false, keep_cohesion := false) -> Plan:
+        all_slide := false) -> Plan:
     return _begin(squad, targets, direction, others, terrain, board_size, pay_terrain, allowance, fixed_budget, observer,
-        leader_leaves, charge_target, all_slide, keep_cohesion).run()
+        leader_leaves, charge_target, all_slide).run()
 
 
 ## Everything a plan needs before its first step.
@@ -791,30 +797,32 @@ static func _spanning_tree(bases: Array, clamped: bool) -> PackedInt32Array:
     var n := bases.size()
     var parent := PackedInt32Array()
     parent.resize(n)
-    var in_tree := []
-    var best := []
-    in_tree.resize(n)
-    best.resize(n)
-    for i in n:
-        in_tree[i] = false
-        best[i] = INF
-        parent[i] = -1
+    parent.fill(-1)
+    var centers := PackedVector2Array()
+    var radii := PackedFloat64Array()
+    var best := PackedFloat64Array()
+    for base in bases:
+        centers.append(base[0])
+        radii.append(base[1])
+        best.append(INF)
+    # The bases not in the tree yet, in order.
+    var left := PackedInt32Array(range(n))
     best[0] = -INF
-    for k in n:
-        var pick := -1
-        for i in n:
-            if not in_tree[i] and (pick < 0 or best[i] < best[pick]):
+    while not left.is_empty():
+        var pick := left[0]
+        for i in left:
+            if best[i] < best[pick]:
                 pick = i
-        in_tree[pick] = true
-        for i in n:
-            if not in_tree[i]:
-                var w: float = (bases[pick][0] as Vector2).distance_to(bases[i][0]) - bases[pick][1] - bases[i][1] \
-                    - CohesionRules.MAX_GAP - CohesionRules.EPSILON
-                if clamped:
-                    w = maxf(w, 0.0)
-                if w < best[i]:
-                    best[i] = w
-                    parent[i] = pick
+        left.remove_at(left.find(pick))
+        var center := centers[pick]
+        var radius := radii[pick]
+        for i in left:
+            var w := center.distance_to(centers[i]) - radius - radii[i] - CohesionRules.MAX_GAP - CohesionRules.EPSILON
+            if clamped and w < 0.0:
+                w = 0.0
+            if w < best[i]:
+                best[i] = w
+                parent[i] = pick
     return parent
 
 

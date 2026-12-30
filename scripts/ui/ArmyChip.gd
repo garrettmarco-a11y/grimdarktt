@@ -48,6 +48,21 @@ func strength() -> float:
     return float(state.get_model_count()) / state.get_models().size()
 
 
+## `title` cut to `width` at `font_size`, keeping the number that tells it from
+## the army's other squads of its kind: "Complian… 3".
+static func fitted_title(title: String, width: float, font_size: int) -> String:
+    var fits := func(text: String) -> bool:
+        return UiTheme.HEADING_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width
+    if fits.call(title):
+        return title
+    var number := title.get_slice(" ", title.get_slice_count(" ") - 1)
+    var ending := "… " + number if number.is_valid_int() else "…"
+    var stem := title.trim_suffix(" " + number) if number.is_valid_int() else title
+    while not stem.is_empty() and not fits.call(stem + ending):
+        stem = stem.left(-1).strip_edges()
+    return stem + ending
+
+
 func _wounds_left() -> int:
     var left := 0
     for model in state.get_living_models():
@@ -67,7 +82,7 @@ func _draw() -> void:
     var title_size := NAME_SIZE
     while title_size > UiTheme.SMALL and narrow.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > width:
         title_size -= 1
-    draw_string(narrow, Vector2(PADDING, 16.0), title, HORIZONTAL_ALIGNMENT_LEFT, width, title_size, text)
+    draw_string(narrow, Vector2(PADDING, 16.0), fitted_title(title, width, title_size), HORIZONTAL_ALIGNMENT_LEFT, width, title_size, text)
     draw_string(UiTheme.NARROW_FONT, Vector2(PADDING, 30.0), count_text(), HORIZONTAL_ALIGNMENT_LEFT, width, UiTheme.SMALL, text)
     if not status.is_empty():
         draw_string(UiTheme.HEADING_FONT, Vector2(PADDING, 30.0), status, HORIZONTAL_ALIGNMENT_RIGHT, width, UiTheme.SMALL,

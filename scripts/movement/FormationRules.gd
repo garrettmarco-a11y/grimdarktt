@@ -31,9 +31,20 @@ const RANK_ORDER: Array[int] = [0, -1, 1, -2, 2]
 static func ranks_of_five(count: int) -> Array[Vector2]:
     var offsets: Array[Vector2] = []
     for i in count:
-        var rank := i / RANK_WIDTH
-        offsets.append(Vector2(-rank * SPACING, RANK_ORDER[i % RANK_WIDTH] * SPACING))
+        offsets.append(slot(i, SPACING))
     return offsets
+
+
+## The place of model number `index` (the leader is 0) in ranks of five,
+## `spacing` apart.
+static func slot(index: int, spacing: float) -> Vector2:
+    return Vector2(-(index / RANK_WIDTH), RANK_ORDER[index % RANK_WIDTH]) * spacing
+
+
+## Centre-to-centre spacing of models with bases of `base_radius`: the gap
+## between small bases, whatever their size.
+static func spacing_for(base_radius: float) -> float:
+    return base_radius * 2.0 + SPACING - SMALL_BASE_RADIUS * 2.0
 
 
 ## True if every model of `squad` stands on a standard small base.

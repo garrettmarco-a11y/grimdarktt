@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.42 |
+| **Version** | 0.43 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -56,8 +56,8 @@ their own positions and take part in movement and combat individually.
 The game is being developed in Godot. The rules and gameplay foundation is
 implemented, and two fixed scenarios are playable from deployment to the final
 result: the baseline fixed scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions)).
-The game opens on a scenario-selection screen offering both. Army construction,
-final presentation and other player-facing systems come later.
+The game opens on a scenario-selection screen offering both. Players field armies
+they build from points and slots, or ready-made ones. Final presentation and other player-facing systems come later.
 
 Core design priorities:
 
@@ -112,8 +112,8 @@ Different rules measure distance differently. These are design rules:
 
 ## 3. Model and Weapon Statistics
 
-**Status: Implemented.** The fixed forces below are the first real profiles; they
-are not yet balance-tested.
+**Status: Implemented.** The profiles below are starting values, not yet
+balance-tested.
 
 Model profiles use:
 
@@ -144,8 +144,9 @@ the movement rules, but the +1 is lost for the rest of the game.
 
 ### Fixed forces
 
-**Status: Implemented.** This is the Standard force, three squads. Both players have it
-unless they choose another ([Faction forces](#faction-forces)). It is not yet balance-tested.
+**Status: Implemented, for tests only.** This is the Standard force, three squads. Players
+field armies instead ([Army building](#army-building)); automated tests and the
+playtest bot keep this force as a baseline.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -200,12 +201,12 @@ force-profile reconciliation, not a balance pass.
 
 ### Faction forces
 
-**Status: Implemented.** On the scenario-selection screen each player chooses a
-force: **Standard** (the fixed force above, and the default), the **Tribes of the
-Last Earth**, the **Venusian Alchemists**, the **HTO Remnant** or the **True Sons of
-Aries**. Both players may choose the same one.
-The choice works on both battlefields and for people and computers; Rematch and
-Choose scenario keep it. All numbers are starting values, not balance-tested.
+**Status: Implemented.** Four factions: the **Tribes of the Last Earth**, the
+**Venusian Alchemists**, the **HTO Remnant** and the **True Sons of Aries**. Both
+players may choose the same one. The tables give each unit at its base size;
+[Army building](#army-building) says how units make up an army. The numbers of squads
+in the tables are the fixed forces of earlier versions, which only tests and the
+playtest bot still field. All numbers are starting values, not balance-tested.
 
 **Tribes of the Last Earth.** They have no vehicle.
 
@@ -307,7 +308,8 @@ A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The oth
 wounds of the attack keep the weapon's AP, and cover helps against both. The
 Suppression gun is the only Heavy weapon of the four factions.
 
-**The armored walker setting** affects only players with the Standard force.
+**The armored walker setting** affects only players with the Standard force, so only
+tests and the playtest bot use it.
 
 *Implementation notes:*
 
@@ -329,14 +331,64 @@ Suppression gun is the only Heavy weapon of the four factions.
 - **Traits:** `VehicleProfile.is_agile`, `has_breakaway` and `is_ruin_walker`,
   `SquadData.has_speed_burst`, `FactionRules.ignores_difficult_ground`.
 
+### Army building
+
+**Status: Implemented with today's units.** New HQ units, weapons and leader upgrades
+are designed but not built. Costs are drafts until people have played them.
+
+- **Match size:** both players share one: Small 350, Standard 500 or Large 750 points.
+  An army may not cost more.
+- **Slots:** every unit is an HQ, Troop, Elite or Support unit, and fills one slot of
+  its type however many models it has. Each faction has its own limits.
+- **Size:** a unit's base cost buys its base number of models. Each extra model costs
+  more, up to the unit's most. Extra models are copies of the unit's ordinary model.
+- **Only one Nilen** in an army.
+- **Legality:** an army that breaks a rule can be saved, but not fielded.
+
+| Faction | HQ | Troop | Elite | Support |
+|---|---|---|---|---|
+| Tribes of the Last Earth | up to 2 | 2 to 5 | up to 3 | up to 1 |
+| Venusian Alchemists | up to 2 | 1 to 3 | up to 3 | up to 2 |
+| HTO Remnant | 1 to 2 | 2 to 4 | up to 2 | up to 2 |
+| True Sons of Aries | 1 to 2 | 1 to 3 | up to 1 | up to 3 |
+
+The Tribes and the Alchemists have no HQ unit yet. Once they do, they need 1 to 2 as well.
+
+| Unit | Type | Models | Base cost | Extra model |
+|---|---|---|---|---|
+| Tribal Levy | Troop | 12 to 16 | 90 | 7 |
+| Machine-Breakers | Elite | 6 to 10 | 110 | 18 |
+| Hunters | Elite | 5 to 8 | 100 | 20 |
+| Pressure-Born | Troop | 6 to 8 | 115 | 19 |
+| Chrysalids | Elite | 3 to 5 | 75 | 25 |
+| Acid Gardeners | Support | 3 to 5 | 65 | 22 |
+| Armored Walker (Alchemists) | Support | 1 | 130 | |
+| ISO Frame | HQ | 1 | 150 | |
+| Compliance Troopers | Troop | 3 to 5 | 70 | 22 |
+| Suppression Team | Support | 3 to 4 | 110 | 35 |
+| Nilen's Alter Frame | HQ | 1 | 210 | |
+| Enclave Warband | Troop | 8 to 12 | 100 | 12 |
+| Dust Riders | Support | 3 to 5 | 95 | 31 |
+
+*Implementation notes:*
+
+- **Data:** each faction's `ForceData` lists its units (`UnitEntry`: squad, type,
+  costs, sizes), its slots, and one ready-made army (`ArmyData`) for each match size.
+- **Rules:** `ArmyRules` gives an army's cost, its slots and every rule it breaks, in
+  words, and turns it into deployment entries.
+- **Saving:** `ArmyStore` keeps the armies in `user://armies.json`. It writes a second
+  file first and then swaps it in. A file it cannot read is copied aside, and units
+  it does not know are kept.
+- **Formation:** extra models stand in the next places of the ranks of five
+  ([section 4](#deployment)).
+
 ### Vehicles: the armored walker
 
 **Status: Implemented.** All vehicle rules are in this section. Where it says
 nothing, a vehicle follows the same rules as a squad. The Alchemists
-always bring an armored walker ([Faction forces](#faction-forces)). Players with
-the Standard force bring one as their fourth unit, on either battlefield, if the
-scenario-selection screen's setting is on. The setting is off by default, and
-Rematch and Choose scenario keep it.
+can field an armored walker as a Support unit ([Army building](#army-building)). In
+tests and the playtest bot, a setting also gives the Standard force one as its
+fourth unit.
 
 | Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|---|
@@ -624,7 +676,8 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     stands 1.2 behind the one before it along −x. `FormationRules.ranks_of_five`
     gives the offsets, and the force data uses them: the Assault Squad is one
     rank of five and the Line Squad two ranks of five. The Support Squad's
-    larger bases keep their own three-model column.
+    larger bases keep their own three-model column. Units grown in the army
+    builder follow the same ranks, larger bases with the same gap between them.
   - **Line Squad placement:** the formation spans y ±2.9 and x −1.7 to +0.5
     around the sergeant, so the sergeant can be placed between y 2.9 and 29.1,
     and between x 41.7 and 47.5 in Player 2's zone (1.7 and 7.5 in Player 1's).
@@ -637,6 +690,9 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   - **Terrain in a zone:** terrain may stand in a deployment zone. A squad may be
     placed on any of it that it could enter: not on a solid block, and a vehicle
     without Ruin Walker not in ruins ([section 8](#8-terrain-line-of-sight-and-cover)).
+  - **The computer's order:** it places the squad that needs most room first. When
+    its army would nearly fill the zone, it packs squads along it from one end, so
+    that the last still fits.
 - **Terminology:** this document uses *round* throughout, and so does the
   screen.
 
@@ -1494,7 +1550,7 @@ draw.
 **Status: Implemented** (`data/scenarios/fixed_scenario.tres`).
 
 - **Battlefield and timing:** 48 × 32, symmetrical around x = 24, five rounds.
-- **Forces:** two identical fixed forces ([section 3](#fixed-forces)).
+- **Forces:** each player's own army ([section 3](#army-building)).
 - **Deployment zones:** Player 1 deploys in x 0–8 and Player 2 in x 40–48, across
   the full height of the battlefield.
 - **Objectives:** A, B and C as above.
@@ -1528,7 +1584,7 @@ and scores, the round and phase, deployment, and the game-over state.
 scenario-selection screen).
 
 - **Unchanged from the fixed scenario:** the 48 × 32 battlefield, five rounds,
-  the same two fixed forces, deployment zones (Player 1 in x 0–8, Player 2 in
+  the same choice of armies, deployment zones (Player 1 in x 0–8, Player 2 in
   x 40–48, full height), Player 2 deploying first, objective
   radius 3, and every rule.
 - **Objectives:** an offset diagonal instead of the fixed scenario's row.
@@ -1602,10 +1658,12 @@ rules outcomes.
     scenario's own terrain, objectives and deployment zones, drawn from its data by
     the same code as the battlefield. The selected card has a brass border and name;
     clicking a card selects it.
-  - **Player boxes:** for each player, who plays the seat, the force, and the squads
-    that force brings, with their models (wounds, for a vehicle).
-  - **Armored walker:** the choice shows only while a player has the Standard force,
-    and applies to every player with that force.
+  - **Player boxes:** for each player, who plays the seat, the faction, the army and
+    what it costs, and the squads it brings, with their models (wounds, for a
+    vehicle). The armies offered are the ready-made one for the match size and
+    every saved army of the faction. One that is not legal at that size cannot be
+    chosen, and pointing at it says why.
+  - **Match size** and **Army builder** are at the bottom left.
   - **Start Match** starts a match of the selected scenario, which begins with
     deployment as usual.
   - **Offered scenarios:** the Fixed Scenario and Offset Front, listed explicitly
@@ -1613,6 +1671,12 @@ rules outcomes.
   - **Returning to it:** through **Choose scenario** after a game ends, or
     **Leave match** during one (see Computer opponent below). The scenario just
     played is selected to begin with.
+- **Army builder** (`ArmyScreen`): opens from the scenario-selection screen.
+  - Side by side: the saved and ready-made armies, the faction's units, the army so
+    far, and the chosen unit with its size, characteristics and weapons.
+  - The points, the slots and every rule the army breaks always show at the bottom.
+  - Armies can be named, saved, copied, changed and deleted. Deleting asks first, and
+    so does leaving changes unsaved. Opening a ready-made army starts a new one from it.
 - **Match screen:** every box has a fixed place. None moves, grows, covers another
   box or covers the battlefield, whatever it has to say.
   - **Top strip** (above the battlefield): the round, who acts first, all six phases
@@ -1752,8 +1816,6 @@ rules outcomes.
 **Status: Implemented.** The rules are in
 [section 3](#vehicles-the-armored-walker).
 
-- **Setting:** "Each player with the Standard force also brings an armored
-  walker", on the scenario-selection screen.
 - **Facing:** an arrow on the token points to its front, and a dark band marks
   its rear.
 - **Moving:** the outline shows where it can get to with turning paid for.
@@ -1781,8 +1843,8 @@ rules outcomes.
 
 **Status: Implemented.** The rules are in [section 3](#faction-forces).
 
-- **Choosing a force:** a list in each player's box on the scenario-selection
-  screen, with the squads it brings.
+- **Choosing an army:** a faction and one of its armies, in each player's box on the
+  scenario-selection screen, with the squads it brings.
 - **Squad box:** names the squad's rule and whether it is active, marks Rending
   weapons, and shows the armor save and Leadership the squad has now, for every
   squad.
@@ -1820,6 +1882,10 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   casualties, whoever's turn it is.
 - **Who is acting:** on the computer's turn the "Your move" box names its style and
   the squad it is playing, and offers no buttons.
+- **Thinking:** it judges a move by where the squad's leader would stand, as if the
+  squad were one shape, and works out every model's way only for the move it picks.
+  If that move turns out not to be allowed, it takes the next best. The orders are
+  the same as when every move was worked out in full.
 - **Vehicles:** both styles deploy, move, turn, repair, shoot and
   charge with an armored walker, and fight against one.
 - **Damage:** both styles count a weapon's Damage when they choose
@@ -1874,12 +1940,14 @@ script errors and has an explicit list of expected errors.
     scenario and builds nothing itself. `Main.return_to_scenario_selection()`
     swaps the match for the selection screen. Every swap goes through
     `Main.replace_scene()`.
-  - **Computer opponent:** `SeatSettings` (who plays each seat, and
-    the speed) is handed from the selection screen to the match and on to each
+  - **Computer opponent:** `SeatSettings` (the match size, who plays each seat and
+    with which army, and the speed) is handed from the selection screen to the match and on to each
     rematch. `ComputerController` gives the computer's orders. `MatchDecisions`
     finds the legal options and gives orders through the game's controllers; the
     styles score those options. All are in `scripts/computer/`, and the playtest
-    bot uses the same code. Thinking is spread over frames.
+    bot uses the same code. Thinking is spread over frames, the check of a move
+    included (`MovementController.begin_check`). The order that follows a check or a
+    preview takes the plan already made.
   - **Development wrapper:** `scenes/core/OffsetFront.tscn` inherits `Main.tscn`
     and only sets `scenario`. It is kept for opening Offset Front directly; its
     Rematch reloads it, and Choose scenario works from it as from any match.
@@ -1954,20 +2022,23 @@ through PR #66, except the last, which is in review:
 | Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
 | Match screen | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies (PR #65) |
 | Scenario screen | A map of each scenario, and a box for each player with the squads the chosen force brings (PR #66) |
-| Terrain overhaul (in review) | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look |
+| Terrain overhaul | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look (PR #67) |
+| Army builder, first step (in review) | Points, slots and unit sizes with today's units, saved and ready-made armies, the army screen, faster computer moves, and room for every squad in deployment |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
-screens (PRs #65 and #66) it is 606, and with the terrain overhaul **617 tests, 0 failed**.
+screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
+the army builder it is **628 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
 **Status: Undecided unless noted.** These are areas of future work, not claims
 about implemented features:
 
-- Army and squad construction.
+- Army building beyond its first step: new HQ units, weapons and leader upgrades,
+  the computer's own choice of army, and tuned costs. Designed and approved.
 - Other vehicles and large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
@@ -2035,7 +2106,7 @@ chose it on December 24, 2026, starting with the armored walker.
 **Candidates after that.** The project lead has not chosen one.
 These come from [section 16](#16-remaining-design-and-development-work):
 - weapon type rules for Assault, Pistol and Melee;
-- army and squad construction;
+- the later steps of the army builder (chosen December 30, 2026, and approved);
 - presentation and assets;
 - Web export and release.
 
@@ -2085,4 +2156,5 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.39 | December 29, 2026 | Display fixes only: a long report no longer runs off the bottom of the screen when no squad is selected, and the Weapon button wraps its text, so the activation panel no longer covers the edge of the battlefield. No rules change. |
 | 0.40 | December 30, 2026 | Interface only: the match screen is rebuilt (in review). Every box has a fixed place around the battlefield: a top strip, "Your move", the squad, "What just happened" and a strip of both armies. Results show their outcome and dice first, close combat included, with the full report a click away and every earlier result kept. Refused orders and previews no longer replace the last result. The design size is 1600 x 900 instead of 1280 x 720. It replaces the ranged dice sidebar, the order feedback text, the action prompt line and the separate panels. No rules, numbers or computer decisions change. |
 | 0.41 | December 30, 2026 | Interface only: the scenario-selection screen is rebuilt in the same look (in review). Each scenario has a small map drawn from its data, and each player has a box with who plays, the force and the squads it brings. The armored walker choice shows only while a player has the Standard force. No rules or numbers change. |
-| 0.42 | December 30, 2026 | The terrain overhaul (in review). Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
+| 0.42 | December 30, 2026 | The terrain overhaul. Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
+| 0.43 | December 30, 2026 | The army builder, first step (in review). Players field armies built from points and slots instead of fixed forces: three match sizes, unit types, growing units, one ready-made army for each faction and size, and saved armies. A new army screen builds them. The Standard force and the walker setting remain for tests only. The computer judges moves by one point for each squad and works out the models only for the move it picks, with the same orders as before, and places its largest squads first, so that none is left without room. The army strip keeps the number of a squad whose name is cut, and the wound choices fit a squad of 16. No combat rule changes. PR #67 is recorded as merged. |
