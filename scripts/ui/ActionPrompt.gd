@@ -168,6 +168,7 @@ func gather() -> Dictionary:
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
         TurnManager.Phase.SHOOTING:
+            facts["marks"] = AbilityRules.marks(squad)
             facts["cannot_attack"] = not MoraleRules.may_attack(squad)
             if _shooting:
                 facts["needs_weapon"] = active == null and _shooting.has_weapon_choice(squad) \
@@ -235,7 +236,7 @@ static func compose(facts: Dictionary) -> Dictionary:
     if facts.has("refusal"):
         return _prompt(player, "%s a squad" % _task(phase), "%s. Select one of your squads." % facts.refusal) \
             if player != TurnManager.NO_PLAYER else _prompt(player, "", "%s." % facts.refusal)
-    return _prompt(player, "%s %s" % [_task(phase), facts.squad], _instruction(facts, phase))
+    return _prompt(player, "%s %s" % ["mark with" if facts.get("marks", false) else _task(phase), facts.squad], _instruction(facts, phase))
 
 
 static func _prompt(player: int, task: String, how: String) -> Dictionary:
@@ -288,10 +289,12 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
             # Nothing to shoot outranks the weapon choice: choosing a weapon
             # would not give the squad a target.
             if facts.get("no_target", false):
-                return "It has no enemy squad it can shoot. %s" % ("End its activation." if active
-                    else "Select another squad, or Activate then End to hold.")
+                return "It has no enemy squad it can %s. %s" % ["mark" if facts.get("marks", false) else "shoot", "End its activation." if active
+                    else "Select another squad, or Activate then End to hold."]
             if facts.get("needs_weapon", false):
                 return "Choose its weapon below, then right-click a ringed enemy squad."
+            if facts.get("marks", false):
+                return "Right-click a ringed enemy squad to mark it: attacks on it add 1 to hit this round."
             return "Right-click a ringed enemy squad to shoot it%s." % (", or End activation to hold" if active else "")
         TurnManager.Phase.CHARGE:
             if facts.has("pending_target"):

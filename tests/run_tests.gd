@@ -4179,7 +4179,7 @@ func test_cover_modifiers_in_combat() -> void:
         "cover does not count in close combat: 4 hits a squad in ruins")
     DamageRules.resolve_wounds_and_saves(melee, ScriptedDice.new([6, 4]))
     _check_eq(melee.model_results[0].save_target, 4, "nor does it help the save")
-    _check_eq(CombatModifiers.hit_target(firing, TerrainPiece.Cover.HEAVY), 5, "shared hit modifier")
+    _check_eq(CombatModifiers.hit_target(firing, TerrainPiece.Cover.HEAVY, null), 5, "shared hit modifier")
 
 
 func test_saves_before_allocation_in_cover() -> void:
@@ -4335,7 +4335,7 @@ func test_weapon_profile_resource() -> void:
     _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
         "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL, "is_heavy": TYPE_BOOL,
-        "is_rending": TYPE_BOOL})
+        "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -13232,7 +13232,7 @@ func test_every_system_damage_effect() -> void:
         _check_eq(ChargeRules.charge_distance(legs, 4), 5.0, "%s legs: half of 6 + 4" % label)
         var weapons := _walker(&"weapons", P1, Vector2(10, 10))
         weapons.damage_system(System.WEAPONS, severity)
-        _check_eq(CombatModifiers.hit_target(weapons, TerrainPiece.Cover.NONE), 4 if worst else 5, "%s weapons" % label)
+        _check_eq(CombatModifiers.hit_target(weapons, TerrainPiece.Cover.NONE, null), 4 if worst else 5, "%s weapons" % label)
         var plating := _walker(&"plating", P1, Vector2(10, 10))
         plating.damage_system(System.PLATING, severity)
         _check_eq([VehicleRules.armor_save(plating, Zone.FRONT), VehicleRules.armor_save(plating, Zone.REAR)],
@@ -13977,7 +13977,7 @@ func test_damage_values_of_weapons() -> void:
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
         _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name in ["Power fist", "Breaker hammer",
-            "Plasma gun"] else 1, weapon.weapon_name == "Alter cannon"], weapon.weapon_name)
+            "Plasma gun", "Great hammer", "Leader's hammer"] else 1, weapon.weapon_name == "Alter cannon"], weapon.weapon_name)
     var stomp: WeaponProfile = load("res://data/forces/weapons/stomp.tres")
     _check_eq([stomp.damage, stomp.rolls_damage, stomp.has_extra_damage()], [1, false, false], "the walker's Stomp has Damage 1")
 
@@ -14546,7 +14546,7 @@ func test_which_weapons_are_heavy() -> void:
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         if file.ends_with(".tres"):
             var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres"], weapon.weapon_name)
+            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres", "acid_mortar.tres"], weapon.weapon_name)
 
 
 func test_firing_a_heavy_weapon_stops_the_squad_charging_that_round() -> void:
@@ -15287,13 +15287,12 @@ func test_dust_born_ignore_difficult_ground() -> void:
 
 func test_computer_plays_the_frames() -> void:
     var bot := ObjectiveBot.new()
-    _check_eq([bot._fair_roll(_unit("iso_frame", P1, Vector2.ZERO)), bot._fair_roll(_unit("alter_frame", P1, Vector2.ZERO))], [5, 4],
-        "Speed Burst counts when judging a charge")
     var main: Main = await _faction_match(SeatSettings.Force.HTO, SeatSettings.Force.TRUE_SONS)
     var decisions := main.computer.decisions
     var frame := main.battle.get_squad(&"p1_iso_frame")
     var riders := main.battle.get_squad(&"p2_dust_riders_1")
     var nilen := main.battle.get_squad(&"p2_alter_frame")
+    _check_eq([bot._fair_roll(main, frame), bot._fair_roll(main, nilen)], [5, 4], "Speed Burst counts when judging a charge")
     # Both guns are offered; the better one is picked against each target.
     # All in the open, north of the terrain.
     frame.place_formation(Vector2(20, 2.5))
@@ -15620,6 +15619,7 @@ func test_terrain_is_drawn_to_its_outline() -> void:
 const UnitType := UnitEntry.Type
 
 
+## `units`: [id, models] or [id, models, option ids] each.
 func _army(faction: StringName, units: Array, size := 500) -> ArmyData:
     var army := ArmyData.new()
     army.army_name = "Test army"
@@ -15627,6 +15627,8 @@ func _army(faction: StringName, units: Array, size := 500) -> ArmyData:
     army.size = size
     for unit in units:
         army.units.append({"unit": unit[0], "models": unit[1]})
+        if unit.size() > 2:
+            army.set_options(army.units.size() - 1, unit[2])
     return army
 
 
@@ -15640,6 +15642,8 @@ func test_army_units_match_the_approved_table() -> void:
             table[String(entry.id())] = [entry.type, entry.base_cost, entry.extra_model_cost, entry.base_models(), entry.most_models()]
             _check_eq(entry.max_in_army, 1 if entry.id() == &"alter_frame" else 0, "%s: only Nilen is limited" % entry.id())
     _check_eq(table, {
+        "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
+        "command_squad": [UnitType.HQ, 75, 0, 3, 3], "perfected_body": [UnitType.HQ, 120, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 65, 22, 3, 5],
@@ -15647,8 +15651,8 @@ func test_army_units_match_the_approved_table() -> void:
         "compliance_troopers": [UnitType.TROOP, 70, 22, 3, 5], "suppression_team": [UnitType.SUPPORT, 110, 35, 3, 4],
         "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 100, 12, 8, 12],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
-    # HQ, Troop, Elite, Support. The Tribes and Alchemists need no HQ until they have one.
-    _check_eq(slots, {&"tribes": [[0, 2, 0, 0], [2, 5, 3, 1]], &"alchemists": [[0, 1, 0, 0], [2, 3, 3, 2]],
+    # HQ, Troop, Elite, Support.
+    _check_eq(slots, {&"tribes": [[1, 2, 0, 0], [2, 5, 3, 1]], &"alchemists": [[1, 1, 0, 0], [2, 3, 3, 2]],
         &"hto": [[1, 2, 0, 0], [2, 4, 2, 2]], &"true_sons": [[1, 1, 0, 0], [2, 3, 1, 3]]}, "slots")
 
 
@@ -15679,11 +15683,11 @@ func test_army_cost_and_problems() -> void:
     _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["Needs 1 more Troop unit.", "Only 1 Nilen's Alter Frame in an army.",
         "Dust Riders: 3 to 5 models, not 6."]), "every rule broken, in words")
     var tribes := _army(&"tribes", [["hunters", 5], ["hunters", 5], ["hunters", 5], ["hunters", 5]], 750)
-    _check_eq(ArmyRules.problems(tribes, 750), PackedStringArray(["Needs 2 more Troop units.",
+    _check_eq(ArmyRules.problems(tribes, 750), PackedStringArray(["Needs 1 more HQ unit.", "Needs 2 more Troop units.",
         "1 Elite unit too many: the most is 3."]), "slots")
     _check_eq(ArmyRules.problems(_army(&"hto", []), 500).size(), 3, "an empty army needs an HQ and Troops")
     _check(not ArmyRules.is_legal(_army(&"martians", [["hunters", 5]]), 500), "an unknown faction")
-    var later := _army(&"tribes", [["tribal_levy", 12], ["tribal_levy", 12], ["lone_hero", 1]])
+    var later := _army(&"tribes", [["tribal_levy", 12], ["tribal_levy", 12], ["council_of_elders", 3, ["mark"]], ["war_bear", 1]])
     _check_eq(ArmyRules.problems(later, 500), PackedStringArray(["1 unit this version of the game does not know."]), "an unknown unit")
 
 
@@ -15770,12 +15774,12 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     _check(not screen.has_unsaved_changes(), "nothing to lose yet")
     _check(screen.problems_label.text.contains("Needs 2 more Troop units."), "it says what is missing: %s" % screen.problems_label.text)
     var adds := screen.unit_rows.find_children("Add", "Button", true, false)
-    _check_eq(adds.size(), 3, "every unit of the Tribes")
-    _press(adds[0])
+    _check_eq(adds.size(), 5, "every unit of the Tribes")
+    _press(adds[2])
     await process_frame
-    _press(screen.unit_rows.find_children("Add", "Button", true, false)[0])
+    _press(screen.unit_rows.find_children("Add", "Button", true, false)[2])
     await process_frame
-    _check_eq([screen.army.units.size(), screen.points_label.text, screen.problems_label.text], [2, "180 of 500 points", "Ready to field."], "two Levies")
+    _check_eq([screen.army.units.size(), screen.points_label.text, screen.problems_label.text], [2, "180 of 500 points", "Needs 1 more HQ unit."], "two Levies")
     for i in 4:
         _press(screen.options_rows.find_child("More", true, false))
         await process_frame
@@ -15783,6 +15787,10 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     _check(screen.options_rows.find_child("More", true, false).disabled, "and no further")
     _press(screen.save_button)
     _check(screen.notice_label.text.contains("name"), "it needs a name")
+    _press(screen.unit_rows.find_children("Add", "Button", true, false)[0])
+    await process_frame
+    _check_eq([screen.army.units[2], screen.points_label.text, screen.problems_label.text], [{"unit": "lone_hero", "models": 1, "options": ["killer"]},
+        "298 of 500 points", "Ready to field."], "a hero, with a role to begin with")
     screen.name_edit.text = "Dust walkers"
     screen.name_edit.text_changed.emit("Dust walkers")
     _press(screen.save_button)
@@ -15810,7 +15818,7 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     selector = screen.close()
     await process_frame
     _check(selector is ScenarioSelect and selector.is_inside_tree(), "Back returns to the scenario screen")
-    _check("Dust walkers (208)" in range(selector.army_options[P1].item_count).map(func(i: int) -> String:
+    _check("Dust walkers (298)" in range(selector.army_options[P1].item_count).map(func(i: int) -> String:
         return selector.army_options[P1].get_item_text(i)), "where the army is offered")
     selector.queue_free()
     _empty_store()
@@ -15857,7 +15865,7 @@ func test_army_screen_layout() -> void:
 ## lists the squads the match would deploy.
 func test_selection_screen_offers_armies() -> void:
     var store := _empty_store()
-    var mine := _army(&"tribes", [["tribal_levy", 16], ["tribal_levy", 12], ["hunters", 5], ["hunters", 5]])
+    var mine := _army(&"tribes", [["lone_hero", 1, ["killer"]], ["tribal_levy", 16], ["tribal_levy", 12], ["hunters", 5]])
     mine.army_name = "Mine"
     store.save(mine)
     var selector := await _open_selector()
@@ -15871,11 +15879,11 @@ func test_selection_screen_offers_armies() -> void:
     _check_eq([selector.faction_of(P1).faction_id, selector.faction_of(P2).faction_id], [&"tribes", &"alchemists"], "two factions")
     _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Mine"], "ready-made, then saved")
     pick.call(selector.army_options[P1], 1)
-    _check_eq(listed.call(P1), [["Tribal Levy 1", "16 models"], ["Tribal Levy 2", "12 models"], ["Hunters 1", "5 models"], ["Hunters 2", "5 models"]], "its squads")
-    _check_eq(selector.points_labels[P1].text, "408 of 500 points", "its cost")
+    _check_eq(listed.call(P1), [["Lone Hero", "1 model"], ["Tribal Levy 1", "16 models"], ["Tribal Levy 2", "12 models"], ["Hunters", "5 models"]], "its squads")
+    _check_eq(selector.points_labels[P1].text, "398 of 500 points", "its cost")
     pick.call(selector.size_option, 0)
     _check(selector.army_options[P1].is_item_disabled(1), "too large for a Small match")
-    _check_eq(selector.army_options[P1].get_item_tooltip(1), "58 points over the limit of 350.", "and why")
+    _check_eq(selector.army_options[P1].get_item_tooltip(1), "48 points over the limit of 350.", "and why")
     _check_eq(selector.seats.get_army(P1).army_name, "Raiding party", "so the ready-made one takes its place")
     for size in 3:
         pick.call(selector.size_option, size)
@@ -15911,7 +15919,7 @@ func test_selection_screen_offers_armies() -> void:
 ## The largest Levies crowd a deployment zone: the computer still finds room for
 ## every squad, which it did not when it placed them in any order.
 func test_computer_deploys_the_most_crowded_armies() -> void:
-    var levies := _army(&"tribes", [["hunters", 8], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16]], 750)
+    var levies := _army(&"tribes", [["council_of_elders", 3, ["ward"]], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16], ["tribal_levy", 16]], 750)
     var hto := _army(&"hto", [["iso_frame", 1], ["compliance_troopers", 3], ["compliance_troopers", 3], ["compliance_troopers", 4],
         ["compliance_troopers", 5], ["suppression_team", 3], ["suppression_team", 3]], 750)
     for army in [levies, hto]:
@@ -15950,4 +15958,541 @@ func test_a_move_plan_is_kept_only_while_it_holds() -> void:
     main.battle.get_squad(&"p2_raider_squad").get_living_models()[1].position += Vector2(0.5, 0.0)
     _check(main.movement._plan_move(line, to) != plan, "another squad has moved")
     main.queue_free()
+    await process_frame
+
+
+# --- Unit options and abilities ---
+
+const Ability := SquadModel.Ability
+
+
+func _entry(faction: int, id: StringName) -> UnitEntry:
+    return ArmyRules.FACTIONS[faction].units.filter(func(e: UnitEntry) -> bool: return e.id() == id)[0]
+
+
+func test_new_hq_units_match_the_approved_table() -> void:
+    _check_eq(_roster_line("lone_hero").slice(0, 2), [[7.0, 3, 4, 4, 5, 8], 1], "Lone Hero")
+    _check_eq(_roster_line("council_of_elders").slice(0, 3), [[6.0, 4, 3, 2, 6, 7], 3, 1], "Council of Elders")
+    _check_eq(_roster_line("command_squad").slice(0, 3), [[5.0, 3, 4, 2, 6, 7], 3, 1], "Command Squad")
+    _check_eq(_roster_line("perfected_body")[0].slice(0, 5), [8.0, 3, 5, 5, 0], "Perfected Body")
+    _check_eq(_arms("lone_hero"), ["Scrap gun", "Chain-axe"], "hero's arms")
+    _check_eq(_arms("council_of_elders"), ["", "Club"], "elders' arms")
+    _check_eq(_arms("command_squad"), ["Dart gun", "Pressure claws"], "command squad's arms")
+    _check_eq(_arms("perfected_body"), ["", "Great claws"], "the body's arms")
+    var hero: SquadData = load(FORCES + "lone_hero.tres")
+    var body: SquadData = load(FORCES + "perfected_body.tres")
+    _check_eq([hero.is_lone_hero, hero.is_fearless, body.is_lone_hero, body.is_fearless, body.adapts_to_wounds, body.vehicle],
+        [true, false, false, true, true, null], "their traits")
+
+
+func test_option_weapons_match_the_approved_table() -> void:
+    for row in [["harpoon_gun", 18.0, 1, 5, 2, 1, false, false], ["acid_spitter", 12.0, 2, 3, 2, 1, false, false],
+            ["acid_mortar", 24.0, 1, 4, 1, 1, true, false], ["hooked_talons", 0.0, 3, 5, 1, 1, false, false],
+            ["heavy_claws", 0.0, 3, 5, 1, 1, false, false], ["great_claws", 0.0, 5, 6, 1, 1, false, false],
+            ["firebombs", 12.0, 3, 4, 0, 1, false, false], ["long_rifle", 30.0, 1, 6, 2, 1, false, false],
+            ["wrecking_charge", 6.0, 1, 6, 2, 1, false, false], ["chain_axe", 0.0, 3, 4, 1, 1, false, false],
+            ["leaders_hammer", 0.0, 2, 6, 2, 2, false, true], ["great_hammer", 0.0, 4, 6, 2, 2, false, true]]:
+        _check_eq(_arm_stats(row[0]), [row[1], row[2], row[3], row[4], row[5], false, row[6], row[7]], row[0])
+    var mark: WeaponProfile = load(FORCES + "weapons/marking.tres")
+    _check_eq([mark.is_mark, mark.range], [true, 18.0], "the elders' mark")
+
+
+## Every option: its cost, and what the squad that takes it carries or gains.
+func test_every_option_reaches_the_squad() -> void:
+    var costs := {}
+    for faction in 2:
+        for entry in ArmyRules.FACTIONS[faction].units:
+            for option in entry.options:
+                var id_text := String(option.option_id)
+                costs["%s %s" % [entry.id(), id_text]] = option.cost
+                _check_eq(entry.cost(entry.base_models(), [id_text]), entry.base_cost + option.cost, "%s %s: its cost" % [entry.id(), id_text])
+                var made := entry.squad_with(entry.base_models(), [id_text])
+                var changed := range(made.models.size()).filter(func(i: int) -> bool:
+                    var m: SquadModel = made.models[i]
+                    return option.weapon and m.weapon == option.weapon or option.melee_weapon and m.melee_weapon == option.melee_weapon \
+                        or option.ability != Ability.NONE and m.ability == option.ability)
+                var last := made.models.size() - 1
+                var expected := []
+                match option.kind:
+                    UnitOption.Kind.SPECIAL: expected = [last]
+                    UnitOption.Kind.SWAP: expected = range(last + 1)
+                    UnitOption.Kind.LEADER: expected = [] if option.charge_bonus + option.adaptation_bonus > 0 else [0]
+                    UnitOption.Kind.ROLE: expected = range(last + 1) if entry.roles_are_shared else [maxi(last + 1 - entry.roles, 0)]
+                _check_eq(changed, expected, "%s %s: who has it" % [entry.id(), id_text])
+                _check_eq([made.charge_bonus, made.adaptation_bonus], [option.charge_bonus, option.adaptation_bonus], "and the squad's bonus")
+                _check(made != entry.squad and entry.squad.charge_bonus + entry.squad.adaptation_bonus == 0, "the unit itself is unchanged")
+    for key: String in costs:
+        _check_eq(costs[key], 15 if key.get_slice(" ", 1) in ["war_drum", "deeper_adaptation", "acid_mortars"] else 10, key)
+    _check_eq(costs.size(), 27, "all counted")
+    var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
+    _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
+    _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
+    var command := _entry(1, &"command_squad").squad_with(3, ["surgeon", "surgeon"])
+    _check_eq(command.models.map(func(m: SquadModel) -> int: return m.ability), [Ability.NONE, Ability.SURGEON, Ability.SURGEON], "both attendants")
+
+
+func test_option_limits() -> void:
+    var problems := func(faction: StringName, unit: Array) -> Array:
+        return Array(ArmyRules.problems(_army(faction, [unit]), 2000)).filter(func(p: String) -> bool: return not p.begins_with("Needs"))
+    for fine in [["hunters", 6, ["long_rifle", "long_rifle", "war_drum"]], ["tribal_levy", 12, ["firebombs", "chain_axe"]], ["lone_hero", 1, ["aura"]]]:
+        _check_eq(problems.call(&"tribes", fine), [], "legal: %s" % [fine])
+    _check_eq(problems.call(&"alchemists", ["command_squad", 3, ["surgeon", "surgeon"]]), [], "a role twice")
+    for wrong in [["hunters", 5, ["long_rifle", "long_rifle"]], ["tribal_levy", 16, ["firebombs", "firebombs"]],
+            ["tribal_levy", 12, ["chain_axe", "war_drum"]], ["lone_hero", 1], ["lone_hero", 1, ["aura", "killer"]],
+            ["council_of_elders", 3, ["ward", "mark"]], ["tribal_levy", 12, ["jet_pack"]]]:
+        _check_eq(problems.call(&"tribes", wrong).size(), 1, "refused, in words: %s %s" % [wrong, problems.call(&"tribes", wrong)])
+    _check_eq(problems.call(&"alchemists", ["command_squad", 3, ["warden"]]).size(), 1, "each attendant needs a role")
+    _check_eq(problems.call(&"alchemists", ["acid_gardeners", 3, ["acid_mortars", "acid_mortars"]]).size(), 1, "one swap")
+
+
+func test_options_are_saved() -> void:
+    var store := _empty_store()
+    var army := _army(&"alchemists", [["command_squad", 3, ["warden", "surgeon"]], ["pressure_born", 6]])
+    store.save(army)
+    var again := ArmyStore.new().armies[0]
+    _check(again.matches(army), "as they were")
+    _check_eq(again.units[0].options, ["surgeon", "warden"], "in one order")
+    _check(not again.units[1].has("options"), "none, none saved")
+    _check(ArmyRules.is_legal(again, 500), "and legal")
+    _check_eq(ArmyRules.entries_for(again, P1)[0].create_squad_data().models.map(func(m: SquadModel) -> String: return m.model_name).slice(1),
+        ["Surgeon", "Warden"], "the match fields them")
+    _empty_store()
+
+
+## A match between armies of `units1` and `units2` (see _army), deployed, with
+## player 1 first each round. Tests then place the squads they need.
+func _ability_match(faction1: StringName, units1: Array, faction2: StringName, units2: Array) -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(FIXED_SCENARIO)
+    main.seats.set_army(P1, _army(faction1, units1))
+    main.seats.set_army(P2, _army(faction2, units2))
+    root.add_child(main)
+    await process_frame
+    main.turn_manager.dice = FirstPlayerDice.new(P1)
+    main.computer.decisions.sampler.seed = 11
+    var bot := ObjectiveBot.new()
+    while main.deployment.is_deploying():
+        var decision := main.computer.decisions.next_decision()
+        _check_eq(main.computer.decisions.apply(decision, decision.options[bot.choose(decision)]), "", "a legal placement")
+    return main
+
+
+## Puts squads at open places in the north, clear of terrain.
+func _place(main: Main, places: Dictionary) -> void:
+    for id: StringName in places:
+        main.battle.get_squad(id).place_formation(places[id])
+
+
+func _go_to(main: Main, phase: Phase) -> void:
+    for i in 8:
+        if main.turn_manager.current_phase == phase:
+            return
+        if main.activation.active_squad:
+            main.activation.end_activation()
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(false, "phase %d is reached" % phase)
+
+
+func test_surgeon_heals_once_a_round() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "warden"]], ["pressure_born", 6], ["chrysalids", 3]],
+        &"tribes", [["tribal_levy", 12]])
+    var command := main.battle.get_squad(&"p1_command_squad")
+    var born := main.battle.get_squad(&"p1_pressure_born")
+    var limbs := main.battle.get_squad(&"p1_chrysalids")
+    _place(main, {&"p1_command_squad": Vector2(10, 3), &"p1_pressure_born": Vector2(15, 3), &"p1_chrysalids": Vector2(30, 3)})
+    var menu := main.hud.ability_panel.surgeon_menu
+    main.selection.select(command)
+    main.hud.ability_panel.refresh()
+    _check(main.abilities.uses_for(command).is_empty() and not menu.visible, "nobody is wounded")
+    born.take_wound(2)
+    limbs.take_wound(1)
+    main.hud.ability_panel.refresh()
+    var uses := main.abilities.uses_for(command)
+    _check_eq(uses.map(func(u: AbilityController.Use) -> SquadState: return u.target), [born], "only the squad in reach")
+    _check(menu.is_visible_in_tree(), "offered")
+    _check_eq(menu.get_popup().get_item_text(0), "Pressure-Born (11 of 12 wounds)", "with its wounds")
+    menu.get_popup().index_pressed.emit(0)
+    _check_eq(born.get_model(2).wounds_remaining, 2, "healed")
+    _check(main.activation.is_active_squad(command) and command.get_remaining_movement() > 0.0, "activated by it, and still free to move")
+    _check(not menu.visible, "no second use")
+    born.take_wound(2)
+    _check(main.abilities.uses_for(command).is_empty() and not main.abilities.apply(uses[0]), "once a round")
+    _complete_round(main)
+    born.take_wound(3, false, 2)
+    uses = main.abilities.uses_for(command)
+    _check_eq(uses.size(), 1, "again the next round")
+    _check(main.abilities.apply(uses[0]), "used")
+    _check_eq([born.get_model(2).wounds_remaining, born.get_model_count()], [2, 5], "a lost model stays lost")
+    command.take_wound(1, false, 2)
+    born.take_wound(2)
+    _complete_round(main)
+    _check(main.abilities.uses_for(command).is_empty(), "no Surgeon, no healing")
+    main.queue_free()
+    await process_frame
+
+
+func _complete_round(main: Main) -> void:
+    var turn := main.turn_manager.turn_number
+    for i in 12:
+        if main.turn_manager.turn_number != turn:
+            return
+        if main.activation.active_squad:
+            main.activation.end_activation()
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(false, "the round ends")
+
+
+func test_catalyst_adapts_a_squad_once_a_match() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["catalyst", "sprayer"]],
+        ["pressure_born", 6, ["deeper_adaptation"]], ["chrysalids", 3], ["armored_walker", 1]], &"tribes", [["tribal_levy", 12]])
+    var command := main.battle.get_squad(&"p1_command_squad")
+    var born := main.battle.get_squad(&"p1_pressure_born")
+    var limbs := main.battle.get_squad(&"p1_chrysalids")
+    _place(main, {&"p1_command_squad": Vector2(12, 3), &"p1_pressure_born": Vector2(16, 3), &"p1_chrysalids": Vector2(8, 3), &"p1_armored_walker": Vector2(12, 7)})
+    var uses := main.abilities.uses_for(command)
+    var targets := uses.map(func(u: AbilityController.Use) -> SquadState: return u.target)
+    _check(command in targets and born in targets and limbs in targets and targets.size() == 3, "its own squad too, no vehicle")
+    _check(main.abilities.apply(uses[targets.find(born)]), "used")
+    _check_eq([born.adapted, TerrainRules.majority_armor_save(born)], [true, 4], "6+ improves by 2 at once")
+    _check(main.abilities.uses_for(command).is_empty(), "spent")
+    _complete_round(main)
+    _check(main.abilities.uses_for(command).is_empty(), "for the match")
+    born.take_wound(0, false, 2)
+    _check_eq(TerrainRules.majority_armor_save(born), 4, "losses then add nothing")
+    main.queue_free()
+    await process_frame
+
+
+func test_abilities_wait_for_their_moment() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "catalyst"]], ["pressure_born", 6]],
+        &"tribes", [["tribal_levy", 12]])
+    var command := main.battle.get_squad(&"p1_command_squad")
+    _place(main, {&"p1_command_squad": Vector2(12, 3), &"p1_pressure_born": Vector2(16, 3), &"p2_tribal_levy": Vector2(12, 14)})
+    command.take_wound(0)
+    var count := func() -> int: return main.abilities.uses_for(command).size()
+    _check_eq(count.call(), 3, "itself healed, two squads to adapt")
+    main.activation.activate(main.battle.get_squad(&"p1_pressure_born"))
+    _check_eq(count.call(), 0, "not in another squad's activation")
+    main.activation.end_activation()
+    _check_eq(count.call(), 0, "nor the enemy's turn")
+    main.activation.activate(main.battle.get_squad(&"p2_tribal_levy"))
+    main.activation.end_activation()
+    command.morale_status = SquadState.MoraleStatus.BROKEN
+    _check_eq(count.call(), 0, "nor while Broken")
+    command.morale_status = SquadState.MoraleStatus.STEADY
+    main.activation.activate(command)
+    main.activation.end_activation()
+    _go_to(main, Phase.SHOOTING)
+    _check_eq(count.call(), 3, "in the Shooting phase too")
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.CHARGE)
+    _check_eq(count.call(), 0, "not in the Charge phase")
+    main.queue_free()
+    await process_frame
+
+
+## A squad with an ability to use is not passed for want of a target.
+func test_ability_holds_off_the_automatic_pass() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "warden"]]], &"tribes", [["machine_breakers", 6]])
+    var command := main.battle.get_squad(&"p1_command_squad")
+    _place(main, {&"p1_command_squad": Vector2(6, 3), &"p2_machine_breakers": Vector2(42, 28)})
+    command.take_wound(0)
+    _go_to(main, Phase.SHOOTING)
+    _check_eq([main.turn_manager.current_phase, main.activation.can_activate(command)], [Phase.SHOOTING, ActivationController.Result.OK], "it waits")
+    main.abilities.apply(main.abilities.uses_for(command)[0])
+    main.activation.end_activation()
+    _check(main.turn_manager.current_phase != Phase.SHOOTING, "then the phase ends by itself")
+    main.queue_free()
+    await process_frame
+
+
+func test_strategist_acts_twice() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["strategist"]], ["tribal_levy", 12], ["hunters", 5]],
+        &"alchemists", [["pressure_born", 6], ["chrysalids", 3]])
+    var hero := main.battle.get_squad(&"p1_lone_hero")
+    var button := main.hud.ability_panel.strategist_button
+    var tm := main.turn_manager
+    _check(button.is_visible_in_tree() and not button.button_pressed, "offered to the player whose turn it is")
+    _check(not main.abilities.can_ask_strategist(P2), "not to the other")
+    main.hud.ability_panel._on_strategist_pressed()
+    _check(button.button_pressed and tm.hold_for == P1, "asked for")
+    main.hud.ability_panel._on_strategist_pressed()
+    _check(not button.button_pressed and tm.hold_for == TurnManager.NO_PLAYER, "and taken back")
+    main.abilities.ask_strategist(P1)
+    main.activation.activate(main.battle.get_squad(&"p1_hunters"))
+    main.activation.end_activation()
+    _check_eq(tm.active_player, P1, "player 1 acts again")
+    _check(not button.visible and not main.abilities.can_ask_strategist(P1), "used")
+    main.activation.activate(main.battle.get_squad(&"p1_tribal_levy"))
+    main.activation.end_activation()
+    _check_eq(tm.active_player, P2, "then player 2")
+    _go_to(main, Phase.SHOOTING)
+    _check(not main.abilities.can_ask_strategist(P1), "once a round, not a phase")
+    _complete_round(main)
+    _check(main.abilities.can_ask_strategist(P1), "ready the next round")
+    main.abilities.ask_strategist(P1)
+    main.battle.remove_squad(hero.squad_id)
+    _check_eq(tm.hold_for, TurnManager.NO_PLAYER, "lost with the hero")
+    main.queue_free()
+    await process_frame
+
+
+func test_strategist_needs_two_squads_and_an_opponent() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["strategist"]], ["tribal_levy", 12]],
+        &"alchemists", [["pressure_born", 6]])
+    main.abilities.ask_strategist(P1)
+    _check(main.abilities.is_strategist_asked(P1), "two squads each may act")
+    _go_to(main, Phase.SHOOTING)
+    _check_eq(main.turn_manager.hold_for, TurnManager.NO_PLAYER, "nothing is left over in the next phase")
+    main.queue_free()
+    main = await _ability_match(&"tribes", [["lone_hero", 1, ["strategist"]]], &"alchemists", [["pressure_born", 6]])
+    _check(not main.abilities.can_ask_strategist(P1), "with one squad there is no second activation")
+    main.queue_free()
+    await process_frame
+
+
+func test_mark_helps_every_attack() -> void:
+    var main: Main = await _ability_match(&"tribes", [["council_of_elders", 3, ["mark"]], ["hunters", 5]],
+        &"alchemists", [["pressure_born", 6], ["chrysalids", 3]])
+    var elders := main.battle.get_squad(&"p1_council_of_elders")
+    var hunters := main.battle.get_squad(&"p1_hunters")
+    var born := main.battle.get_squad(&"p2_pressure_born")
+    var limbs := main.battle.get_squad(&"p2_chrysalids")
+    _place(main, {&"p1_council_of_elders": Vector2(8, 3), &"p1_hunters": Vector2(12, 3), &"p2_pressure_born": Vector2(22, 3), &"p2_chrysalids": Vector2(44, 3)})
+    var turn := main.turn_manager.turn_number
+    _go_to(main, Phase.SHOOTING)
+    var refused := []
+    main.shooting.shot_rejected.connect(func(_f, _t, why: ShootingRules.OrderResult) -> void: refused.append(why))
+    main.activation.activate(elders)
+    _check_eq(main.shooting.valid_targets(elders), [born] as Array[SquadState], "those within 18")
+    main.shooting.order_shot(elders, limbs)
+    _check_eq(refused, [ShootingRules.OrderResult.OUT_OF_MARK_RANGE], "too far")
+    _check_eq(main.shooting.order_shot(elders, born), ShootingRules.OrderResult.OK, "marked")
+    _check(born.is_marked and main.activation.active_squad == null, "which ends their activation")
+    _check_eq(main.hud.army_strip.chip_of(born).status, "Marked", "the strip says so")
+    _check_eq([CombatModifiers.hit_target(hunters, TerrainPiece.Cover.NONE, born), CombatModifiers.hit_target(hunters, TerrainPiece.Cover.NONE, limbs)],
+        [3, 4], "1 less to hit it")
+    _check_eq(AssaultRules.resolve_strike(hunters, born, [], DiceRoller.new(1)).hit_target, 3, "in close combat too")
+    _check_eq(ShootingRules.validate_order(elders, born, Phase.SHOOTING, true, main.battle), ShootingRules.OrderResult.ALREADY_MARKED, "once is enough")
+    _complete_round(main)
+    _check(main.turn_manager.turn_number > turn and not born.is_marked, "gone the next round")
+    main.queue_free()
+    await process_frame
+
+
+func test_mark_reaches_a_fight() -> void:
+    var main: Main = await _ability_match(&"tribes", [["council_of_elders", 3, ["mark"]], ["hunters", 5]],
+        &"alchemists", [["pressure_born", 6]])
+    var elders := main.battle.get_squad(&"p1_council_of_elders")
+    var born := main.battle.get_squad(&"p2_pressure_born")
+    _place(main, {&"p1_council_of_elders": Vector2(8, 3), &"p2_pressure_born": Vector2(20, 3)})
+    var hunters := main.battle.get_squad(&"p1_hunters")
+    hunters.place_formation(born.get_leader().position + Vector2(-1.0, 0.0))
+    _check(ChargeRules.in_enemy_contact(born, main.battle.get_squads()), "they fight")
+    _check_eq(ShootingRules.validate_order(elders, born, Phase.SHOOTING, true, main.battle), ShootingRules.OrderResult.OK, "and can be marked")
+    main.queue_free()
+    await process_frame
+
+
+func test_ward_prevents_one_hit_a_phase() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["pressure_born", 6]],
+        &"tribes", [["council_of_elders", 3, ["ward"]], ["hunters", 5], ["tribal_levy", 12]])
+    var elders := main.battle.get_squad(&"p2_council_of_elders")
+    var hunters := main.battle.get_squad(&"p2_hunters")
+    var levy := main.battle.get_squad(&"p2_tribal_levy")
+    var born := main.battle.get_squad(&"p1_pressure_born")
+    _place(main, {&"p2_council_of_elders": Vector2(20, 3), &"p2_hunters": Vector2(25, 3), &"p2_tribal_levy": Vector2(40, 3), &"p1_pressure_born": Vector2(8, 14)})
+    var hit := func(target: SquadState, wounds: int) -> CombatResult:
+        var strike := _strike(born, target, wounds)
+        main.casualties.begin(strike)
+        while main.casualties.is_pending():
+            main.casualties.allocate_wound(target.get_living_models()[-1].model_id)
+        return strike
+    var strike: CombatResult = hit.call(hunters, 3)
+    _check_eq([strike.warded_by, strike.get_wounds_to_place(), hunters.get_model_count()], [elders, 2, 3], "one of three prevented")
+    _check(HUD.format_combat_result(strike).contains("Council of Elders ward off 1 unsaved hit"), "the report says so")
+    strike = hit.call(elders, 1)
+    _check_eq([strike.warded_by, elders.get_living_models().size()], [null, 3], "one a phase in all")
+    _check(elders.get_living_models().any(func(m: ModelState) -> bool: return m.wounds_remaining == 1), "so this one counts")
+    _go_to(main, Phase.SHOOTING)
+    _check(not elders.ward_used, "back in the next phase")
+    strike = hit.call(levy, 1)
+    _check_eq([strike.warded_by, levy.get_model_count()], [null, 11], "out of reach")
+    strike = hit.call(elders, 1)
+    _check_eq(strike.warded_by, elders, "the elders guard themselves")
+    main.queue_free()
+    await process_frame
+
+
+## A Ward stops a hit whole, whatever its Damage, and the first to be placed.
+func test_ward_stops_a_hit_whole() -> void:
+    var result := CombatResult.new()
+    var row := CombatResult.ModelResult.new()
+    row.damages = [2, 1] as Array[int]
+    result.model_results.append(row)
+    result.warded_by = _squad(&"p2_e", P2, Vector2(10, 10), 1)
+    _check_eq(result.get_damages(), [1] as Array[int], "the hit of Damage 2 is gone")
+    # Nothing is left to describe once the only hit is warded off.
+    var strike := _strike(_squad(&"p1_a", P1, Vector2(10, 12), 1), _squad(&"p2_b", P2, Vector2(10, 11), 1), 1)
+    strike.model_results[0].weapon = _damage_blade(2)
+    strike.warded_by = result.warded_by
+    var line := HUD.format_strikes([strike])
+    _check(line.ends_with("1 unsaved, 1 warded off"), "no Damage is named: %s" % line)
+
+
+func test_aura_rerolls_a_failed_charge() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["aura"]], ["hunters", 5, ["war_drum"]]],
+        &"alchemists", [["pressure_born", 6]])
+    var hero := main.battle.get_squad(&"p1_lone_hero")
+    var hunters := main.battle.get_squad(&"p1_hunters")
+    var born := main.battle.get_squad(&"p2_pressure_born")
+    _go_to(main, Phase.SHOOTING)
+    _place(main, {&"p1_lone_hero": Vector2(8, 5), &"p1_hunters": Vector2(12, 3), &"p2_pressure_born": Vector2(24, 3)})
+    main.shooting.auto_pass = false
+    _check_eq([AbilityRules.rerolls_charge(hunters, main.battle.get_squads()), AbilityRules.rerolls_charge(hero, main.battle.get_squads())],
+        [true, false], "others, not the hero")
+    _check_eq([ChargeRules.charge_distance(hunters, 1), ChargeRules.max_charge_distance(hunters)], [8.0, 13.0], "the war drum adds 1")
+    _go_to(main, Phase.CHARGE)
+    var preview := HUD.format_charge_preview(hunters, born, main.charge.preview(hunters, born), hero)
+    _check(preview.contains("+ 1") and preview.contains("Aura of"), "the preview tells both: %s" % preview)
+    main.charge.dice = ScriptedDice.new([1, 6])
+    main.activation.activate(hunters)
+    _check_eq(main.charge.declare_charge(hunters, born), ChargeRules.Result.OK, "declared")
+    var outcome := main.charge.last_result
+    _check_eq([outcome.short_roll, outcome.roll, outcome.aura, outcome.succeeded], [1, 6, hero, true], "rolled again")
+    hero.place_formation(Vector2(40, 3))
+    _check(not AbilityRules.rerolls_charge(hunters, main.battle.get_squads()), "out of reach")
+    main.queue_free()
+    await process_frame
+
+
+func test_lone_hero_is_shielded() -> void:
+    var hero := _unit("lone_hero", P1, Vector2(20, 10))
+    var levy := _unit("tribal_levy", P1, Vector2(16, 14))
+    var foe := _unit("pressure_born", P2, Vector2(20, 24))
+    var squads := [hero, levy, foe]
+    var edge := ChargeRules.closest_edge_distance(hero, levy)
+    levy.place_formation(levy.board_position + (hero.board_position - levy.board_position).normalized() * (edge - 2.9))
+    _check_eq(AbilityRules.shield_of(hero, foe, squads), levy, "within 3 of a squad that is nearer")
+    _check_eq(AbilityRules.shield_of(levy, foe, squads), null, "only a hero is shielded")
+    foe.place_formation(Vector2(24, 2))
+    _check_eq(AbilityRules.shield_of(hero, foe, squads), null, "the hero is the closest")
+    foe.place_formation(Vector2(20, 24))
+    levy.place_formation(Vector2(13, 14))
+    _check_eq(AbilityRules.shield_of(hero, foe, squads), null, "more than 3 away")
+    var small := _formation(&"p1_s", P1, [Vector2(20, 12), Vector2(21.2, 12)])
+    _check_eq(AbilityRules.shield_of(hero, foe, [hero, small, foe]), null, "two models are too few")
+    var walker := _walker(&"p1_w", P1, Vector2(20, 13))
+    _check_eq(AbilityRules.shield_of(hero, foe, [hero, walker, foe]), null, "nor does a vehicle shield")
+
+
+func test_shielded_hero_is_refused_as_a_target() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["killer"]], ["tribal_levy", 12]], &"tribes", [["hunters", 5]])
+    var hero := main.battle.get_squad(&"p1_lone_hero")
+    var hunters := main.battle.get_squad(&"p2_hunters")
+    _place(main, {&"p1_lone_hero": Vector2(12, 3), &"p1_tribal_levy": Vector2(16, 3), &"p2_hunters": Vector2(30, 3)})
+    _go_to(main, Phase.SHOOTING)
+    _check(_activate_squad({"activation": main.activation, "battle": main.battle}, hunters), "the Hunters shoot")
+    _check_eq(main.shooting.valid_targets(hunters), [main.battle.get_squad(&"p1_tribal_levy")] as Array[SquadState], "the hero is not offered")
+    _check_eq(main.shooting.order_shot(hunters, hero), ShootingRules.OrderResult.SHIELDED, "nor may it be shot")
+    _check(main.hud.move_box.find_children("*", "Label", true, false).any(func(l: Label) -> bool:
+        return l.text.contains("Lone Hero is shielded by Tribal Levy")), "and the screen says why")
+    main.queue_free()
+    await process_frame
+
+
+func test_perfected_body() -> void:
+    var body := _unit("perfected_body", P1, Vector2(20, 10))
+    _check_eq([body.is_vehicle(), body.tests_morale(), TerrainRules.majority_armor_save(body)], [false, false, 0], "no vehicle, no morale, no save")
+    body.take_wound(0)
+    _check_eq([body.adapted, TerrainRules.majority_armor_save(body), body.get_model_count()], [true, 6, 1], "a wound is enough")
+    body.restore_wound(0)
+    _check_eq([body.get_leader().wounds_remaining, body.adapted], [5, true], "healed, still adapted")
+    var main: Main = await _ability_match(&"alchemists", [["perfected_body", 1], ["pressure_born", 6]], &"tribes", [["tribal_levy", 12]])
+    body = main.battle.get_squad(&"p1_perfected_body")
+    body.take_wound(0, true, 4)
+    _check(body not in main.morale.ordinary_test_order(), "it is never tested")
+    main.selection.select(body)
+    _check_eq(main.hud.squad_info_panel.leadership_value.text, "-", "and shows no Leadership")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_uses_abilities() -> void:
+    var bot := ObjectiveBot.new()
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "catalyst"]], ["pressure_born", 6]],
+        &"tribes", [["council_of_elders", 3, ["mark"]], ["hunters", 5], ["tribal_levy", 12]])
+    var decisions := main.computer.decisions
+    var command := main.battle.get_squad(&"p1_command_squad")
+    _place(main, {&"p1_command_squad": Vector2(8, 3), &"p1_pressure_born": Vector2(13, 3), &"p2_council_of_elders": Vector2(26, 3),
+        &"p2_hunters": Vector2(29, 3), &"p2_tribal_levy": Vector2(36, 3)})
+    main.battle.get_squad(&"p1_pressure_born").take_wound(0)
+    main.activation.activate(command)
+    for i in 2:
+        var decision := decisions.next_decision()
+        var option: Dictionary = decision.options[bot.choose(decision)]
+        _check_eq(option.type, "ability", "it uses what it has")
+        _check_eq(decisions.apply(decision, option), "", "allowed")
+    _check(decisions.next_decision().options.all(func(o: Dictionary) -> bool: return o.type != "ability"), "then both are spent")
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.SHOOTING)
+    main.activation.activate(command)
+    main.activation.end_activation()
+    var decision := decisions.next_decision()
+    var option: Dictionary = decision.options[bot.choose(decision)]
+    _check_eq([option.type, option.squad.squad_id], ["activate", &"p2_council_of_elders"], "the elders act first")
+    decisions.apply(decision, option)
+    decision = decisions.next_decision()
+    option = decision.options[bot.choose(decision)]
+    _check_eq([option.type, option.weapon.is_mark if option.type == "shoot" else false], ["shoot", true], "and mark")
+    _check_eq(decisions.apply(decision, option), "", "allowed")
+    _check(main.battle.get_squads().any(func(s: SquadState) -> bool: return s.is_marked), "an enemy")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_keeps_helpers_near() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["aura"]], ["tribal_levy", 12]], &"alchemists", [["pressure_born", 6]])
+    var hero := main.battle.get_squad(&"p1_lone_hero")
+    var levy := main.battle.get_squad(&"p1_tribal_levy")
+    _place(main, {&"p1_tribal_levy": Vector2(20, 5)})
+    for bot: RefCounted in [ObjectiveBot.new(), AggressiveBot.new()]:
+        _check(bot.position_score(main, hero, Vector2(22, 5)) > bot.position_score(main, hero, Vector2(32, 5)), "near the squad it helps")
+        _check_eq(bot.helper_score(main, levy, Vector2(22, 5)), INF, "others go where they like")
+    main.queue_free()
+    await process_frame
+
+
+func test_army_screen_offers_options() -> void:
+    _empty_store()
+    var screen := ArmyScreen.new()
+    root.add_child(screen)
+    await process_frame
+    screen.open_new(ArmyRules.FACTIONS[0])
+    for id in [&"hunters", &"lone_hero"]:
+        screen.army.add_unit(_entry(0, id))
+    screen.set_models(0, 6)
+    screen.choose(0)
+    await process_frame
+    for i in 2:
+        _press(screen.options_rows.find_child("Special", true, false).get_child(2))
+        await process_frame
+    _check_eq(screen.army.options_of(0), ["long_rifle", "long_rifle"], "two special weapons for six models")
+    _check(screen.options_rows.find_child("Special", true, false).get_child(2).disabled, "no more")
+    screen.set_models(0, 5)
+    await process_frame
+    _check_eq(screen.army.options_of(0), ["long_rifle"], "one fewer model, one fewer weapon")
+    var list: OptionButton = screen.options_rows.find_child("Leader", true, false).get_node("List")
+    _check_eq(list.item_count, 3, "nothing, a weapon or the squad's bonus")
+    list.item_selected.emit(2)
+    await process_frame
+    _check_eq([screen.army.options_of(0), screen.points_label.text], [["long_rifle", "war_drum"], "215 of 500 points"], "chosen and paid for")
+    screen.choose(1)
+    await process_frame
+    list = screen.options_rows.find_child("Role", true, false).get_node("List")
+    _check_eq([list.item_count, list.selected], [3, 0], "a role is a must")
+    list.item_selected.emit(1)
+    await process_frame
+    _check_eq(screen.army.options_of(1), ["aura"], "one in place of the other")
+    screen.queue_free()
     await process_frame

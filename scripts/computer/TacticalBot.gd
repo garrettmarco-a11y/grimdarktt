@@ -7,7 +7,7 @@ const MatchDecisions := preload("MatchDecisions.gd")
 
 ## A charge has a fair chance if it arrives on this roll or better (4+: half).
 const FAIR_CHARGE_ROLL := 4
-## With Speed Burst's second roll, 5+ is as good: 5 in 9.
+## With a second roll (Speed Burst, or an Aura), 5+ is as good: 5 in 9.
 const FAIR_BURST_ROLL := 5
 ## Vehicles, in units of distance to where the style wants to stand: what it is
 ## worth to repair each system, to face a nearby enemy squad rather than turn
@@ -17,6 +17,8 @@ const REPAIR_VALUES := {VehicleSystems.System.LEGS: 4.0, VehicleSystems.System.W
 const FACING_VALUE := 0.75
 const FACING_RANGE := 26.0
 const FIGHT_VALUE := 3.0
+## How near a squad that helps others keeps to them.
+const HELPER_DISTANCE := 3.0
 
 ## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
 var _charge_plans := {}
@@ -68,7 +70,7 @@ func _plans_for(decision: BotDecision, option: Dictionary) -> Array[ChargePlan]:
         targets = ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements)
     var plans: Array[ChargePlan] = []
     for target in targets:
-        if not wants_charge(game, squad, target) or not _in_fair_reach(squad, target):
+        if not wants_charge(game, squad, target) or not _in_fair_reach(game, squad, target):
             continue
         var key := [squad, target]
         if not _charge_plans.has(key):
@@ -94,7 +96,14 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
                 + _facing_enemies(game, decision.squad, decision.squad.board_position, decision.squad.facing_degrees)
         "regroup":
             return INF if wants_regroup(game, decision.squad) else -INF
+        "ability":
+            return INF  # it costs nothing
+        "strategist":
+            # Two shots before the enemy's next do more than two moves.
+            return INF if game.turn_manager.current_phase == TurnManager.Phase.SHOOTING else -INF
         "shoot":
+            if option.weapon.is_mark:
+                return mark_value(game, decision.squad, option.target)
             return ranged_damage(game, decision.squad, option.weapon, option.target)
         "charge":
             return charge_score(game, decision.squad, option.target)
@@ -176,14 +185,38 @@ func best_shot(game: Main, squad: SquadState) -> float:
     return best
 
 
+## What marking `target` is worth: more the more of the player's squads are near
+## enough to use it.
+func mark_value(game: Main, squad: SquadState, target: SquadState) -> float:
+    var value := 0.1
+    for friend in game.battle.get_squads():
+        if friend != squad and friend.get_player() == squad.get_player():
+            value += friend.get_model_count() / maxf(ChargeRules.closest_edge_distance(friend, target), 1.0)
+    return value
+
+
+## For a squad whose abilities or marks help others: minus how far `at` is
+## from beside the nearest of them. INF for any other squad, or with nobody
+## left to help.
+func helper_score(game: Main, squad: SquadState, at: Vector2) -> float:
+    if not AbilityRules.helps_others(squad) and not AbilityRules.marks(squad):
+        return INF
+    var nearest := INF
+    for friend in game.battle.get_squads():
+        if friend != squad and AbilityRules.same_faction(friend, squad) and not AbilityRules.helps_others(friend) \
+                and not AbilityRules.marks(friend):
+            nearest = minf(nearest, at.distance_to(friend.board_position))
+    return INF if nearest == INF else -maxf(nearest - HELPER_DISTANCE, 0.0)
+
+
 ## The roll on which a charge by `squad` must arrive to have a fair chance.
-func _fair_roll(squad: SquadState) -> int:
-    return FAIR_BURST_ROLL if squad.data.has_speed_burst else FAIR_CHARGE_ROLL
+func _fair_roll(game: Main, squad: SquadState) -> int:
+    return FAIR_BURST_ROLL if AbilityRules.rerolls_charge(squad, game.battle.get_squads()) else FAIR_CHARGE_ROLL
 
 
 ## Whether the charge would arrive on a fair roll (_fair_roll).
 func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
-    if not _in_fair_reach(squad, target):
+    if not _in_fair_reach(game, squad, target):
         return false
     var plan: ChargePlan = _charge_plans.get([squad, target])
     if plan == null:
@@ -194,13 +227,13 @@ func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
 
 
 ## Planning a charge is slow, so skip those too far even in a straight line.
-func _in_fair_reach(squad: SquadState, target: SquadState) -> bool:
+func _in_fair_reach(game: Main, squad: SquadState, target: SquadState) -> bool:
     return ChargeRules.closest_edge_distance(squad, target) \
-        <= ChargeRules.charge_distance(squad, _fair_roll(squad)) + 0.01
+        <= ChargeRules.charge_distance(squad, _fair_roll(game, squad)) + 0.01
 
 
 func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> ChargePlan:
-    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, _fair_roll(squad)),
+    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, _fair_roll(game, squad)),
         game.battle.get_squads(), game.terrain, game.game_board.board_size)
 
 
@@ -214,7 +247,7 @@ func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: Squad
         var zone := VehicleRules.zone_facing(target, from)
         toughness = VehicleRules.toughness(target, zone)
         armor_save = VehicleRules.armor_save(target, zone)
-    var hit := _chance(CombatModifiers.hit_target(attacker, cover))
+    var hit := _chance(CombatModifiers.hit_target(attacker, cover, target))
     var wound := _chance(DamageRules.wound_target(weapon.strength, toughness))
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
@@ -286,7 +319,9 @@ func _activation_score(game: Main, squad: SquadState) -> float:
         TurnManager.Phase.MOVEMENT:
             return position_score(game, squad, squad.board_position)
         TurnManager.Phase.SHOOTING:
-            return best_shot(game, squad)
+            # A mark helps every shot that follows it.
+            return INF if AbilityRules.marks(squad) and not game.shooting.valid_targets(squad).is_empty() \
+                else best_shot(game, squad)
     var best := 0.0
     for target in ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements):
         best = maxf(best, charge_score(game, squad, target))

@@ -80,6 +80,13 @@ func _cover_text(pointed: SquadState) -> String:
     if pointed == null or _main.computer.is_choosing() or _main.turn_manager.is_game_over():
         return ""
     var firing := _main.shooting_input.firing_squad()
+    if firing and _main.turn_manager.current_phase == TurnManager.Phase.SHOOTING \
+            and pointed.get_player() != firing.get_player():
+        if AbilityRules.marks(firing):
+            return ""
+        var shield := AbilityRules.shield_of(pointed, firing, _main.battle.get_squads())
+        if shield:
+            return AbilityText.shielded(pointed, shield)
     if firing == null or pointed not in _main.shootable_by(firing):
         return ""
     return cover_text(pointed, firing, _main.terrain)

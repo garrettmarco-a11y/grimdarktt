@@ -10,6 +10,10 @@ class_name ArmyRules
 ##     faction has its own least and most of each type (ForceData).
 ##   - A unit has its base number of models for its base cost, and may grow
 ##     model by model up to its most, for so many points each.
+##   - A unit's options (UnitOption) cost points too: special weapons, at most one
+##     for a Troop unit and one for every three models of an Elite one; one
+##     upgrade for its leader, a weapon or a bonus for the squad; other weapons
+##     for a whole Support unit; and the roles an HQ unit must take.
 ##   - A unit may be limited to so many in an army (there is one Nilen).
 ##   - An army that breaks a rule can be saved, but not fielded.
 
@@ -47,7 +51,7 @@ static func cost(army: ArmyData) -> int:
     for unit in army.units:
         var entry := entry_of(faction, unit)
         if entry:
-            total += entry.cost(unit.models)
+            total += entry.cost(unit.models, unit.get("options", []))
     return total
 
 
@@ -95,10 +99,39 @@ static func problems(army: ArmyData, size: int) -> PackedStringArray:
         elif unit.models < entry.base_models() or unit.models > entry.most_models():
             found.append("%s: %d to %d models, not %d." % [entry.squad.display_name, entry.base_models(),
                 entry.most_models(), unit.models])
+        if entry:
+            found.append_array(_option_problems(entry, unit.models, unit.get("options", [])))
     if unknown > 0:
         found.append("%d unit%s this version of the game does not know." % [unknown, "" if unknown == 1 else "s"])
     if army.units.is_empty():
         found.append("It has no units.")
+    return found
+
+
+## The rules a unit with `models` models and the options `taken` breaks.
+static func _option_problems(entry: UnitEntry, models: int, taken: Array) -> PackedStringArray:
+    var found := PackedStringArray()
+    var counts := {}
+    var unknown := 0
+    for id_text: String in taken:
+        var option := entry.option_of(id_text)
+        if option == null:
+            unknown += 1
+            continue
+        counts[option.kind] = counts.get(option.kind, 0) + 1
+    var unit := entry.squad.display_name
+    var specials := entry.most_specials(models)
+    if counts.get(UnitOption.Kind.SPECIAL, 0) > specials:
+        found.append("%s: at most %d special weapon%s with %d models." % [unit, specials, "" if specials == 1 else "s", models])
+    if counts.get(UnitOption.Kind.LEADER, 0) > 1:
+        found.append("%s: only one upgrade for the leader." % unit)
+    if counts.get(UnitOption.Kind.SWAP, 0) > 1:
+        found.append("%s: only one change of weapons for the squad." % unit)
+    if counts.get(UnitOption.Kind.ROLE, 0) != entry.roles:
+        found.append("%s: needs %d role%s, not %d." % [unit, entry.roles, "" if entry.roles == 1 else "s",
+            counts.get(UnitOption.Kind.ROLE, 0)])
+    if unknown > 0:
+        found.append("%s: %d option%s this version of the game does not know." % [unit, unknown, "" if unknown == 1 else "s"])
     return found
 
 
@@ -114,7 +147,7 @@ static func entries_for(army: ArmyData, player: int) -> Array[ForceEntry]:
     for unit in army.units:
         var entry := entry_of(faction, unit)
         if entry:
-            squads.append(entry.squad_with(unit.models))
+            squads.append(entry.squad_with(unit.models, unit.get("options", [])))
     return ForceData.entries(squads, player)
 
 

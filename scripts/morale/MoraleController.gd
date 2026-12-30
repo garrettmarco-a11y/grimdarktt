@@ -150,7 +150,8 @@ func resolve_morale_phase() -> void:
 func ordinary_test_order() -> Array[SquadState]:
     var queues := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
     for state in _battle.get_squads():
-        if (state.lost_models_since_morale or state.lost_commander_since_morale) and queues.has(state.get_player()):
+        if state.tests_morale() and (state.lost_models_since_morale or state.lost_commander_since_morale) \
+                and queues.has(state.get_player()):
             queues[state.get_player()].append(state)
     var first := _turn_manager.priority_player
     if not queues.has(first):

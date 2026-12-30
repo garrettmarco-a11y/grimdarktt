@@ -114,8 +114,8 @@ static func blast(roll: ExplosionRules.Destruction) -> PackedStringArray:
             hit.models_hit, hit.saves]
         if hit.squad.is_vehicle():
             line += ", %d wound%s lost" % [hit.wounds_lost, "" if hit.wounds_lost == 1 else "s"] if hit.wounds_lost > 0 else ""
-        elif hit.removed > 0:
-            line += ", %d removed" % hit.removed
+        elif hit.removed > 0 or hit.warded:
+            line += ", %d removed%s" % [hit.removed, ", 1 warded off" if hit.warded else ""]
         if hit.destroyed:
             line += ", destroyed"
         lines.append(line)

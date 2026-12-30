@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/dart_gun.tres" id="w_dart_gun"]
+[ext_resource type="Resource" path="res://data/forces/weapons/pressure_claws.tres" id="w_pressure_claws"]
+[ext_resource type="Resource" path="res://data/forces/rules/bioadaptation.tres" id="r_bioadaptation"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 5.0
+quality = 3
+toughness = 4
+wounds = 2
+leadership = 7
+armor_save = 6
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Master alchemist"
+weapon = ExtResource("w_dart_gun")
+melee_weapon = ExtResource("w_pressure_claws")
+leadership_bonus = 1
+formation_offset = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_model_1"]
+script = ExtResource("3_model")
+model_name = "Attendant"
+weapon = ExtResource("w_dart_gun")
+melee_weapon = ExtResource("w_pressure_claws")
+formation_offset = Vector2(0, -1.2)
+
+[sub_resource type="Resource" id="Resource_model_2"]
+script = ExtResource("3_model")
+model_name = "Attendant"
+weapon = ExtResource("w_dart_gun")
+melee_weapon = ExtResource("w_pressure_claws")
+formation_offset = Vector2(0, 1.2)
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"command_squad"
+display_name = "Command Squad"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
+rules = ExtResource("r_bioadaptation")

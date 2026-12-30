@@ -92,6 +92,8 @@ func next_decision(check_moves := true) -> BotDecision:
         decision.squad = _game.activation.active_squad
         decision.player = decision.squad.get_player()
         decision.options.append({"type": "end"})
+        for use in _game.abilities.uses_for(decision.squad):
+            decision.options.append({"type": "ability", "use": use})
         match _game.turn_manager.current_phase:
             TurnManager.Phase.MOVEMENT:
                 decision.kind = BotDecision.Kind.MOVE
@@ -110,6 +112,8 @@ func next_decision(check_moves := true) -> BotDecision:
         for state in squads:
             if _game.activation.can_activate(state) == ActivationController.Result.OK:
                 decision.options.append({"type": "activate", "squad": state})
+        if _game.abilities.can_ask_strategist(decision.player):
+            decision.options.append({"type": "strategist"})
         return decision
     return null
 
@@ -349,6 +353,10 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
             if not _game.shooting.select_weapon(state, option.weapon):
                 return "the weapon could not be chosen"
             return _refusal(ShootingRules.OrderResult, _game.shooting.order_shot(state, option.target))
+        "ability":
+            return "" if _game.abilities.apply(option.use) else "the ability could not be used"
+        "strategist":
+            return "" if _game.abilities.ask_strategist(decision.player) else "the strategist could not be asked"
         "charge":
             return _refusal(ChargeRules.Result, _game.charge.declare_charge(state, option.target))
         "target":

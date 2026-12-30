@@ -2,7 +2,7 @@ extends HBoxContainer
 class_name ArmyStrip
 ## Every squad of both armies in one row under the battlefield, Player 1's on
 ## the left: a chip each with its name, models left (wounds for a vehicle),
-## and Shaken or Broken. A squad that has acted this phase is dimmed, and a
+## and Shaken, Broken or Marked. A squad that has acted this phase is dimmed, and a
 ## destroyed one stays in its place, crossed out. Clicking a chip selects its
 ## squad, or, in deployment, takes it in hand if it is there to be placed.
 ##
@@ -86,6 +86,8 @@ func _refresh_chip(chip: ArmyChip) -> void:
         chip.status = "Placing" if in_hand else "To place"
     elif state.morale_status != SquadState.MoraleStatus.STEADY:
         chip.status = "Shaken" if state.morale_status == SquadState.MoraleStatus.SHAKEN else "Broken"
+    elif state.is_marked:
+        chip.status = "Marked"
     chip.queue_redraw()
 
 

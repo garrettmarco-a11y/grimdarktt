@@ -41,6 +41,7 @@ var results := ResultsBox.new()
 var army_strip := ArmyStrip.new()
 ## The choices inside the move box, each shown only while there is one.
 var activation_panel := ActivationPanel.new()
+var ability_panel := AbilityPanel.new()
 var allocation_panel := AllocationPanel.new()
 var target_panel := TargetPanel.new()
 var deployment_panel := DeploymentPanel.new()
@@ -59,6 +60,7 @@ var speed_button: Button
 ## A small label beside the mouse, over the battlefield (show_pointer_label).
 var pointer_label: Label
 
+var _battle: BattleState
 var _turn_manager: TurnManager
 var _movement: MovementController
 var _activation_ref: ActivationController
@@ -82,7 +84,7 @@ func _init() -> void:
         frame.add_child(placed[0])
         placed[0].position = placed[1].position
         placed[0].size = placed[1].size
-    for panel in [activation_panel, allocation_panel, target_panel, deployment_panel]:
+    for panel in [activation_panel, ability_panel, allocation_panel, target_panel, deployment_panel]:
         move_box.rows.add_child(panel)
     var over_row := HBoxContainer.new()
     move_box.rows.add_child(over_row)
@@ -225,9 +227,10 @@ static func format_priority_roll(turn: int, player: int, rolls: Array) -> String
 ## after the panels it reaches are bound.
 func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
     _seats = seats
-    for panel in [activation_panel, allocation_panel, target_panel, deployment_panel, army_strip]:
+    for panel in [activation_panel, ability_panel, allocation_panel, target_panel, deployment_panel, army_strip]:
         panel.bind_seats(seats)
     computer.choosing_changed.connect(activation_panel.refresh)
+    computer.choosing_changed.connect(ability_panel.refresh)
     leave_match_button = UiTheme.button("Menu")
     leave_match_button.name = "MenuButton"
     leave_match_dialog = ConfirmationDialog.new()
@@ -272,6 +275,7 @@ func bind_action_prompt(sources: Dictionary) -> void:
 ## Both armies' strip, and whatever changes what the squad box shows.
 func bind_armies(battle: BattleState, deployment: DeploymentController, selection: SelectionManager,
         activation: ActivationController) -> void:
+    _battle = battle
     army_strip.bind(battle, deployment, selection, activation)
 
 
@@ -407,11 +411,22 @@ func _on_turned(state: SquadState, degrees: float) -> void:
         _report_more("%s: movement" % state.data.display_name, line, _move_key(state))
 
 
+## Abilities the player chooses to use, and what comes of them.
+func bind_abilities(abilities: AbilityController, activation: ActivationController, selection: SelectionManager,
+        battle: BattleState) -> void:
+    ability_panel.bind(abilities, activation, selection, battle)
+    abilities.ability_used.connect(func(use: AbilityController.Use) -> void:
+        _report("%s: %s" % [use.squad.data.display_name, AbilityText.NAMES[use.ability]], [AbilityText.used(use)]))
+
+
 func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
     shooting.shot_rejected.connect(_on_shot_rejected)
     shooting.squad_auto_passed.connect(_on_squad_auto_passed)
     shooting.shot_rolled.connect(_show_attack)
+    shooting.target_marked.connect(func(firing: SquadState, target: SquadState) -> void:
+        _report("%s marks %s" % [firing.data.display_name, target.data.display_name],
+            ["Attacks on it add 1 to hit for the rest of the round."]))
     shooting.weapon_selected.connect(func(_firing, _weapon) -> void: move_box.clear_notice())
 
 
@@ -471,25 +486,30 @@ func bind_charge_input(input: ChargeInteraction) -> void:
 
 
 func _on_charge_preview_changed(charger: SquadState, target: SquadState, plan: ChargePlan) -> void:
-    _preview("Charge cancelled" if plan == null else format_charge_preview(charger, target, plan))
+    _preview("Charge cancelled" if plan == null else format_charge_preview(charger, target, plan,
+        AbilityRules.aura_over(charger, _battle.get_squads()) if _battle else null))
 
 
 ## The preview's text: what it shows and that it is not a result.
-static func format_charge_preview(charger: SquadState, target: SquadState, plan: ChargePlan) -> String:
+static func format_charge_preview(charger: SquadState, target: SquadState, plan: ChargePlan,
+        aura: SquadState = null) -> String:
     var lines := PackedStringArray()
     var total := plan.positions.size()
     if charger.is_vehicle() and not VehicleRules.is_agile(charger):
         lines.append("Preview: charge on %s, reach at most %.1f, %.1f of it spent turning; the D6 decides" % [
             target.data.display_name, plan.distance, minf(ChargeRules.turn_cost_towards(charger, target), plan.distance)])
     else:
-        lines.append("Preview: charge on %s, reach at most %.1f (M %.1f + 6); the D6 decides" % [target.data.display_name,
-            plan.distance, MovementRules.allowance_for(charger.data)])
+        lines.append("Preview: charge on %s, reach at most %.1f (M %.1f + 6%s); the D6 decides" % [target.data.display_name,
+            plan.distance, MovementRules.allowance_for(charger.data),
+            " + %d" % charger.data.charge_bonus if charger.data.charge_bonus > 0 else ""])
     if plan.succeeds():
         lines.append("At most %d of %d models would reach base contact" % [plan.models_in_contact(), total])
     else:
         lines.append("No model would reach base contact, even with a 6")
     if charger.data.has_speed_burst:
         lines.append("Speed Burst: rolls once more if the first roll is too low")
+    elif aura:
+        lines.append("Aura of %s: rolls once more if the first roll is too low" % aura.data.display_name)
     if not plan.zones_struck.is_empty():
         lines.append("Striking %s" % VehicleText.zones_struck(target, plan.zones_struck))
     lines.append("Right-click it again to charge; right-click elsewhere to cancel")
@@ -584,7 +604,7 @@ static func format_charge_result(result: ChargeResult) -> String:
     lines.append("%s charges %s" % [result.charger.data.display_name, result.target.data.display_name])
     if result.short_roll > 0:
         lines.append("Rolled %d: up to %s, too short" % [result.short_roll, String.num(result.short_distance, 1)])
-        lines.append("Speed Burst rolls %d: up to %s" % [result.roll, String.num(result.distance, 1)])
+        lines.append("%s rolls %d: up to %s" % ["Aura of %s" % result.aura.data.display_name if result.aura else "Speed Burst", result.roll, String.num(result.distance, 1)])
     else:
         lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
     if result.turn_cost > 0.0:
@@ -725,6 +745,8 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
         lines.append(format_morale_result(test).replace("\n", "; "))
     for result in outcome.results:
         var effects := PackedStringArray()
+        if result.warded_by:
+            effects.append(AbilityText.ward(result))
         if result.has_extra_damage() and not result.allocations.is_empty():
             effects.append(damage_line(result))
         if result.target_adapted and not result.target_squad.is_destroyed():
@@ -752,14 +774,17 @@ static func format_strikes(results: Array) -> String:
             result.get_hits(), result.get_unsaved_wounds()])
         if result.get_rending_wounds() > 0:
             lines[-1] += ", %d Rending" % result.get_rending_wounds()
-        if result.has_extra_damage():
+        if result.warded_by:
+            lines[-1] += ", 1 warded off"
+        if result.has_extra_damage() and result.get_wounds_to_place() > 0:
             lines[-1] += " (Damage %s)" % damages_text(result)
     if results.is_empty():
         lines.append("No squad could strike")
     return "\n".join(lines)
 
 
-## "2" when every unsaved hit has the same Damage, or each in order: "1, 3, 2".
+## "2" when every unsaved hit the defender places has the same Damage, or each in
+## order: "1, 3, 2". There must be one.
 static func damages_text(result: CombatResult) -> String:
     var damages := result.get_damages()
     if damages.all(func(d: int) -> bool: return d == damages[0]):
@@ -921,6 +946,12 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
         ShootingRules.OrderResult.BLIND_ARC:
             text = "%s is behind %s, which cannot shoot backwards" % [target.data.display_name,
                 firing.data.display_name]
+        ShootingRules.OrderResult.SHIELDED:
+            text = AbilityText.shielded(target, AbilityRules.shield_of(target, firing, _battle.get_squads()) if _battle else null)
+        ShootingRules.OrderResult.ALREADY_MARKED:
+            text = "%s is marked already" % target.data.display_name
+        ShootingRules.OrderResult.OUT_OF_MARK_RANGE:
+            text = "%s is too far away to mark" % target.data.display_name
     _refuse(text)
 
 
@@ -939,7 +970,7 @@ static func attack_title(attack: CombatResult) -> String:
 static func outcome_lines(attack: CombatResult) -> PackedStringArray:
     var lines := PackedStringArray()
     var melee := attack.attack_type == CombatResult.AttackType.MELEE
-    var left := attack.get_unsaved_wounds() - attack.allocations.size()
+    var left := attack.get_wounds_to_place() - attack.allocations.size()
     if attack.get_total_attacks() == 0:
         lines.append("No model could %s: %s" % ["fight" if melee else "fire", ineligibility_summary(attack)])
     elif left > 0 and not attack.target_destroyed and attack.wasted_wounds == 0:
@@ -948,6 +979,8 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
         var removed := attack.get_casualties().size()
         lines.append("%s. %s." % ["No models removed" if removed == 0 else "%d model%s removed" % [removed,
             "" if removed == 1 else "s"], target_status_text(attack)])
+    if attack.warded_by:
+        lines.append(AbilityText.ward(attack))
     if attack.has_extra_damage() and not attack.allocations.is_empty():
         lines.append(damage_line(attack))
     if attack.get_eligible_count() > 0 and attack.get_ineligible_count() > 0:
@@ -1004,6 +1037,8 @@ static func format_combat_result(result: CombatResult) -> String:
     lines.append("Attacks %d: %d hit, %d miss" % [result.get_total_attacks(), result.get_hits(), result.get_misses()])
     lines.append("Wounds %d%s: %d saved, %d unsaved" % [result.get_wounds(), rending_note(result), result.get_saves(),
         result.get_unsaved_wounds()])
+    if result.warded_by:
+        lines.append(AbilityText.ward(result))
     if result.get_eligible_count() == 0:
         lines.append("No model could %s" % ("fight" if melee else "fire"))
     if melee:
@@ -1097,12 +1132,13 @@ static func barred_from_ruins(state: SquadState) -> bool:
 static func target_line(result: CombatResult) -> String:
     var cover := "" if result.attack_type == CombatResult.AttackType.MELEE \
         else "%s cover, " % TerrainPiece.cover_name(result.target_cover)
+    var marked := " (marked)" if result.target_marked else ""
     if result.target_rear_armor_save >= 0:
-        return "Target: %sarmour %s front, %s rear; hits on %d+" % [
+        return "Target: %sarmour %s front, %s rear; hits on %d+%s" % [
             cover, VehicleText.save_name(result.target_armor_save),
-            VehicleText.save_name(result.target_rear_armor_save), result.hit_target]
-    return "Target: %sarmour %s; hits on %d+" % [cover,
-        "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target]
+            VehicleText.save_name(result.target_rear_armor_save), result.hit_target, marked]
+    return "Target: %sarmour %s; hits on %d+%s" % [cover,
+        "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target, marked]
 
 
 ## The target's state after the attack: destroyed, awaiting allocation, or its models left.
@@ -1110,7 +1146,7 @@ static func target_status_text(result: CombatResult) -> String:
     var target := result.target_squad.data.display_name
     if result.target_destroyed:
         return "%s destroyed" % target
-    if result.get_unsaved_wounds() > result.allocations.size():
+    if result.get_wounds_to_place() > result.allocations.size():
         return "%s: allocating wounds" % target
     # Another strike of the same engagement may have destroyed it since.
     if result.target_squad.is_destroyed() and result.models_remaining == 0:

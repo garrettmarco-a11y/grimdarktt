@@ -143,6 +143,14 @@ static func _actions(done: Array) -> PackedStringArray:
     names.sort()
     for weapon in names:
         lines.append("| Shots: %s | %.2f |" % [weapon, _mean(done, func(r: Dictionary) -> float: return r.stats.shots.get(weapon, 0))])
+    var abilities := {}
+    for record in done:
+        abilities.merge(record.stats.get("abilities", {}))
+    var used := abilities.keys()
+    used.sort()
+    for ability in used:
+        lines.append("| Ability used: %s | %.2f |" % [ability,
+            _mean(done, func(r: Dictionary) -> float: return r.stats.get("abilities", {}).get(ability, 0))])
     var choices := {}
     for record in done:
         for kind in record.choices:

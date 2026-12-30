@@ -199,9 +199,9 @@ func _update_systems(state: SquadState) -> void:
         _update_models(state)  # a weapon may be destroyed
 
 
-## Leadership as a test would use it now. Vehicles never test morale.
+## Leadership as a test would use it now. Vehicles and fearless squads never test morale.
 func _leadership_text(state: SquadState) -> String:
-    return "-" if state.is_vehicle() else str(MoraleRules.effective_leadership(state))
+    return str(MoraleRules.effective_leadership(state)) if state.tests_morale() else "-"
 
 
 ## The armor save as it is now: a faction rule can improve it. Damage to a
@@ -256,6 +256,8 @@ static func special_weapon_lines(state: SquadState) -> PackedStringArray:
     for model in state.get_living_models():
         for weapon in model.get_intact_weapons():
             var line := "%s: %s" % [weapon.weapon_name, weapon.special_text()]
+            if weapon.is_mark:
+                continue  # one of its abilities (AbilityText.lines)
             if not weapon.special_text().is_empty() and not lines.has(line):
                 lines.append(line)
     return lines
@@ -270,4 +272,6 @@ static func status_text(state: SquadState) -> String:
 
 func _update_status(state: SquadState) -> void:
     status_label.text = "Status: %s" % status_text(state)
-    status_label.visible = not state.is_vehicle()
+    if state.is_marked:
+        status_label.text += " · Marked: +1 to hit it"
+    status_label.visible = not state.is_vehicle() or state.is_marked

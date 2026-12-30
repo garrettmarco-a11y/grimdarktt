@@ -5,11 +5,12 @@ extends RefCounted
 ##
 ## Options are Dictionaries with a "type" and the values that type needs:
 ##   DEPLOY          place: squad, to (Vector2), steps (formation rotation)
-##   ACTIVATE        activate: squad
+##   ACTIVATE        activate: squad | strategist
 ##   MOVE            move: to (Vector2), unconfirmed (only from
 ##                   MatchDecisions.next_decision(false): see confirm) | regroup | end
 ##                   vehicles also: turn: degrees | repair: system
 ##   SHOOT           shoot: target, weapon, in_range | end
+##                   MOVE and SHOOT also: ability: use (AbilityController.Use)
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target
 ##   ALLOCATE        wound: model_id
@@ -47,6 +48,8 @@ static func describe(option: Dictionary) -> String:
         "shoot":
             return "shoot %s with %s%s" % [option.target.squad_id, option.weapon.weapon_name,
                 "" if option.in_range else " (out of range)"]
+        "ability":
+            return "%s helps %s" % [SquadModel.Ability.keys()[option.use.ability].to_lower(), option.use.target.squad_id]
         "charge":
             return "charge %s" % option.target.squad_id
         "target":

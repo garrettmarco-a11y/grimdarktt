@@ -79,6 +79,10 @@ var target_armor_save := 0
 var target_rear_armor_save := -1
 ## D6 roll each attack needed to hit (Quality plus Shaken and cover modifiers).
 var hit_target := 0
+## True if the target was marked, which made it easier to hit (AbilityRules).
+var target_marked := false
+## The squad whose Ward prevented the first unsaved hit; null if none did.
+var warded_by: SquadState
 var model_results: Array[ModelResult] = []
 var allocations: Array[Allocation] = []
 ## Unsaved wounds left unallocated because the target squad was destroyed.
@@ -172,12 +176,20 @@ func get_unsaved_wounds() -> int:
     return get_wounds() - get_saves()
 
 
-## The Damage of every unsaved hit, in the order the defender places them:
-## model by model, each model's in the order they were rolled.
+## Unsaved hits the defender must place: all but one that a Ward prevented.
+func get_wounds_to_place() -> int:
+    return get_unsaved_wounds() - (1 if warded_by else 0)
+
+
+## The Damage of every unsaved hit the defender must place, in that order:
+## model by model, each model's in the order they were rolled. A Ward prevents
+## the first.
 func get_damages() -> Array[int]:
     var all: Array[int] = []
     for r in model_results:
         all.append_array(r.damages)
+    if warded_by:
+        all.pop_front()
     return all
 
 

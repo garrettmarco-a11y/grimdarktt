@@ -193,6 +193,15 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
 
 func _follow_events() -> void:
     var stats: Dictionary = _record.stats
+    # How often each ability was used, by name.
+    stats.abilities = {}
+    var count_use := func(ability_name: String) -> void:
+        stats.abilities[ability_name] = stats.abilities.get(ability_name, 0) + 1
+    _game.abilities.ability_used.connect(func(use: AbilityController.Use) -> void: count_use.call(AbilityText.NAMES[use.ability]))
+    _game.shooting.target_marked.connect(func(_firing: SquadState, _target: SquadState) -> void: count_use.call("Mark"))
+    _game.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
+        if result.aura:
+            count_use.call("Aura"))
     _game.shooting.squad_auto_passed.connect(func(_state: SquadState) -> void: stats.auto_passes += 1)
     _game.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
         stats.charges += 1
@@ -201,6 +210,8 @@ func _follow_events() -> void:
         if result.succeeded:
             stats.charges_successful += 1)
     var count_damage := func(result: CombatResult) -> void:
+        if result.warded_by:
+            count_use.call("Ward")
         if result.system_damage:
             var what := "%s %s" % [VehicleSystems.SEVERITY_NAMES[result.system_damage.severity],
                 VehicleSystems.SYSTEM_NAMES[result.system_damage.system].to_lower()]

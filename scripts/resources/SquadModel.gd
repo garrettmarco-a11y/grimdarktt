@@ -10,6 +10,9 @@ class_name SquadModel
 ## Base radius every model uses unless its definition says otherwise.
 const DEFAULT_BASE_RADIUS := 0.5
 
+## What a model can do for squads around it (AbilityRules).
+enum Ability { NONE, AURA, STRATEGIST, WARD, SURGEON, CATALYST }
+
 @export var model_name: String = ""
 ## The model's ranged weapon, or null if it has none. This is the weapon it
 ## fires unless its squad is ordered to fire one of its alternate_weapons.
@@ -23,6 +26,7 @@ const DEFAULT_BASE_RADIUS := 0.5
 ## The bonus belongs to this model: when it is removed the bonus is lost, even
 ## though another model takes over as the squad's leader (movement anchor).
 @export var leadership_bonus := 0
+@export var ability := Ability.NONE
 ## Armour save for this model alone (e.g. different equipment); -1 uses the
 ## squad profile's armor_save.
 @export var armor_save_override := -1
