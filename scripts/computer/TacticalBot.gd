@@ -148,12 +148,13 @@ func enemies_of(game: Main, squad: SquadState) -> Array[SquadState]:
 ## Wounds `firing` can expect to take, no more than `target` has left.
 func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState) -> float:
     var bases := ShootingRules.target_bases(target)
+    var cover := TerrainRules.shot_cover(target, firing, game.terrain)
     var total := 0.0
     for model in firing.get_living_models():
         var fired := model.get_weapon_for(weapon)
         if ShootingRules.evaluate_model("", fired, model.position, model.get_base_radius(), bases,
                 game.shooting.line_of_sight, firing).is_eligible():
-            total += _expected_wounds(game, firing, fired, target, model.position)
+            total += _expected_wounds(firing, fired, target, model.position, cover)
     return minf(total, _wounds_left(target))
 
 
@@ -162,7 +163,7 @@ func melee_damage(game: Main, attacker: SquadState, target: SquadState) -> float
     var total := 0.0
     for model in attacker.get_living_models():
         if AssaultRules.is_melee_weapon(model.get_melee_weapon()):
-            total += _expected_wounds(game, attacker, model.get_melee_weapon(), target, model.position)
+            total += _expected_wounds(attacker, model.get_melee_weapon(), target, model.position)
     return minf(total, _wounds_left(target))
 
 
@@ -204,10 +205,9 @@ func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> Ch
 
 
 ## `from` is where the attacking model stands, which decides the zone of a
-## vehicle it strikes.
-func _expected_wounds(game: Main, attacker: SquadState, weapon: WeaponProfile, target: SquadState,
-        from: Vector2) -> float:
-    var cover := TerrainRules.squad_cover(target, game.terrain)
+## vehicle it strikes. `cover` is the target's, which only a shot meets.
+func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: SquadState, from: Vector2,
+        cover := TerrainPiece.Cover.NONE) -> float:
     var toughness := target.data.profile.toughness
     var armor_save := TerrainRules.majority_armor_save(target)
     if target.is_vehicle():

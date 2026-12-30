@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="TerrainPiece" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain/TerrainPiece.gd" id="1_piece"]
+
+[resource]
+script = ExtResource("1_piece")
+terrain_name = "Barricade"
+kind = 1
+summary = "Light cover from shots, in it or behind it. Slow to cross."
+footprint = PackedVector2Array(-2, -0.25, 2, -0.25, 2, 0.25, -2, 0.25)
+difficult = true
+cover = 1
+covers_behind = true

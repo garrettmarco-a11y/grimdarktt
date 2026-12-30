@@ -27,6 +27,8 @@ static func traits_line(state: SquadState) -> String:
         traits.append("Speed Burst (charge reroll)")
     if state.is_vehicle() and state.data.vehicle.has_breakaway:
         traits.append("Breakaway (leaves combat, still shoots and charges)")
+    if state.is_vehicle() and state.data.vehicle.is_ruin_walker:
+        traits.append("Ruin Walker (enters ruins)")
     return ", ".join(traits)
 
 

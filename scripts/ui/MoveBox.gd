@@ -23,8 +23,8 @@ const INSTRUCTION_HEIGHT := 40.0
 
 var heading: Label
 var instruction: Label
-## The target's cover against the squad about to shoot. Hidden until the
-## terrain rules that need it give it a text (show_cover).
+## The target's cover against the squad about to shoot. Hidden while
+## no such target is pointed at (PointerInfo).
 var cover_line: Label
 ## The notice shown in the instruction's place, or "".
 var notice := ""

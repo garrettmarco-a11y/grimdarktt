@@ -46,7 +46,6 @@ const EXPECTED_ERRORS := {
     "test_nothing_happens_after_game_end": 5,
     "test_invalid_round_limit_rejected_in_main": 2,
     "test_invalid_terrain_setup_prevents_game_start": 1,
-    "test_deployment_zone_overlapping_terrain_prevents_game_start": 1,
     "test_playtest_bot_reports_a_logged_error": 1,
 }
 
@@ -2700,8 +2699,8 @@ func _make_melee(attacks: int, strength := 3, armor_piercing := 0) -> WeaponProf
 
 ## One squad's melee strike against `target`, with eligibility snapshotted as
 ## the Assault procedure does (contact, or support from a squad-mate in contact).
-func _melee_strike(attacker: SquadState, target: SquadState, dice: DiceRoller, terrain: TerrainMap = null) -> CombatResult:
-    return AssaultRules.resolve_strike(attacker, target, AssaultRules.engagement_eligible(attacker, [target]), dice, terrain)
+func _melee_strike(attacker: SquadState, target: SquadState, dice: DiceRoller) -> CombatResult:
+    return AssaultRules.resolve_strike(attacker, target, AssaultRules.engagement_eligible(attacker, [target]), dice)
 
 
 func test_placeholder_melee_weapons() -> void:
@@ -2938,7 +2937,7 @@ func test_hud_assault_report() -> void:
     result.hit_target = 4
     _check_eq(HUD.format_combat_result(result), "\n".join([
         "Attackers assaulted Defenders",
-        "Target: None cover, armour 5+; hits on 4+",
+        "Target: armour 5+; hits on 4+",
         "Fought: 1  Unable: 2",
         "Attacks 2: 1 hit, 1 miss",
         "Wounds 1: 1 saved, 0 unsaved",
@@ -4172,10 +4171,11 @@ func test_cover_modifiers_in_combat() -> void:
     firing.morale_status = SquadState.MoraleStatus.STEADY
     firing.data.profile.quality = 4
     var brawler := _squad_at(&"b", P1, [Vector2(19.0, 12.0)])
-    var melee := _melee_strike(brawler, heavy, ScriptedDice.new([4]), terrain)
-    _check_eq([melee.target_cover, melee.hit_target, melee.get_hits()], [TerrainPiece.Cover.HEAVY, 5, 0],
-        "heavy cover applies in melee: 4 misses")
-    DamageRules.resolve_wounds_and_saves(melee, ScriptedDice.new([]))
+    var melee := _melee_strike(brawler, heavy, ScriptedDice.new([4]))
+    _check_eq([melee.target_cover, melee.hit_target, melee.get_hits()], [TerrainPiece.Cover.NONE, 4, 1],
+        "cover does not count in close combat: 4 hits a squad in ruins")
+    DamageRules.resolve_wounds_and_saves(melee, ScriptedDice.new([6, 4]))
+    _check_eq(melee.model_results[0].save_target, 4, "nor does it help the save")
     _check_eq(CombatModifiers.hit_target(firing, TerrainPiece.Cover.HEAVY), 5, "shared hit modifier")
 
 
@@ -4276,15 +4276,17 @@ func test_assault_against_squad_in_cover() -> void:
     var target := _squad_at(&"p2_t", P2, [Vector2(9.0, 5.0), Vector2(9.0, 6.0)])
     target.data.profile.armor_save = 5
     target.data.profile.leadership = 12  # holds, rather than falling back off the board
-    # Hits on 5+ (heavy): 5, 4. Wound (S3 vs T0, 2+): 6. Save 4+ (5+ in cover):
-    # 3 fails. The defenders strike back in the open: 1, 1 miss.
-    var strike_rolls: Array[int] = [5, 4, 6, 3, 1, 1]
+    # Hits on 4+, although the target stands in heavy cover: 4, 3. Wound (S3 vs
+    # T0, 2+): 6. Save 5+: 4 fails. The defenders strike back: 1, 1 miss.
+    var strike_rolls: Array[int] = [4, 3, 6, 4, 1, 1]
     var f := _engagement_fixture([attacker, target], strike_rolls)
-    f.engagement.terrain = _terrain([_piece(_rect_poly(9.0, 0.0, 14.0, 10.0), PackedVector2Array(), TerrainPiece.Cover.HEAVY)])
+    var ruins := _terrain([_piece(_rect_poly(8.6, 0.0, 14.0, 10.0), PackedVector2Array(), TerrainPiece.Cover.HEAVY)])
+    _check_eq(TerrainRules.squad_cover(target, ruins), TerrainPiece.Cover.HEAVY, "the target stands in heavy cover")
     _finish_charge_phase(f)
     var pending: CombatResult = f.allocator.get_pending_result()
-    _check_eq([pending.target_cover, pending.hit_target, pending.get_hits()], [TerrainPiece.Cover.HEAVY, 5, 1], "heavy cover in melee")
-    _check_eq(pending.model_results[0].save_target, 4, "cover improves the save in melee")
+    _check_eq([pending.target_cover, pending.hit_target, pending.get_hits()], [TerrainPiece.Cover.NONE, 4, 1],
+        "which does not count in close combat")
+    _check_eq(pending.model_results[0].save_target, 5, "nor for the save")
     f.allocator.allocate_wound(1)
     _check_eq(f.log.resolved.size(), 1, "the engagement completes after allocation")
     _check(not target.lost_models_since_morale, "melee casualties leave the ordinary Morale loss flag unset")
@@ -8244,7 +8246,7 @@ func test_invalid_terrain_setup_prevents_game_start() -> void:
     var setups: Array[TerrainSetup] = []
     for position in [Vector2(9.0, 26.5), Vector2(10.0, 26.5)]:
         var setup := TerrainSetup.new()
-        setup.piece = load("res://data/terrain/crater.tres")
+        setup.piece = load("res://tests/fixtures/terrain/crater.tres")
         setup.position = position
         setups.append(setup)
     main.scenario.terrain_setups = setups
@@ -8277,8 +8279,8 @@ func test_default_scenario_setup_is_valid() -> void:
 const FIXED_SCENARIO := "res://data/scenarios/fixed_scenario.tres"
 ## Legal leader positions for deploying the fixed forces, in placement order:
 ## Player 2 and Player 1 alternate Line, Assault and Support Squads.
-const DEPLOY_POINTS := [Vector2(44.0, 6.0), Vector2(4.0, 6.0), Vector2(44.0, 16.0), Vector2(4.0, 16.0),
-    Vector2(44.0, 26.0), Vector2(4.0, 26.0)]
+const DEPLOY_POINTS := [Vector2(45.3, 6.0), Vector2(2.7, 6.0), Vector2(45.3, 16.0), Vector2(2.7, 16.0),
+    Vector2(45.3, 26.0), Vector2(2.7, 26.0)]
 
 
 ## Main.tscn with its own scenario (the fixed scenario), in the tree.
@@ -8421,33 +8423,12 @@ func test_fixed_scenario_setup() -> void:
         [["A", Vector2(16.0, 24.0), 3.0], ["B", Vector2(24.0, 16.0), 3.0], ["C", Vector2(32.0, 24.0), 3.0]], "objectives")
     for errors in [main.terrain_errors, main.objective_errors, main.layout_errors, main.round_limit_errors, main.deployment_errors]:
         _check(errors.is_empty(), "valid: %s" % [errors])
-    var layout := []
+    var counts := {}
     for setup in main.scenario.terrain_setups:
-        layout.append([setup.piece.terrain_name, setup.position])
-    _check_eq(layout, [["Ruins", Vector2(12, 5)], ["Ruins", Vector2(36, 5)], ["Ruins", Vector2(12, 29)], ["Ruins", Vector2(36, 29)],
-        ["Crater", Vector2(10, 17)], ["Crater", Vector2(38, 17)], ["Crater", Vector2(19, 9)], ["Crater", Vector2(29, 9)],
-        ["Scrubland", Vector2(15, 16)], ["Scrubland", Vector2(33, 16)], ["Wall", Vector2(20, 7)], ["Wall", Vector2(28, 7)]],
-        "terrain positions")
-    _check_eq(main.terrain.get_placed().size(), 12, "all twelve pieces placed")
-    for placed in main.terrain.get_placed():
-        var piece: TerrainPiece = placed.piece
-        match piece.terrain_name:
-            "Ruins":
-                _check_eq(_extent(placed.footprint), Vector2(4.0, 4.0), "ruins footprint 4 x 4")
-                _check_eq(_extent(placed.los_blocker), Vector2(4.0, 4.0), "ruins block line of sight")
-            "Crater":
-                var c := _centroid(placed.footprint)
-                _check(Array(placed.footprint).all(func(v): return absf(v.distance_to(c) - 1.5) < 0.0001),
-                    "crater footprint: radius 1.5 (an octagon)")
-            "Scrubland":
-                _check_eq(_extent(placed.footprint), Vector2(4.0, 3.0), "scrubland footprint 4 x 3")
-                _check_eq([piece.cover, piece.difficult], [TerrainPiece.Cover.LIGHT, true],
-                    "scrubland is light cover and difficult terrain (slower approaches)")
-                var centre := _centroid(placed.footprint)
-                _check_eq(main.terrain.movement_cost(centre + Vector2(-1.0, 0.0), centre + Vector2(1.0, 0.0)), 4.0,
-                    "moving 2 through scrubland costs 4")
-            "Wall":
-                _check_eq(_extent(placed.impassable_area), Vector2(4.0, 0.5), "wall 4 x 0.5")
+        counts[setup.piece.terrain_name] = counts.get(setup.piece.terrain_name, 0) + 1
+    _check_eq(counts, {"Barricade": 6, "Ruins": 4, "Crater": 2, "Solid Block": 4, "Scrubland": 4, "Rough Ground": 2}, "its pieces")
+    _check_eq(main.terrain.get_placed().size(), 22, "all twenty-two placed")
+    _check_eq(main.game_board.ground, GameBoard.Ground.DUST, "on brown dust")
     main.queue_free()
     await process_frame
 
@@ -8471,7 +8452,8 @@ func test_fixed_scenario_is_symmetrical() -> void:
     var mirror := func(p: Vector2) -> Vector2: return Vector2(48.0 - p.x, p.y)
     for setup in scenario.terrain_setups:
         var twin: Array = scenario.terrain_setups.filter(func(o: TerrainSetup) -> bool:
-            return o.piece == setup.piece and o.position == mirror.call(setup.position))
+            return o.piece == setup.piece and o.position.is_equal_approx(mirror.call(setup.position)) \
+                and is_equal_approx(o.rotation_degrees, setup.rotation_degrees))
         _check_eq(twin.size(), 1, "%s at %s has its mirror image" % [setup.piece.terrain_name, setup.position])
     var objectives := scenario.objective_setups.map(func(o): return o.position)
     for position in objectives:
@@ -8481,23 +8463,31 @@ func test_fixed_scenario_is_symmetrical() -> void:
     _check_eq(scenario.first_deployer, P2, "Player 2 deploys first")
 
 
-func test_deployment_zone_overlapping_terrain_prevents_game_start() -> void:
-    var main: Node = load("res://scenes/core/Main.tscn").instantiate()
-    main.scenario = load(FIXED_SCENARIO).duplicate()
-    var setups: Array[TerrainSetup] = main.scenario.terrain_setups.duplicate()
-    var intruder := TerrainSetup.new()
-    intruder.piece = load("res://data/terrain/crater_small.tres")
-    intruder.position = Vector2(4.0, 20.0)
-    setups.append(intruder)
-    main.scenario.terrain_setups = setups
-    print("        (the next error is expected)")
+func test_terrain_may_stand_in_a_deployment_zone() -> void:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.seats.armored_walkers = true
     root.add_child(main)
     await process_frame
-    _check_eq(main.deployment_errors.size(), 1, "the crater in Player 1's zone is reported: %s" % [main.deployment_errors])
-    _check(not main.deployment.is_deploying() and main.turn_manager.turn_number == 0, "neither deployment nor the game starts")
-    _check(_notice(main).begins_with("Invalid deployment setup"), "the HUD says why")
+    _check(main.deployment_errors.is_empty() and main.deployment.is_deploying(), "deployment starts: %s" % [main.deployment_errors])
+    var d := main.deployment
+    _check_eq(d.check(Vector2(44.0, 6.5)), DeploymentRules.Result.OK, "a squad may start in scrubland")
+    _check_eq(d.check(Vector2(41.8, 16.0)), DeploymentRules.Result.IMPASSABLE, "but not on a solid block")
+    _check_eq(d.flagged_models(Vector2(44.0, 16.0)).values().count(DeploymentRules.Result.IMPASSABLE), 5,
+        "its rear rank, which would stand on it, is flagged")
     main.queue_free()
     await process_frame
+    # Ruins in a zone: open to infantry and Ruin Walkers, closed to other vehicles.
+    var ruins := TerrainMap.new()
+    ruins.add(load("res://data/terrain/ruins.tres"), Vector2(4.0, 10.0))
+    var zone := Rect2(0, 0, 8, 32)
+    var results := []
+    for path in ["line_squad", "armored_walker", "iso_frame", "alter_frame"]:
+        var squad := SquadState.new(load("res://data/forces/%s.tres" % path))
+        results.append(DeploymentRules.check_placement(squad, Vector2(4.0, 10.0), zone, Vector2(48, 32), ruins, []))
+        _check_eq(DeploymentRules.flagged_models(squad, Vector2(4.0, 10.0), zone, Vector2(48, 32), ruins, []).is_empty(),
+            path != "armored_walker", "%s: flagged only if it is barred" % path)
+    _check_eq(results, [DeploymentRules.Result.OK, DeploymentRules.Result.IMPASSABLE, DeploymentRules.Result.OK,
+        DeploymentRules.Result.OK], "only the armored walker is kept out")
 
 
 func test_deployment_starts_with_player_two() -> void:
@@ -8526,8 +8516,8 @@ func test_deployment_alternates_and_places_in_formation() -> void:
     _check_eq(order, [[P2, "p2_line_squad"], [P1, "p1_line_squad"], [P2, "p2_assault_squad"], [P1, "p1_assault_squad"],
         [P2, "p2_support_squad"], [P1, "p1_support_squad"]], "the players alternate, Player 2 first")
     var line: SquadState = main.battle.get_squad(&"p2_line_squad")
-    var expected_positions := [Vector2(44, 6), Vector2(44, 4.8), Vector2(44, 7.2), Vector2(44, 3.6), Vector2(44, 8.4),
-        Vector2(42.8, 6), Vector2(42.8, 4.8), Vector2(42.8, 7.2), Vector2(42.8, 3.6), Vector2(42.8, 8.4)]
+    var expected_positions := [Vector2(45.3, 6), Vector2(45.3, 4.8), Vector2(45.3, 7.2), Vector2(45.3, 3.6), Vector2(45.3, 8.4),
+        Vector2(44.1, 6), Vector2(44.1, 4.8), Vector2(44.1, 7.2), Vector2(44.1, 3.6), Vector2(44.1, 8.4)]
     var positions: Array = line.get_living_models().map(func(m): return m.position)
     _check(positions.size() == 10 and range(10).all(func(i): return positions[i].is_equal_approx(expected_positions[i])),
         "its ten models stand in two ranks of five around the sergeant, 1.2 apart: %s" % [positions])
@@ -8554,7 +8544,7 @@ func test_invalid_placements_are_refused() -> void:
     _check_eq(d.current_player, P1, "a successful placement passes the turn")
     main.queue_free()
     await process_frame
-    # Impassable terrain inside a zone (no zone in the fixed scenario has any).
+    # Impassable terrain inside a zone (open ground elsewhere).
     var squad := SquadState.new(load(FIXED_SCENARIO).forces[0].create_squad_data())
     var wall := _rect_poly(3.0, 10.0, 5.0, 10.5)
     var terrain := _terrain([_piece(PackedVector2Array(), PackedVector2Array(), TerrainPiece.Cover.NONE, false, wall)])
@@ -8642,7 +8632,7 @@ func test_rotation_turns_the_whole_formation_about_its_centre() -> void:
 func test_rotation_out_of_the_zone_is_flagged_and_blocks_placement() -> void:
     var main: Node = await _fixed_main()
     var d: DeploymentController = main.deployment
-    var point := Vector2(46.0, 16.0)
+    var point := Vector2(46.0, 11.0)
     _check_eq([d.check(point), d.flagged_models(point).size()], [DeploymentRules.Result.OK, 0], "unrotated it fits")
     _check(d.rotate(6), "rotating is allowed even though models will leave the zone")
     _check_eq(d.get_facing_degrees(), 90, "the formation faces 90°")
@@ -8656,7 +8646,7 @@ func test_rotation_out_of_the_zone_is_flagged_and_blocks_placement() -> void:
     _check_eq(main.deployment_layer.preview_result(point), DeploymentRules.Result.OUTSIDE_ZONE, "the preview refuses it")
     _check_eq(d.place(point), DeploymentRules.Result.OUTSIDE_ZONE, "placement is blocked until fixed")
     _check_eq([d.current_player, d.get_deployed().size(), d.get_facing_degrees()], [P2, 0, 90], "and nothing changes")
-    var fixed := Vector2(44.0, 16.0)
+    var fixed := Vector2(44.0, 11.0)
     _check_eq([d.check(fixed), d.flagged_models(fixed).size()], [DeploymentRules.Result.OK, 0], "moved inwards it fits")
     var expected := _positions_by_id(d.preview_positions(fixed))
     var squad := d.get_current_squad()
@@ -8688,7 +8678,7 @@ func test_each_player_rotates_independently() -> void:
     var main: Node = await _fixed_main()
     var d: DeploymentController = main.deployment
     d.rotate(12)
-    _check_eq(d.place(Vector2(44.0, 16.0)), DeploymentRules.Result.OK, "Player 2 places a squad turned 180°")
+    _check_eq(d.place(Vector2(45.3, 16.0)), DeploymentRules.Result.OK, "Player 2 places a squad turned 180°")
     _check_eq([d.current_player, d.get_rotation_steps(P1), d.get_facing_degrees()], [P1, 0, 0], "Player 1's formation is not turned")
     var p1_squad := d.get_current_squad()
     _check_eq(d.place(Vector2(4.0, 16.0)), DeploymentRules.Result.OK, "Player 1 places unrotated")
@@ -8745,7 +8735,7 @@ func test_no_ordinary_activation_during_deployment() -> void:
     _check(main.movement.order_move(placed, Vector2(10.0, 6.0)) != MovementRules.Result.OK, "no move order is accepted")
     main._on_destination_clicked(Vector2(20.0, 20.0))
     _check_eq(main.deployment.get_deployed().size(), 5, "a right-click outside the zone places nothing")
-    _check(placed.board_position == Vector2(4.0, 6.0), "and moves nothing")
+    _check(placed.board_position == DEPLOY_POINTS[1], "and moves nothing")
     main.queue_free()
     await process_frame
 
@@ -8802,7 +8792,7 @@ func test_new_match_restores_the_initial_state() -> void:
         _check(squad.get_model_count() == squad.get_models().size() and squad.get_living_models().all(
             func(m): return m.wounds_remaining == squad.data.profile.wounds), "%s at full strength" % squad.squad_id)
         _check_eq(squad.morale_status, SquadState.MoraleStatus.STEADY, "%s Steady" % squad.squad_id)
-    _check_eq(fresh.battle.get_squad(&"p1_assault_squad").board_position, Vector2(4.0, 16.0), "positions come from the new deployment")
+    _check_eq(fresh.battle.get_squad(&"p1_assault_squad").board_position, DEPLOY_POINTS[3], "positions come from the new deployment")
     _check(fresh.objectives.all(func(o): return ObjectiveRules.status_of(o, fresh.battle).control == ObjectiveRules.ControlState.UNCONTROLLED),
         "no objective control carried over")
     _check_eq([fresh.turn_manager.turn_number, fresh.turn_manager.current_phase], [1, Phase.MOVEMENT], "round 1 begins")
@@ -11188,6 +11178,18 @@ func _terrain_points(terrain: TerrainMap) -> Array:
     return points
 
 
+## `scenario`'s terrain is `expected`: [piece file, position, rotation] each.
+func _check_layout(scenario: ScenarioData, expected: Array) -> void:
+    var setups := scenario.terrain_setups
+    _check_eq(setups.size(), expected.size(), "%s: number of pieces" % scenario.scenario_name)
+    for i in mini(setups.size(), expected.size()):
+        var name := setups[i].piece.resource_path.get_file().get_basename()
+        _check(name == expected[i][0] and setups[i].position.is_equal_approx(expected[i][1])
+            and is_equal_approx(setups[i].rotation_degrees, expected[i][2]),
+            "%s, piece %d: expected %s, got %s at %s turned %s" % [scenario.scenario_name, i, expected[i], name,
+                setups[i].position, setups[i].rotation_degrees])
+
+
 func test_offset_front_configuration_is_valid() -> void:
     var scenario: ScenarioData = load(OFFSET_FRONT)
     var fixed: ScenarioData = load(FIXED_SCENARIO)
@@ -11208,16 +11210,28 @@ func test_offset_front_configuration_is_valid() -> void:
         "A (14, 8), B (24, 16), C (34, 24), radius 3")
     var terrain := TerrainMap.new(scenario.terrain_setups)
     _check(terrain.errors.is_empty(), "terrain valid (no overlapping footprints): %s" % [terrain.errors])
-    _check_eq(terrain.get_placed().size(), 11, "eleven terrain pieces")
+    _check_eq(terrain.get_placed().size(), 23, "twenty-three terrain pieces")
+    _check_layout(scenario, [
+        ["ruins", Vector2(15.0, 3.6), 0.0], ["barricade", Vector2(16.7, 9.0), 90.0],
+        ["solid_block_long", Vector2(22.0, 9.0), 0.0], ["rough_ground", Vector2(30.0, 5.0), 0.0],
+        ["scrubland", Vector2(37.0, 8.0), 0.0], ["ruins_large", Vector2(33.5, 12.2), 0.0],
+        ["barricade", Vector2(22.2, 17.8), 135.0], ["crater", Vector2(25.6, 13.6), 0.0],
+        ["solid_block_square", Vector2(16.5, 18.5), 0.0], ["scrubland", Vector2(11.0, 14.5), 0.0],
+        ["crater", Vector2(11.0, 25.0), 0.0], ["rough_ground", Vector2(20.0, 26.5), 0.0],
+        ["solid_block_short", Vector2(27.0, 22.5), 90.0], ["crater", Vector2(31.4, 27.6), 0.0],
+        ["barricade", Vector2(31.3, 23.5), 90.0], ["solid_block_short", Vector2(38.0, 20.0), 0.0],
+        ["ruins", Vector2(36.2, 28.4), 0.0], ["barricade", Vector2(6.8, 7.0), 90.0],
+        ["scrubland", Vector2(4.5, 17.0), 90.0], ["solid_block_narrow", Vector2(6.0, 25.5), 0.0],
+        ["solid_block_narrow", Vector2(42.0, 6.5), 0.0], ["scrubland", Vector2(43.5, 15.0), 90.0],
+        ["barricade", Vector2(41.2, 25.0), 90.0]])
+    _check_eq(scenario.ground, GameBoard.Ground.ASH, "on gray ash")
     _check(ObjectiveRules.placement_errors(scenario.objective_setups, scenario.board_size, terrain).is_empty(), "objectives valid")
-    _check(DeploymentRules.setup_errors(scenario, scenario.board_size, terrain).is_empty(), "deployment setup valid")
+    _check(DeploymentRules.setup_errors(scenario, scenario.board_size).is_empty(), "deployment setup valid")
     var board := Rect2(Vector2.ZERO, scenario.board_size)
     for point in _terrain_points(terrain):
         _check(board.has_point(point) or board.grow(0.001).has_point(point), "terrain on the board: %s" % point)
-        _check(not scenario.player_one_zone.has_point(point) and not scenario.player_two_zone.has_point(point),
-            "no terrain in a deployment zone: %s" % point)
     for setup in scenario.terrain_setups:
-        _check(setup.piece.resource_path.begins_with("res://data/terrain/"), "existing terrain pieces: %s" % setup.piece.resource_path)
+        _check(setup.piece.resource_path.begins_with("res://data/terrain/"), "pieces of the set: %s" % setup.piece.resource_path)
 
 
 func test_offset_front_is_not_a_mirror_of_itself_or_the_fixed_scenario() -> void:
@@ -11246,12 +11260,18 @@ func test_fixed_scenario_unchanged() -> void:
         ["Fixed Scenario", Vector2(48, 32), 5, TurnManager.PLAYER_TWO, Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32)], "header unchanged")
     _check_eq(fixed.objective_setups.map(func(o): return [o.display_name, o.position, o.control_radius]),
         [["A", Vector2(16, 24), 3.0], ["B", Vector2(24, 16), 3.0], ["C", Vector2(32, 24), 3.0]], "objectives unchanged")
-    _check_eq(fixed.terrain_setups.map(func(t): return [t.piece.resource_path.get_file(), t.position, t.rotation_degrees]), [
-        ["ruins_small.tres", Vector2(12, 5), 0.0], ["ruins_small.tres", Vector2(36, 5), 0.0], ["ruins_small.tres", Vector2(12, 29), 0.0],
-        ["ruins_small.tres", Vector2(36, 29), 0.0], ["crater_small.tres", Vector2(10, 17), 0.0], ["crater_small.tres", Vector2(38, 17), 0.0],
-        ["crater_small.tres", Vector2(19, 9), 0.0], ["crater_small.tres", Vector2(29, 9), 0.0], ["scrubland_small.tres", Vector2(15, 16), 0.0],
-        ["scrubland_small.tres", Vector2(33, 16), 0.0], ["wall_short.tres", Vector2(20, 7), 0.0], ["wall_short.tres", Vector2(28, 7), 0.0]],
-        "terrain unchanged")
+    _check_layout(fixed, [
+        ["barricade", Vector2(18.6, 24.0), 90.0], ["barricade", Vector2(29.4, 24.0), 90.0],
+        ["ruins", Vector2(13.5, 28.6), 0.0], ["ruins", Vector2(34.5, 28.6), 0.0],
+        ["crater", Vector2(14.0, 20.8), 0.0], ["crater", Vector2(34.0, 20.8), 0.0],
+        ["barricade_short", Vector2(21.7, 16.0), 90.0], ["barricade_short", Vector2(26.3, 16.0), 90.0],
+        ["solid_block_wide", Vector2(18.0, 16.5), 0.0], ["solid_block_wide", Vector2(30.0, 16.5), 0.0],
+        ["ruins_small", Vector2(17.5, 8.0), 0.0], ["ruins_small", Vector2(30.5, 8.0), 0.0],
+        ["scrubland", Vector2(11.5, 12.5), 0.0], ["scrubland", Vector2(36.5, 12.5), 0.0],
+        ["solid_block_narrow", Vector2(6.2, 16.0), 0.0], ["solid_block_narrow", Vector2(41.8, 16.0), 0.0],
+        ["barricade", Vector2(6.8, 25.0), 90.0], ["barricade", Vector2(41.2, 25.0), 90.0],
+        ["scrubland", Vector2(4.0, 6.5), 0.0], ["scrubland", Vector2(44.0, 6.5), 0.0],
+        ["rough_ground", Vector2(24.0, 8.0), 0.0], ["rough_ground", Vector2(24.0, 26.0), 0.0]])
     var main: Node = await _fixed_main()
     _check_eq(main.scene_file_path, "res://scenes/core/Main.tscn", "the default scene still plays it")
     _check_eq(main.scenario.scenario_name, "Fixed Scenario", "as its scenario")
@@ -11267,7 +11287,7 @@ func test_offset_front_launches_and_deploys() -> void:
             main.deployment_errors, main.procedure_errors]:
         _check(errors.is_empty(), "no setup error: %s" % [errors])
     _check_eq([main.game_board.board_size, main.turn_manager.round_limit], [Vector2(48, 32), 5], "board and rounds")
-    _check_eq(main.terrain.get_placed().size(), 11, "its terrain is placed")
+    _check_eq(main.terrain.get_placed().size(), 23, "its terrain is placed")
     _check_eq(main.objectives.map(func(o): return o.position), [Vector2(14, 8), Vector2(24, 16), Vector2(34, 24)], "its objectives")
     _check(main.deployment.is_deploying() and main.deployment.current_player == P2, "deployment begins, Player 2 first")
     for point in DEPLOY_POINTS:
@@ -11302,14 +11322,14 @@ func test_offset_front_new_match_rebuilds_it() -> void:
     await process_frame
     _check_eq(fresh.scene_file_path, OFFSET_FRONT_SCENE, "the same scene")
     _check_eq(fresh.scenario.scenario_name, "Offset Front", "the same scenario")
-    _check_eq(fresh.terrain.get_placed().size(), 11, "terrain rebuilt")
+    _check_eq(fresh.terrain.get_placed().size(), 23, "terrain rebuilt")
     _check_eq(fresh.objectives.map(func(o): return o.position), [Vector2(14, 8), Vector2(24, 16), Vector2(34, 24)], "objectives rebuilt")
     _check(fresh.battle.get_squads().is_empty() and fresh.deployment.is_deploying(), "forces back in hand, deploying again")
     _check_eq(fresh.deployment.current_player, P2, "Player 2 first again")
     _check_eq([fresh.turn_manager.turn_number, fresh.turn_manager.state], [0, TurnManager.State.NOT_STARTED], "round state reset")
     _check_eq(fresh.objective_scoring.scores, {P1: 0, P2: 0}, "scores reset")
     _deploy_all(fresh)
-    _check_eq(fresh.battle.get_squad(&"p1_line_squad").board_position, Vector2(4.0, 6.0), "fresh squads, not the moved one")
+    _check_eq(fresh.battle.get_squad(&"p1_line_squad").board_position, DEPLOY_POINTS[1], "fresh squads, not the moved one")
     fresh.queue_free()
     await process_frame
 
@@ -11372,8 +11392,8 @@ func test_application_starts_at_scenario_selection() -> void:
         _check(not description.is_empty() and description == data.description, "%s: its description" % data.scenario_name)
         _check_eq((entry.find_child("Summary", true, false) as Label).text, ScenarioSelect.summary_text(data),
             "%s: summary read from its data" % data.scenario_name)
-    _check_eq(ScenarioSelect.summary_text(selector.scenarios[0]), "3 objectives · 12 terrain pieces · 5 rounds", "Fixed Scenario summary")
-    _check_eq(ScenarioSelect.summary_text(selector.scenarios[1]), "3 objectives · 11 terrain pieces · 5 rounds", "Offset Front summary")
+    _check_eq(ScenarioSelect.summary_text(selector.scenarios[0]), "3 objectives · 22 terrain pieces · 5 rounds", "Fixed Scenario summary")
+    _check_eq(ScenarioSelect.summary_text(selector.scenarios[1]), "3 objectives · 23 terrain pieces · 5 rounds", "Offset Front summary")
     _check_eq(selector.selected_index, 0, "Fixed Scenario selected to begin with")
     _check_eq([selector.get_entry(0).button_pressed, selector.get_entry(1).button_pressed], [true, false], "shown selected")
     _click(selector.get_entry(1).get_global_rect().get_center())
@@ -11605,7 +11625,7 @@ func test_ten_model_line_squad_deployment_band() -> void:
     var main: Node = await _fixed_main()
     _check_eq(String(main.deployment.get_current_squad().squad_id), "p2_line_squad", "Player 2 places the Line Squad first")
     for case in [[Vector2(44.0, 2.9), true], [Vector2(44.0, 2.8), false], [Vector2(44.0, 29.1), true], [Vector2(44.0, 29.2), false],
-            [Vector2(41.7, 16.0), true], [Vector2(41.6, 16.0), false], [Vector2(47.5, 16.0), true], [Vector2(47.6, 16.0), false]]:
+            [Vector2(41.7, 11.0), true], [Vector2(41.6, 11.0), false], [Vector2(47.5, 11.0), true], [Vector2(47.6, 11.0), false]]:
         _check_eq(main.deployment.check(case[0]) == DeploymentRules.Result.OK, case[1],
             "a sergeant at %s is %s" % [case[0], "accepted" if case[1] else "refused (a model would leave the zone or board)"])
     main.queue_free()
@@ -13108,7 +13128,7 @@ func test_vehicle_moves_by_turning_then_going_straight() -> void:
 
 func test_vehicle_turn_costs_the_same_in_difficult_terrain() -> void:
     var walker := _walker(&"p1_w", P1, Vector2(10, 10))
-    var mud := TerrainMap.new(_setups([load("res://data/terrain/mud_flats.tres")], [Vector2(10, 10)]))
+    var mud := TerrainMap.new(_setups([load("res://tests/fixtures/terrain/mud_flats.tres")], [Vector2(10, 10)]))
     var straight := mud.movement_cost(Vector2(10, 10), Vector2(10, 11))
     _check(straight > 1.0, "the way there costs more than its length")
     _near(MovementRules.leader_cost(walker, Vector2(10, 11), mud), straight + 2.0, "the turn does not")
@@ -14834,11 +14854,11 @@ func test_computer_counts_rending() -> void:
     var bot := ObjectiveBot.new()
     var front := walker.board_position + Vector2.from_angle(deg_to_rad(walker.facing_degrees)) * 3.0
     # Hits on 4+, wounds on 4+ (S6, T6), save 3+: 5+ at AP -2, none at AP -4; Damage 2.
-    _near(bot._expected_wounds(main, breakers, hammer, walker, front), 0.5 * (2.0 / 6.0 * 4.0 / 6.0 + 1.0 / 6.0) * 2.0,
+    _near(bot._expected_wounds(breakers, hammer, walker, front), 0.5 * (2.0 / 6.0 * 4.0 / 6.0 + 1.0 / 6.0) * 2.0,
         "sixes are never saved")
     var plain: WeaponProfile = hammer.duplicate()
     plain.is_rending = false
-    _near(bot._expected_wounds(main, breakers, plain, walker, front), 0.5 * 3.0 / 6.0 * 4.0 / 6.0 * 2.0, "without Rending")
+    _near(bot._expected_wounds(breakers, plain, walker, front), 0.5 * 3.0 / 6.0 * 4.0 / 6.0 * 2.0, "without Rending")
     main.queue_free()
     await process_frame
 
@@ -15004,6 +15024,7 @@ func test_selection_screen_maps_and_layout() -> void:
         for i in selector.scenarios.size():
             var map: ScenarioMap = selector.get_entry(i).find_child("Map", true, false)
             _check_eq(map.board.board_size, selector.scenarios[i].board_size, "its battlefield")
+            _check_eq(map.board.ground, [GameBoard.Ground.DUST, GameBoard.Ground.ASH][i], "on its own ground")
             _check(selector.get_entry(i).get_global_rect().encloses(Rect2(map.global_position, map.board.get_board_rect().size)), "in its card")
             var layers := map.board.get_children()
             _check_eq(layers.filter(func(n: Node) -> bool: return n is ObjectiveLayer)[0].get_objectives(),
@@ -15325,9 +15346,10 @@ func test_computer_plays_the_frames() -> void:
     var riders := main.battle.get_squad(&"p2_dust_riders_1")
     var nilen := main.battle.get_squad(&"p2_alter_frame")
     # Both guns are offered; the better one is picked against each target.
-    frame.place_formation(Vector2(20, 16))
-    riders.place_formation(Vector2(28, 14))
-    nilen.place_formation(Vector2(28, 20))
+    # All in the open, north of the terrain.
+    frame.place_formation(Vector2(20, 2.5))
+    riders.place_formation(Vector2(27, 2))
+    nilen.place_formation(Vector2(31, 4.5))
     nilen.facing_degrees = 180.0
     var best := func(target: SquadState) -> String:
         var values := {}
@@ -15368,14 +15390,14 @@ func test_frames_in_the_panels() -> void:
     _check_eq(main.movement_overlay.command_radius(), 0.0, "no reach is drawn for the squad")
     main.selection.select(frame)
     _near(main.movement_overlay.command_radius(), 7.0, "the Frame's is: 6 from its base")
-    _check(info.rule_label.text.contains("within 6; all test if it is destroyed\nAgile (free turns), Speed Burst (charge reroll)"),
+    _check(info.rule_label.text.contains("within 6; all test if it is destroyed\nAgile (free turns), Speed Burst (charge reroll), Ruin Walker (enters ruins)"),
         "its rule and traits: %s" % info.rule_label.text)
     _check_eq(info.weapons_label.text, "Plasma gun: Damage 2", "its special gun")
     main.selection.select(main.battle.get_squad(&"p2_enclave_warband"))
     _check_eq(info.rule_label.text, "Dust-Born: no extra cost for difficult ground", "the Warband's rule")
     var nilen := main.battle.get_squad(&"p2_alter_frame")
     main.selection.select(nilen)
-    _check_eq(info.rule_label.text, "Agile (free turns), Breakaway (leaves combat, still shoots and charges)", "Nilen's traits")
+    _check_eq(info.rule_label.text, "Agile (free turns), Breakaway (leaves combat, still shoots and charges), Ruin Walker (enters ruins)", "Nilen's traits")
     nilen.broke_away_this_turn = true
     main.hud._on_move_ordered(nilen, Vector2.ZERO, Vector2.ZERO)
     _check(_latest(main).contains("it can still shoot and charge this round"), "said when it leaves combat")
@@ -15390,11 +15412,11 @@ func test_frame_reports_can_be_read() -> void:
     var nilen := main.battle.get_squad(&"p1_alter_frame")
     var frame := main.battle.get_squad(&"p2_iso_frame")
     nilen.facing_degrees = 0.0
-    nilen.place_formation(Vector2(20, 16))
-    frame.place_formation(Vector2(32, 16))
-    main.battle.get_squad(&"p2_compliance_troopers_1").place_formation(Vector2(33.5, 16))
-    main.battle.get_squad(&"p2_compliance_troopers_2").place_formation(Vector2(32, 13.5))
-    main.battle.get_squad(&"p2_suppression_team").place_formation(Vector2(32, 18.5))
+    nilen.place_formation(Vector2(20, 3))
+    frame.place_formation(Vector2(32, 3))
+    main.battle.get_squad(&"p2_compliance_troopers_1").place_formation(Vector2(33.5, 3))
+    main.battle.get_squad(&"p2_compliance_troopers_2").place_formation(Vector2(32, 0.5))
+    main.battle.get_squad(&"p2_suppression_team").place_formation(Vector2(32, 5.5))
     # Two hits, two wounds, no saves possible or made; Damage dice 5 and 3 (3 and 2).
     var dice := ScriptedDice.new([6, 6, 6, 6, 1, 1, 5, 3])
     var shot := ShootingRules.resolve(nilen, frame, main.shooting.line_of_sight, dice)
@@ -15410,3 +15432,235 @@ func test_frame_reports_can_be_read() -> void:
     _check(_dice(main).get_header(3).text.begins_with("3, 2"), "each Damage die beside it: %s" % _dice(main).get_header(3).text)
     main.queue_free()
     await process_frame
+
+
+# --- Terrain: cover from a shot, ruins and vehicles, pieces and maps ---
+
+const TERRAIN_DIR := "res://data/terrain/"
+
+
+## A terrain map of [piece file, position] pairs, with optional rotation in degrees.
+func _placed_terrain(entries: Array) -> TerrainMap:
+    var terrain := TerrainMap.new()
+    for entry in entries:
+        terrain.add(load(TERRAIN_DIR + entry[0] + ".tres"), entry[1], deg_to_rad(entry[2]) if entry.size() > 2 else 0.0)
+    return terrain
+
+
+## The cover one model at `to` has from a one-model squad at `from`.
+func _cover_between(from: Vector2, to: Vector2, terrain: TerrainMap) -> TerrainPiece.Cover:
+    return TerrainRules.shot_cover(_squad_at(&"t", P2, [to]), _squad_at(&"f", P1, [from]), terrain)
+
+
+func test_each_piece_does_what_was_approved() -> void:
+    # [name, cover, behind, difficult, bars vehicles, blocks sight, impassable, has footprint]
+    var expected := {
+        "barricade": ["Barricade", TerrainPiece.Cover.LIGHT, true, true, false, false, false, true],
+        "ruins": ["Ruins", TerrainPiece.Cover.HEAVY, true, true, true, true, false, true],
+        "solid": ["Solid Block", TerrainPiece.Cover.NONE, false, false, false, true, true, false],
+        "crater": ["Crater", TerrainPiece.Cover.LIGHT, false, true, false, false, false, true],
+        "scrubland": ["Scrubland", TerrainPiece.Cover.LIGHT, true, true, false, false, false, true],
+        "rough": ["Rough Ground", TerrainPiece.Cover.NONE, false, true, false, false, false, true],
+    }
+    var seen := {}
+    for file in DirAccess.get_files_at(TERRAIN_DIR):
+        var piece: TerrainPiece = load(TERRAIN_DIR + file)
+        var type: String = file.get_basename().split("_")[0]
+        seen[type] = true
+        _check_eq([piece.terrain_name, piece.cover, piece.covers_behind, piece.difficult, piece.bars_vehicles,
+            not piece.los_blocker.is_empty(), not piece.impassable_area.is_empty(), not piece.footprint.is_empty()],
+            expected.get(type), file)
+        _check(piece.kind != TerrainPiece.Kind.PLAIN and not piece.summary.is_empty(), "%s is drawn and described" % file)
+    _check_eq(seen.size(), 6, "six pieces")
+
+
+func test_cover_behind_a_piece() -> void:
+    var from := Vector2(10, 10)
+    for case in [["barricade", 90.0, TerrainPiece.Cover.LIGHT], ["scrubland", 0.0, TerrainPiece.Cover.LIGHT],
+            ["ruins", 0.0, TerrainPiece.Cover.HEAVY], ["crater", 0.0, TerrainPiece.Cover.NONE],
+            ["rough_ground", 0.0, TerrainPiece.Cover.NONE], ["solid_block_wide", 0.0, TerrainPiece.Cover.NONE]]:
+        var terrain := _placed_terrain([[case[0], Vector2(20, 10), case[1]]])
+        _check_eq(_cover_between(from, Vector2(28, 10), terrain), case[2], "behind %s" % case[0])
+        _check_eq(_cover_between(from, Vector2(28, 25), terrain), TerrainPiece.Cover.NONE, "%s: a shot past it" % case[0])
+        _check_eq(_cover_between(Vector2(28, 2), Vector2(28, 10), terrain), TerrainPiece.Cover.NONE,
+            "%s: the same spot, shot at from another side" % case[0])
+    var crater := _placed_terrain([["crater", Vector2(20, 10)]])
+    _check_eq(_cover_between(from, Vector2(20, 10), crater), TerrainPiece.Cover.LIGHT, "inside a crater")
+    var ruins := _placed_terrain([["ruins", Vector2(20, 10)]])
+    _check_eq(_cover_between(from, Vector2(20, 10), ruins), TerrainPiece.Cover.HEAVY, "inside ruins")
+    _check_eq(_cover_between(from, Vector2(16, 10), ruins), TerrainPiece.Cover.NONE, "in front of them")
+
+
+## A barricade 0.5 thick across the shot, its near edge at x 20, with the
+## shooter's base (radius 0.5) at different distances from it.
+func test_a_piece_beside_the_shooter_covers_nobody_behind_it() -> void:
+    var terrain := _placed_terrain([["barricade", Vector2(20.25, 10), 90.0]])
+    var to := Vector2(28, 10)
+    _check_eq(_cover_between(Vector2(18.4, 10), to, terrain), TerrainPiece.Cover.LIGHT, "1.1 from the base: cover")
+    _check_eq(_cover_between(Vector2(18.5, 10), to, terrain), TerrainPiece.Cover.NONE, "exactly 1: fired over")
+    _check_eq(_cover_between(Vector2(19.5, 10), to, terrain), TerrainPiece.Cover.NONE, "touching it")
+    _check_eq(_cover_between(Vector2(20.25, 10), to, terrain), TerrainPiece.Cover.NONE, "standing in it")
+    _check_eq(_cover_between(Vector2(18.5, 10), Vector2(20.25, 10), terrain), TerrainPiece.Cover.LIGHT,
+        "a model in it keeps its cover, however near the shooter")
+    var ruins := _placed_terrain([["ruins", Vector2(20, 10)]])
+    _check_eq(_cover_between(Vector2(20, 10), to, ruins), TerrainPiece.Cover.NONE, "a shot out of ruins")
+    # The leader decides, wherever the others stand.
+    var firing := _squad_at(&"f", P1, [Vector2(10, 10), Vector2(19.5, 10)])
+    var target := _squad_at(&"t", P2, [to])
+    _check_eq(TerrainRules.shot_cover(target, firing, terrain), TerrainPiece.Cover.LIGHT, "the shot is traced from the leader")
+    firing.get_leader().removed = true
+    _check_eq(TerrainRules.shot_cover(target, firing, terrain), TerrainPiece.Cover.NONE, "or from whoever leads after it")
+
+
+func test_covers_do_not_add_up() -> void:
+    var from := Vector2(10, 10)
+    var two_light := _placed_terrain([["barricade", Vector2(16, 10), 90.0], ["barricade", Vector2(20, 10), 90.0]])
+    _check_eq(_cover_between(from, Vector2(28, 10), two_light), TerrainPiece.Cover.LIGHT, "two light pieces: still light")
+    var mixed := _placed_terrain([["barricade", Vector2(16, 10), 90.0], ["ruins", Vector2(22, 10)], ["crater", Vector2(28, 10)]])
+    _check_eq(_cover_between(from, Vector2(28, 10), mixed), TerrainPiece.Cover.HEAVY, "the best single piece counts")
+
+
+func test_squad_cover_from_a_shot_is_the_majority() -> void:
+    # The barricade spans y 8 to 12; models level with it are behind it.
+    var terrain := _placed_terrain([["barricade", Vector2(20, 10), 90.0]])
+    var firing := _squad_at(&"f", P1, [Vector2(5, 10)])
+    var target := _squad_at(&"t", P2, [Vector2(21, 9), Vector2(21, 11), Vector2(21, 20), Vector2(21, 22)])
+    _check_eq(TerrainRules.shot_cover(target, firing, terrain), TerrainPiece.Cover.NONE, "2 of 4: a tie goes to no cover")
+    target.get_model(3).removed = true
+    _check_eq(TerrainRules.shot_cover(target, firing, terrain), TerrainPiece.Cover.LIGHT, "2 of the 3 living")
+    _check_eq(TerrainRules.squad_cover(target, terrain), TerrainPiece.Cover.NONE, "though it stands in none")
+    var result := ShootingRules.resolve(firing, target, LineOfSight.new(terrain), ScriptedDice.new([4]), terrain)
+    _check_eq([result.target_cover, result.hit_target], [TerrainPiece.Cover.LIGHT, 4], "and the shot is resolved with it")
+
+
+func test_vehicles_have_light_cover_at_most() -> void:
+    var ruins := _placed_terrain([["ruins", Vector2(20, 10)]])
+    var firing := _squad_at(&"f", P1, [Vector2(5, 10)])
+    for at in [Vector2(20, 10), Vector2(26, 10)]:
+        for file in ["armored_walker", "iso_frame", "alter_frame"]:
+            _check_eq(TerrainRules.shot_cover(_unit(file, P2, at), firing, ruins), TerrainPiece.Cover.LIGHT,
+                "%s at %s: +1 save, no harder to hit" % [file, at])
+        _check_eq(TerrainRules.shot_cover(_squad_at(&"t", P2, [at]), firing, ruins), TerrainPiece.Cover.HEAVY, "infantry there")
+
+
+func test_only_ruin_walkers_enter_ruins() -> void:
+    var ruins := _placed_terrain([["ruins", Vector2(20, 10)]])
+    _check(ruins.vehicle_view().base_crosses_impassable(Vector2(20, 10), Vector2(20, 10), 1.0)
+        and not ruins.base_crosses_impassable(Vector2(20, 10), Vector2(20, 10), 1.0), "impassable to vehicles only")
+    for case in [["armored_walker", false], ["iso_frame", true], ["alter_frame", true]]:
+        var vehicle := _unit(case[0], P1, Vector2(16, 10))
+        vehicle.data.profile.movement = 8.0
+        _check_eq(vehicle.data.vehicle.is_ruin_walker, case[1], "%s: the trait" % case[0])
+        var f := _walker_fixture([vehicle])
+        f.movement.terrain = ruins
+        f.activation.activate(vehicle)
+        var result: MovementRules.Result = f.movement.order_move(vehicle, Vector2(19, 10))
+        _check_eq(result == MovementRules.Result.OK and vehicle.board_position.is_equal_approx(Vector2(19, 10)), case[1],
+            "%s: a move into ruins gives %s, at %s" % [case[0], MovementRules.Result.keys()[result], vehicle.board_position])
+        _check_eq(ModelPlacement.layout_errors([_unit(case[0], P1, Vector2(20, 10))], Vector2(48, 32), ruins).is_empty(), case[1],
+            "%s: standing in ruins" % case[0])
+        _free_battle_fixture(f)
+        # A charge at a squad in the ruins (a roll of 6).
+        var charger := _unit(case[0], P1, Vector2(14, 10))
+        var prey := _formation(&"p2_x", P2, [Vector2(19, 10)])
+        var c := _charge_fixture([charger, prey], [6], ruins)
+        _activate_squad(c, charger)
+        c.charge.declare_charge(charger, prey)
+        _check_eq(c.charge.last_result.succeeded, case[1], "%s: a charge into ruins" % case[0])
+        _check(case[1] or charger.board_position.x <= 16.5 + 0.001, "%s stops at their edge: %s" % [case[0], charger.board_position])
+        _free_charge_fixture(c)
+        # Consolidating towards an enemy inside them.
+        var winner := _unit(case[0], P1, Vector2(16, 10))
+        var foe := _formation(&"p2_x", P2, [Vector2(20.5, 10)])
+        var setup := _consolidation_setup([winner, foe], {winner.squad_id: &"p2_x"}, ruins)
+        setup[0].consolidate([setup[3]])
+        _check_eq(winner.board_position.x > 16.5 + 0.001, case[1], "%s: consolidation ends at %s" % [case[0], winner.board_position])
+        _free_consolidation_setup(setup)
+    var walker := _unit("armored_walker", P1, Vector2(16, 10))
+    _check(HUD.barred_from_ruins(walker) and not HUD.barred_from_ruins(_unit("iso_frame", P1, Vector2(16, 10))),
+        "the refusal can say why")
+
+
+func test_pointing_at_terrain_names_it() -> void:
+    var main: Main = await _fixed_main()
+    _deploy_all(main)
+    var info := main.pointer_info
+    info.point_at(Vector2(13.5, 28.6), Vector2(400, 700))
+    _check_eq([main.hud.pointer_label.visible, main.hud.pointer_label.text], [true,
+        "Ruins\nHeavy cover from shots. Slow to cross, blocks sight. Vehicles need Ruin Walker."], "ruins")
+    _check(HUD.BATTLEFIELD.encloses(Rect2(main.hud.pointer_label.position, main.hud.pointer_label.size)), "on the battlefield")
+    info.point_at(Vector2(18.0, 16.5))
+    _check(main.hud.pointer_label.text.begins_with("Solid Block\n"), "a block, which has no footprint")
+    info.point_at(Vector2(24.0, 12.0))
+    _check(not main.hud.pointer_label.visible, "nothing on open ground")
+    main.battle.get_squad(&"p1_line_squad").place_formation(Vector2(13.5, 28.6))
+    main.squad_layer.get_token(&"p1_line_squad").snap_to_target()
+    info.point_at(Vector2(13.5, 28.6))
+    _check(not main.hud.pointer_label.visible, "a squad standing there comes first")
+    info.point_at(null)
+    _check(not main.hud.pointer_label.visible, "nor off the battlefield")
+    main.queue_free()
+    await process_frame
+
+
+func test_cover_is_shown_before_the_shot() -> void:
+    var main: Main = await _fixed_main()
+    _deploy_all(main)
+    var line := main.battle.get_squad(&"p1_line_squad")
+    var target := main.battle.get_squad(&"p2_support_squad")
+    # Across the barricade at x 18.6, y 22 to 26.
+    line.place_formation(Vector2(10, 24))
+    target.place_formation(Vector2(21, 24))
+    main.squad_layer.get_token(&"p2_support_squad").snap_to_target()
+    var cover := main.hud.move_box.cover_line
+    main.selection.select(line)
+    main.pointer_info.point_at(target.board_position)
+    _check(not cover.visible, "not in the Movement phase")
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the Shooting phase")
+    main.selection.select(line)
+    main.pointer_info.point_at(target.board_position)
+    _check(target in main.shootable_by(line), "a target")
+    _check_eq([cover.visible, cover.text], [true, "Support Squad: light cover from Line Squad (saves +1)"], "behind the barricade")
+    main.pointer_info.point_at(Vector2(24, 3))
+    _check(not cover.visible, "gone once the mouse leaves it")
+    var terrain := _placed_terrain([["ruins", Vector2(20, 10)]])
+    var firing := _unit("line_squad", P1, Vector2(5, 10))
+    _check_eq(PointerInfo.cover_text(_unit("support_squad", P2, Vector2(20, 10)), firing, terrain),
+        "Support Squad: heavy cover from Line Squad (saves +1, harder to hit)", "heavy cover")
+    _check_eq(PointerInfo.cover_text(_unit("support_squad", P2, Vector2(5, 20)), firing, terrain),
+        "Support Squad: no cover from Line Squad", "none")
+    main.queue_free()
+    await process_frame
+
+
+## The computer judges a shot by the cover its target has from that shooter, and
+## close combat without any.
+func test_computer_judges_cover_by_the_shot() -> void:
+    var main: Main = await _fixed_main()
+    var bot := ObjectiveBot.new()
+    var firing := _squad_at(&"p1_f", P1, [Vector2(10, 24)])
+    var behind := _squad_at(&"p2_t", P2, [Vector2(21, 24)])
+    var open := _squad_at(&"p2_o", P2, [Vector2(10, 31)])
+    for target in [behind, open]:
+        target.data.profile.armor_save = 5
+    var gun := firing.get_leader().get_ranged_weapons()[0]
+    # Hits on 4+ and wounds on 2+; the save is 4+ behind the barricade, 5+ without it.
+    _near(bot.ranged_damage(main, firing, gun, behind), 0.5 * 5.0 / 6.0 * 3.0 / 6.0, "behind a barricade")
+    _near(bot.ranged_damage(main, firing, gun, open), 0.5 * 5.0 / 6.0 * 4.0 / 6.0, "in the open")
+    _near(bot.melee_damage(main, firing, behind), bot.melee_damage(main, firing, open), "the same in close combat")
+    main.queue_free()
+    await process_frame
+
+
+## Every piece is drawn within the battlefield, to its rules outline, on both maps.
+func test_terrain_is_drawn_to_its_outline() -> void:
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var scenario: ScenarioData = load(path)
+        var terrain := TerrainMap.new(scenario.terrain_setups)
+        for placed in terrain.get_placed():
+            var outline := TerrainLayer.outline_of(placed)
+            _check(outline == (placed.impassable_area if placed.footprint.is_empty() else placed.footprint),
+                "%s: %s" % [scenario.scenario_name, placed.piece.terrain_name])
+            for point in outline:
+                _check(Rect2(Vector2.ZERO, scenario.board_size).grow(0.001).has_point(point), "on the board: %s" % point)

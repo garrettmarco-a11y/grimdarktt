@@ -89,7 +89,8 @@ static func layout_errors(squads: Array[SquadState], board_size: Vector2, terrai
         var radius := model.get_base_radius()
         if not base_on_board(model.position, radius, board_size):
             errors.append("%s is not entirely on the battlefield" % describe(entry[0], model))
-        if terrain and terrain.base_crosses_impassable(model.position, model.position, radius):
+        var ground := TerrainRules.for_squad(entry[0], terrain)
+        if ground and ground.base_crosses_impassable(model.position, model.position, radius):
             errors.append("%s overlaps impassable terrain" % describe(entry[0], model))
     for pair in find_overlaps(squads):
         errors.append("%s overlaps %s" % [describe(pair[0], pair[1]), describe(pair[2], pair[3])])

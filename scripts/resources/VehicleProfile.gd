@@ -14,6 +14,8 @@ class_name VehicleProfile
 ## Breakaway: it may still shoot and charge in a round in which it walked out of
 ## close combat.
 @export var has_breakaway := false
+## Ruin Walker: it may enter terrain that bars vehicles, such as ruins.
+@export var is_ruin_walker := false
 ## Width of the rear armor zone, centred directly behind the vehicle. The rest
 ## of the circle is its front; the exact boundary counts as front.
 @export var rear_arc_degrees := 120.0

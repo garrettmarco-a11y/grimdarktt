@@ -20,6 +20,7 @@ func _init(scenario: ScenarioData = null) -> void:
     if scenario == null:
         return
     board.board_size = scenario.board_size
+    board.ground = scenario.ground
     board.pixels_per_unit = PIXELS_PER_UNIT
     board.border_width = 1.0
     custom_minimum_size = board.get_board_rect().size

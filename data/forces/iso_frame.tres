@@ -22,6 +22,7 @@ armor_save = 3
 [sub_resource type="Resource" id="Resource_vehicle"]
 script = ExtResource("4_vehicle")
 is_agile = true
+is_ruin_walker = true
 rear_arc_degrees = 120.0
 rear_armor_save = 4
 blind_arc_degrees = 120.0

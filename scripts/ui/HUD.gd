@@ -819,7 +819,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
                 else MovementRules.distance(state.board_position, destination)
             return "Out of range: %.1f > %.1f left" % [cost, state.get_remaining_movement()]
         MovementRules.Result.IMPASSABLE:
-            return "Path blocked by impassable terrain"
+            return "Path blocked by impassable terrain" if not barred_from_ruins(state) \
+                else "Path blocked by impassable terrain or ruins, which %s cannot enter" % state.data.display_name
         MovementRules.Result.BLOCKED_BY_MODEL:
             return "Path blocked by an enemy model"
         MovementRules.Result.ENDS_ON_FRIEND:
@@ -1086,13 +1087,21 @@ static func _ineligibility_counts(result: CombatResult) -> Array:
     return entries
 
 
-## The target's cover and armour, and what the attackers need to hit it.
+## True if `state` is a vehicle that may not enter ruins.
+static func barred_from_ruins(state: SquadState) -> bool:
+    return state != null and state.is_vehicle() and not state.data.vehicle.is_ruin_walker
+
+
+## The target's cover (against shooting) and armour, and what the attackers need
+## to hit it.
 static func target_line(result: CombatResult) -> String:
+    var cover := "" if result.attack_type == CombatResult.AttackType.MELEE \
+        else "%s cover, " % TerrainPiece.cover_name(result.target_cover)
     if result.target_rear_armor_save >= 0:
-        return "Target: %s cover, armour %s front, %s rear; hits on %d+" % [
-            TerrainPiece.cover_name(result.target_cover), VehicleText.save_name(result.target_armor_save),
+        return "Target: %sarmour %s front, %s rear; hits on %d+" % [
+            cover, VehicleText.save_name(result.target_armor_save),
             VehicleText.save_name(result.target_rear_armor_save), result.hit_target]
-    return "Target: %s cover, armour %s; hits on %d+" % [TerrainPiece.cover_name(result.target_cover),
+    return "Target: %sarmour %s; hits on %d+" % [cover,
         "%d+" % result.target_armor_save if result.target_armor_save > 0 else "none", result.hit_target]
 
 

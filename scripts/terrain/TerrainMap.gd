@@ -26,6 +26,8 @@ class Placed:
 var errors := PackedStringArray()
 
 var _placed: Array[Placed] = []
+## This map as vehicles meet it, once asked for (vehicle_view).
+var _vehicle_view: TerrainMap
 
 ## Far above any rounding or tolerance in TerrainGeometry, so that a path
 ## outside a piece's bounds is certain not to touch the piece.
@@ -65,7 +67,28 @@ func add(piece: TerrainPiece, position := Vector2.ZERO, rotation := 0.0) -> bool
             _refuse("%s at %s and placed %s" % [_name_of(piece), position, _name_of(other.piece)])
             return false
     _placed.append(placed)
+    _vehicle_view = null
     return true
+
+
+## The same terrain for a vehicle that may not enter pieces that bar vehicles:
+## their footprints are impassable as well. Movement and placement use it in
+## place of this map (TerrainRules.for_squad).
+func vehicle_view() -> TerrainMap:
+    if _vehicle_view == null:
+        _vehicle_view = TerrainMap.new()
+        for placed in _placed:
+            var seen := placed
+            if placed.piece.bars_vehicles:
+                seen = Placed.new()
+                seen.piece = placed.piece
+                seen.footprint = placed.footprint
+                seen.los_blocker = placed.los_blocker
+                seen.impassable_area = placed.footprint
+                seen.footprint_bounds = placed.footprint_bounds
+                seen.impassable_bounds = placed.footprint_bounds
+            _vehicle_view._placed.append(seen)
+    return _vehicle_view
 
 
 func get_placed() -> Array[Placed]:
@@ -83,6 +106,16 @@ func pieces_at(point: Vector2) -> Array[TerrainPiece]:
     return pieces
 
 
+## The piece the player sees at `point`: the one whose footprint, impassable
+## area or line-of-sight geometry contains it, or null.
+func piece_drawn_at(point: Vector2) -> TerrainPiece:
+    for placed in _placed:
+        for polygon in [placed.footprint, placed.impassable_area, placed.los_blocker]:
+            if TerrainGeometry.contains_point(polygon, point):
+                return placed.piece
+    return null
+
+
 ## Cover for a model at `point`: that of the footprint containing it, or NONE.
 ## Boundary convention: a point exactly on a boundary shared by touching
 ## footprints takes the less protective of their covers.
@@ -94,6 +127,27 @@ func cover_at(point: Vector2) -> TerrainPiece.Cover:
     for piece in pieces:
         cover = mini(cover, piece.cover) as TerrainPiece.Cover
     return cover
+
+
+## Cover for a model at `to` from a shot fired from `from` by a model whose base
+## has `radius`: the best of that of the footprint it stands in (cover_at) and
+## those of the pieces the shot crosses on its way that cover what is behind
+## them. A piece the shooter stands in, or whose edge is within `reach` of its
+## base, covers nobody behind it: the shooter fires over it.
+func cover_from(from: Vector2, to: Vector2, radius: float, reach: float) -> TerrainPiece.Cover:
+    var best := cover_at(to)
+    var path := Rect2(from, Vector2.ZERO).expand(to)
+    for placed in _placed:
+        var piece := placed.piece
+        if not piece.covers_behind or piece.cover <= best or placed.footprint.size() < 3 \
+                or not placed.footprint_bounds.intersects(path, true):
+            continue
+        if TerrainGeometry.interior_intervals(from, to, placed.footprint).is_empty() \
+                or TerrainGeometry.contains_point(placed.footprint, from):
+            continue
+        if TerrainGeometry.distance_to_polygon(from, placed.footprint) > radius + reach + TerrainGeometry.EPSILON:
+            best = piece.cover
+    return best
 
 
 ## True if any line-of-sight geometry obstructs the segment from `from` to `to`.

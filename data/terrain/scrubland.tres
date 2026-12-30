@@ -5,5 +5,9 @@
 [resource]
 script = ExtResource("1_piece")
 terrain_name = "Scrubland"
-footprint = PackedVector2Array(-4.0, -2.5, 4.0, -2.5, 4.0, 2.5, -4.0, 2.5)
+kind = 5
+summary = "Light cover from shots, in it or behind it. Slow to cross."
+footprint = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
+difficult = true
 cover = 1
+covers_behind = true

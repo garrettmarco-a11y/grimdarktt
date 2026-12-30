@@ -172,7 +172,7 @@ static func is_hit(roll: int, quality: int) -> bool:
 
 
 ## Resolves hits from every living model in `firing` at `target`, using the
-## target's squad-wide cover from `terrain` (none if null). Wounds and saves are
+## cover `terrain` gives the target squad from this shooter (none if null). Wounds and saves are
 ## rolled separately by DamageRules.
 ## How a shot by `firing` at `target` would go, judged model by model exactly
 ## as resolve() judges it (range, line of sight, weapon): CAN_FIRE if at least
@@ -222,7 +222,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     var result := CombatResult.new()
     result.attacker_squad = firing
     result.target_squad = target
-    result.target_cover = TerrainRules.squad_cover(target, terrain)
+    result.target_cover = TerrainRules.shot_cover(target, firing, terrain)
     result.target_armor_save = TerrainRules.majority_armor_save(target)
     if target.is_vehicle():
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)

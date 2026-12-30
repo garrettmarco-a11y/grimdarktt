@@ -13,8 +13,8 @@ class_name AssaultRules
 ##     squad: contact only). All its attacks go to its squad's declared target.
 ##   - Each attack rolls one D6 and hits on a roll >= CombatModifiers.hit_target
 ##     (the established hit rule, no automatic natural-1 miss): Quality, one
-##     higher while Shaken, one higher again if the target is in heavy cover.
-##   - Line of sight does not apply to melee.
+##     higher while Shaken.
+##   - Neither line of sight nor cover applies to melee.
 
 ## Tolerance for distance comparisons, in board units.
 const EPSILON := 0.001
@@ -62,16 +62,14 @@ static func engagement_eligibility(model: ModelState, eligible: Array) -> int:
 ## Rolls the melee hits of one squad's strike in an engagement: every model of
 ## `attacker` listed in `eligible` (the snapshot taken before any strike)
 ## attacks `target`, its squad's declared target, whether or not it is still
-## alive. The target's squad-wide cover and majority armour, and the hit target
-## (Quality, +1 Shaken, +1 heavy cover), are recorded as for any attack. Wounds
+## alive. The target's majority armour and the hit target (Quality, +1 Shaken) are
+## recorded as for any attack; cover does not count in close combat. Wounds
 ## and saves are rolled separately by DamageRules; nothing is applied.
-static func resolve_strike(attacker: SquadState, target: SquadState, eligible: Array, dice: DiceRoller,
-        terrain: TerrainMap = null) -> CombatResult:
+static func resolve_strike(attacker: SquadState, target: SquadState, eligible: Array, dice: DiceRoller) -> CombatResult:
     var result := CombatResult.new()
     result.attack_type = CombatResult.AttackType.MELEE
     result.attacker_squad = attacker
     result.target_squad = target
-    result.target_cover = TerrainRules.squad_cover(target, terrain)
     result.target_armor_save = TerrainRules.majority_armor_save(target)
     if target.is_vehicle():
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)

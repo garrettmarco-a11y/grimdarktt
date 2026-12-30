@@ -71,6 +71,8 @@ var charge := ChargeController.new()
 var engagement := EngagementController.new()
 ## The automatic Consolidation-phase procedure.
 var consolidation := ConsolidationController.new()
+## Tells the player what the mouse points at: terrain, or a target's cover.
+var pointer_info := PointerInfo.new()
 
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
@@ -97,6 +99,7 @@ func _ready() -> void:
     terrain = TerrainMap.new(scenario.terrain_setups)
     terrain_errors = terrain.errors.duplicate()
     terrain_layer.bind(terrain)
+    game_board.ground = scenario.ground
     # Objectives are validated as a whole: an invalid setup places none of them
     # and the game does not start.
     objective_errors = ObjectiveRules.placement_errors(scenario.objective_setups, game_board.board_size, terrain)
@@ -121,7 +124,7 @@ func _ready() -> void:
     # The forces still to deploy: fresh squads built from the scenario, kept
     # off the battlefield until placed.
     var forces := forces_for(scenario, seats)
-    deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, terrain, forces)
+    deployment_errors = DeploymentRules.setup_errors(scenario, game_board.board_size, forces)
     for error in deployment_errors:
         push_error("Invalid deployment setup: %s" % error)
     var to_deploy: Array[SquadState] = []
@@ -168,7 +171,6 @@ func _ready() -> void:
     engagement.name = "EngagementController"
     add_child(engagement)
     engagement.bind(turn_manager, battle, engagements, casualties)
-    engagement.terrain = terrain
     engagement.morale = morale
     # The overlay mirrors the controller's pending declaration, read back from
     # it whenever its declaration state can have changed.
@@ -218,6 +220,9 @@ func _ready() -> void:
         "computer": computer, "movement": movement, "scoring": objective_scoring})
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
+    pointer_info.name = "PointerInfo"
+    add_child(pointer_info)
+    pointer_info.bind(self)
     _board_origin = game_board.position
     get_viewport().size_changed.connect(_layout_board)
     _layout_board()
@@ -235,7 +240,7 @@ func _ready() -> void:
     movement_overlay.battle = battle
     movement_overlay.engagements = engagements
     movement_overlay.charge_available = _may_still_charge
-    movement_overlay.shoot_targets = _shootable_by
+    movement_overlay.shoot_targets = shootable_by
     movement_overlay.shoot_feedback = shooting.target_feedback
     movement_overlay.shoot_zones = shooting.zones_struck
     movement_overlay.move_available = movement.can_order_move
@@ -472,7 +477,7 @@ func _show_assault_declaration() -> void:
 
 ## The squads `state` may shoot at now: while it is activated to shoot, or,
 ## with no squad active, while it could activate (a target click activates it).
-func _shootable_by(state: SquadState) -> Array[SquadState]:
+func shootable_by(state: SquadState) -> Array[SquadState]:
     var none: Array[SquadState] = []
     if turn_manager.current_phase != TurnManager.Phase.SHOOTING:
         return none

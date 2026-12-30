@@ -11,6 +11,8 @@ class_name ScenarioData
 @export_multiline var description := ""
 ## Battlefield size in board units.
 @export var board_size := Vector2(48.0, 32.0)
+## What the battlefield's ground looks like. Drawing only.
+@export var ground := GameBoard.Ground.PLAIN
 ## Rounds the battle lasts: objectives are scored at the end of every round's
 ## Consolidation phase, and the game ends after the last round's.
 @export var round_limit := 5
