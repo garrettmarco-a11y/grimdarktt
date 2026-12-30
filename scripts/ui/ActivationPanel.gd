@@ -1,17 +1,14 @@
-extends PanelContainer
+extends VBoxContainer
 class_name ActivationPanel
-## Shows who may activate, the active squad and the squads already activated
-## this phase, with one button to activate the selected squad or end the
-## current activation, plus a Regroup button for a Shaken squad. It only
-## reads state and sends orders to the ActivationController and
-## MoraleController; it never changes game state itself.
+## The buttons for a squad's activation: activate the selected squad or end the
+## current activation, Regroup for a Shaken squad, the weapon to fire, and a
+## vehicle's turns and repairs. Shown only while a person may act; each button
+## only while it can be used. It only reads state and sends orders to the
+## ActivationController and MoraleController; it never changes game state
+## itself. The ActionPrompt says what to do.
 
-@onready var player_label: Label = %ActivePlayerLabel
-@onready var active_label: Label = %ActiveSquadLabel
-@onready var activated_label: Label = %ActivatedLabel
-@onready var action_button: Button = %ActionButton
-@onready var hint_label: Label = %HintLabel
-@onready var regroup_button: Button = %RegroupButton
+var action_button: Button
+var regroup_button: Button
 
 var _activation: ActivationController
 var _selection: SelectionManager
@@ -19,6 +16,7 @@ var _morale: MoraleController
 var _shooting: ShootingController
 var _seats := SeatSettings.new()
 var _game_over := false
+var _deployment: DeploymentController
 ## In the Shooting phase, shows the weapon the active squad will fire and
 ## cycles through its choices, if its models carry more than one. Built in code.
 var weapon_button: Button
@@ -30,6 +28,19 @@ var repair_buttons := {}
 
 var _vehicle_orders: MovementDragInteraction
 var _vehicle_box: VBoxContainer
+
+
+func _init() -> void:
+    name = "ActivationPanel"
+    action_button = UiTheme.button("Activate")
+    action_button.name = "ActionButton"
+    UiTheme.make_primary(action_button)
+    add_child(action_button)
+    regroup_button = UiTheme.button("Regroup")
+    regroup_button.name = "RegroupButton"
+    regroup_button.tooltip_text = "Remove Shaken: half movement, no shooting or charging this turn"
+    regroup_button.visible = false
+    add_child(regroup_button)
 
 
 func bind(activation: ActivationController, selection: SelectionManager) -> void:
@@ -54,16 +65,22 @@ func _is_computers_turn() -> bool:
     return _seats.is_computer(active.get_player() if active else _activation.get_active_player())
 
 
+## Nothing can be activated while `deployment` runs.
+func bind_deployment(deployment: DeploymentController) -> void:
+    _deployment = deployment
+    deployment.deployment_changed.connect(refresh)
+    refresh()
+
+
 func bind_shooting(shooting: ShootingController) -> void:
     _shooting = shooting
-    weapon_button = Button.new()
+    weapon_button = UiTheme.button()
     weapon_button.name = "WeaponButton"
     weapon_button.visible = false
-    # Wrapped, or a long weapon text widens the panel over the battlefield.
     weapon_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     weapon_button.pressed.connect(_on_weapon_pressed)
-    action_button.get_parent().add_child(weapon_button)
-    action_button.get_parent().move_child(weapon_button, action_button.get_index() + 1)
+    add_child(weapon_button)
+    move_child(weapon_button, action_button.get_index() + 1)
     refresh()
 
 
@@ -71,30 +88,32 @@ func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
     _vehicle_orders = orders
     _vehicle_box = VBoxContainer.new()
     _vehicle_box.name = "VehicleBox"
-    turn_label = Label.new()
-    _vehicle_box.add_child(turn_label)
-    var row := GridContainer.new()
-    row.columns = 2
-    _vehicle_box.add_child(row)
-    for spec in [[-15, "Q"], [15, "E"], [-90, "Shift+Q"], [90, "Shift+E"]]:
+    var turn_row := HBoxContainer.new()
+    turn_label = UiTheme.label(UiTheme.SMALL, UiTheme.DIM_TEXT)
+    turn_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    turn_row.add_child(turn_label)
+    _vehicle_box.add_child(turn_row)
+    for spec in [[-90, "Shift+Q"], [-15, "Q"], [15, "E"], [90, "Shift+E"]]:
         var degrees: int = spec[0]
-        var button := Button.new()
-        button.text = "%+d°" % degrees
+        var button := UiTheme.button("%+d°" % degrees)
+        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.set_meta("degrees", degrees)
-        button.focus_mode = Control.FOCUS_NONE  # keys go to the board, not the button
         button.set_meta("key", spec[1])
         button.pressed.connect(func() -> void: _vehicle_orders.turn(_vehicle_to_order(), degrees))
-        row.add_child(button)
+        turn_row.add_child(button)
         turn_buttons.append(button)
+    var repair_row := HBoxContainer.new()
+    _vehicle_box.add_child(repair_row)
     for system in VehicleSystems.System.values():
-        var button := Button.new()
-        button.text = "Repair %s" % VehicleSystems.SYSTEM_NAMES[system].to_lower()
+        var button := UiTheme.button("Repair %s" % VehicleSystems.SYSTEM_NAMES[system].to_lower())
+        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        button.add_theme_font_override("font", UiTheme.NARROW_FONT)
         button.tooltip_text = "Stand still this round (no move, turn or charge) and repair it; it may still shoot"
         button.pressed.connect(func() -> void: _vehicle_orders.repair(_vehicle_to_order(), system))
-        _vehicle_box.add_child(button)
+        repair_row.add_child(button)
         repair_buttons[system] = button
-    action_button.get_parent().add_child(_vehicle_box)
-    action_button.get_parent().move_child(_vehicle_box, action_button.get_index() + 1)
+    add_child(_vehicle_box)
+    move_child(_vehicle_box, action_button.get_index() + 1)
     refresh()
 
 
@@ -116,7 +135,7 @@ func _refresh_vehicle_box() -> void:
     if state == null:
         return
     var free := VehicleRules.is_agile(state)
-    turn_label.text = "Turn (free)" if free else "Turn (%.1f left)" % state.get_remaining_movement()
+    turn_label.text = "Turn (free)" if free else "Turn"
     for button in turn_buttons:
         var degrees: int = button.get_meta("degrees")
         button.tooltip_text = "Turn %d° on the spot for %.1f movement (%s)" % [absi(degrees),
@@ -169,106 +188,33 @@ func refresh() -> void:
     if _activation == null:
         return
     _refresh_vehicle_box()
-    if _game_over:
-        player_label.text = "Game over"
-        active_label.text = "Active: none"
-        activated_label.text = "Done: none"
-        regroup_button.visible = false
-        if weapon_button:
-            weapon_button.visible = false
-        action_button.text = "Activate"
-        action_button.disabled = true
-        hint_label.text = "No further activations"
-        return
-    var player := _activation.get_active_player()
-    # With a computer in the match the label is longer; it must stay two lines,
-    # clear of the allocation panel below.
-    player_label.text = "No activations left"
-    if player != TurnManager.NO_PLAYER:
-        player_label.text = _seats.label(player) if _seats.has_computer() else "Player %d to activate" % player
     var active := _activation.active_squad
-    active_label.text = "Active: %s" % (active.data.display_name if active else "none")
-    var names := PackedStringArray()
-    for state in _activation.get_activated_squads():
-        names.append(state.data.display_name)
-    activated_label.text = "Done: %s" % (", ".join(names) if not names.is_empty() else "none")
-
-    if _is_computers_turn():
-        regroup_button.visible = false
-        if weapon_button:
-            weapon_button.visible = false
-        action_button.text = "End activation" if active else "Activate"
-        action_button.disabled = true
-        hint_label.text = "" if _activation.locked else "The computer is playing"
-        return
-
-    regroup_button.visible = _morale != null and active != null \
+    var may_act := not _game_over and not _is_computers_turn() and not _activation.locked \
+        and not (_deployment != null and _deployment.is_deploying())
+    visible = may_act
+    action_button.text = "End activation" if active else "Activate"
+    action_button.disabled = not may_act or (active == null
+        and _activation.can_activate(_selection.selected_squad) != ActivationController.Result.OK)
+    action_button.visible = not action_button.disabled
+    regroup_button.visible = may_act and _morale != null and active != null \
         and _morale.can_regroup(active) == MoraleController.RegroupResult.OK
     if weapon_button:
-        var firing := _weapon_squad()
+        var firing := _weapon_squad() if may_act else null
         weapon_button.visible = firing != null
         if firing:
-            var weapon := _shooting.get_selected_weapon(firing)
-            var described := weapon.weapon_name
-            if not weapon.special_text().is_empty():
-                described += " (%s)" % weapon.special_text()
-            if weapon.is_heavy and not firing.is_vehicle():
-                described += "\n(no charge this round)"
-            weapon_button.text = "Weapon: %s" % described
-            if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
-                weapon_button.text = "Choose weapon: %s" % described
-    if active:
-        action_button.text = "End activation"
-        action_button.disabled = _activation.locked
-        if _activation.locked:
-            hint_label.text = "Waiting for wound allocation"
-            return
-        if not MoraleRules.may_attack(active) and _activation.get_phase() == TurnManager.Phase.SHOOTING:
-            hint_label.text = "Morale: cannot shoot this turn"
-            return
-        match _activation.get_phase():
-            TurnManager.Phase.MOVEMENT:
-                hint_label.text = "Drag a model to move; right-click remains available"
-                if active.is_vehicle():
-                    hint_label.text = "Drag it to turn and move; the buttons turn it on the spot"
-                    if VehicleRules.is_agile(active):
-                        hint_label.text = "Drag it to move any way, keeping its facing; the buttons turn it, free"
-            TurnManager.Phase.SHOOTING:
-                hint_label.text = "Right-click a ringed enemy squad to shoot (not one engaged in combat)"
-            TurnManager.Phase.CHARGE:
-                hint_label.text = "Right-click an enemy squad to charge, or end to hold"
-            _:
-                hint_label.text = ""
-        return
-    action_button.text = "Activate"
-    var selected := _selection.selected_squad
-    var result := _activation.can_activate(selected)
-    action_button.disabled = result != ActivationController.Result.OK
-    match result:
-        ActivationController.Result.OK:
-            hint_label.text = "Activate %s" % selected.data.display_name
-            if _activation.get_phase() == TurnManager.Phase.SHOOTING:
-                hint_label.text = "Right-click a ringed enemy squad to shoot with %s, or Activate then End to hold" \
-                    % selected.data.display_name
-            elif _activation.get_phase() == TurnManager.Phase.MOVEMENT:
-                hint_label.text = "Drag %s to move it (activates it), or Activate" % selected.data.display_name
-            elif _activation.get_phase() == TurnManager.Phase.CHARGE:
-                hint_label.text = "Right-click an enemy squad to preview a charge by %s, or Activate then End to hold" \
-                    % selected.data.display_name
-        ActivationController.Result.NO_SQUAD:
-            hint_label.text = "Select one of your squads"
-        ActivationController.Result.WRONG_PLAYER:
-            hint_label.text = "Not Player %d's squad" % player
-        ActivationController.Result.ALREADY_ACTIVATED:
-            hint_label.text = "Already activated this phase"
-        ActivationController.Result.NOT_ELIGIBLE:
-            hint_label.text = "Not eligible this phase"
-            if _activation.get_phase() == TurnManager.Phase.CHARGE and ChargeRules.is_held_by_heavy_fire(selected):
-                hint_label.text = HUD.heavy_fire_text(selected)
-        ActivationController.Result.ENGAGED:
-            hint_label.text = "Engaged this round: fights in Assault"
-        _:
-            hint_label.text = ""
+            weapon_button.text = _weapon_text(firing)
+
+
+func _weapon_text(firing: SquadState) -> String:
+    var weapon := _shooting.get_selected_weapon(firing)
+    var described := weapon.weapon_name
+    if not weapon.special_text().is_empty():
+        described += " (%s)" % weapon.special_text()
+    if weapon.is_heavy and not firing.is_vehicle():
+        described += "\n(no charge this round)"
+    if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
+        return "Choose weapon: %s" % described
+    return "Weapon: %s" % described
 
 
 func _on_action_pressed() -> void:

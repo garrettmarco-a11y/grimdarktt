@@ -1,9 +1,8 @@
-extends Label
+extends Node
 class_name ActionPrompt
-## One compact line under the battlefield saying what the player can do now
-## and which input does it: the at-a-glance instruction (the activation panel's
-## hint stays as the fuller fallback). Display only: it changes nothing, holds
-## no game state of its own and takes no mouse input.
+## What the player can do now and which input does it: the heading and the
+## instruction of the "Your move" box (MoveBox). It changes nothing and holds
+## no game state of its own.
 ##
 ## Every fact comes from the authoritative controllers (gather): the phase and
 ## game over from the TurnManager, the selection from the SelectionManager,
@@ -14,9 +13,14 @@ class_name ActionPrompt
 ## CasualtyAllocator, deployment from the DeploymentController. compose()
 ## turns those facts into the text and is pure, for tests.
 
-## Restrained styling, consistent with the HUD's other labels.
-const PROMPT_COLOR := Color(0.93, 0.88, 0.72)
-const FONT_SIZE := 12
+signal changed
+
+## Who must act and what: "Player 1: move Line Squad".
+var heading := ""
+## How to do it, in a sentence or two; may be empty.
+var text := ""
+## The player who must act, or TurnManager.NO_PLAYER.
+var player := TurnManager.NO_PLAYER
 
 var _tm: TurnManager
 var _selection: SelectionManager
@@ -29,27 +33,11 @@ var _engagement: EngagementController
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
 var _computer: ComputerController
+var _scoring: ObjectiveController
 
 
 func _init() -> void:
     name = "ActionPrompt"
-    mouse_filter = Control.MOUSE_FILTER_IGNORE
-    horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    clip_text = true
-    text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    add_theme_color_override("font_color", PROMPT_COLOR)
-    add_theme_font_size_override("font_size", FONT_SIZE)
-    # A strip centred under the battlefield, in the margin between its lower
-    # edge (y 704 in the 1280 x 720 design) and the window's bottom.
-    anchor_left = 0.5
-    anchor_right = 0.5
-    anchor_top = 1.0
-    anchor_bottom = 1.0
-    offset_left = -480.0
-    offset_right = 480.0
-    offset_top = -16.0
-    offset_bottom = 0.0
 
 
 ## Connects every source whose change can change the prompt. Any may be null.
@@ -65,6 +53,7 @@ func bind(sources: Dictionary) -> void:
     _casualties = sources.get("casualties")
     _deployment = sources.get("deployment")
     _computer = sources.get("computer")
+    _scoring = sources.get("scoring")
     if _tm:
         _tm.phase_changed.connect(func(_p, _t): refresh())
         _tm.game_ended.connect(func(_t): refresh())
@@ -93,15 +82,24 @@ func bind(sources: Dictionary) -> void:
         _deployment.deployment_completed.connect(refresh)
     if _computer:
         _computer.choosing_changed.connect(refresh)
+    if _scoring:
+        _scoring.game_finished.connect(func(_r): refresh())
+    var movement: MovementController = sources.get("movement")
+    if movement:
+        movement.move_ordered.connect(func(_s, _f, _t): refresh())
+        movement.turned.connect(func(_s, _d): refresh())
     refresh()
 
 
-## Recomputes the prompt; the label only changes when its text does.
+## Recomputes the prompt; `changed` is only emitted when it is different.
 func refresh() -> void:
     var next := compose(gather())
-    if next != text:
-        text = next
-    visible = not text.is_empty()
+    if next.heading == heading and next.text == text and next.player == player:
+        return
+    heading = next.heading
+    text = next.text
+    player = next.player
+    changed.emit()
 
 
 ## The facts the prompt is built from, read from the controllers now.
@@ -109,7 +107,8 @@ func gather() -> Dictionary:
     var facts := {}
     if _computer and _computer.is_choosing() and not (_tm and _tm.is_game_over()):
         var choosing := _computer.decisions.choosing_player()
-        facts["computer"] = "Player %d, %s" % [choosing, SeatSettings.SEAT_NAMES[_computer.seats.get_seat(choosing)]]
+        facts["computer"] = choosing
+        facts["computer_style"] = SeatSettings.SEAT_NAMES[_computer.seats.get_seat(choosing)]
         if _activation and _activation.active_squad and _activation.active_squad.get_player() == choosing:
             facts["computer_squad"] = _activation.active_squad.data.display_name
         return facts
@@ -118,10 +117,13 @@ func gather() -> Dictionary:
         facts["deploying"] = true
         facts["deploy_player"] = _deployment.current_player
         facts["deploy_squad"] = squad.data.display_name if squad else ""
+        facts["vehicle"] = squad != null and squad.is_vehicle()
         return facts
     if _tm == null:
         return facts
     facts["game_over"] = _tm.is_game_over()
+    if _scoring and _scoring.result:
+        facts["result"] = HUD.format_result(_scoring.result)
     facts["started"] = _tm.state != TurnManager.State.NOT_STARTED
     facts["phase"] = _tm.current_phase
     facts["player"] = _activation.get_active_player() if _activation else _tm.active_player
@@ -131,6 +133,12 @@ func gather() -> Dictionary:
     if pending:
         facts["allocating_player"] = pending.get_allocating_player()
         facts["allocating_squad"] = pending.target_squad.data.display_name
+        facts["wounds_left"] = _casualties.get_wounds_left()
+        facts["attacker"] = pending.attacker_squad.data.display_name
+        if pending.strike_count > 0:
+            facts["strike"] = "%d of %d" % [pending.strike_index, pending.strike_count]
+        if pending.has_extra_damage():
+            facts["next_damage"] = _casualties.get_next_damage()
     if _engagement:
         var declarer := _engagement.get_declaring_squad()
         if declarer:
@@ -152,12 +160,15 @@ func gather() -> Dictionary:
     match _tm.current_phase:
         TurnManager.Phase.MOVEMENT:
             facts["movement_complete"] = squad.movement_complete
+            facts["movement_left"] = "%s of %s" % [_number(squad.get_remaining_movement()),
+                _number(squad.movement_allowance)]
             facts["vehicle"] = squad.is_vehicle()
             facts["agile"] = VehicleRules.is_agile(squad)
             if active == null and not facts.has("refusal") and _movement_drag \
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
         TurnManager.Phase.SHOOTING:
+            facts["cannot_attack"] = not MoraleRules.may_attack(squad)
             if _shooting:
                 facts["needs_weapon"] = active == null and _shooting.has_weapon_choice(squad) \
                     and not _shooting.has_chosen_weapon(squad)
@@ -186,76 +197,105 @@ static func _verb(phase: TurnManager.Phase) -> String:
     return "act"
 
 
-## The prompt for `facts` (see gather). Pure.
-static func compose(facts: Dictionary) -> String:
+static func _number(value: float) -> String:
+    return String.num(value, 1).trim_suffix(".0")
+
+
+## {heading, text, player} for `facts` (see gather). Pure.
+static func compose(facts: Dictionary) -> Dictionary:
     if facts.has("computer"):
-        return "%s: %s" % [facts.computer, "playing %s" % facts.computer_squad if facts.has("computer_squad") else "choosing"]
+        return _prompt(facts.computer, "computer's turn", "%s is %s" % [facts.computer_style,
+            "playing %s" % facts.computer_squad if facts.has("computer_squad") else "choosing"])
     if facts.get("deploying", false):
-        return "Player %d: right-click inside your highlighted zone to place %s" % [facts.deploy_player, facts.deploy_squad]
+        return _prompt(facts.deploy_player, "place %s" % facts.deploy_squad,
+            "Right-click inside your highlighted zone. Q/E turn it%s." % (
+                "; its arrow is its front" if facts.get("vehicle", false) else "; red models are not allowed there"))
     if facts.get("game_over", false):
-        return "Game over: press Rematch to play again, or Choose scenario"
+        return {"heading": facts.get("result", "Game over"), "player": TurnManager.NO_PLAYER,
+            "text": "Play it again with the same players and forces, or choose another scenario."}
     if not facts.get("started", false):
-        return ""
+        return _prompt(TurnManager.NO_PLAYER, "", "")
     if facts.has("allocating_player"):
-        return "Player %d: allocate the wounds on %s in the panel" % [facts.allocating_player, facts.allocating_squad]
+        return _allocation(facts)
     var phase: int = facts.get("phase", TurnManager.Phase.MOVEMENT)
     match phase:
         TurnManager.Phase.MORALE:
-            return "Morale tests are resolving automatically"
+            return _prompt(TurnManager.NO_PLAYER, "Morale", "Morale tests are resolving automatically.")
         TurnManager.Phase.CONSOLIDATION:
-            return "Consolidation is resolving automatically"
+            return _prompt(TurnManager.NO_PLAYER, "Consolidation", "Consolidation is resolving automatically.")
         TurnManager.Phase.ASSAULT:
             if facts.has("declarer"):
-                return "Player %d: right-click a highlighted target for %s (other squads are refused; nothing is lost)" \
-                    % [facts.declarer_player, facts.declarer]
-            return "Assault is resolving automatically"
+                return _prompt(facts.declarer_player, "choose %s target" % HUD.possessive(facts.declarer),
+                    "Right-click a highlighted enemy squad, or press its button.")
+            return _prompt(TurnManager.NO_PLAYER, "Assault", "Close combat is resolving automatically.")
     var player: int = facts.get("player", TurnManager.NO_PLAYER)
-    var verb := _verb(phase)
     if not facts.has("squad"):
-        if player == TurnManager.NO_PLAYER:
-            return ""
-        return "Player %d: select one of your squads to %s" % [player, verb]
-    var squad: String = facts.squad
+        return _prompt(player, "%s a squad" % _task(phase), "Select one of your squads.") \
+            if player != TurnManager.NO_PLAYER else _prompt(player, "", "")
     if facts.has("refusal"):
-        return "%s. Player %d: select one of your squads" % [facts.refusal, player] \
-            if player != TurnManager.NO_PLAYER else "%s" % facts.refusal
+        return _prompt(player, "%s a squad" % _task(phase), "%s. Select one of your squads." % facts.refusal) \
+            if player != TurnManager.NO_PLAYER else _prompt(player, "", "%s." % facts.refusal)
+    return _prompt(player, "%s %s" % [_task(phase), facts.squad], _instruction(facts, phase))
+
+
+static func _prompt(player: int, task: String, how: String) -> Dictionary:
+    return {"heading": "Player %d: %s" % [player, task] if player != TurnManager.NO_PLAYER else task, "text": how,
+        "player": player}
+
+
+static func _allocation(facts: Dictionary) -> Dictionary:
+    var left: int = facts.get("wounds_left", 1)
+    var damage: int = facts.get("next_damage", 0)
+    var how := "%s %s on %s." % [HUD.possessive(facts.attacker), "strike (%s)" % facts.strike if facts.has("strike") else "shooting",
+        facts.allocating_squad]
+    if damage > 0:
+        how += " The next hit takes %d wound%s." % [damage, "" if damage == 1 else "s"]
+    return _prompt(facts.allocating_player, "allocate %d %s%s" % [left, "hit" if damage > 0 else "wound",
+        "" if left == 1 else "s"], how)
+
+
+## "move", "shoot with", "charge with": what is done with a squad in `phase`.
+static func _task(phase: int) -> String:
+    match phase:
+        TurnManager.Phase.SHOOTING:
+            return "shoot with"
+        TurnManager.Phase.CHARGE:
+            return "charge with"
+    return "move"
+
+
+## What to do with the selected or active squad, which can act.
+static func _instruction(facts: Dictionary, phase: int) -> String:
     var active: bool = facts.get("active", false)
     match phase:
         TurnManager.Phase.MOVEMENT:
-            if active:
-                if facts.get("movement_complete", false):
-                    return "%s has finished moving: press End activation" % squad
-                if facts.get("agile", false):
-                    return "%s: drag it to move any way, Q/E turn it free, or End activation to stop" % squad
-                if facts.get("vehicle", false):
-                    return "%s: drag it to turn and move, Q/E turn it on the spot, or End activation to stop" % squad
-                return "%s: drag a model to move again (right-click also moves), or End activation to stop" % squad
+            if active and facts.get("movement_complete", false):
+                return "It has finished moving: press End activation."
             if facts.get("rally_first", false):
-                return "%s is Broken: press Activate to take its rally test, then drag to move" % squad
+                return "It is Broken: press Activate to take its rally test, then drag it to move."
+            var left: String = " %s movement left." % facts.movement_left if facts.has("movement_left") else ""
             if facts.get("agile", false):
-                return "Drag %s to move it any way (activates it); Q/E turn it free" % squad
+                return "Drag it to move it any way; Q/E turn it, free." + left
             if facts.get("vehicle", false):
-                return "Drag %s to turn and move it (activates it); Q/E turn it on the spot" % squad
-            return "Drag a model of %s to move it (activates it); or Activate, then right-click a point" % squad
+                return "Drag it to turn and move it; Q/E turn it on the spot." + left
+            return "Drag one of its models to move it." + left
         TurnManager.Phase.SHOOTING:
             if facts.has("pending_target"):
-                return "Right-click %s again to shoot anyway (it is out of reach); right-click elsewhere to cancel" \
+                return "Right-click %s again to shoot anyway (it is out of reach); right-click elsewhere to cancel." \
                     % facts.pending_target
+            if active and facts.get("cannot_attack", false):
+                return "Its morale keeps it from shooting this turn: press End activation."
             # Nothing to shoot outranks the weapon choice: choosing a weapon
             # would not give the squad a target.
             if facts.get("no_target", false):
-                return "%s has no enemy squad it can shoot: select another squad, or End activation to hold" % squad \
-                    if active else "%s has no enemy squad it can shoot: select another squad, or Activate then End to hold" % squad
+                return "It has no enemy squad it can shoot. %s" % ("End its activation." if active
+                    else "Select another squad, or Activate then End to hold.")
             if facts.get("needs_weapon", false):
-                return "%s: choose its weapon with the Weapon button, then right-click a ringed enemy squad" % squad
-            if active:
-                return "%s: right-click a ringed enemy squad to shoot, or End activation to hold" % squad
-            return "%s: right-click a ringed enemy squad to shoot (activates it)" % squad
+                return "Choose its weapon below, then right-click a ringed enemy squad."
+            return "Right-click a ringed enemy squad to shoot it%s." % (", or End activation to hold" if active else "")
         TurnManager.Phase.CHARGE:
             if facts.has("pending_target"):
-                return "Right-click %s again to charge and roll the D6 (the preview is the maximum reach, not the result); right-click elsewhere to cancel" \
-                    % facts.pending_target
-            if active:
-                return "%s: right-click an enemy squad to preview a charge, or End activation to hold" % squad
-            return "%s: right-click an enemy squad to preview a charge; a second right-click charges and rolls the D6" % squad
+                return "Right-click %s again to charge and roll the D6; right-click elsewhere to cancel." % facts.pending_target
+            return "Right-click an enemy squad to preview a charge%s." % (", or End activation to hold" if active
+                else "; a second right-click charges")
     return ""

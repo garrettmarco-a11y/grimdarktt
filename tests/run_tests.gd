@@ -329,33 +329,29 @@ func test_priority_roll_on_screen() -> void:
     var main: Node = await _fixed_main()
     main.turn_manager.dice = ScriptedDice.new([3, 3, 2, 5, 6, 1, 1, 4])
     _deploy_all(main)
-    var label: Label = main.hud.order_feedback
-    var banner: Label = main.hud.phase_banner.label
-    _check_eq(label.text, "Round 1: Both rolled 3 and rolled again. Player 1 rolled 2, Player 2 rolled 5. Player 2 acts first.",
+    var banner: Label = main.hud.phase_banner.first_label
+    _check_eq(_latest(main), "Round 1 begins\nRound 1: Both rolled 3 and rolled again. Player 1 rolled 2, Player 2 rolled 5. Player 2 acts first.",
         "the first roll comes after deployment and is reported")
-    _check_eq(banner.text, "Turn 1 - Movement - Player 2 acts first", "the banner names who acts first")
+    _check_eq(banner.text, "Player 2 acts first", "the banner names who acts first")
     _check_eq(main.activation.get_active_player(), P2, "and Player 2 does")
     while main.turn_manager.turn_number == 1:
-        _check(banner.text.ends_with("Player 2 acts first"), "all round long: %s" % banner.text)
+        _check_eq(banner.text, "Player 2 acts first", "all round long: %s" % banner.text)
         _complete_phase(main.activation, main.battle, main.turn_manager)
     var roll := "Round 2: Player 1 rolled 6, Player 2 rolled 1. Player 1 acts first."
-    _check(label.text.contains("Round 1 scoring:") and label.text.ends_with(roll),
-        "the finished round's scoring stays above the roll: %s" % label.text)
-    _check_eq(banner.text, "Turn 2 - Movement - Player 1 acts first", "the banner follows the new roll")
-    # Nothing else is reported in round 2: its summary replaces round 1's.
+    _check(_latest(main).begins_with("End of round 1\nRound 1 scoring:") and _latest(main).ends_with(roll),
+        "the finished round's scoring stays above the roll: %s" % _latest(main))
+    _check_eq([main.hud.phase_banner.round_label.text, banner.text], ["Round 2 of 5", "Player 1 acts first"],
+        "the banner follows the new roll")
     while main.turn_manager.turn_number == 2:
         _complete_phase(main.activation, main.battle, main.turn_manager)
-    _check(label.text.contains("Round 2 scoring:") and not label.text.contains("Round 1") and not label.text.contains(roll),
-        "summaries and rolls do not pile up: %s" % label.text)
+    _check(_latest(main).contains("Round 2 scoring:") and not _latest(main).contains("Round 1") and not _latest(main).contains(roll),
+        "each round is a result of its own: %s" % _latest(main))
     await process_frame
-    _check(banner.get_theme_font("font").get_string_size("Turn 5 - Consolidation - Player 2 acts first",
-        HORIZONTAL_ALIGNMENT_LEFT, -1, banner.get_theme_font_size("font_size")).x < 800.0,
-        "the longest banner stays clear of the corner buttons")
     var fresh: Main = main.start_new_match()
     await process_frame
     fresh.turn_manager.dice = ScriptedDice.new([1, 2])
     _deploy_all(fresh)
-    _check_eq(fresh.hud.order_feedback.text, "Round 1: Player 1 rolled 1, Player 2 rolled 2. Player 2 acts first.",
+    _check_eq(_latest(fresh), "Round 1 begins\nRound 1: Player 1 rolled 1, Player 2 rolled 2. Player 2 acts first.",
         "a rematch rolls again, with nothing left of the last match")
     fresh.queue_free()
     await process_frame
@@ -493,11 +489,11 @@ func test_board_layout_in_main_scene() -> void:
     root.add_child(main)
     await process_frame
     var board := main.get_node("GameBoard") as GameBoard
-    var banner := main.get_node("HUD/PhaseBanner") as Control
+    var banner := main.hud.phase_banner as Control
     var board_rect := board.get_global_transform() * board.get_board_rect()
     var design := Vector2(ProjectSettings.get_setting("display/window/size/viewport_width"),
         ProjectSettings.get_setting("display/window/size/viewport_height"))
-    _check_eq(design, Vector2(1280, 720), "design viewport size unchanged")
+    _check_eq(design, HUD.DESIGN_SIZE, "the design viewport is the screen's")
     # With the "expand" stretch aspect the visible area may exceed the design
     # size (the headless window here is square); the board must fit it.
     var viewport := main.get_viewport().get_visible_rect()
@@ -745,7 +741,7 @@ func test_selection_cleared_when_selected_squad_removed() -> void:
 
 
 func test_info_panel_shows_selected_squad() -> void:
-    var panel: SquadInfoPanel = load("res://scenes/ui/SquadInfoPanel.tscn").instantiate()
+    var panel: SquadInfoPanel = SquadInfoPanel.new()
     root.add_child(panel)
     _check_eq(panel.name_label.text, SquadInfoPanel.EMPTY_TEXT, "empty state on start")
     _check(not panel.stats_grid.visible, "stats hidden when empty")
@@ -755,7 +751,7 @@ func test_info_panel_shows_selected_squad() -> void:
     _check_eq(panel.name_label.text, squad.display_name, "name")
     _check_eq(panel.player_label.text, "Player 2", "affiliation")
     _check(panel.stats_grid.visible, "stats shown")
-    _check_eq(panel.movement_value.text, String.num(squad.profile.movement), "M")
+    _check_eq(panel.movement_value.text, String.num(squad.profile.movement).trim_suffix(".0"), "M")
     _check_eq(panel.quality_value.text, str(squad.profile.quality), "Q")
     _check_eq(panel.toughness_value.text, str(squad.profile.toughness), "T")
     _check_eq(panel.wounds_value.text, str(squad.profile.wounds), "W")
@@ -770,7 +766,7 @@ func test_click_selection_in_main_scene() -> void:
     var main: Node = await _load_main()
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var selection: SelectionManager = main.get_node("SelectionManager")
-    var panel: SquadInfoPanel = main.get_node("HUD/SquadInfoPanel")
+    var panel: SquadInfoPanel = main.hud.squad_info_panel
     var tm: TurnManager = main.get_node("TurnManager")
     var board: GameBoard = main.get_node("GameBoard")
     var p1_squad: SquadState = main.battle.get_squad(&"p1_line_squad")
@@ -789,7 +785,7 @@ func test_click_selection_in_main_scene() -> void:
     _check(p2_token.selected and not p1_token.selected, "only Raider Squad shows selection")
     _check_eq(panel.player_label.text, "Player 2", "panel shows Player 2")
 
-    var empty_point := board.global_position + board.units_to_pixels(Vector2(24.0, 4.0))
+    var empty_point := board.get_global_transform_with_canvas() * board.units_to_pixels(Vector2(24.0, 4.0))
     _check_eq(layer.token_at(layer.to_local(empty_point)), null, "test point is empty battlefield")
     _click(empty_point)
     _check_eq(selection.selected_squad, null, "clicking empty space clears selection")
@@ -948,33 +944,32 @@ func test_move_order_in_main_scene() -> void:
     var board: GameBoard = main.get_node("GameBoard")
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var overlay: MovementOverlay = main.get_node("GameBoard/MovementOverlay")
-    var panel: SquadInfoPanel = main.get_node("HUD/SquadInfoPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var panel: SquadInfoPanel = main.hud.squad_info_panel
     var selection: SelectionManager = main.get_node("SelectionManager")
     var tm: TurnManager = main.get_node("TurnManager")
     var squad: SquadState = main.battle.get_squad(&"p1_line_squad")
     var token := layer.get_token(&"p1_line_squad")
     var allowance := squad.data.profile.movement
 
-    _right_click(board.global_position + board.units_to_pixels(Vector2(14.0, 16.0)))
-    _check_eq(feedback.text, "Select a squad to move", "feedback with nothing selected")
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(Vector2(14.0, 16.0)))
+    _check_eq(_notice(main), "Select a squad to move", "feedback with nothing selected")
 
     _click(token.global_position)
     _check_eq(selection.selected_squad, squad, "Line Squad selected")
-    _right_click(board.global_position + board.units_to_pixels(squad.board_position + Vector2(1.0, 0.0)))
-    _check_eq(feedback.text, "Activate Line Squad before moving it", "orders need an activation")
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(squad.board_position + Vector2(1.0, 0.0)))
+    _check_eq(_notice(main), "Activate Line Squad before moving it", "orders need an activation")
     var activation := main.get_node("ActivationController") as ActivationController
     _check_eq(activation.activate(squad), ActivationController.Result.OK, "Line Squad activated")
     var turn_state := [tm.current_phase, tm.turn_number, tm.priority_player, tm.state]
     var start := squad.board_position
     var destination := start + Vector2(3.0, 4.0)
-    _right_click(board.global_position + board.units_to_pixels(destination))
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(destination))
     _check(squad.board_position.is_equal_approx(destination), "right-click moves the authoritative position")
     _check(is_equal_approx(squad.distance_moved, 5.0), "distance tracked")
     _check(token.is_moving(), "token animating toward the destination")
     _check(token.selected, "selection ring kept while moving")
     _check_eq(selection.selected_squad, squad, "still selected while moving")
-    _check(feedback.text.begins_with(squad.data.display_name + " moving"), "order feedback shown")
+    _check(_latest(main).contains(squad.data.display_name + " moving"), "order feedback shown")
     _check(panel.movement_label.text.begins_with("Moved 5.0 / "), "panel shows distance moved")
     _check_eq(panel.name_label.text, squad.data.display_name, "panel still shows the squad")
     for i in 120:
@@ -985,9 +980,9 @@ func test_move_order_in_main_scene() -> void:
     _check(token.position.is_equal_approx(board.units_to_pixels(destination)), "token at the authoritative position")
 
     var too_far := start + Vector2(allowance + 1.0, 0.0)
-    _right_click(board.global_position + board.units_to_pixels(too_far))
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(too_far))
     _check(squad.board_position.is_equal_approx(destination), "out-of-range order leaves position")
-    _check(feedback.text.begins_with("Out of range"), "out-of-range feedback")
+    _check(_notice(main).begins_with("Out of range"), "out-of-range feedback")
     _check(overlay.is_showing_rejection(), "rejected destination marked")
 
     _check_eq([tm.current_phase, tm.turn_number, tm.priority_player, tm.state], turn_state,
@@ -1190,34 +1185,34 @@ func test_removed_squads_update_activation() -> void:
 
 func test_activation_panel_and_tokens_in_main_scene() -> void:
     var main: Node = await _load_main()
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
+    var panel: ActivationPanel = main.hud.activation_panel
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var selection: SelectionManager = main.get_node("SelectionManager")
     var activation: ActivationController = main.get_node("ActivationController")
     var p1_squad: SquadState = main.battle.get_squad(&"p1_line_squad")
     var p2_squad: SquadState = main.battle.get_squad(&"p2_raider_squad")
-    _check_eq(panel.player_label.text, "Player 1 to activate", "entitled player shown")
+    _check_eq(main.hud.move_box.heading.text, "Player 1: move a squad", "entitled player shown")
     _check(panel.action_button.disabled, "nothing selected, nothing to activate")
 
     _click(layer.get_token(&"p2_raider_squad").global_position)
     _check_eq(selection.selected_squad, p2_squad, "opponent squad selectable for inspection")
     _check(panel.action_button.disabled, "cannot activate opponent's squad")
-    _check_eq(panel.hint_label.text, "Not Player 1's squad", "reason shown")
+    _check(main.hud.move_box.instruction.text.begins_with("Raider Squad is not the active player's squad"), "reason shown")
 
     _click(layer.get_token(&"p1_line_squad").global_position)
     _check(not panel.action_button.disabled, "own squad can be activated")
     panel.action_button.pressed.emit()
     _check(activation.is_active_squad(p1_squad), "button activates the selected squad")
-    _check_eq(panel.active_label.text, "Active: Line Squad", "active squad shown")
+    _check_eq(main.hud.move_box.heading.text, "Player 1: move Line Squad", "active squad shown")
     _check_eq(layer.get_token(&"p1_line_squad").activation_display, SquadToken.ActivationDisplay.ACTIVE, "token marked active")
     _check_eq(panel.action_button.text, "End activation", "button offers to end the activation")
 
     panel.action_button.pressed.emit()
     _check_eq(activation.active_squad, null, "activation ended")
-    _check_eq(panel.player_label.text, "Player 2 to activate", "control passed")
-    _check_eq(panel.activated_label.text, "Done: Line Squad", "activated squads listed")
+    _check_eq(main.hud.move_box.heading.text, "Player 2: move a squad", "control passed")
+    _check(main.hud.army_strip.chip_of(p1_squad).acted, "the army strip dims the squad that has acted")
     _check_eq(layer.get_token(&"p1_line_squad").activation_display, SquadToken.ActivationDisplay.SPENT, "token marked spent")
-    _check_eq(panel.hint_label.text, "Already activated this phase", "selected squad already spent")
+    _check(main.hud.move_box.instruction.text.begins_with("Line Squad has already acted this phase"), "selected squad already spent")
     main.queue_free()
     await process_frame
 
@@ -1498,8 +1493,7 @@ func test_shooting_in_main_scene() -> void:
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var activation: ActivationController = main.get_node("ActivationController")
     var shooting: ShootingController = main.get_node("ShootingController")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var panel: ActivationPanel = main.hud.activation_panel
     var tm: TurnManager = main.get_node("TurnManager")
     # Hits: Trooper rifles 1, 1 (misses); Gunner heavy gun 4, 6, 3 (2 hits on Q4).
     # Wounds: heavy gun S5 vs T3 needs 3+: 5, 2 (1 wound). Save: 5+ with AP1 is 6+: 3 (fails).
@@ -1511,43 +1505,44 @@ func test_shooting_in_main_scene() -> void:
     _check_eq(layer.get_token(&"p1_line_squad").model_offsets.size(), 4, "token draws Line Squad's 4 models")
 
     _right_click(raider_token.global_position)
-    _check_eq(feedback.text, "Activate a squad to shoot", "targeting needs an activated squad")
+    _check_eq(_notice(main), "Activate a squad to shoot", "targeting needs an activated squad")
     _click(layer.get_token(&"p1_line_squad").global_position)
     panel.action_button.pressed.emit()
     _check(activation.is_active_squad(line), "Line Squad activated")
-    _check_eq(panel.hint_label.text, "Right-click a ringed enemy squad to shoot (not one engaged in combat)", "targeting prompt shown")
+    _check(_prompt(main).begins_with("Right-click a ringed enemy squad to shoot it"), "targeting prompt shown")
     _right_click(layer.get_token(&"p1_line_squad").global_position)
-    _check_eq(feedback.text, "Cannot shoot your own squad", "own squad refused")
-    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
+    _check_eq(_notice(main), "Cannot shoot your own squad", "own squad refused")
+    var allocation: AllocationPanel = main.hud.allocation_panel
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     _check(not allocation.visible, "allocation panel hidden before shooting")
     _right_click(raider_token.global_position)
     _check(allocation.visible, "defender asked to allocate the unsaved wound")
-    _check_eq(allocation.title_label.text, "Player 2: allocate 1 wound to Raider Squad", "allocation prompt")
-    _check_eq(allocation.model_buttons.get_child_count(), 3, "one button per living Raider")
+    _check_eq([main.hud.action_prompt.heading, _prompt(main)], ["Player 2: allocate 1 wound", "Line Squad's shooting on Raider Squad."], "allocation prompt")
+    _check_eq(allocation.get_child_count(), 3, "one button per living Raider")
     _check(activation.is_active_squad(line), "shooter's activation held open")
     _check(panel.action_button.disabled, "cannot end the activation mid-allocation")
-    _check_eq(panel.hint_label.text, "Waiting for wound allocation", "waiting shown")
+    _check(not panel.visible, "no activation while wounds wait")
     allocation.get_button(1).pressed.emit()
     _check(not allocation.visible, "allocation finished")
     _check(raider.get_model(1).removed, "the chosen Raider is the casualty")
     _check_eq(raider.get_model_count(), 2, "two Raiders left")
     _check_eq(raider_token.model_offsets.size(), 2, "token no longer draws the casualty")
-    _check(feedback.text.begins_with("Line Squad shot Raider Squad"), "result shown")
-    _check(feedback.text.contains("Wounds 1: 0 saved, 1 unsaved"), "wounds and saves summarised")
-    _check(not feedback.text.contains("Gunner:"), "no per-model lines: the dice sidebar has the detail")
-    _check_eq(_sidebar_headers(main.hud.dice_sidebar), ["Hits  2 of 5  (4+)", "Wounds  1 of 2  (3+)", "Saves  0 of 1 saved  (6+)"],
+    _check(_latest(main).begins_with("Line Squad shot Raider Squad"), "result shown")
+    _check(_latest(main).contains("Wounds 1: 0 saved, 1 unsaved"), "wounds and saves summarised")
+    _check(not "\n".join(main.hud.results.latest().lines).contains("Gunner:") and _latest(main).contains("Gunner: "),
+        "the per-model lines are in the detail only")
+    _check_eq(_sidebar_headers(_dice(main)), ["2 of 5, on 4+", "1 of 2, on 3+", "0 of 1, on 6+"],
         "the sidebar's tallies and roll targets")
-    _check(feedback.text.contains("Casualties: Raider"), "casualty named")
-    _check(feedback.text.contains("Raider Squad: 2 models left"), "models remaining")
+    _check(_latest(main).contains("Casualties: Raider"), "casualty named")
+    _check(_latest(main).contains("Raider Squad: 2 models left"), "models remaining")
     # The Sergeant's pistol (12) is out of range. Range is base edge to base
     # edge: the far Trooper stands 24.2 from the nearest Raider centre to
     # centre, but its bases are 23.2 apart, so its rifle (24) fires.
-    _check(feedback.text.contains("Fired: 3  Unable: 1 (out of range)"), "per-model eligibility counted: %s" % feedback.text)
-    _check(feedback.text.contains("Attacks 5: 2 hit, 3 miss"), "rolls 1, 1 (rifles), 4, 6, 3 (heavy gun) on Quality 4")
-    _check(_recorded_dice(main.hud.dice_sidebar.result)[0][0] == [1, 1, 4, 6, 3], "the dice sidebar has each roll")
+    _check(_latest(main).contains("Fired: 3  Unable: 1 (out of range)"), "per-model eligibility counted: %s" % _latest(main))
+    _check(_latest(main).contains("Attacks 5: 2 hit, 3 miss"), "rolls 1, 1 (rifles), 4, 6, 3 (heavy gun) on Quality 4")
+    _check(_recorded_dice(_dice(main).result)[0][0] == [1, 1, 4, 6, 3], "the dice sidebar has each roll")
     _check(activation.has_activated(line), "activation spent")
-    _check_eq(panel.player_label.text, "Player 2 to activate", "control passed")
+    _check_eq(main.hud.action_prompt.player, P2, "control passed")
     main.queue_free()
     await process_frame
 
@@ -1557,19 +1552,19 @@ func test_shooting_in_main_scene() -> void:
 ## longest line ("Models 10/10, 10 W left") and, anchored right, grow left over
 ## the board's right edge, where it swallowed right-clicks on squads there.
 func test_info_panel_leaves_board_edge_targets_clickable() -> void:
-    # At the 1280 x 720 design size the board fills the height, so the panel's
-    # top-right corner meets the board's (the headless window is square).
+    # At the design size the column stands right beside the board (the headless
+    # window is square).
     var window_size := root.size
-    root.size = Vector2i(1280, 720)
+    root.size = Vector2i(HUD.DESIGN_SIZE)
     await process_frame
     var main: Node = await _load_main()
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var board: GameBoard = main.get_node("GameBoard")
     var activation: ActivationController = main.get_node("ActivationController")
     var tm: TurnManager = main.get_node("TurnManager")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var info: Control = main.get_node("HUD/SquadInfoPanel")
-    var feedback: Control = main.get_node("HUD/OrderFeedback")
+    var panel: ActivationPanel = main.hud.activation_panel
+    var info: Control = main.hud.squad_info_panel
+    var feedback: Control = main.hud.results
     _complete_phase(activation, main.battle, tm)
     _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
@@ -1585,7 +1580,7 @@ func test_info_panel_leaves_board_edge_targets_clickable() -> void:
         _check(not info.get_global_rect().intersects(board_rect),
             "info panel %s clear of the board %s showing %s" % [info.get_global_rect(), board_rect, state.squad_id])
         _check(not info.get_global_rect().intersects(feedback.get_global_rect()),
-            "order feedback %s starts below the info panel showing %s" % [feedback.get_global_rect(), state.squad_id])
+            "the results %s start below the info panel showing %s" % [feedback.get_global_rect(), state.squad_id])
     main.selection.select(line)
     await process_frame
     # A Raider pressed into the top-right corner, under where the panel spread.
@@ -1687,7 +1682,7 @@ func _mirrored(p: Vector2, mirror: Vector2i) -> Vector2:
 ## allocation request if wounds are pending, else the resolved shot), its
 ## report text].
 func _shot_report(models: Array, target: SquadState, rolls: Array[int], terrain_pieces := [],
-        sidebar: DiceSidebar = null) -> Array:
+        sidebar: DiceView = null) -> Array:
     var battle := BattleState.new()
     var firing := _make_shooter(&"p1_s", P1, Vector2(10.0, 10.0), models)
     battle.add_squad(firing)
@@ -1824,7 +1819,7 @@ func test_feedback_when_a_shot_hits() -> void:
 
 
 ## The dice the sidebar shows once settled, per stage: [faces, success flags].
-func _sidebar_dice(sidebar: DiceSidebar) -> Array:
+func _sidebar_dice(sidebar: DiceView) -> Array:
     sidebar.settle()
     var shown := []
     for i in 3:
@@ -1847,7 +1842,7 @@ func _recorded_dice(result: CombatResult) -> Array:
     return recorded
 
 
-func _sidebar_headers(sidebar: DiceSidebar) -> Array:
+func _sidebar_headers(sidebar: DiceView) -> Array:
     sidebar.settle()
     return [sidebar.get_header(0).text, sidebar.get_header(1).text, sidebar.get_header(2).text]
 
@@ -1859,7 +1854,7 @@ func test_dice_sidebar_shows_the_recorded_dice() -> void:
     var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0),
         [["A", null, Vector2.ZERO], ["B", null, Vector2(0.0, 1.0)], ["C", null, Vector2(0.0, 2.0)]])
     target.data.profile.armor_save = 4
-    var sidebar := DiceSidebar.new()
+    var sidebar := DiceView.new()
     root.add_child(sidebar)
     var exhausted := ScriptedDice.exhausted_count
     # Quality 4. Hits: Rifle 6, 2, 4 (two hits); Carbine 5, 1 (one hit). The pistol
@@ -1877,17 +1872,17 @@ func test_dice_sidebar_shows_the_recorded_dice() -> void:
     _check_eq(sidebar.get_row(0).show, DiceRow.Show.ROLLING, "the Hits dice roll first")
     _check_eq([sidebar.get_row(1).show, sidebar.get_row(2).show], [DiceRow.Show.WAITING, DiceRow.Show.WAITING],
         "Wounds and Saves wait")
-    _check_eq(sidebar.get_header(0).text, "Hits", "no tally until the dice settle")
+    _check_eq(sidebar.get_header(0).text, " ", "no tally until the dice settle")
     _check(not sidebar.is_settled(), "still rolling")
-    sidebar.advance(DiceSidebar.ROLL_TIME)
+    sidebar.advance(DiceView.ROLL_TIME)
     _check_eq(sidebar.get_row(0).drawn_faces(), [6, 2, 4, 5, 1], "the Hits dice settle on their rolls")
-    _check_eq(sidebar.get_header(0).text, "Hits  3 of 5  (4+)", "with their tally")
-    sidebar.advance(DiceSidebar.STAGE_GAP - DiceSidebar.ROLL_TIME)
+    _check_eq(sidebar.get_header(0).text, "3 of 5, on 4+", "with their tally")
+    sidebar.advance(DiceView.STAGE_GAP - DiceView.ROLL_TIME)
     _check_eq([sidebar.get_row(0).show, sidebar.get_row(1).show, sidebar.get_row(2).show],
         [DiceRow.Show.SETTLED, DiceRow.Show.ROLLING, DiceRow.Show.WAITING], "the Hits stay while the Wounds roll")
-    sidebar.advance(DiceSidebar.STAGE_GAP)
+    sidebar.advance(DiceView.STAGE_GAP)
     _check_eq(sidebar.get_row(2).show, DiceRow.Show.ROLLING, "then the Saves roll")
-    sidebar.advance(DiceSidebar.ROLL_TIME)
+    sidebar.advance(DiceView.ROLL_TIME)
     _check(sidebar.is_settled(), "and everything settles")
     _check_eq(_sidebar_dice(sidebar), [[[6, 2, 4, 5, 1], [true, false, true, true, false]],
         [[3, 1, 6], [true, false, true]], [[5, 2], [true, false]]], "each stage's faces and outcomes")
@@ -1895,14 +1890,14 @@ func test_dice_sidebar_shows_the_recorded_dice() -> void:
         _check_eq(_sidebar_dice(sidebar), _recorded_dice(result), "exactly the rolls and outcomes the result recorded")
         _check_eq([result.get_hits(), result.get_wounds(), result.get_saves()], [3, 2, 1],
             "the recorded totals agree")
-    _check_eq(_sidebar_headers(sidebar), ["Hits  3 of 5  (4+)", "Wounds  2 of 3  (2+)", "Saves  1 of 2 saved  (4+)"], "stage tallies")
+    _check_eq(_sidebar_headers(sidebar), ["3 of 5, on 4+", "2 of 3, on 2+", "1 of 2, on 4+"], "stage tallies")
     _check_eq(report[0], ShootingRules.OrderResult.OK, "the shot itself resolved as usual")
     sidebar.queue_free()
 
 
 ## Stages without dice say why, and no dice are invented for them.
 func test_dice_sidebar_empty_stages() -> void:
-    var sidebar := DiceSidebar.new()
+    var sidebar := DiceView.new()
     root.add_child(sidebar)
     var mark := func(armour: int) -> SquadState:
         var squad := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
@@ -1912,40 +1907,34 @@ func test_dice_sidebar_empty_stages() -> void:
     var report := _shot_report([["Rifle", _make_weapon(24.0, 3), Vector2.ZERO]], mark.call(4), [1, 2, 3] as Array[int], [], sidebar)
     _check_eq(_sidebar_dice(sidebar), [[[1, 2, 3], [false, false, false]], [[], []], [[], []]],
         "no hits: the attack dice and nothing else")
-    _check_eq(_sidebar_headers(sidebar), ["Hits  0 of 3  (4+)", "Wounds: no rolls (no hits)", "Saves: no rolls (no wounds)"],
+    _check_eq(_sidebar_headers(sidebar), ["0 of 3, on 4+", "No rolls: no hits", "No rolls: no wounds"],
         "no hits: the empty stages say why")
     _check_eq(report[3], 0, "no hits: no dice left over")
     # A hit that fails to wound.
     report = _shot_report([["Rifle", _make_weapon(24.0, 1), Vector2.ZERO]], mark.call(4), [5, 1] as Array[int], [], sidebar)
     _check_eq(_sidebar_dice(sidebar), [[[5], [true]], [[1], [false]], [[], []]], "a hit, no wound: an empty save stage")
-    _check_eq(_sidebar_headers(sidebar)[2], "Saves: no rolls (no wounds)", "no wounds: no saves")
+    _check_eq(_sidebar_headers(sidebar)[2], "No rolls: no wounds", "no wounds: no saves")
     # A wound with no save possible (no armour, no cover).
     report = _shot_report([["Rifle", _make_weapon(24.0, 1), Vector2.ZERO]], mark.call(0), [5, 4] as Array[int], [], sidebar)
     _check_eq(_sidebar_dice(sidebar), [[[5], [true]], [[4], [true]], [[], []]], "an unsavable wound rolls no save")
-    _check_eq(_sidebar_headers(sidebar)[2], "Saves: none possible, 1 unsaved", "said so")
+    _check_eq(_sidebar_headers(sidebar)[2], "None possible: 1 unsaved", "said so")
     _check_eq(report[3], 0, "unsavable: no dice left over")
     # No model can fire: the shot still resolves (and spends the activation) with no dice.
     report = _shot_report([["Pistol", _make_weapon(3.0, 1), Vector2.ZERO]], mark.call(4), [] as Array[int], [], sidebar)
     _check_eq(_sidebar_dice(sidebar), [[[], []], [[], []], [[], []]], "nothing fired: no dice at all")
-    _check_eq(_sidebar_headers(sidebar), ["Hits: no attack dice (no model could fire)", "Wounds: no rolls (no hits)",
-        "Saves: no rolls (no wounds)"], "nothing fired: each stage says why")
+    _check_eq(_sidebar_headers(sidebar), ["No attack dice: no model could fire", "No rolls: no hits",
+        "No rolls: no wounds"], "nothing fired: each stage says why")
     sidebar.queue_free()
 
 
-## In the main scene: the sidebar sits in the right-hand column clear of the
-## board, the squad info and the allocation panel; it shows a real shot's
-## saves while the defender is still allocating, keeps them after, and the
-## next ranged attack replaces them.
-func test_dice_sidebar_in_main_scene() -> void:
-    # The 1280 x 720 design size, where the right-hand column is tightest.
-    var window_size := root.size
-    root.size = Vector2i(1280, 720)
+## In the main scene: a shot's saves show while the defender is still
+## allocating and stay after, and the next ranged attack is a result of its own.
+func test_shot_dice_in_main_scene() -> void:
     var main: Node = await _load_main()
-    await process_frame
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
-    var sidebar: DiceSidebar = main.hud.dice_sidebar
+    var panel: ActivationPanel = main.hud.activation_panel
+    var allocation: AllocationPanel = main.hud.allocation_panel
+    var results: ResultsBox = main.hud.results
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     raider.board_position = Vector2(26.0, 16.0)
@@ -1953,7 +1942,7 @@ func test_dice_sidebar_in_main_scene() -> void:
     var at := func(squad: SquadState) -> Vector2:
         return main.game_board.get_global_transform_with_canvas() * main.game_board.units_to_pixels(squad.board_position)
     var exhausted := ScriptedDice.exhausted_count
-    _check(not sidebar.visible, "hidden before any ranged attack")
+    _check(results.get_dice().is_empty(), "no dice before any attack")
     var rolled := []
     main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: rolled.append(r))
     # Line Squad: every die misses (rifles 1, 1; heavy gun 2, 3, 1; pistol 1).
@@ -1963,10 +1952,9 @@ func test_dice_sidebar_in_main_scene() -> void:
     panel.action_button.pressed.emit()
     _right_click(at.call(raider))
     _check_eq(rolled.size(), 1, "Line Squad shot")
-    _check(rolled.size() == 1 and sidebar.result == rolled[0], "the sidebar shows it")
+    _check(rolled.size() == 1 and _dice(main).result == rolled[0], "its dice are shown")
     _check_eq(main.shooting.dice.rolls.size(), 0, "every scripted die used, none extra")
-    var first_dice := _sidebar_dice(sidebar)
-    _check_eq(first_dice.slice(1), [[[], []], [[], []]], "no hits: no wound or save dice")
+    _check_eq(_sidebar_dice(_dice(main)).slice(1), [[[], []], [[], []]], "no hits: no wound or save dice")
     # Raiders (hit on 5+): Boss's pistol 6; carbines 6, 2 and 6, 6. Wounds (S3 v T3, 4+)
     # and saves (4+) model by model: Boss wound 4, save 2 fails; first carbine wound
     # 1; second carbine wounds 5, 3, save 4 holds. One unsaved wound to allocate.
@@ -1977,93 +1965,68 @@ func test_dice_sidebar_in_main_scene() -> void:
     _check_eq(rolled.size(), 2, "the Raiders shot")
     _check_eq(main.shooting.dice.rolls.size(), 0, "every scripted die used, none extra")
     var shot: CombatResult = rolled.back()
-    _check(sidebar.result == shot, "the new ranged attack replaced the first")
+    var dice := _dice(main)
+    _check(dice.result == shot, "the new attack's dice are shown")
     _check(allocation.visible and main.casualties.is_pending(), "the defender is still to allocate")
     # Real time: the animation settles by itself within a second without any input.
     var frames := 0
-    while not sidebar.is_settled() and frames < 240:
+    while not dice.is_settled() and frames < 240:
         await process_frame
         frames += 1
-    _check(sidebar.is_settled(), "settled on its own (%d frames)" % frames)
-    _check_eq(_sidebar_dice(sidebar), _recorded_dice(shot), "the Raiders' recorded dice, saves included, before allocation")
-    _check_eq(_sidebar_dice(sidebar)[2], [[2, 4], [false, true]], "the saves: one failed, one held")
-    _check_eq(_sidebar_headers(sidebar), ["Hits  4 of 5  (5+)", "Wounds  2 of 4  (4+)", "Saves  1 of 2 saved  (4+)"], "tallies")
-    await process_frame
-    var side_rect := sidebar.get_global_rect()
-    var board_rect: Rect2 = main.game_board.get_global_transform_with_canvas() * main.game_board.get_board_rect()
-    _check(side_rect.position.x >= 1120.0 and side_rect.end.x <= 1280.0, "in the right-hand column: %s" % side_rect)
-    _check(side_rect.end.y <= 720.0, "on screen: %s" % side_rect)
-    _check(not side_rect.intersects(main.hud.squad_info_panel.get_global_rect()), "clear of the squad info")
-    _check(not side_rect.intersects(allocation.get_global_rect()), "clear of the allocation panel")
-    _check(main.hud.order_feedback.get_global_rect().position.y >= side_rect.end.y, "the order feedback below it")
-    _check(not side_rect.intersects(main.hud.order_feedback.get_global_rect()), "clear of the order feedback")
-    _check_sidebar_box(sidebar, "the Raiders' shot")
-    var feedback: Label = main.hud.order_feedback
-    var lines := feedback.get_line_count()
-    var feedback_end := feedback.get_global_rect().position.y + lines * feedback.get_line_height() \
-        + (lines - 1) * feedback.get_theme_constant("line_spacing")
-    _check(feedback_end <= 720.0, "the whole shot report fits on screen below it (ends at %s)" % feedback_end)
-    _check(not side_rect.intersects(board_rect), "clear of the board: %s" % board_rect)
-    _check_eq(sidebar.mouse_filter, Control.MOUSE_FILTER_IGNORE, "never takes the pointer")
-    # Allocating changes nothing in the sidebar.
+    _check(dice.is_settled() and results.is_settled(), "settled on its own (%d frames)" % frames)
+    _check_eq(_sidebar_dice(dice), _recorded_dice(shot), "the Raiders' recorded dice, saves included, before allocation")
+    _check_eq(_sidebar_dice(dice)[2], [[2, 4], [false, true]], "the saves: one failed, one held")
+    _check_eq(_sidebar_headers(dice), ["4 of 5, on 5+", "2 of 4, on 4+", "1 of 2, on 4+"], "tallies")
+    _check_eq(results.shown().lines[0], "1 wound to allocate.", "the outcome waits for the defender")
+    var entry := results.shown()
     allocation.get_button(line.get_living_models()[1].model_id).pressed.emit()
     _check(not main.casualties.is_pending(), "allocated")
-    _check(sidebar.result == shot and _sidebar_dice(sidebar) == _recorded_dice(shot), "the sidebar still shows the shot")
-    # Showing an attack with fewer dice shrinks the sidebar to fit, and the
-    # feedback follows it up.
-    sidebar.show_result(rolled[0])
-    sidebar.settle()
-    await process_frame
-    _check_sidebar_box(sidebar, "the smaller first shot")
-    _check(sidebar.get_global_rect().size.y < side_rect.size.y, "shorter than before: %s" % sidebar.get_global_rect())
-    _check_eq(main.hud.order_feedback.offset_top, sidebar.offset_bottom + 8.0, "the feedback just below it")
+    _check(entry.lines[0].begins_with("1 model removed. Line Squad: "), "then says what came of it: %s" % entry.lines[0])
+    _check_eq(Array(entry.attacks), [shot], "beside the same dice")
     _check_eq(ScriptedDice.exhausted_count, exhausted, "no scripted die ran out")
     main.queue_free()
-    root.size = window_size
     await process_frame
 
 
-## The sidebar's own rectangle, from its offsets, is exactly as tall as its
-## content (not zero high and left to the engine to stretch), and every
-## dice row it draws lies inside it.
-func _check_sidebar_box(sidebar: DiceSidebar, label: String) -> void:
-    var rect := sidebar.get_global_rect()
-    _check(rect.size.y > 0.0, "%s: the sidebar has a height: %s" % [label, rect])
-    _check_eq(sidebar.offset_bottom - sidebar.offset_top, sidebar.get_combined_minimum_size().y,
-        "%s: its offsets span its content" % label)
-    _check_eq(rect.size.y, sidebar.get_combined_minimum_size().y, "%s: its rectangle is that tall" % label)
-    for i in 3:
-        var row := sidebar.get_row(i)
-        _check(rect.encloses(row.get_global_rect()) and rect.encloses(sidebar.get_header(i).get_global_rect()),
-            "%s: stage %d drawn inside it (%s in %s)" % [label, i, row.get_global_rect(), rect])
-
-
-## A charge and an Assault, with their own dice and casualty allocation,
-## leave the last ranged attack in the sidebar.
-func test_dice_sidebar_ignores_assault() -> void:
+## Every strike of a close combat shows its own dice, with the hits as they were
+## judged, and the engagement's result shows all of them.
+func test_close_combat_dice() -> void:
     var main: Node = await _load_main()
-    var sidebar: DiceSidebar = main.hud.dice_sidebar
-    var target := _make_shooter(&"p2_t", P2, Vector2(20.0, 10.0), [["Mark", null, Vector2.ZERO]])
-    var shown: CombatResult = _shot_report([["Rifle", _make_weapon(24.0, 2), Vector2.ZERO]], target, [6, 1, 5] as Array[int])[1]
-    sidebar.show_result(shown)
-    var before := _sidebar_dice(sidebar)
+    var results: ResultsBox = main.hud.results
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     raider.board_position = Vector2(21.0, 16.0)
     main.charge.dice = ScriptedDice.new([6])
     # As test_charge_in_main_scene: the Assault leaves an unsaved wound to allocate.
     main.engagement.dice = ScriptedDice.new([6, 4, 3, 1, 4, 1, 6, 6, 6, 6, 2, 4, 2, 5, 2])
-    main.morale.dice = ScriptedDice.new([])
-    main.shooting.dice = ScriptedDice.new([])
+    main.morale.dice = DiceRoller.new(1)
     for i in 2:
         _complete_phase(main.activation, main.battle, main.turn_manager)
     main.activation.activate(line)
     main._on_squad_right_clicked(raider, raider.board_position)
     main._on_squad_right_clicked(raider, raider.board_position)
     _check(main.charge.last_result.succeeded, "the charge went in")
-    _check_eq(main.turn_manager.current_phase, Phase.ASSAULT, "the Assault was fought")
-    _check(main.casualties.is_pending(), "its wounds wait for allocation")
-    _check(sidebar.result == shown and _sidebar_dice(sidebar) == before, "the sidebar still shows the ranged attack")
+    _check(main.casualties.is_pending(), "wounds wait for allocation")
+    var strike: CombatResult = main.casualties.get_pending_result()
+    _check_eq(Array(results.shown().attacks), [strike], "the strike being allocated is on show")
+    for model in strike.model_results:
+        _check_eq([model.hit_success.size(), model.hit_success.count(true)], [model.rolls.size(), model.hits],
+            "%s's hits are recorded die by die" % model.model_name)
+    _check_eq(_sidebar_dice(_dice(main)), _recorded_dice(strike), "with the dice it rolled")
+    main.engagement.dice = DiceRoller.new(2)
+    _allocate_all(main.casualties)
+    var outcome: EngagementOutcome = main.engagement.outcomes.back()
+    var last: ResultsBox.Entry
+    for entry in results.entries:
+        if entry.title.contains("close combat") or entry.title.begins_with("Close combat"):
+            last = entry
+    _check(last != null and last.attacks == outcome.results, "the engagement's result has every strike's dice")
+    results.show_index(results.entries.find(last))
+    _check_eq(results.get_dice().map(func(view: DiceView) -> CombatResult: return view.result), Array(outcome.results), "each shown")
+    for view in results.get_dice():
+        _check_eq(_sidebar_dice(view), _recorded_dice(view.result), "as recorded")
+    for line_text in HUD.format_engagement_outcome(outcome).split("\n").slice(1):
+        _check(last.text().contains(line_text), "the outcome says: %s" % line_text)
     main.queue_free()
     await process_frame
 
@@ -2074,8 +2037,7 @@ func test_no_hit_feedback_in_main_scene() -> void:
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var activation: ActivationController = main.get_node("ActivationController")
     var shooting: ShootingController = main.get_node("ShootingController")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var panel: ActivationPanel = main.hud.activation_panel
     var tm: TurnManager = main.get_node("TurnManager")
     var resolved := []
     shooting.shot_resolved.connect(func(r: CombatResult) -> void: resolved.append(r))
@@ -2091,7 +2053,8 @@ func test_no_hit_feedback_in_main_scene() -> void:
         var r: CombatResult = resolved[0]
         _check_eq([r.get_total_attacks(), r.get_hits(), r.get_eligible_count(), r.get_ineligible_count()], [5, 0, 3, 1],
             "five dice rolled, none hit; the Sergeant's pistol cannot reach")
-    _check_eq(feedback.text, "\n".join(["Line Squad shot Raider Squad", "No hits — 5 shots missed",
+    _check_eq(_latest(main).split("\nTrooper")[0].split("\nSergeant")[0], "\n".join(["Line Squad shot Raider Squad", "No models removed. Raider Squad: 3 models left.",
+        "3 of 4 models fired (1 out of range)", "Line Squad shot Raider Squad", "No hits — 5 shots missed",
         "Target: None cover, armour 5+; hits on 4+", "Fired: 3  Unable: 1 (out of range)",
         "Raider Squad: 3 models left"]), "the HUD shows the summary")
     _check(activation.has_activated(line), "the activation is spent as before")
@@ -2123,8 +2086,8 @@ func test_allocation_option_hover_highlights_the_model() -> void:
     var board: GameBoard = main.get_node("GameBoard")
     var activation: ActivationController = main.get_node("ActivationController")
     var shooting: ShootingController = main.get_node("ShootingController")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
+    var panel: ActivationPanel = main.hud.activation_panel
+    var allocation: AllocationPanel = main.hud.allocation_panel
     var tm: TurnManager = main.get_node("TurnManager")
     # Rifles 1, 1 miss; heavy gun 4, 6 hit, 3 misses; wounds 5, 5; saves (6+) 3, 3 fail: two unsaved.
     shooting.dice = ScriptedDice.new([1, 1, 4, 6, 3, 5, 5, 3, 3])
@@ -2136,14 +2099,14 @@ func test_allocation_option_hover_highlights_the_model() -> void:
     panel.action_button.pressed.emit()
     _right_click(raider_token.global_position)
     _check(allocation.visible, "the defender is asked to allocate")
-    _check_eq(allocation.model_buttons.get_child_count(), 3, "one option per living Raider")
+    _check_eq(allocation.get_child_count(), 3, "one option per living Raider")
     # A selected target too, so the hover ring must sit alongside the selection rings.
     raider_token.selected = true
     await process_frame
     var raider_before := _token_look(raider_token)
     var line_before := _token_look(line_token)
     var options_before := []
-    for button in allocation.model_buttons.get_children():
+    for button in allocation.get_children():
         options_before.append([button.get_meta("model_id"), button.text, button.disabled])
     var ids: Array = options_before.map(func(o: Array) -> int: return o[0])
     var shown := func(token: SquadToken) -> int: return token.hovered_model_id
@@ -2171,7 +2134,7 @@ func test_allocation_option_hover_highlights_the_model() -> void:
     _check_eq(_token_look(raider_token), raider_before, "the Raider token looks as it did before")
 
     var options_after := []
-    for button in allocation.model_buttons.get_children():
+    for button in allocation.get_children():
         options_after.append([button.get_meta("model_id"), button.text, button.disabled])
     _check_eq(options_after, options_before, "hovering changed no option")
     _check_eq(main.casualties.get_wounds_left(), 2, "and allocated nothing")
@@ -2563,9 +2526,8 @@ func test_target_destroyed_in_main_scene() -> void:
     var activation: ActivationController = main.get_node("ActivationController")
     var shooting: ShootingController = main.get_node("ShootingController")
     var selection: SelectionManager = main.get_node("SelectionManager")
-    var info: SquadInfoPanel = main.get_node("HUD/SquadInfoPanel")
-    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var info: SquadInfoPanel = main.hud.squad_info_panel
+    var allocation: AllocationPanel = main.hud.allocation_panel
     var tm: TurnManager = main.get_node("TurnManager")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
@@ -2594,7 +2556,7 @@ func test_target_destroyed_in_main_scene() -> void:
     _check_eq(layer.get_token(&"p2_raider_squad"), null, "its token is gone")
     _check_eq(selection.selected_squad, null, "selection cleared")
     _check_eq(info.name_label.text, SquadInfoPanel.EMPTY_TEXT, "info panel cleared")
-    _check(feedback.text.contains("Raider Squad destroyed"), "destruction reported")
+    _check(_said(main).contains("Raider Squad destroyed"), "destruction reported")
     _check_eq(activation.active_squad, null, "Line Squad's activation completed")
     _check_eq([tm.current_phase, tm.turn_number], [Phase.MOVEMENT, 2],
         "Player 2 has nothing left: Charge has no target and Assault no engagement, so the round ends")
@@ -3473,9 +3435,8 @@ func test_morale_ui_in_main_scene() -> void:
     var main: Node = await _load_main()
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var activation: ActivationController = main.get_node("ActivationController")
-    var panel: ActivationPanel = main.get_node("HUD/ActivationPanel")
-    var info: SquadInfoPanel = main.get_node("HUD/SquadInfoPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var panel: ActivationPanel = main.hud.activation_panel
+    var info: SquadInfoPanel = main.hud.squad_info_panel
     var selection: SelectionManager = main.get_node("SelectionManager")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
@@ -3491,7 +3452,7 @@ func test_morale_ui_in_main_scene() -> void:
     _check_eq(line.morale_status, SquadState.MoraleStatus.STEADY, "regrouped")
     _check(not panel.regroup_button.visible, "Regroup no longer offered")
     _check_eq(info.status_label.text, "Status: Steady (no shooting/charging)", "restriction shown")
-    _check(feedback.text.begins_with("Line Squad regroups"), "regroup reported")
+    _check(_latest(main).contains("Line Squad regroups"), "regroup reported")
     panel.action_button.pressed.emit()
     # Raider Squad, Broken near the east edge, fails its rally and falls off the board.
     raider.board_position = Vector2(44.0, 16.0)
@@ -3503,7 +3464,7 @@ func test_morale_ui_in_main_scene() -> void:
     _check_eq(main.battle.get_squad(&"p2_raider_squad"), null, "fell back off the battlefield")
     _check_eq(layer.get_token(&"p2_raider_squad"), null, "token removed")
     _check_eq(selection.selected_squad, null, "selection cleared")
-    _check(feedback.text.contains("Fell back off the east edge: removed"), "fall-back reported")
+    _check(_said(main).contains("Fell back off the east edge: removed"), "fall-back reported")
     _check_eq(activation.active_squad, null, "no activation left open")
     main.queue_free()
     await process_frame
@@ -4270,7 +4231,7 @@ func test_terrain_in_main_scene() -> void:
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     _check(main.shooting.line_of_sight.has_line_of_sight(line.board_position, raider.board_position),
         "the starting squads can see each other")
-    var info: SquadInfoPanel = main.get_node("HUD/SquadInfoPanel")
+    var info: SquadInfoPanel = main.hud.squad_info_panel
     _click(main.get_node("GameBoard/Squads").get_token(&"p1_line_squad").global_position)
     _check_eq(info.cover_label.text, "Cover: None, Sv 4+", "info panel shows cover and armour")
     line.board_position = Vector2(12.0, 6.0)
@@ -4283,8 +4244,7 @@ func test_shooting_mixed_terrain_in_main_scene() -> void:
     var main: Node = await _load_main()
     var layer: SquadLayer = main.get_node("GameBoard/Squads")
     var activation: ActivationController = main.get_node("ActivationController")
-    var allocation: AllocationPanel = main.get_node("HUD/AllocationPanel")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
+    var allocation: AllocationPanel = main.hud.allocation_panel
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     # Raider Boss and one Raider in the crater (heavy), the other Raider outside.
@@ -4296,14 +4256,14 @@ func test_shooting_mixed_terrain_in_main_scene() -> void:
     # Saves: armour 5+ with cover 4+: Sergeant 5 saves; Gunner (AP1, 5+) 2 fails.
     main.shooting.dice = ScriptedDice.new([5, 4, 6, 6, 6, 1, 4, 5, 3, 3, 2, 2])
     _click(layer.get_token(&"p1_line_squad").global_position)
-    main.get_node("HUD/ActivationPanel").action_button.pressed.emit()
+    main.hud.activation_panel.action_button.pressed.emit()
     _right_click(layer.get_token(&"p2_raider_squad").global_position)
-    _check(feedback.text.contains("Target: Heavy cover, armour 5+; hits on 5+"), "cover and armour reported")
-    _check(feedback.text.contains("Attacks 6: 4 hit, 2 miss"), "heavy cover hit penalty")
-    _check(feedback.text.contains("Wounds 2: 1 saved, 1 unsaved"), "saves include the cover bonus")
-    _check_eq(_sidebar_headers(main.hud.dice_sidebar).slice(1), ["Wounds  2 of 4  (4+/3+)", "Saves  1 of 2 saved  (4+/5+)"],
+    _check(_latest(main).contains("Target: Heavy cover, armour 5+; hits on 5+"), "cover and armour reported")
+    _check(_latest(main).contains("Attacks 6: 4 hit, 2 miss"), "heavy cover hit penalty")
+    _check(_latest(main).contains("Wounds 2: 1 saved, 1 unsaved"), "saves include the cover bonus")
+    _check_eq(_sidebar_headers(_dice(main)).slice(1), ["2 of 4, on 4+/3+", "1 of 2, on 4+/5+"],
         "wound targets by Strength; save 4+ in cover, 5+ against the Gunner's AP1")
-    _check_eq(allocation.title_label.text, "Player 2: allocate 1 wound to Raider Squad", "only unsaved wounds allocated")
+    _check_eq(main.hud.action_prompt.heading, "Player 2: allocate 1 wound", "only unsaved wounds allocated")
     allocation.get_button(2).pressed.emit()
     _check(raider.get_model(2).removed, "defender chose the Raider outside cover")
     _check_eq(TerrainRules.squad_cover(raider, main.terrain), TerrainPiece.Cover.HEAVY, "cover recalculated: 2 heavy")
@@ -4388,17 +4348,15 @@ func test_main_scene_wiring() -> void:
     _check(main.get_node_or_null("GameBoard") is GameBoard, "Main has GameBoard")
     _check(main.get_node_or_null("TurnManager") is TurnManager, "Main has TurnManager")
     _check(main.get_node_or_null("HUD") is HUD, "Main has HUD")
-    var label := main.get_node_or_null("HUD/PhaseBanner/Label") as Label
-    _check(label != null, "PhaseBanner label exists")
-    if label:
-        _check_eq(label.text, "Turn 1 - Movement - Player 1 acts first", "banner text")
+    var banner: PhaseBanner = main.hud.phase_banner
+    var said := func() -> Array: return [banner.round_label.text, banner.current_phase, banner.first_label.text]
+    _check_eq(said.call(), ["Round 1 of 5", Phase.MOVEMENT, "Player 1 acts first"], "banner text")
     var tm := main.get_node("TurnManager") as TurnManager
     var activation := main.get_node("ActivationController") as ActivationController
     for i in 3:
         _complete_phase(activation, main.battle, tm)
-    if label:
-        _check_eq(label.text, "Turn 2 - Movement - Player 1 acts first",
-            "banner text after a full turn: Movement, Shooting and Charge (each squad holds); Assault and Consolidation are procedures")
+    _check_eq(said.call(), ["Round 2 of 5", Phase.MOVEMENT, "Player 1 acts first"],
+        "banner text after a full turn: Movement, Shooting and Charge (each squad holds); Assault and Consolidation are procedures")
     main.queue_free()
     await process_frame
 
@@ -4499,7 +4457,7 @@ func test_invalid_starting_layout_rejected_in_main() -> void:
     _check(not main.layout_errors.is_empty(), "the overlapping layout is reported: %s" % [main.layout_errors])
     _check(main.battle.get_squads().is_empty(), "no squad is placed from an invalid layout")
     _check_eq(main.turn_manager.turn_number, 0, "the game does not start")
-    _check(main.hud.order_feedback.text.begins_with("Invalid starting layout"), "the HUD says why")
+    _check(_notice(main).begins_with("Invalid starting layout"), "the HUD says why")
     main.queue_free()
     await process_frame
 
@@ -5855,7 +5813,7 @@ func test_charge_in_main_scene() -> void:
     _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "Charge phase")
     main.activation.activate(line)
     main._on_squad_right_clicked(main.battle.get_squad(&"p1_line_squad"), Vector2.ZERO)
-    _check_eq(main.hud.order_feedback.text, "Cannot charge your own squad", "own squad refused with feedback")
+    _check_eq(_notice(main), "Cannot charge your own squad", "own squad refused with feedback")
     var reports := []
     main.charge.charge_resolved.connect(func(r): reports.append(HUD.format_charge_result(r)))
     var started := []
@@ -6058,10 +6016,11 @@ func test_allocation_panel_identifies_the_strike() -> void:
     main.casualties.enqueue(strikes)
     var panel: AllocationPanel = main.hud.allocation_panel
     _check(panel.visible, "the allocation panel opens")
-    _check_eq(panel.title_label.text, "Player 2: allocate 1 wound to Raider Squad\nfrom Line Squad's strike on Raider Squad (1 of 2)",
+    var asked := func() -> Array: return [main.hud.move_box.heading.text, main.hud.move_box.instruction.text]
+    _check_eq(asked.call(), ["Player 2: allocate 1 wound", "Line Squad's strike (1 of 2) on Raider Squad."],
         "it names the allocating player, the attacker, the target and the strike")
     panel.get_button(raider.get_living_models()[0].model_id).pressed.emit()
-    _check_eq(panel.title_label.text, "Player 1: allocate 2 wounds to Line Squad\nfrom Raider Squad's strike on Line Squad (2 of 2)",
+    _check_eq(asked.call(), ["Player 1: allocate 2 wounds", "Raider Squad's strike (2 of 2) on Line Squad."],
         "then the other player allocates the next strike")
     panel.get_button(line.get_living_models()[1].model_id).pressed.emit()
     panel.get_button(line.get_living_models()[1].model_id).pressed.emit()
@@ -6331,7 +6290,7 @@ func test_engagement_in_main_scene() -> void:
     var guard := 0
     while main.casualties.is_pending() and main.turn_manager.turn_number == 1 and guard < 20:
         guard += 1
-        _check(panel.visible and panel.title_label.text.contains("strike on"), "each allocation names its strike: %s" % panel.title_label.text)
+        _check(panel.visible and _prompt(main).contains(" strike ("), "each allocation names its strike: %s" % _prompt(main))
         var target: SquadState = main.casualties.get_pending_result().target_squad
         panel.get_button(target.get_living_models()[0].model_id).pressed.emit()
     _check(fought.size() >= 1, "the round's engagement was fought")
@@ -6868,7 +6827,7 @@ func test_required_procedures_are_checked() -> void:
     await process_frame
     _check_eq(broken.procedure_errors.size(), 1, "a game missing a required procedure is detected")
     _check_eq(broken.turn_manager.turn_number, 0, "and does not start")
-    _check(broken.hud.order_feedback.text.begins_with("Game setup incomplete"), "the HUD says why")
+    _check(_notice(broken).begins_with("Game setup incomplete"), "the HUD says why")
     broken.queue_free()
     await process_frame
 
@@ -7185,7 +7144,6 @@ func test_engaged_targets_not_offered_in_main_scene() -> void:
     var activation: ActivationController = main.get_node("ActivationController")
     var shooting: ShootingController = main.get_node("ShootingController")
     var overlay: MovementOverlay = main.get_node("GameBoard/MovementOverlay")
-    var feedback: Label = main.get_node("HUD/OrderFeedback")
     var tm: TurnManager = main.get_node("TurnManager")
     _complete_phase(activation, main.battle, tm)
     _check_eq(tm.current_phase, Phase.SHOOTING, "Shooting phase")
@@ -7217,7 +7175,7 @@ func test_engaged_targets_not_offered_in_main_scene() -> void:
     _check(overlay.shooting_targets().is_empty(), "the engaged enemy is not ringed")
     _check(shooting.valid_targets(line).is_empty(), "nor offered as a target")
     _check_eq(shooting.order_shot(line, raider), ShootingRules.OrderResult.ENGAGED_TARGET, "a direct order is refused")
-    _check_eq(feedback.text, "Raider Squad is engaged in combat: it cannot be shot at", "reason shown")
+    _check_eq(_notice(main), "Raider Squad is engaged in combat: it cannot be shot at", "reason shown")
     _check(activation.is_active_squad(line), "activation kept")
     main.queue_free()
     await process_frame
@@ -7608,7 +7566,7 @@ func test_invalid_objective_setup_rejected_in_main() -> void:
     _check(main.objectives.is_empty(), "no objective is placed from an invalid setup")
     _check(main.objective_layer.get_objectives().is_empty(), "and none is drawn")
     _check_eq(main.turn_manager.turn_number, 0, "the game does not start")
-    _check(main.hud.order_feedback.text.begins_with("Invalid objective setup"), "the HUD says why: %s" % main.hud.order_feedback.text)
+    _check(_notice(main).begins_with("Invalid objective setup"), "the HUD says why: %s" % _notice(main))
     main.queue_free()
     await process_frame
 
@@ -7833,7 +7791,7 @@ func test_invalid_round_limit_rejected_in_main() -> void:
         await process_frame
         _check_eq(main.round_limit_errors.size(), 1, "round limit %d reported: %s" % [limit, main.round_limit_errors])
         _check_eq(main.turn_manager.turn_number, 0, "round limit %d: the game does not start" % limit)
-        _check(main.hud.order_feedback.text.begins_with("Invalid round limit"), "the HUD says why")
+        _check(_notice(main).begins_with("Invalid round limit"), "the HUD says why")
         main.queue_free()
         await process_frame
 
@@ -7846,38 +7804,39 @@ func test_scoring_and_result_in_main_scene() -> void:
     var tm: TurnManager = main.turn_manager
     var banner: PhaseBanner = main.hud.phase_banner
     _check_eq(tm.round_limit, 2, "the scenario's round limit reaches the turn manager")
-    _check_eq(banner.score_label.text, "VP  Player 1: 0  -  Player 2: 0   (2 rounds)", "initial score")
+    _check_eq([banner.points_labels[P1].text, banner.points_labels[P2].text], ["0", "0"], "initial score")
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var a: ObjectiveSetup = main.objectives[0]
     line.board_position = Vector2(16.0, 23.0)
     _check_eq(ObjectiveLayer.colors_for(main.objective_layer.displayed_status(a)), [SquadToken.PLAYER_COLORS[P1]] as Array[Color],
         "the live marker shows Player 1 on A at once")
-    _check_eq(banner.score_label.text, "VP  Player 1: 0  -  Player 2: 0   (2 rounds)", "but the score waits for the checkpoint")
+    _check_eq([banner.points_labels[P1].text, banner.points_labels[P2].text], ["0", "0"], "but the score waits for the checkpoint")
     _play_rounds(main.activation, main.battle, tm, 1)
     _check_eq(tm.turn_number, 2, "round 2")
-    _check_eq(banner.score_label.text, "VP after round 1/2  Player 1: 1  -  Player 2: 0", "scored after round 1")
-    _check(main.hud.order_feedback.text.contains("Round 1 scoring: A Player 1 +1, B uncontrolled, C uncontrolled"),
-        "checkpoint summary: %s" % main.hud.order_feedback.text)
+    _check_eq([banner.points_labels[P1].text, banner.points_labels[P2].text], ["1", "0"], "scored after round 1")
+    _check(_latest(main).contains("Round 1 scoring: A Player 1 +1, B uncontrolled, C uncontrolled"),
+        "checkpoint summary: %s" % _latest(main))
     line.board_position = Vector2(8.0, 16.0)
     _check_eq(ObjectiveLayer.colors_for(main.objective_layer.displayed_status(a)), [SquadToken.NEUTRAL_COLOR] as Array[Color],
         "the live marker follows Player 1 leaving A")
-    _check_eq(banner.score_label.text, "VP after round 1/2  Player 1: 1  -  Player 2: 0", "the score does not")
+    _check_eq([banner.points_labels[P1].text, banner.points_labels[P2].text], ["1", "0"], "the score does not")
     _play_rounds(main.activation, main.battle, tm, 1)
     _check(tm.is_game_over(), "over after round 2")
     _check_eq(main.objective_scoring.scores, {P1: 1, P2: 0}, "1-0")
-    _check_eq(banner.label.text, "Turn 2 - Game over", "the banner says the game is over")
-    _check_eq(banner.score_label.text, "Final after 2 rounds: Player 1 wins 1-0", "final result and scores")
-    _check(main.hud.order_feedback.text.ends_with("Game over: Player 1 wins 1-0"), "result in the feedback too")
-    _check(not main.hud.order_feedback.text.contains("Round 1 scoring"),
-        "round 2's summary replaced round 1's, as nothing else was reported between them: %s" % main.hud.order_feedback.text)
-    _check(main.hud.order_feedback.text.begins_with("Round 2 scoring"), "only the last checkpoint is shown")
+    _check_eq(banner.round_label.text, "Game over", "the banner says the game is over")
+    _check_eq([banner.points_labels[P1].text, banner.points_labels[P2].text], ["1", "0"], "final score")
+    _check(_latest(main).begins_with("Game over: Player 1 wins 1-0"), "result in the results too: %s" % _latest(main))
+    _check(not _latest(main).contains("Round 1 scoring"),
+        "round 2's summary replaced round 1's, as nothing else was reported between them: %s" % _latest(main))
+    _check(_latest(main).contains("Round 2 scoring"), "only the last checkpoint is shown")
     _check(main.objective_scoring.result != null and main.objective_scoring.result.winner == P1, "result kept for the UI")
     var panel: ActivationPanel = main.hud.activation_panel
-    _check_eq([panel.player_label.text, panel.hint_label.text], ["Game over", "No further activations"],
+    _check_eq(main.hud.move_box.heading.text, "Player 1 wins 1-0", "the move box gives the result")
+    _check(not panel.visible,
         "the activation panel no longer invites an activation")
     _check(panel.action_button.disabled, "its button is disabled")
     main.selection.select(line)
-    _check_eq(panel.hint_label.text, "No further activations", "even with one of the player's squads selected")
+    _check(not panel.visible, "even with one of the player's squads selected")
     _check(panel.action_button.disabled and not panel.regroup_button.visible, "nothing to press")
     panel.action_button.pressed.emit()
     _check_eq(main.activation.active_squad, null, "and pressing it activates nothing")
@@ -8295,8 +8254,8 @@ func test_invalid_terrain_setup_prevents_game_start() -> void:
     _check_eq(main.terrain_errors.size(), 1, "the overlapping footprints are reported: %s" % [main.terrain_errors])
     _check(main.terrain.get_placed().is_empty(), "no terrain is placed")
     _check_eq(main.turn_manager.turn_number, 0, "the game does not start")
-    _check(main.hud.order_feedback.text.begins_with("Invalid terrain setup: Terrain footprints overlap"),
-        "the HUD says why: %s" % main.hud.order_feedback.text)
+    _check(_notice(main).begins_with("Invalid terrain setup: Terrain footprints overlap"),
+        "the HUD says why: %s" % _notice(main))
     main.queue_free()
     await process_frame
 
@@ -8536,7 +8495,7 @@ func test_deployment_zone_overlapping_terrain_prevents_game_start() -> void:
     await process_frame
     _check_eq(main.deployment_errors.size(), 1, "the crater in Player 1's zone is reported: %s" % [main.deployment_errors])
     _check(not main.deployment.is_deploying() and main.turn_manager.turn_number == 0, "neither deployment nor the game starts")
-    _check(main.hud.order_feedback.text.begins_with("Invalid deployment setup"), "the HUD says why")
+    _check(_notice(main).begins_with("Invalid deployment setup"), "the HUD says why")
     main.queue_free()
     await process_frame
 
@@ -8548,10 +8507,10 @@ func test_deployment_starts_with_player_two() -> void:
     _check_eq(main.deployment.current_player, P2, "Player 2 deploys first")
     _check_eq(main.deployment.get_current_squad().squad_id, &"p2_line_squad", "its first squad in hand")
     _check(main.battle.get_squads().is_empty(), "no squad is on the battlefield yet")
-    _check_eq(main.hud.phase_banner.label.text, "Deployment - Player 2", "the banner says so")
+    _check_eq([main.hud.phase_banner.round_label.text, main.hud.action_prompt.player], ["Deployment", P2], "the banner says so")
     _check(main.hud.deployment_panel.visible and not main.hud.activation_panel.visible, "the deployment panel replaces activation")
-    _check(main.hud.deployment_panel.squad_label.text.begins_with("Placing: Line Squad"), "it names the squad being placed")
-    _check_eq(main.hud.deployment_panel.zone_label.text, "Zone: x 40-48", "and the legal zone")
+    _check_eq(main.hud.move_box.heading.text, "Player 2: place Line Squad", "it names the squad being placed")
+    _check_eq(main.hud.deployment_panel.facing_label.text, "Facing 0°. Zone: x 40-48", "and the legal zone")
     _check(main.deployment_layer.zone_color(P2).a > main.deployment_layer.zone_color(P1).a, "the placing player's zone is highlighted")
     main.queue_free()
     await process_frame
@@ -8584,7 +8543,7 @@ func test_invalid_placements_are_refused() -> void:
     _check_eq(d.place(Vector2(30.0, 16.0)), DeploymentRules.Result.OUTSIDE_ZONE, "outside the zone")
     _check_eq(d.place(Vector2(40.3, 16.0)), DeploymentRules.Result.OUTSIDE_ZONE, "a base poking out of the zone")
     _check_eq(d.place(Vector2(44.0, 1.0)), DeploymentRules.Result.OUTSIDE_ZONE, "models off the top edge")
-    _check(main.hud.order_feedback.text.contains("wholly inside your deployment zone"), "the reason is shown")
+    _check(_notice(main).contains("wholly inside your deployment zone"), "the reason is shown")
     _check_eq([d.current_player, d.get_deployed().size()], [P2, 0], "a refusal changes nothing")
     _check_eq(d.place(Vector2(47.5, 16.0)), DeploymentRules.Result.OK, "touching the zone's (and board's) edge is fine")
     d.place(Vector2(4.0, 16.0))
@@ -8762,13 +8721,13 @@ func test_rotation_controls() -> void:
     await process_frame
     _check_eq(d.get_facing_degrees(), 90, "Shift+E turns the formation 90° clockwise")
     var panel: DeploymentPanel = main.hud.deployment_panel
-    _check_eq(panel.facing_label.text, "Facing: 90°", "the panel shows the facing")
-    panel.rotate_buttons[0].pressed.emit()
+    _check_eq(panel.facing_label.text, "Facing 90°. Zone: x 40-48", "the move box shows the facing")
+    panel.rotate_buttons[1].pressed.emit()
     _check_eq(d.get_facing_degrees(), 75, "the -15° button")
     panel.rotate_buttons[3].pressed.emit()
     _check_eq(d.get_facing_degrees(), 165, "the +90° button")
+    panel.rotate_buttons[0].pressed.emit()
     panel.rotate_buttons[2].pressed.emit()
-    panel.rotate_buttons[1].pressed.emit()
     _check_eq(d.get_facing_degrees(), 90, "the -90° and +15° buttons")
     main.queue_free()
     await process_frame
@@ -8802,7 +8761,7 @@ func test_round_one_begins_after_deployment() -> void:
     _check_eq(main.battle.get_squads().size(), 6, "all six squads on the battlefield")
     _check_eq(main.activation.get_active_player(), P1, "Player 1 won the roll and acts first")
     _check(main.hud.activation_panel.visible and not main.hud.deployment_panel.visible, "the activation panel returns")
-    _check_eq(main.hud.phase_banner.label.text, "Turn 1 - Movement - Player 1 acts first", "the banner shows round 1")
+    _check_eq([main.hud.phase_banner.round_label.text, main.hud.phase_banner.first_label.text], ["Round 1 of 5", "Player 1 acts first"], "the banner shows round 1")
     _check_eq(main.activation.can_activate(main.battle.get_squad(&"p1_line_squad")), ActivationController.Result.OK,
         "ordinary activations may begin")
     main.queue_free()
@@ -8953,7 +8912,7 @@ func test_assault_strikes_use_the_same_allocation_rule() -> void:
     var scenario: ScenarioData = load(FIXED_SCENARIO)
     var support := SquadState.new(scenario.forces[5].create_squad_data(), Vector2(12.0, 11.5))
     var f := _queue_fixture([a, b, support])
-    var panel: AllocationPanel = load("res://scenes/ui/AllocationPanel.tscn").instantiate()
+    var panel: AllocationPanel = AllocationPanel.new()
     root.add_child(panel)
     panel.bind(f.allocator)
     var strikes: Array[CombatResult] = [_strike(a, support, 3), _strike(b, support, 2)]
@@ -9132,7 +9091,7 @@ func test_double_click_activates_an_eligible_squad() -> void:
     _double_click(token.global_position)
     _check_eq(main.selection.selected_squad, line, "the double-click selects the squad")
     _check(main.activation.is_active_squad(line), "and activates it")
-    _check_eq(main.hud.activation_panel.active_label.text, "Active: Line Squad", "the panel shows it active")
+    _check_eq(main.hud.move_box.heading.text, "Player 1: move Line Squad", "the move box shows it active")
     main.queue_free()
     await process_frame
 
@@ -9158,7 +9117,7 @@ func test_double_click_refuses_ineligible_squads() -> void:
     _double_click(raider_token.global_position)
     _check_eq(main.selection.selected_squad, raider, "the enemy squad is selected for inspection")
     _check_eq(main.activation.active_squad, null, "but not activated: it is Player 1's turn")
-    _check_eq(main.hud.activation_panel.hint_label.text, "Not Player 1's squad", "the panel says why")
+    _check(_prompt(main).begins_with("Raider Squad is not the active player's squad"), "the move box says why")
     _double_click(main.squad_layer.get_token(&"p1_line_squad").global_position)
     _check(main.activation.is_active_squad(line), "Player 1 activates the Line Squad")
     _double_click(raider_token.global_position)
@@ -9215,15 +9174,15 @@ func test_double_click_on_the_interface_does_not_reach_the_battlefield() -> void
 
 
 func test_board_stays_centred_in_extra_window_space() -> void:
-    var design := Vector2(1280.0, 720.0)
-    var origin := Vector2(160.0, 64.0)
-    _check_eq(Main.design_size(), design, "the design viewport is 1280 x 720")
+    var design := HUD.DESIGN_SIZE
+    var origin := HUD.BATTLEFIELD.position
+    _check_eq(Main.design_size(), design, "the design viewport is 1600 x 900")
     _check_eq(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items", "everything scales with the window")
     _check_eq(ProjectSettings.get_setting("display/window/stretch/aspect"), "expand", "other window shapes add space, not black bars")
     _check_eq(Main.board_origin_for(origin, design, design), origin, "16:9 (1920 x 1080, 2560 x 1440 ...): unchanged")
-    _check_eq(Main.board_origin_for(origin, design, Vector2(1680.0, 720.0)), Vector2(360.0, 64.0), "a wider window: centred horizontally")
-    _check_eq(Main.board_origin_for(origin, design, Vector2(1280.0, 800.0)), Vector2(160.0, 104.0), "a taller (16:10) window: centred vertically")
-    _check_eq(Main.board_origin_for(origin, design, Vector2(1200.0, 700.0)), origin, "never moved up or left of the design position")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(2100.0, 900.0)), origin + Vector2(250.0, 0.0), "a wider window: centred horizontally")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(1600.0, 1000.0)), origin + Vector2(0.0, 50.0), "a taller (16:10) window: centred vertically")
+    _check_eq(Main.board_origin_for(origin, design, Vector2(1500.0, 800.0)), origin, "never moved up or left of the design position")
     var main: Node = await _load_main()
     var visible: Vector2 = main.get_viewport().get_visible_rect().size
     _check_eq(main.game_board.position, Main.board_origin_for(origin, design, visible),
@@ -9741,8 +9700,8 @@ func test_morale_phase_report_in_main_scene() -> void:
         "Passed, Steady" if first == line else "Failed, Shaken"]
     var raider_text := "Raider Squad (Player 2): %s vs %s - %s" % ["2+3=5" if first == raider else "5+6=11", ld_raider,
         "Passed, Steady" if first == raider else "Failed, Shaken"]
-    var expected := "Morale phase:\n" + ("\n".join([line_text, raider_text]) if first == line else "\n".join([raider_text, line_text]))
-    _check_eq(main.hud.order_feedback.text, expected, "every ordinary test, with its dice, Leadership and outcome")
+    var expected := "Morale\n" + ("\n".join([line_text, raider_text]) if first == line else "\n".join([raider_text, line_text]))
+    _check_eq(_latest(main), expected, "every ordinary test, with its dice, Leadership and outcome")
     _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "then Charge")
     main.queue_free()
     await process_frame
@@ -9840,13 +9799,13 @@ func test_out_of_range_target_needs_confirmation() -> void:
     _check_eq([main.shooting_input.get_pending_firing(), main.shooting_input.get_pending_target()], [line, raider],
         "the first click only marks the target")
     _check_eq(main.movement_overlay.get_pending_shot(), raider, "shown on the battlefield")
-    _check(main.hud.order_feedback.text.contains("Right-click it again"), "with a confirmation prompt")
+    _check(_notice(main).contains("Right-click it again"), "with a confirmation prompt")
     _check(main.activation.active_squad == null and not main.activation.has_activated(line), "no activation yet")
     _check_eq(main.turn_manager.get_remaining_activations(P1), remaining, "no activation spent")
     # Right-click on open ground cancels.
-    _right_click(board.global_position + board.units_to_pixels(Vector2(24.0, 4.0)))
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(Vector2(24.0, 4.0)))
     _check(not main.shooting_input.has_pending() and main.movement_overlay.get_pending_shot() == null, "cancelled")
-    _check_eq(main.hud.order_feedback.text, "Shot cancelled", "and said so")
+    _check_eq(_notice(main), "Shot cancelled", "and said so")
     # A selection change cancels too.
     _right_click(_token_pos(main, &"p2_raider_squad"))
     _check(main.shooting_input.has_pending(), "pending again")
@@ -9879,7 +9838,7 @@ func test_pending_shot_cancelled_by_other_target_phase_or_invalid_target() -> vo
     var anchor: ModelState = raider.get_living_models()[0]
     main.battle.add_squad(_squad_at(&"p1_guard", P1, [anchor.position + Vector2(-1.0, 0.0)]))
     _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "an engaged target cannot be confirmed")
-    _check_eq(main.hud.order_feedback.text, "Raider Squad is engaged in combat: it cannot be shot at",
+    _check_eq(_notice(main), "Raider Squad is engaged in combat: it cannot be shot at",
         "the refusal is reported, not silent")
     _check(main.activation.active_squad == null and not main.activation.has_activated(line), "and nothing was spent")
     main.battle.remove_squad(&"p1_guard")
@@ -9920,10 +9879,10 @@ func test_only_the_entitled_players_available_squads_fire() -> void:
     main.selection.select(raider)
     _check_eq(input.target_clicked(line), ShootingInteraction.Outcome.REFUSED, "the other player's selected squad never fires")
     _check_eq(input.last_activation_refusal, ActivationController.Result.WRONG_PLAYER, "wrong player")
-    _check(main.hud.order_feedback.text.contains("not the active player's squad"), "feedback says so")
+    _check(_notice(main).contains("not the active player's squad"), "feedback says so")
     main.selection.select(line)
     _check_eq(input.target_clicked(line), ShootingInteraction.Outcome.REFUSED, "a friendly target is refused")
-    _check_eq(main.hud.order_feedback.text, "Cannot shoot your own squad", "with the usual reason")
+    _check_eq(_notice(main), "Cannot shoot your own squad", "with the usual reason")
     _check(main.activation.active_squad == null, "and nothing activated")
     # Spent: hold the Line Squad, then try again.
     main.activation.activate(line)
@@ -9982,7 +9941,7 @@ func test_weapon_choice_is_required_before_an_implicit_shot() -> void:
     _check_eq(main.shooting_input.target_clicked(line), ShootingInteraction.Outcome.WEAPON_CHOICE_REQUIRED,
         "a target click does not silently pick a weapon")
     _check(main.activation.active_squad == null, "nor activate the squad")
-    _check(main.hud.order_feedback.text.begins_with("Choose Support Squad's weapon first"), "it asks for the choice")
+    _check(_notice(main).begins_with("Choose Support Squad's weapon first"), "it asks for the choice")
     panel.weapon_button.pressed.emit()
     var chosen: WeaponProfile = main.shooting.get_selected_weapon(support)
     _check(main.shooting.has_chosen_weapon(support), "chosen with the existing button")
@@ -10098,7 +10057,7 @@ func test_pending_shot_dropped_when_the_firing_squad_becomes_unavailable() -> vo
     # That was Player 1's only Shooting activation, so the turn passed to
     # Player 2: the authoritative reason is now the wrong player.
     _check_eq(main.activation.get_active_player(), P2, "Player 2 to act")
-    _check_eq(main.hud.order_feedback.text, "Line Squad is not the active player's squad", "and the player is told why")
+    _check_eq(_notice(main), "Line Squad is not the active player's squad", "and the player is told why")
     _check(started.is_empty() and resolved.is_empty() and not main.activation.has_activated(line),
         "no activation was started or spent, and nothing fired")
     _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "a fresh click is refused too")
@@ -10122,7 +10081,7 @@ func test_pending_shot_dropped_when_another_squad_activates() -> void:
     _check_eq(input.target_clicked(enemy), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "pending (out of range)")
     _check_eq(main.activation.activate(assault), ActivationController.Result.OK, "another squad of the player activates")
     _check(not input.has_pending(), "the pending shot is dropped")
-    _check_eq(main.hud.order_feedback.text, "Another squad is activated: end its activation first", "with the reason")
+    _check_eq(_notice(main), "Another squad is activated: end its activation first", "with the reason")
     _check(not main.activation.has_activated(line) and not main.activation.is_active_squad(line), "the Line Squad spent nothing")
     main.queue_free()
     await process_frame
@@ -10145,7 +10104,7 @@ func test_confirmation_refused_with_feedback_when_the_squad_cannot_act() -> void
     _check(input.has_pending(), "still pending")
     _check_eq(input.target_clicked(raider), ShootingInteraction.Outcome.REFUSED, "the confirmation re-checks and refuses")
     _check_eq(input.last_activation_refusal, ActivationController.Result.ENGAGED, "the squad is now engaged")
-    _check_eq(main.hud.order_feedback.text, "Line Squad is engaged: it fights in Assault", "and the player is told why")
+    _check_eq(_notice(main), "Line Squad is engaged: it fights in Assault", "and the player is told why")
     _check(not input.has_pending() and started.is_empty() and not main.activation.has_activated(line),
         "the pending shot is gone and nothing was spent")
     main.queue_free()
@@ -10200,10 +10159,10 @@ func test_charge_target_click_previews_without_rolling_or_changing_state() -> vo
     _check_eq(main.charge.dice.rolls, [6] as Array[int], "no die rolled")
     _check(started.is_empty(), "no activation started")
     _check_eq(_charge_state(main), before, "no position, commitment, activation or morale state changed")
-    var text: String = main.hud.order_feedback.text
-    _check(text.begins_with("Charge preview: Line Squad -> Raider Squad\nMaximum reach (M 6.0 + 6 = 12.0), not the result"),
+    var text: String = _notice(main)
+    _check(text.begins_with("Preview: charge on Raider Squad, reach at most 12.0 (M 6.0 + 6); the D6 decides"),
         "identified as a maximum-reach preview: %s" % text)
-    _check(text.contains("Right-click the target again to charge (rolls the D6)"), "with how to confirm")
+    _check(text.contains("Right-click it again to charge"), "with how to confirm")
     # Clicking the preview again repeatedly from scratch never rolls either.
     for i in 3:
         main.charge_input.cancel()
@@ -10337,9 +10296,9 @@ func test_charge_preview_cancelled_without_rolling_or_spending() -> void:
     var before := _charge_state(main)
     main.selection.select(line)
     input.target_clicked(raider)
-    _right_click(board.global_position + board.units_to_pixels(Vector2(30.0, 4.0)))
+    _right_click(board.get_global_transform_with_canvas() * board.units_to_pixels(Vector2(30.0, 4.0)))
     _check(not input.has_pending() and main.movement_overlay.get_charge_preview() == null, "a right-click on ground cancels")
-    _check_eq(main.hud.order_feedback.text, "Charge cancelled", "and says so")
+    _check_eq(_notice(main), "Charge cancelled", "and says so")
     input.target_clicked(raider)
     _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.CANCELLED, "a click on another squad cancels")
     input.target_clicked(raider)
@@ -10367,7 +10326,7 @@ func test_charge_preview_dropped_or_refused_when_no_longer_valid() -> void:
     input.target_clicked(raider)
     raider.board_position = Vector2(40.0, 16.0)
     _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "confirmation re-checks the target")
-    _check_eq(main.hud.order_feedback.text, "Raider Squad is beyond the maximum charge distance", "the reason is shown")
+    _check_eq(_notice(main), "Raider Squad is beyond the maximum charge distance", "the reason is shown")
     _check(not input.has_pending(), "and the preview cleared")
     raider.board_position = Vector2(21.0, 16.0)
     # The charger comes into base contact with an enemy (no notification).
@@ -10375,14 +10334,14 @@ func test_charge_preview_dropped_or_refused_when_no_longer_valid() -> void:
     var guard := _squad_at(&"p2_guard", P2, [line.get_living_models()[0].position + Vector2(-1.0, 0.0)])
     main.battle.add_squad(guard)
     _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "an engaged charger is refused on confirmation")
-    _check_eq(main.hud.order_feedback.text, "Line Squad is engaged: it fights in Assault", "with the reason")
+    _check_eq(_notice(main), "Line Squad is engaged: it fights in Assault", "with the reason")
     main.battle.remove_squad(&"p2_guard")
     # The charger loses its activation while the preview is pending.
     input.target_clicked(raider)
     _check(input.has_pending(), "pending")
     main.activation.withdraw(line)
     _check(not input.has_pending(), "dropped when the charger becomes unavailable")
-    _check(main.hud.order_feedback.text.ends_with("is not the active player's squad"), "with the reason")
+    _check(_notice(main).ends_with("is not the active player's squad"), "with the reason")
     _check_eq(main.charge.dice.rolls, [6] as Array[int], "no die rolled in any of these")
     _check(started.is_empty(), "no activation started")
     main.queue_free()
@@ -10411,13 +10370,13 @@ func test_invalid_charge_clicks_are_refused_with_feedback() -> void:
     main.turn_manager.activation_started.connect(func(player, _phase): started.append(player))
     main.selection.select(raider)
     _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.REFUSED, "the other player's squad never charges")
-    _check_eq(main.hud.order_feedback.text, "Raider Squad is not the active player's squad", "reason shown")
+    _check_eq(_notice(main), "Raider Squad is not the active player's squad", "reason shown")
     main.selection.select(line)
     _check_eq(input.target_clicked(line), ChargeInteraction.Outcome.REFUSED, "own squad")
-    _check_eq(main.hud.order_feedback.text, "Cannot charge your own squad", "the usual message")
+    _check_eq(_notice(main), "Cannot charge your own squad", "the usual message")
     raider.board_position = Vector2(40.0, 16.0)
     _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "beyond M + 6")
-    _check_eq(main.hud.order_feedback.text, "Raider Squad is beyond the maximum charge distance", "the usual message")
+    _check_eq(_notice(main), "Raider Squad is beyond the maximum charge distance", "the usual message")
     line.morale_status = SquadState.MoraleStatus.SHAKEN
     raider.board_position = Vector2(21.0, 16.0)
     _check_eq(input.target_clicked(raider), ChargeInteraction.Outcome.REFUSED, "a Shaken squad cannot charge")
@@ -10430,8 +10389,8 @@ func test_invalid_charge_clicks_are_refused_with_feedback() -> void:
 func test_charge_hint_for_a_selected_available_squad() -> void:
     var main: Node = await _charge_main([6])
     main.selection.select(main.battle.get_squad(&"p1_line_squad"))
-    _check_eq(main.hud.activation_panel.hint_label.text,
-        "Right-click an enemy squad to preview a charge by Line Squad, or Activate then End to hold", "the Charge hint")
+    _check_eq(_prompt(main),
+        "Right-click an enemy squad to preview a charge; a second right-click charges.", "the Charge hint")
     main.queue_free()
     await process_frame
 
@@ -10440,7 +10399,7 @@ func test_charge_hint_for_a_selected_available_squad() -> void:
 
 ## Screen position of board point `p` (headless: canvas transform is identity).
 func _screen_of(main: Node, p: Vector2) -> Vector2:
-    return main.game_board.global_position + main.game_board.units_to_pixels(p)
+    return main.game_board.get_global_transform_with_canvas() * main.game_board.units_to_pixels(p)
 
 
 ## A real left-button drag: press at `from`, `steps` motions to `to`, release
@@ -10526,7 +10485,7 @@ func test_drag_implicitly_activates_and_moves_with_real_input() -> void:
     _check_eq(started, [P1], "one activation, Player 1's")
     _check(line.board_position.is_equal_approx(start + Vector2(2.0, 0.0)), "moved by the drag: %s" % line.board_position)
     _check(not line.movement_complete and main.activation.is_active_squad(line), "movement left: the activation stays open")
-    _check(main.hud.order_feedback.text.begins_with("Line Squad moving"), "the usual move feedback")
+    _check(_latest(main).contains("Line Squad moving"), "the usual move feedback")
     # A second leg while movement remains (pressed where the model is drawn,
     # once its token has finished gliding there).
     var token: SquadToken = main.squad_layer.get_token(&"p1_line_squad")
@@ -10573,14 +10532,14 @@ func test_drag_ending_near_the_enemy_is_refused_with_its_reason() -> void:
     _check_eq(preview.result, MovementRules.Result.TOO_CLOSE_TO_ENEMY, "the preview is refused")
     _check(not preview.too_close.is_empty(), "naming the model that would end too close")
     _check(not main.movement_overlay.is_move_preview_valid(), "and shown as refused")
-    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "with the reason")
+    _check_eq(_notice(main), "Must end more than 1 from the enemy", "with the reason")
     _check_eq(main.move_drag.drag_released(line, leader + Vector2(3.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
-    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "reported on release")
+    _check_eq(_notice(main), "Must end more than 1 from the enemy", "reported on release")
     _check(started.is_empty() and _move_state(main) == before, "nothing activated or moved")
     # The same through a right-click order.
     main.activation.activate(line)
     main._on_destination_clicked(leader + Vector2(3.0, 0.0))
-    _check_eq(main.hud.order_feedback.text, "Must end more than 1 from the enemy", "a clicked order says the same")
+    _check_eq(_notice(main), "Must end more than 1 from the enemy", "a clicked order says the same")
     _check_eq(line.get_leader().position, leader, "and moves nothing")
     # A shorter drag ends clear and moves.
     main.move_drag.drag_started(line, leader)
@@ -10649,7 +10608,7 @@ func test_drag_exhausting_movement_ends_the_activation_once() -> void:
     _check(not main.movement_overlay.is_move_preview_valid(), "previewed as refused")
     _check_eq(main.move_drag.drag_released(line, line.get_leader().position + Vector2(1.0, 0.0)),
         MovementDragInteraction.Outcome.REFUSED, "a spent squad cannot be dragged")
-    _check(main.hud.order_feedback.text.contains("already acted"), "with the reason: %s" % main.hud.order_feedback.text)
+    _check(_notice(main).contains("already acted"), "with the reason: %s" % _notice(main))
     _check_eq(ended.size(), 1, "still ended exactly once")
     main.queue_free()
     await process_frame
@@ -10666,13 +10625,13 @@ func test_invalid_drag_destination_activates_nothing() -> void:
     main.move_drag.drag_started(line, leader)
     main.move_drag.drag_moved(line, leader + Vector2(10.0, 0.0))
     _check(not main.movement_overlay.is_move_preview_valid(), "an out-of-range destination is shown as refused")
-    _check(main.hud.order_feedback.text.begins_with("Out of range: 10.0 > 6.0 left"), "with the reason: %s" % main.hud.order_feedback.text)
+    _check(_notice(main).begins_with("Out of range: 10.0 > 6.0 left"), "with the reason: %s" % _notice(main))
     _check_eq(main.move_drag.drag_released(line, leader + Vector2(10.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
-    _check(main.hud.order_feedback.text.begins_with("Out of range"), "reported on release")
+    _check(_notice(main).begins_with("Out of range"), "reported on release")
     _check(started.is_empty() and _move_state(main) == before, "nothing activated or moved")
     main.move_drag.drag_started(line, leader)
     _check_eq(main.move_drag.drag_released(line, Vector2(-3.0, 16.0)), MovementDragInteraction.Outcome.REFUSED, "off the board")
-    _check_eq(main.hud.order_feedback.text, "Destination is off the battlefield", "with the reason")
+    _check_eq(_notice(main), "Destination is off the battlefield", "with the reason")
     _check(started.is_empty(), "still nothing activated")
     main.queue_free()
     await process_frame
@@ -10689,14 +10648,14 @@ func test_drag_refused_for_squads_that_cannot_act() -> void:
     main.move_drag.drag_started(raider, at)
     _check_eq(main.move_drag.drag_released(raider, at + Vector2(-2.0, 0.0)), MovementDragInteraction.Outcome.REFUSED,
         "the other player's squad")
-    _check_eq(main.hud.order_feedback.text, "Raider Squad is not the active player's squad", "reason shown")
+    _check_eq(_notice(main), "Raider Squad is not the active player's squad", "reason shown")
     line.morale_status = SquadState.MoraleStatus.BROKEN
     main.selection.select(line)
     at = line.get_leader().position
     main.move_drag.drag_started(line, at)
     _check_eq(main.move_drag.refusal(line), MovementDragInteraction.Refusal.RALLY_FIRST, "a Broken squad must rally first")
     _check_eq(main.move_drag.drag_released(line, at + Vector2(1.0, 0.0)), MovementDragInteraction.Outcome.REFUSED, "refused")
-    _check(main.hud.order_feedback.text.begins_with("Line Squad is Broken: activate it first"), "with how to proceed")
+    _check(_notice(main).begins_with("Line Squad is Broken: activate it first"), "with how to proceed")
     _check(started.is_empty(), "no activation, so no rally test was taken")
     main.queue_free()
     await process_frame
@@ -10829,7 +10788,7 @@ func test_click_movement_and_other_phases_unchanged() -> void:
 func test_movement_hint_for_a_selected_available_squad() -> void:
     var main: Node = await _load_main()
     main.selection.select(main.battle.get_squad(&"p1_line_squad"))
-    _check_eq(main.hud.activation_panel.hint_label.text, "Drag Line Squad to move it (activates it), or Activate",
+    _check_eq(_prompt(main), "Drag one of its models to move it. 6 of 6 movement left.",
         "the Movement hint")
     _check(not main.hud.activation_panel.action_button.disabled, "the Activate button is still offered")
     main.queue_free()
@@ -10843,13 +10802,13 @@ func test_movement_hint_for_the_active_squad() -> void:
     main.selection.select(line)
     panel.action_button.pressed.emit()
     _check(main.activation.is_active_squad(line), "activated")
-    _check_eq(panel.hint_label.text, "Drag a model to move; right-click remains available", "drag first, right-click still offered")
+    _check_eq(_prompt(main), "Drag one of its models to move it. 6 of 6 movement left.", "drag first")
     _check_eq(panel.action_button.text, "End activation", "End activation unchanged")
     # After a drag leg the activation stays open and the hint is unchanged.
     main.move_drag.drag_started(line, line.get_leader().position)
     main.move_drag.drag_released(line, line.get_leader().position + Vector2(2.0, 0.0))
     _check(main.activation.is_active_squad(line), "still active with movement left")
-    _check_eq(panel.hint_label.text, "Drag a model to move; right-click remains available", "still the drag hint")
+    _check_eq(_prompt(main), "Drag one of its models to move it. 4 of 6 movement left.", "still the drag hint")
     main.queue_free()
     await process_frame
 
@@ -10955,12 +10914,12 @@ func test_invalid_assault_target_click_keeps_the_declaration() -> void:
         else main.battle.get_squad(&"p2_raider_squad")
     var unrelated: SquadState = raider if declarer.get_player() == P1 else main.battle.get_squad(&"p1_line_squad")
     _right_click(_token_pos(main, unrelated.squad_id))
-    _check_eq(main.hud.order_feedback.text, "%s is not in %s's engagement: choose %s" % [unrelated.data.display_name,
+    _check_eq(_notice(main), "%s is not in %s's engagement: choose %s" % [unrelated.data.display_name,
         declarer.data.display_name, names], "an enemy outside the engagement is explained")
     _check(main.engagement.get_declaring_squad() == declarer and declared.is_empty(), "the declaration stays pending")
     _check_eq(main.movement_overlay.get_declaring_squad(), declarer, "and its highlights stay")
     _right_click(_token_pos(main, friendly.squad_id))
-    _check_eq(main.hud.order_feedback.text, "%s cannot target a friendly squad: choose %s" % [declarer.data.display_name, names],
+    _check_eq(_notice(main), "%s cannot target a friendly squad: choose %s" % [declarer.data.display_name, names],
         "a friendly squad is explained")
     _check(main.engagement.get_declaring_squad() == declarer and declared.is_empty(), "still pending")
     _check(main.hud.target_panel.visible, "the target panel is still offered")
@@ -10987,21 +10946,38 @@ func test_assault_refusal_text_without_a_pending_declaration() -> void:
 
 # --- Refinement 4.9: on-board action prompt ---
 
+## Everything the latest result says, whether or not it is on show yet.
+func _latest(main: Node) -> String:
+    var entry: ResultsBox.Entry = main.hud.results.latest()
+    return entry.text() if entry else ""
+
+
+## Every result reported so far, the oldest first.
+func _said(main: Node) -> String:
+    return "\n".join(main.hud.results.entries.map(func(entry: ResultsBox.Entry) -> String: return entry.text()))
+
+
+## The refusal or preview shown in the move box, or "".
+func _notice(main: Node) -> String:
+    return main.hud.move_box.notice
+
+
+## The dice of the result on show (its first attack's).
+func _dice(main: Node) -> DiceView:
+    return main.hud.results.get_dice()[0]
+
+
 func _prompt(main: Node) -> String:
     return main.hud.action_prompt.text
 
 
-func test_action_prompt_is_display_only_and_under_the_board() -> void:
+func test_move_box_shows_the_prompt() -> void:
     var main: Node = await _load_main()
-    var prompt: ActionPrompt = main.hud.action_prompt
-    _check(prompt != null and prompt.is_inside_tree(), "the prompt exists")
-    _check_eq(prompt.mouse_filter, Control.MOUSE_FILTER_IGNORE, "it never takes mouse input")
-    var rect := prompt.get_global_rect()
-    var board_bottom: float = main.game_board.global_position.y + main.game_board.get_board_rect().size.y
-    _check(rect.position.y >= board_bottom - 0.5, "it sits below the battlefield (%.1f >= %.1f)" % [rect.position.y, board_bottom])
-    # A click on the battlefield still selects: the prompt is not in the way.
+    var box: MoveBox = main.hud.move_box
+    _check_eq([box.heading.text, box.instruction.text], [main.hud.action_prompt.heading, _prompt(main)], "who and how")
     _click(_token_pos(main, &"p1_line_squad"))
     _check_eq(main.selection.selected_squad, main.battle.get_squad(&"p1_line_squad"), "battlefield clicks still work")
+    _check_eq([box.heading.text, box.instruction.text], [main.hud.action_prompt.heading, _prompt(main)], "it follows")
     main.queue_free()
     await process_frame
 
@@ -11010,22 +10986,22 @@ func test_action_prompt_movement_follows_selection_and_activation() -> void:
     var main: Node = await _load_main()
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
-    _check_eq(_prompt(main), "Player 1: select one of your squads to move", "nothing selected")
+    _check_eq(_prompt(main), "Select one of your squads.", "nothing selected")
     main.selection.select(line)
-    _check_eq(_prompt(main), "Drag a model of Line Squad to move it (activates it); or Activate, then right-click a point",
+    _check_eq(_prompt(main), "Drag one of its models to move it. 6 of 6 movement left.",
         "a selection updates it at once")
     main.selection.select(raider)
-    _check_eq(_prompt(main), "Raider Squad is not the active player's squad. Player 1: select one of your squads",
+    _check_eq(_prompt(main), "Raider Squad is not the active player's squad. Select one of your squads.",
         "never offers a move the squad cannot make")
     main.selection.select(line)
     main.activation.activate(line)
-    _check_eq(_prompt(main), "Line Squad: drag a model to move again (right-click also moves), or End activation to stop",
-        "activation updates it at once")
+    _check_eq([main.hud.action_prompt.heading, _prompt(main)],
+        ["Player 1: move Line Squad", "Drag one of its models to move it. 6 of 6 movement left."], "and stays while it is active")
     main.movement.order_move(line, line.board_position + Vector2(6.0, 0.0))
     main.activation.activation_changed.emit()
-    _check_eq(_prompt(main), "Line Squad has finished moving: press End activation", "a click order that spent the move")
+    _check_eq(_prompt(main), "It has finished moving: press End activation.", "a click order that spent the move")
     main.activation.end_activation()
-    _check_eq(_prompt(main), "Line Squad has already acted this phase. Player 2: select one of your squads",
+    _check_eq(_prompt(main), "Line Squad has already acted this phase. Select one of your squads.",
         "ending the activation updates it")
     main.queue_free()
     await process_frame
@@ -11036,7 +11012,7 @@ func test_action_prompt_movement_for_a_broken_squad() -> void:
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     line.morale_status = SquadState.MoraleStatus.BROKEN
     main.selection.select(line)
-    _check_eq(_prompt(main), "Line Squad is Broken: press Activate to take its rally test, then drag to move",
+    _check_eq(_prompt(main), "It is Broken: press Activate to take its rally test, then drag it to move.",
         "the drag interaction's own rule: rally first")
     main.queue_free()
     await process_frame
@@ -11046,23 +11022,23 @@ func test_action_prompt_shooting_targets_and_confirmation() -> void:
     var main: Node = await _shooting_main()
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
-    _check_eq(_prompt(main), "Player 1: select one of your squads to shoot", "Shooting, nothing selected")
+    _check_eq(_prompt(main), "Select one of your squads.", "Shooting, nothing selected")
     main.selection.select(line)
-    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot (activates it)", "a squad that can shoot")
+    _check_eq(_prompt(main), "Right-click a ringed enemy squad to shoot it.", "a squad that can shoot")
     _shift_squad(raider, Vector2(45.0, 16.0))
     main.shooting_input.target_clicked(raider)
-    _check_eq(_prompt(main), "Right-click Player 2's Raider Squad again to shoot anyway (it is out of reach); right-click elsewhere to cancel",
+    _check_eq(_prompt(main), "Right-click Player 2's Raider Squad again to shoot anyway (it is out of reach); right-click elsewhere to cancel.",
         "a pending out-of-range shot")
     main.shooting_input.cancel()
-    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot (activates it)", "back after cancelling")
+    _check_eq(_prompt(main), "Right-click a ringed enemy squad to shoot it.", "back after cancelling")
     line.morale_restricted_this_turn = true
     main.hud.action_prompt.refresh()  # not activation_changed: that would (correctly) auto-pass the squad
-    _check_eq(_prompt(main), "Line Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+    _check_eq(_prompt(main), "It has no enemy squad it can shoot. Select another squad, or Activate then End to hold.",
         "a squad with nothing to shoot is not told to shoot")
     line.morale_restricted_this_turn = false
     main.hud.action_prompt.refresh()
     main.activation.activate(line)
-    _check_eq(_prompt(main), "Line Squad: right-click a ringed enemy squad to shoot, or End activation to hold", "active")
+    _check_eq(_prompt(main), "Right-click a ringed enemy squad to shoot it, or End activation to hold.", "active")
     main.queue_free()
     await process_frame
 
@@ -11075,7 +11051,7 @@ func test_action_prompt_shooting_wound_allocation() -> void:
     main.selection.select(line)
     main.shooting_input.target_clicked(raider)
     _check(main.casualties.get_pending_result() != null, "wounds await a choice")
-    _check_eq(_prompt(main), "Player 2: allocate the wounds on Raider Squad in the panel", "the allocating player is told")
+    _check_eq(main.hud.action_prompt.heading.left(18), "Player 2: allocate", "the allocating player is told")
     main.queue_free()
     await process_frame
 
@@ -11083,11 +11059,11 @@ func test_action_prompt_shooting_wound_allocation() -> void:
 func test_action_prompt_weapon_choice_first() -> void:
     var facts := {"started": true, "phase": TurnManager.Phase.SHOOTING, "player": P1, "squad": "Support Squad",
         "active": false, "needs_weapon": true}
-    _check_eq(ActionPrompt.compose(facts), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+    _check_eq(ActionPrompt.compose(facts).text, "Choose its weapon below, then right-click a ringed enemy squad.",
         "weapon choice before the target, when the squad has a target")
     facts["no_target"] = true
-    _check_eq(ActionPrompt.compose(facts),
-        "Support Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+    _check_eq(ActionPrompt.compose(facts).text,
+        "It has no enemy squad it can shoot. Select another squad, or Activate then End to hold.",
         "with no target as well, it says there is nothing to shoot rather than asking for a weapon")
     var main: Node = await _fixed_main()
     _deploy_all(main)
@@ -11096,7 +11072,7 @@ func test_action_prompt_weapon_choice_first() -> void:
     var support: SquadState = main.battle.get_squad(&"p%d_support_squad" % p)
     main.selection.select(support)
     _check(main.shooting.has_weapon_choice(support) and not main.shooting.has_chosen_weapon(support), "a real choice, not made")
-    _check_eq(_prompt(main), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+    _check_eq(_prompt(main), "Choose its weapon below, then right-click a ringed enemy squad.",
         "the live prompt asks for the weapon first")
     # The same squad with nothing it can shoot (as after regrouping): both facts
     # hold, and the prompt says there is nothing to shoot.
@@ -11104,14 +11080,14 @@ func test_action_prompt_weapon_choice_first() -> void:
     main.hud.action_prompt.refresh()
     var both: Dictionary = main.hud.action_prompt.gather()
     _check(both.get("needs_weapon", false) and both.get("no_target", false), "live: weapon unchosen and no target")
-    _check_eq(_prompt(main), "Support Squad has no enemy squad it can shoot: select another squad, or Activate then End to hold",
+    _check_eq(_prompt(main), "It has no enemy squad it can shoot. Select another squad, or Activate then End to hold.",
         "no target takes precedence over the weapon choice")
     support.morale_restricted_this_turn = false
     main.hud.action_prompt.refresh()
-    _check_eq(_prompt(main), "Support Squad: choose its weapon with the Weapon button, then right-click a ringed enemy squad",
+    _check_eq(_prompt(main), "Choose its weapon below, then right-click a ringed enemy squad.",
         "with a target again, the weapon prompt returns")
     main.hud.activation_panel.weapon_button.pressed.emit()
-    _check(not _prompt(main).contains("choose its weapon"), "and stops once it is chosen: %s" % _prompt(main))
+    _check(not _prompt(main).contains("Choose its weapon"), "and stops once it is chosen: %s" % _prompt(main))
     main.queue_free()
     await process_frame
 
@@ -11121,15 +11097,15 @@ func test_action_prompt_charge_preview_then_confirmation() -> void:
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
     var raider: SquadState = main.battle.get_squad(&"p2_raider_squad")
     main.selection.select(line)
-    _check_eq(_prompt(main), "Line Squad: right-click an enemy squad to preview a charge; a second right-click charges and rolls the D6",
+    _check_eq(_prompt(main), "Right-click an enemy squad to preview a charge; a second right-click charges.",
         "preview first, then the confirming roll")
     main.charge_input.target_clicked(raider)
     _check_eq(_prompt(main),
-        "Right-click Player 2's Raider Squad again to charge and roll the D6 (the preview is the maximum reach, not the result); right-click elsewhere to cancel",
+        "Right-click Player 2's Raider Squad again to charge and roll the D6; right-click elsewhere to cancel.",
         "the preview is not a promise")
     main.charge_input.cancel()
     main.activation.activate(line)
-    _check_eq(_prompt(main), "Line Squad: right-click an enemy squad to preview a charge, or End activation to hold", "active charger")
+    _check_eq(_prompt(main), "Right-click an enemy squad to preview a charge, or End activation to hold.", "active charger")
     main.queue_free()
     await process_frame
 
@@ -11145,9 +11121,9 @@ func test_action_prompt_automatic_phases() -> void:
     while main.turn_manager.turn_number == 1 and guard < 12:
         guard += 1
         _complete_phase(main.activation, main.battle, main.turn_manager)
-    _check_eq(seen.get(Phase.MORALE, ""), "Morale tests are resolving automatically", "Morale: no activation asked for")
-    _check_eq(seen.get(Phase.CONSOLIDATION, ""), "Consolidation is resolving automatically", "Consolidation likewise")
-    _check_eq(ActionPrompt.compose({"started": true, "phase": TurnManager.Phase.ASSAULT}), "Assault is resolving automatically",
+    _check_eq(seen.get(Phase.MORALE, ""), "Morale tests are resolving automatically.", "Morale: no activation asked for")
+    _check_eq(seen.get(Phase.CONSOLIDATION, ""), "Consolidation is resolving automatically.", "Consolidation likewise")
+    _check_eq(ActionPrompt.compose({"started": true, "phase": TurnManager.Phase.ASSAULT}).text, "Close combat is resolving automatically.",
         "Assault with no declaration pending asks for nothing")
     main.queue_free()
     await process_frame
@@ -11156,11 +11132,11 @@ func test_action_prompt_automatic_phases() -> void:
 func test_action_prompt_assault_declaration() -> void:
     var main: Node = await _declaration_main()
     var declarer: SquadState = main.engagement.get_declaring_squad()
-    _check_eq(_prompt(main), "Player %d: right-click a highlighted target for %s (other squads are refused; nothing is lost)" \
-        % [declarer.get_player(), declarer.data.display_name], "names the declarer and its player")
+    _check_eq(main.hud.action_prompt.heading, "Player %d: choose %s target" \
+        % [declarer.get_player(), HUD.possessive(declarer.data.display_name)], "names the declarer and its player")
     main._on_squad_right_clicked(main.engagement.get_target_options(declarer)[0], Vector2.ZERO)
     var next: SquadState = main.engagement.get_declaring_squad()
-    _check(next != declarer and _prompt(main).contains(next.data.display_name), "follows to the next declarer")
+    _check(next != declarer and main.hud.action_prompt.heading.contains(next.data.display_name), "follows to the next declarer")
     main.queue_free()
     await process_frame
 
@@ -11168,18 +11144,18 @@ func test_action_prompt_assault_declaration() -> void:
 func test_action_prompt_deployment_and_game_over() -> void:
     var main: Node = await _fixed_main(1)
     var squad: SquadState = main.deployment.get_current_squad()
-    _check_eq(_prompt(main), "Player %d: right-click inside your highlighted zone to place %s" \
+    _check_eq(main.hud.action_prompt.heading, "Player %d: place %s" \
         % [main.deployment.current_player, squad.data.display_name], "deployment")
     main.deployment.place(DEPLOY_POINTS[0])
-    _check_eq(_prompt(main), "Player %d: right-click inside your highlighted zone to place %s" \
+    _check_eq(main.hud.action_prompt.heading, "Player %d: place %s" \
         % [main.deployment.current_player, main.deployment.get_current_squad().data.display_name], "follows each placement")
     _deploy_all(main)
-    _check_eq(_prompt(main), "Player %d: select one of your squads to move" % main.activation.get_active_player(), "round 1")
+    _check_eq(main.hud.action_prompt.heading, "Player %d: move a squad" % main.activation.get_active_player(), "round 1")
     var guard := 0
     while not main.turn_manager.is_game_over() and guard < 40:
         guard += 1
         _complete_phase(main.activation, main.battle, main.turn_manager)
-    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "game over: only Rematch or Choose scenario")
+    _check_eq(_prompt(main), "Play it again with the same players and forces, or choose another scenario.", "game over: only Rematch or Choose scenario")
     main.queue_free()
     await process_frame
 
@@ -11310,7 +11286,7 @@ func test_offset_front_plays_to_the_end() -> void:
     _check(main.turn_manager.is_game_over(), "five rounds, then game over")
     _check_eq(main.turn_manager.turn_number, 5, "after round 5")
     _check(main.objective_scoring.result != null, "a final result")
-    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "and the usual game-over prompt")
+    _check_eq(_prompt(main), "Play it again with the same players and forces, or choose another scenario.", "and the usual game-over prompt")
     main.queue_free()
     await process_frame
 
@@ -11442,7 +11418,7 @@ func test_rematch_restarts_the_same_scenario_from_selection() -> void:
     _check(main.objective_scoring.result != null, "a result")
     _check(main.hud.new_match_button.visible and main.hud.choose_scenario_button.visible, "Rematch and Choose scenario appear")
     _check_eq(main.hud.new_match_button.text, "Rematch", "labelled Rematch")
-    _check_eq(_prompt(main), "Game over: press Rematch to play again, or Choose scenario", "the prompt names both")
+    _check_eq(_prompt(main), "Play it again with the same players and forces, or choose another scenario.", "the prompt names both")
     var played := main
     main.hud.new_match_button.pressed.emit()
     await process_frame
@@ -11869,7 +11845,7 @@ func test_feedback_says_when_cohesion_held_a_squad_back() -> void:
     plan.cohesion_limited = true
     main.movement.last_plan = plan
     main.hud._on_move_ordered(line, line.board_position, line.board_position)
-    _check(main.hud.order_feedback.text.ends_with("; held back to keep cohesion"), "the move report says why: %s" % main.hud.order_feedback.text)
+    _check(_latest(main).ends_with("; held back to keep cohesion"), "the move report says why: %s" % _latest(main))
     main.queue_free()
     await process_frame
 
@@ -12759,7 +12735,7 @@ func test_a_match_between_people_shows_no_computer() -> void:
     _check(not main.computer.is_processing(), "nothing runs for the computer")
     _check(not main.hud.speed_button.visible, "no speed button")
     _check(main.hud.leave_match_button.visible, "Leave match is offered")
-    _check_eq(main.hud.phase_banner.label.text, "Deployment - Player 2", "seats are not labelled")
+    _check_eq([main.hud.phase_banner.round_label.text, main.hud.action_prompt.player], ["Deployment", P2], "seats are not labelled")
     main.queue_free()
     await process_frame
 
@@ -12789,8 +12765,7 @@ func test_people_cannot_order_while_the_computer_chooses() -> void:
     var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.OBJECTIVE)
     var panel := main.hud.deployment_panel
     _check(main.computer.is_choosing(), "the computer deploys first")
-    _check(panel.switch_button.disabled and panel.rotate_buttons.all(func(b: Button) -> bool: return b.disabled),
-        "its deployment buttons are off")
+    _check(not panel.is_visible_in_tree(), "it has no deployment buttons")
     var steps := main.deployment.get_rotation_steps(P2)
     var key := InputEventKey.new()
     key.keycode = KEY_E
@@ -12816,8 +12791,9 @@ func test_people_cannot_order_while_the_computer_chooses() -> void:
                     squad = state
             main.selection.select(squad)
             _check(main.selection.selected_squad == squad, "its squads can still be selected")
-            _check(main.hud.activation_panel.action_button.disabled, "Activate/End is off")
-            _check(main.hud.action_prompt.text.begins_with("Player 2, Computer (Objective)"), "the prompt says who plays")
+            _check(not main.hud.activation_panel.is_visible_in_tree(), "no Activate/End button")
+            _check_eq(main.hud.action_prompt.heading, "Player 2: computer's turn", "the move box says who plays")
+            _check(_prompt(main).begins_with("Computer (Objective) is "), "and what it is doing: %s" % _prompt(main))
             var before := [main.activation.active_squad, squad.board_position, main.turn_manager.active_player,
                 main.activation.get_activated_squads(), enemy.get_model_count()]
             _try_every_order(main, squad, enemy)
@@ -12858,7 +12834,7 @@ func test_computer_removes_its_own_casualties() -> void:
     var stop := func() -> bool: return main.casualties.is_pending()
     await _run_computer_match(main, RandomBot.new(), stop)
     _check(stop.call(), "a squad has casualties to remove")
-    for button in main.hud.allocation_panel.model_buttons.get_children():
+    for button in main.hud.allocation_panel.get_children():
         _check(button.disabled, "a person cannot choose them")
     var left := main.casualties.get_wounds_left()
     main.computer._process(0.0)
@@ -12916,7 +12892,7 @@ func test_computer_finishes_a_match_with_its_waits() -> void:
         main.computer._process(0.05)
         for token in main.squad_layer.get_tokens():
             token.advance(0.05)
-        main.hud.dice_sidebar.advance(0.05)
+        main.hud.results.advance(0.05)
         if not main.computer.is_choosing():
             await process_frame
     _check(main.turn_manager.is_game_over(), "the match reaches its end")
@@ -12953,7 +12929,7 @@ func test_leave_match_gives_way_to_choose_scenario() -> void:
     await _run_computer_match(main, RandomBot.new())
     _check(not main.hud.leave_match_button.visible and not main.hud.speed_button.visible, "both buttons go at the end")
     _check(main.hud.choose_scenario_button.visible, "Choose scenario is there instead")
-    _check(main.hud.action_prompt.text.begins_with("Game over"), "the prompt says the game is over")
+    _check(main.hud.phase_banner.round_label.text == "Game over", "the top strip says the game is over")
     main.queue_free()
     await process_frame
 
@@ -13182,8 +13158,8 @@ func test_shots_at_a_vehicle_meet_the_save_of_the_zone_they_strike() -> void:
     _check_eq(result.model_results.map(func(m): return [m.zone, m.save_target, m.saves]),
         [[Zone.FRONT, 3, 1], [Zone.REAR, 5, 0]], "the same 4 saves at the front and not at the rear")
     _check_eq(ShootingRules.zones_struck(line, walker, LineOfSight.new()), {Zone.FRONT: 1, Zone.REAR: 1}, "as previewed")
-    var stages := DiceSidebar.stages_for(result)
-    _check_eq(stages[2].header, "Saves  front 1 of 1 (3+), rear 0 of 1 (5+)", "the sidebar shows each save needed")
+    var stages := DiceView.stages_for(result)
+    _check_eq(stages[2].header, "Front 1 of 1, on 3+; rear 0 of 1, on 5+", "the sidebar shows each save needed")
     _check(HUD.target_line(result).contains("armour 3+ front, 5+ rear"), "the report names both: %s" % HUD.target_line(result))
 
 
@@ -13295,7 +13271,6 @@ func test_vehicle_rolls_system_damage_once_per_shooting_attack() -> void:
     var roll: SystemDamageRules.Roll = results[0].system_damage
     _check_eq([roll.total(), roll.severity, roll.system], [5, Severity.MAJOR, System.LEGS], "one roll: 4 + 1 on the legs")
     _check_eq(walker.systems.severity_of(System.LEGS), Severity.MAJOR, "applied")
-    _check_eq(VehicleText.system_roll(roll), "System damage 4+1=5: legs, major", "in short for the dice sidebar")
     _check(HUD.format_combat_result(results[0]).contains("System damage: 4+1=5, major. Die 1: legs, half movement until repaired"),
         "and reported: %s" % HUD.format_combat_result(results[0]))
     _free_battle_fixture(f)
@@ -13534,12 +13509,12 @@ func test_walker_is_deployed_turned_and_moved_on_screen() -> void:
     _near(walker.facing_degrees, 285.0, "E turns it 15 degrees")
     _check(main.activation.is_active_squad(walker), "and activates it")
     _near(token.facing_degrees, 285.0, "on its token too")
-    panel.turn_buttons[1].pressed.emit()
+    panel.turn_buttons[2].pressed.emit()
     _near(walker.facing_degrees, 300.0, "so does the button")
     _near(walker.get_remaining_movement(), 6.0 - 2.0 / 3.0, "both paid for")
     main.move_drag.drag_started(walker, walker.board_position)
     main.move_drag.drag_moved(walker, walker.board_position + Vector2(2, 0))
-    _check(main.hud.order_feedback.text.contains("Turning 1.3, moving 2.0"), "the preview: %s" % main.hud.order_feedback.text)
+    _check(_notice(main).contains("Turning 1.3, moving 2.0"), "the preview: %s" % _notice(main))
     main.move_drag.drag_released(walker, walker.board_position + Vector2(2, 0))
     _near(walker.facing_degrees, 0.0, "it faces the way it was dragged")
     main.queue_free()
@@ -13615,105 +13590,238 @@ func _allocate_all(allocator: CasualtyAllocator) -> void:
         allocator.allocate_wound(target.get_living_models()[0].model_id)
 
 
-## Frames for the report column to settle (a compacted info panel resizes on
-## a later frame).
+## Frames for the boxes' contents to be laid out.
 func _settle_hud() -> void:
     for i in 6:
         await process_frame
 
 
-## The order feedback's wrapped text, all of it, ends on the 720-pixel screen
-## and below the dice sidebar.
-func _check_report_fits(main: Main, what: String) -> void:
+## Every box of the match screen is in its place, inside the design and clear of
+## the battlefield and of each other, and nothing in it is cut off.
+func _check_screen(main: Main, what: String) -> void:
     await _settle_hud()
-    var feedback := main.hud.order_feedback
-    var top := feedback.get_global_rect().position.y
-    var end := top + HUD.label_text_height(feedback)
-    _check(end <= 720.0, "%s: the report ends on the screen (%.1f, font %d, top %.1f, info ends %.1f, compact %s)" % [
-        what, end, feedback.get_theme_font_size("font_size"), top, main.hud.squad_info_panel.get_global_rect().end.y,
-        main.hud.squad_info_panel.is_compact()])
-    _check_eq(feedback.get_visible_line_count(), feedback.get_line_count(), "%s: every line is shown" % what)
-    var dice := main.hud.dice_sidebar.get_global_rect()
-    _check_eq(main.hud.dice_sidebar.visible, main.hud.dice_sidebar.result != null, "%s: the dice stay on the screen" % what)
-    if not main.hud.dice_sidebar.visible:
-        return
-    _check(dice.end.y <= 720.0, "%s: all of them (%.1f)" % [what, dice.end.y])
-    if main.hud._sidebar_aside:
-        _check(dice.position.y >= main.hud.activation_panel.get_global_rect().end.y and dice.end.x <= 160.0,
-            "%s: the dice are in the left-hand column, under the activation panel: %s" % [what, dice])
-    else:
-        _check(top >= dice.end.y, "%s: below the dice sidebar" % what)
-        _check(dice.position.y >= main.hud.squad_info_panel.get_global_rect().end.y,
-            "%s: the dice sidebar is below the info panel" % what)
-
-
-## With no squad selected the info panel is as small as it gets, so compacting it
-## does not resize it: a report too long for the column must still find its room.
-func test_long_report_fits_with_no_squad_selected() -> void:
-    var main := await _walker_match()
     var hud := main.hud
-    main.selection.clear_selection()
-    hud.dice_sidebar.show_result(_exploding_shot())
-    hud.dice_sidebar.settle()
-    # As at the end of a close-fought last round.
-    var lines: Array[String] = ["Engagement result:", "Player 1: 1 enemy lost +2 outnumbering = 3 (3 left)",
-        "Player 2: 1 enemy lost = 1 (1 left)", "Player 1 wins",
-        "Chrysalids assault-loss test: 2+4=6 vs Ld 6 (7, -1 below half); Passed: holds", "Consolidation:"]
-    for i in 8:
-        lines.append("Compliance Troopers %d -> Nilen's Alter Frame: 0 moved, 1 held" % (i + 1))
-    lines.append_array(["", "Round 5 scoring: A Player 1 +1, B Player 2 +1, C uncontrolled", "VP: Player 1 4, Player 2 4", "",
-        "Game over: Draw 4-4"])
-    hud.order_feedback.text = "\n".join(lines)
-    await _check_report_fits(main, "last round, no squad selected")
-    _check_eq(hud.squad_info_panel.name_label.text, SquadInfoPanel.EMPTY_TEXT, "still no squad selected")
-    hud.order_feedback.text = "short"
-    await _settle_hud()
-    _check(not hud.squad_info_panel.is_compact() and not hud._sidebar_aside and not hud._report_wide,
-        "a short report restores the column")
+    var design := Rect2(hud.frame.position, HUD.DESIGN_SIZE)
+    var taken := [main.game_board.get_global_transform_with_canvas() * main.game_board.get_board_rect()]
+    _check(taken[0].is_equal_approx(Rect2(design.position + HUD.BATTLEFIELD.position, HUD.BATTLEFIELD.size)),
+        "%s: the battlefield is in its place: %s" % [what, taken[0]])
+    for placed in [[hud.phase_banner, HUD.TOP_STRIP], [hud.move_box, HUD.MOVE_BOX], [hud.squad_info_panel, HUD.SQUAD_BOX],
+            [hud.results, HUD.RESULTS_BOX], [hud.army_strip, HUD.ARMY_STRIP]]:
+        var rect: Rect2 = placed[0].get_global_rect()
+        _check_eq(rect, Rect2(design.position + placed[1].position, placed[1].size), "%s: %s in its place" % [what, placed[0].name])
+        _check(design.encloses(rect), "%s: %s on the screen" % [what, placed[0].name])
+        for other in taken:
+            _check(not rect.intersects(other), "%s: %s clear of the rest" % [what, placed[0].name])
+        taken.append(rect)
+        if placed[0] is UiBox:
+            _check_eq(placed[0].overflow(), 0.0, "%s: everything in %s fits" % [what, placed[0].name])
+
+
+## The screen holds (_check_screen), and the latest result can be read whole: its
+## outcome, its dice and, opened, its full report, scrolling if it must.
+func _check_result_readable(main: Main, what: String) -> void:
+    var results := main.hud.results
+    results.show_index(results.entries.size() - 1)
+    await _check_screen(main, what)
+    var entry := results.latest()
+    _check_eq(results.lines_label.text, "\n".join(entry.lines), "%s: its outcome is shown" % what)
+    _check_eq(results.get_dice().map(func(view: DiceView) -> CombatResult: return view.result), Array(entry.attacks),
+        "%s: with its own dice" % what)
+    if not entry.detail.is_empty():
+        results.open_detail(true)
+        await _check_screen(main, "%s, opened" % what)
+        _check_eq(results.detail_label.text, entry.detail, "%s: all of the report" % what)
+        _check_eq(results.detail_label.get_visible_line_count(), results.detail_label.get_line_count(), "%s: every line" % what)
+        _check(results.detail_label.size.x <= HUD.RESULTS_BOX.size.x, "%s: no wider than the box" % what)
+        results.open_detail(false)
+
+
+## The stages of dice in the latest result (four with a Damage roll).
+func _dice_stages(main: Main) -> int:
+    main.hud.results.show_index(main.hud.results.entries.size() - 1)
+    await process_frame
+    return _dice(main).stages.size()
+
+
+## A new result shows at once, or once the dice on show have settled and been
+## seen; the arrows step back through every result, and a new one returns to it.
+func test_results_history() -> void:
+    var main := await _walker_match()
+    var results := main.hud.results
+    var start := results.entries.size()
+    var shot := _exploding_shot()
+    main.hud._show_attack(shot)
+    _check_eq(results.shown().title, HUD.attack_title(shot), "shown at once")
+    _check(not results.is_settled(), "its dice rolling")
+    main.hud._report("Next", ["Something after it"])
+    _check_eq(results.latest().title, "Next", "the next result is the latest")
+    _check_eq(results.shown().title, HUD.attack_title(shot), "but waits for the dice")
+    results.get_dice()[0].settle()
+    _check(not results.is_settled() and results.shown().title != "Next", "and until they have been seen")
+    results.advance(ResultsBox.HOLD_TIME)
+    _check(results.is_settled() and results.shown().title == "Next", "then takes over")
+    results.older_button.pressed.emit()
+    _check_eq([results.shown_index, results.shown().title], [start, HUD.attack_title(shot)], "an arrow steps back")
+    _check(results.is_settled() and results.get_dice()[0].result == shot, "to the same dice, already settled")
+    _check(results.caption.text.begins_with("Earlier: Round 1"), "and says when it was: %s" % results.caption.text)
+    results.detail_button.pressed.emit()
+    _check(results.detail_label.visible and not results.lines_label.visible, "the full report opens in its place")
+    _check(results.detail_label.text.begins_with(HUD.format_combat_result(shot)), "all of it")
+    for model in shot.model_results:
+        _check(results.detail_label.text.contains("\n%s: " % model.model_name), "with %s's part" % model.model_name)
+    results.detail_button.pressed.emit()
+    _check(not results.detail_label.visible and results.lines_label.visible, "and closes")
+    main.hud._report("Newest", ["Something else"])
+    _check_eq(results.shown().title, "Newest", "a new result returns to the latest")
+    _check(results.newer_button.disabled and not results.older_button.disabled, "with nothing after it")
+    for i in range(results.entries.size() - 1, 0, -1):
+        results.older_button.pressed.emit()
+    _check(results.shown_index == 0 and results.older_button.disabled, "back to the very first")
     main.queue_free()
     await process_frame
 
 
-## The Weapon button wraps its text: the activation panel keeps to its column and
-## never covers the battlefield, whichever weapon is chosen.
-func test_weapon_button_keeps_the_panel_off_the_battlefield() -> void:
+## A refused order and a preview are said in the move box and leave the last
+## result as it was; the next change brings the instruction back.
+func test_refusals_leave_the_last_result() -> void:
+    var main: Node = await _load_main()
+    main.hud._report("A result", ["Its outcome"])
+    var before := _latest(main)
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.selection.select(line)
+    main.activation.activate(line)
+    main.movement.order_move(line, Vector2(40.0, 30.0))
+    var box: MoveBox = main.hud.move_box
+    _check(_notice(main).begins_with("Out of range"), "refused: %s" % _notice(main))
+    _check_eq(box.instruction.text, _notice(main), "in the instruction's place")
+    _check_eq([_latest(main), main.hud.results.shown().title], [before, "A result"], "the last result stays")
+    main.selection.clear_selection()
+    _check_eq([_notice(main), box.instruction.text], ["", _prompt(main)], "until something changes")
+    main.queue_free()
+    await process_frame
+
+
+## The strip under the battlefield has every squad of both sides, follows what
+## happens to each, and selects it.
+func test_army_strip() -> void:
+    var main: Main = await _fixed_main()
+    var strip := main.hud.army_strip
+    _check_eq(strip.chips.map(func(chip: ArmyChip) -> int: return chip.state.get_player()), [1, 1, 1, 2, 2, 2],
+        "both sides, Player 1's first, before any is placed")
+    _check(strip.chips.all(func(chip: ArmyChip) -> bool: return chip.status in ["To place", "Placing"]), "still to be placed")
+    var other := main.deployment.get_pending(main.deployment.current_player)[1]
+    strip.chip_of(other).pressed.emit()
+    _check_eq(main.deployment.get_current_squad(), other, "a chip takes its squad in hand")
+    _deploy_all(main)
+    var line := main.battle.get_squad(&"p1_line_squad")
+    var chip := strip.chip_of(line)
+    chip.pressed.emit()
+    _check(main.selection.selected_squad == line and chip.selected, "a chip selects its squad")
+    _check_eq([chip.count_text(), chip.status, chip.acted], ["10/10", "", false], "at full strength")
+    line.take_wound(line.get_living_models()[3].model_id)
+    _check_eq([chip.count_text(), chip.strength()], ["9/10", 0.9], "a model lost")
+    line.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check_eq(chip.status, "Shaken", "its morale")
+    if main.activation.get_active_player() != P1:
+        main.activation.activate(main.battle.get_squad(&"p2_line_squad"))
+        main.activation.end_activation()
+    main.activation.activate(line)
+    main.activation.end_activation()
+    _check(chip.acted, "it has acted")
+    main.battle.remove_squad(line.squad_id)
+    _check(chip.gone and strip.chips.size() == 6, "and once gone it keeps its place, crossed out")
+    main.selection.clear_selection()
+    chip.pressed.emit()
+    _check_eq(main.selection.selected_squad, null, "with nothing left to select")
+    main.queue_free()
+    await process_frame
+
+
+## A strike that left a vehicle standing is still told right once a later strike
+## of the engagement has destroyed it.
+func test_strike_on_a_vehicle_destroyed_since() -> void:
+    var walker := _walker(&"p2_w", P2, Vector2(20, 16))
+    var strike := _strike(_squad(&"p1_a", P1, Vector2(21.5, 16), 1), walker, 0)
+    _check(HUD.target_status_text(strike).ends_with("wounds left"), "standing: %s" % HUD.target_status_text(strike))
+    strike.models_remaining = 1
+    walker.get_leader().removed = true
+    _check_eq(walker.get_living_models().size(), 0, "then destroyed")
+    _check_eq(HUD.target_status_text(strike), "%s destroyed" % walker.data.display_name, "and said so")
+
+
+## A squad of twelve takes its wounds from one grid, every button in the box.
+func test_twelve_models_fit_the_move_box() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS)
+    var levy: SquadState
+    for state in main.battle.get_squads():
+        if state.get_model_count() == 12:
+            levy = state
+    var shooter := _make_shooter(&"p2_gun", P2, levy.board_position + Vector2(3, 0), [["A", _make_weapon(24.0, 2), Vector2.ZERO]])
+    var shot := ShootingRules.resolve(shooter, levy, LineOfSight.new(), ScriptedDice.new([6, 6]))
+    DamageRules.resolve_wounds_and_saves(shot, ScriptedDice.new([6, 6, 1, 1]))
+    main.casualties.begin(shot)
+    var panel := main.hud.allocation_panel
+    _check_eq(panel.get_child_count(), 12, "a button for each model")
+    await _check_screen(main, "twelve models")
+    for button in panel.get_children():
+        _check(main.hud.move_box.get_global_rect().encloses(button.get_global_rect()), "in the box: %s" % button.get_global_rect())
+    _check_eq([main.hud.squad_info_panel.caption.text, main.hud.squad_info_panel.name_label.text],
+        ["Taking wounds", levy.data.display_name], "the squad box shows the squad")
+    main.queue_free()
+    await process_frame
+
+
+## The Weapon button is wholly inside the move box, whichever weapon is chosen.
+func test_weapon_button_fits_the_move_box() -> void:
     var main := await _walker_match()
     var panel := main.hud.activation_panel
     _complete_phase(main.activation, main.battle, main.turn_manager)
     _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the Shooting phase")
     var support := main.battle.get_squad(&"p%d_support_squad" % main.activation.get_active_player())
     main.selection.select(support)
-    var board_left := main.game_board.get_global_transform_with_canvas().origin.x
     for expected in ["Choose weapon: Heavy weapon\n(no charge this round)", "Weapon: Support rifle",
             "Weapon: Heavy weapon\n(no charge this round)"]:
         if expected.begins_with("Weapon"):
             panel.weapon_button.pressed.emit()
         await _settle_hud()
         _check_eq(panel.weapon_button.text, expected, "the weapon offered")
-        var rect := panel.get_global_rect()
-        _check(rect.end.x <= 152.0 and rect.end.x <= board_left, "%s: beside the battlefield (%.1f, board from %.1f)" % [
-            expected, rect.end.x, board_left])
+        await _check_screen(main, expected)
         var button := panel.weapon_button.get_global_rect()
-        _check(rect.encloses(button), "%s: the button is inside the panel" % expected)
-        _check(button.end.y <= panel.hint_label.get_global_rect().position.y, "%s: above the hint" % expected)
+        _check(main.hud.move_box.get_global_rect().encloses(button), "%s: the button is inside the box" % expected)
     main.queue_free()
     await process_frame
 
 
-## Every long walker report ends on the screen, all of it, under the info panel
-## and the dice sidebar: the wrapped text is measured.
+## The boxes stand still through a whole match, in windows of any shape, with no
+## text smaller than the smallest size.
+func test_screen_holds_through_a_match() -> void:
+    var window_size := root.size
+    var main := _computer_match(OFFSET_FRONT, Seat.PERSON, Seat.OBJECTIVE, 2)
+    var shapes := [Vector2i(1600, 900), Vector2i(1600, 1000), Vector2i(1280, 720), Vector2i(2100, 900)]
+    for i in shapes.size():
+        root.size = shapes[i]
+        await _check_screen(main, "%s, round %d" % [shapes[i], main.turn_manager.turn_number])
+        for node in main.hud.find_children("*", "Control", true, false):
+            if (node is Label or node is Button) and node.is_visible_in_tree():
+                _check(node.get_theme_font_size("font_size") >= UiTheme.SMALL, "%s: letters of size %d" % [
+                    node.get_path(), node.get_theme_font_size("font_size")])
+        var before: int = main.hud.results.entries.size()
+        var stop := func() -> bool: return main.hud.results.entries.size() >= before + 12
+        await _run_computer_match(main, RandomBot.new(), stop)
+    root.size = window_size
+    main.queue_free()
+    await process_frame
+
+
+## However long a walker's report, every box keeps its place, the whole report can
+## be read in the results box, and the dice beside it are its own.
 func test_long_vehicle_reports_fit_on_screen() -> void:
     var main := await _walker_match()
     var hud := main.hud
-    var feedback := hud.order_feedback
     var w1 := main.battle.get_squad(&"p1_armored_walker")
     var w2 := main.battle.get_squad(&"p2_armored_walker")
     var line := main.battle.get_squad(&"p1_line_squad")
     var foes := main.battle.get_squad(&"p2_line_squad")
-    feedback.text = "short"
-    await _settle_hud()
-    _check_eq(feedback.get_theme_font_size("font_size"), 13, "short messages keep their size")
-    _check(not hud.squad_info_panel.is_compact(), "and the info panel its size")
     # The Line Squad shoots the walker from behind: 3 unsaved wounds, system damage.
     w2.board_position = Vector2(28, 18)
     w2.facing_degrees = 0.0
@@ -13725,18 +13833,12 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     main.casualties.dice = ScriptedDice.new([2, 1])
     main.selection.select(line)
     _check_eq(main.shooting_input.target_clicked(w2), ShootingRules.OrderResult.OK, "it shoots")
-    hud.dice_sidebar.settle()
-    _check(feedback.text.contains("System damage: 2+2=4, major"), "with system damage: %s" % feedback.text)
-    await _check_report_fits(main, "rear shot, the shooter selected")
-    var report := feedback.text
+    var report := _latest(main)
+    _check(report.contains("System damage: 2+2=4, major"), "with system damage: %s" % report)
+    await _check_result_readable(main, "rear shot, the shooter selected")
     main.selection.select(w2)
-    await _check_report_fits(main, "rear shot, the damaged walker selected")
-    _check_eq(feedback.text, report, "the same report")
-    main.selection.select(line)
-    await _settle_hud()
-    feedback.text = "short"
-    await _settle_hud()
-    _check(not hud.squad_info_panel.is_compact(), "a short report gives the info panel its size back")
+    await _check_result_readable(main, "rear shot, the damaged walker selected")
+    _check_eq(_latest(main), report, "the same report")
     # A walker carrying damage previews a charge, the shot's dice still shown.
     w1.damage_system(System.WEAPONS, Severity.MAJOR)
     w1.damage_system(System.PLATING, Severity.MAJOR)
@@ -13751,18 +13853,18 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     main.selection.select(w1)
     _check_eq(main.activation.activate(w1), ActivationController.Result.OK, "the walker activates")
     main._on_squad_right_clicked(foes, foes.board_position)
-    _check(feedback.text.begins_with("Charge preview"), "a charge preview: %s" % feedback.text)
-    _check(hud.dice_sidebar.visible, "under the last shot's dice")
-    await _check_report_fits(main, "walker charge preview")
+    _check(_notice(main).begins_with("Preview: charge"), "a charge preview: %s" % _notice(main))
+    _check(_latest(main) == report or main.hud.results.entries.any(func(e): return e.text() == report), "the shot's report is kept")
+    await _check_result_readable(main, "walker charge preview")
     # Close combat: the walker's power fist, and the Line Squad's strikes on it.
     var fist := AssaultRules.resolve_strike(w1, foes, [w1.get_leader()], ScriptedDice.new([6, 6, 6, 1]))
     DamageRules.resolve_wounds_and_saves(fist, ScriptedDice.new([6, 6, 2]))
     for i in fist.get_unsaved_wounds():
         fist.allocations.append(CombatResult.Allocation.new())
-    feedback.text = HUD.format_combat_result(fist)
-    _check(feedback.text.contains("Power fist") or feedback.text.contains("Armored walker"), "a fist report")
-    _check(feedback.text.contains("Damage 2: 3 hits took 3 wounds"), "with its Damage: %s" % feedback.text)
-    await _check_report_fits(main, "power fist strike")
+    hud._show_attack(fist)
+    _check(_latest(main).contains("Power fist") or _latest(main).contains("Armored walker"), "a fist report")
+    _check(_latest(main).contains("Damage 2: 3 hits took 3 wounds"), "with its Damage: %s" % _latest(main))
+    await _check_result_readable(main, "power fist strike")
     var strikes := AssaultRules.resolve_strike(foes, w1, foes.get_living_models(), DiceRoller.new(4))
     DamageRules.resolve_wounds_and_saves(strikes, DiceRoller.new(5))
     for i in 3:
@@ -13770,39 +13872,25 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
     strikes.system_damage = SystemDamageRules.resolve(w1, 3, ScriptedDice.new([4, 3, 4]))
     var outcome := CombatScoring.score(EngagementTracker.new().commit([w1.squad_id, foes.squad_id]), [w1, foes],
         [fist, strikes])
-    feedback.text = HUD.format_engagement_outcome(outcome)
-    _check(feedback.text.contains("strike on Player 1's Armored Walker. System damage: 4+2=6, catastrophic"),
-        "the engagement result: %s" % feedback.text)
-    _check(feedback.text.contains("Armored Walker's strike on Player 2's Line Squad. Damage 2: 3 hits took 3 wounds"),
-        "with the power fist's Damage: %s" % feedback.text)
-    await _check_report_fits(main, "engagement result with system damage")
+    hud._on_engagement_resolved(outcome)
+    _check(_latest(main).contains("strike on Player 1's Armored Walker. System damage: 4+2=6, catastrophic"),
+        "the engagement result: %s" % _latest(main))
+    _check(_latest(main).contains("Armored Walker's strike on Player 2's Line Squad. Damage 2: 3 hits took 3 wounds"),
+        "with the power fist's Damage: %s" % _latest(main))
+    await _check_result_readable(main, "engagement result with system damage")
     # A walker shot to destruction explodes over three squads, one a walker.
     var shot := _exploding_shot()
-    hud.dice_sidebar.show_result(shot)
-    hud.dice_sidebar.settle()
-    feedback.text = HUD.format_combat_result(shot)
-    _check(feedback.text.contains("it explodes") and feedback.text.contains("Blast on"), "an explosion: %s" % feedback.text)
+    hud._show_attack(shot)
+    _check(_latest(main).contains("it explodes") and _latest(main).contains("Blast on"), "an explosion: %s" % _latest(main))
     main.selection.select(w1)
-    await _check_report_fits(main, "explosion, a damaged walker selected")
+    await _check_result_readable(main, "explosion, a damaged walker selected")
     # A weapon that rolls its Damage: a fourth row of dice in the sidebar.
     var rolled := _exploding_shot(true)
-    hud.dice_sidebar.show_result(rolled)
-    hud.dice_sidebar.settle()
-    _check_eq(hud.dice_sidebar.stages.size(), 4, "a Damage row")
-    feedback.text = HUD.format_combat_result(rolled)
-    _check(feedback.text.contains("Damage 3, 1: 1 hit took 1 wound") and feedback.text.contains("Blast on"),
-        "a rolled Damage explosion: %s" % feedback.text)
-    await _check_report_fits(main, "rolled Damage explosion, a damaged walker selected")
-    _check(hud._sidebar_aside, "too long for one column: the dice move to the other")
-    hud.allocation_panel.visible = true
-    await _settle_hud()
-    _check(not hud.dice_sidebar.visible, "but make way while wounds are allocated there")
-    hud.allocation_panel.visible = false
-    await _settle_hud()
-    _check(hud.dice_sidebar.visible, "and come back")
-    feedback.text = "short"
-    await _settle_hud()
-    _check(hud.dice_sidebar.visible and not hud._sidebar_aside, "a short report gives them their place back")
+    hud._show_attack(rolled)
+    _check_eq(await _dice_stages(main), 4, "a Damage row")
+    _check(_latest(main).contains("Damage 3, 1: 1 hit took 1 wound") and _latest(main).contains("Blast on"),
+        "a rolled Damage explosion: %s" % _latest(main))
+    await _check_result_readable(main, "rolled Damage explosion, a damaged walker selected")
     # ... shooting a walker from behind, with system damage.
     var gun := _make_weapon(24.0, 2)
     gun.weapon_name = "Melta lance"
@@ -13824,16 +13912,13 @@ func test_long_vehicle_reports_fit_on_screen() -> void:
         rear.allocations.append(allocation)
     rear.system_damage = SystemDamageRules.resolve(w2, 4, ScriptedDice.new([4, 3, 4]))
     rear.models_remaining = 1
-    hud.dice_sidebar.show_result(rear)
-    hud.dice_sidebar.settle()
-    _check_eq(hud.dice_sidebar.stages.size(), 4, "a Damage row for the rear shot")
-    feedback.text = HUD.format_combat_result(rear)
-    _check(feedback.text.contains("Damage 2, 1, 1: 3 hits took 4 wounds") and feedback.text.contains("System damage: 4+3=7"),
-        "rolled Damage from behind, with system damage: %s" % feedback.text)
-    await _check_report_fits(main, "rolled Damage rear shot, a damaged walker selected")
+    hud._show_attack(rear)
+    _check_eq(await _dice_stages(main), 4, "a Damage row for the rear shot")
+    _check(_latest(main).contains("Damage 2, 1, 1: 3 hits took 4 wounds") and _latest(main).contains("System damage: 4+3=7"),
+        "rolled Damage from behind, with system damage: %s" % _latest(main))
+    await _check_result_readable(main, "rolled Damage rear shot, a damaged walker selected")
     main.selection.select(w2)  # cancels the charge preview: the report is shown again
-    feedback.text = HUD.format_combat_result(rear)
-    await _check_report_fits(main, "rolled Damage rear shot, the target selected")
+    await _check_result_readable(main, "rolled Damage rear shot, the target selected")
     main.queue_free()
     await process_frame
 
@@ -13889,13 +13974,13 @@ func test_damage_is_rolled_after_every_save() -> void:
     _check_eq(result.model_results.map(func(m): return m.damage_rolls), [[6], [1, 4]], "a die for each unsaved hit")
     _check_eq(result.get_damages(), [3, 1, 2] as Array[int], "1, 2 and 3, in the order rolled")
     _check(dice.rolls.is_empty(), "and no other dice")
-    var sidebar := DiceSidebar.new()
+    var sidebar := DiceView.new()
     root.add_child(sidebar)
     sidebar.show_result(result)
     sidebar.settle()
     _check(sidebar.is_settled(), "all four stages settle")
     _check_eq([sidebar.get_row(3).visible, sidebar.get_row(3).drawn_faces()], [true, [6, 1, 4] as Array[int]], "shown in a fourth row")
-    _check(sidebar.get_header(3).text.begins_with("Damage  3, 1, 2"), sidebar.get_header(3).text)
+    _check(sidebar.get_header(3).text.begins_with("3, 1, 2"), sidebar.get_header(3).text)
     gun.rolls_damage = false
     gun.damage = 2
     dice = ScriptedDice.new([6, 1, 1, 1, 6, 1])
@@ -13904,7 +13989,7 @@ func test_damage_is_rolled_after_every_save() -> void:
     _check_eq(result.get_damages(), [2] as Array[int], "a fixed Damage uses no die")
     sidebar.show_result(result)
     sidebar.settle()
-    _check(sidebar.is_settled() and not sidebar.get_row(3).visible and not sidebar.get_header(3).visible, "and gets no row")
+    _check(sidebar.is_settled() and not sidebar.get_row(3).is_visible_in_tree() and not sidebar.get_header(3).is_visible_in_tree(), "and gets no row")
     sidebar.queue_free()
 
 
@@ -13988,9 +14073,8 @@ func test_damage_is_shown_to_the_players() -> void:
     _check(not info.weapons_label.visible, "nothing for ordinary weapons")
     var results: Array[CombatResult] = [_damage_strike(walker, line, _damage_blade(2), 2)]
     main.casualties.enqueue(results)
-    var panel := main.hud.find_child("AllocationPanel", true, false) as AllocationPanel
-    _check(panel != null and panel.title_label.text.contains("allocate 2 hits to Line Squad\nThe next hit takes 2 wounds"),
-        "the defender's panel: %s" % (panel.title_label.text if panel else "none"))
+    _check(main.hud.action_prompt.heading.ends_with("allocate 2 hits") and _prompt(main).ends_with("The next hit takes 2 wounds."),
+        "the defender's box: %s" % _prompt(main))
     main.queue_free()
     await process_frame
 
@@ -14051,10 +14135,8 @@ func test_destroyed_walker_rolls_to_explode() -> void:
     var roll := ExplosionRules.resolve(walker, 3, [], ScriptedDice.new([4]))
     _check_eq(VehicleText.destruction_lines(roll), PackedStringArray(["Destroyed: 4+2=6, catastrophic: it explodes",
         "Blast: nothing within 3.0"]), "reported")
-    _check_eq(VehicleText.destruction_roll(roll), "Destroyed 4+2=6: explodes", "in short")
     roll = ExplosionRules.resolve(walker, 1, [], ScriptedDice.new([3, 2]))
     _check_eq(VehicleText.destruction_lines(roll), PackedStringArray(["Destroyed: 3. Die 2: no explosion"]), "no blast")
-    _check_eq(VehicleText.destruction_roll(roll), "Destroyed 3, die 2: no explosion", "in short")
 
 
 func test_walker_explosion_wounds_every_model_within_its_blast() -> void:
@@ -14141,7 +14223,8 @@ func test_walker_shot_to_destruction_explodes() -> void:
     var text := HUD.format_combat_result(result)
     _check(text.contains("Destroyed: 6, catastrophic: it explodes\nBlast on Player 1's p1_a: 1 hit, 0 saved, 1 removed, destroyed"),
         "reported: %s" % text)
-    _check_eq(DiceSidebar.vehicle_text(result), "Destroyed 6: explodes; blast removes 2 models", "in the dice sidebar")
+    var outcome := "\n".join(HUD.outcome_lines(result))
+    _check(outcome.contains("explodes") and outcome.contains("p1_a"), "in the result's outcome: %s" % outcome)
     _free_battle_fixture(f)
 
 
@@ -14574,13 +14657,13 @@ func test_heavy_weapon_charge_restriction_in_main_scene() -> void:
         main.activation.end_activation()
     main.selection.select(support)
     var reason := "Support Squad fired a Heavy weapon this round: it cannot charge"
-    _check_eq(main.hud.activation_panel.hint_label.text, reason, "the panel says why")
+    _check(main.hud.move_box.instruction.text.begins_with(reason), "the move box says why")
     _check(main.hud.activation_panel.action_button.disabled, "it cannot be activated")
     _check(_prompt(main).begins_with(reason), "so does the prompt: %s" % _prompt(main))
     _check_eq(main.charge_input.target_clicked(foe), ChargeInteraction.Outcome.REFUSED, "a charge click is refused")
-    _check_eq(main.hud.order_feedback.text, reason, "with the reason")
+    _check_eq(_notice(main), reason, "with the reason")
     main.charge.report_rejection(support, foe, ChargeRules.Result.FIRED_HEAVY)
-    _check_eq(main.hud.order_feedback.text, reason, "as is an order")
+    _check_eq(_notice(main), reason, "as is an order")
     # Charged, it fights back.
     main.charge.dice = ScriptedDice.new([6])
     main.engagement.dice = DiceRoller.new(4)
@@ -14731,8 +14814,8 @@ func test_rending_with_cover_and_saves_that_cannot_be_made() -> void:
     var model: CombatResult.ModelResult = result.model_results[0]
     _check(dice.rolls.is_empty(), "no save die for the Rending wound")
     _check_eq([model.saves, model.get_unsaved(), model.get_unsavable(), model.rending_save_target], [1, 1, 1, 8], "it is unsaved")
-    var saves: Dictionary = DiceSidebar.stages_for(result)[2]
-    _check_eq([saves.faces, saves.header], [[4] as Array[int], "Saves  1 of 1 saved  (4+); 1 had no save"], "the sidebar says so")
+    var saves: Dictionary = DiceView.stages_for(result)[2]
+    _check_eq([saves.faces, saves.header], [[4] as Array[int], "1 of 1, on 4+; 1 had no save"], "the sidebar says so")
     # In light cover a 2+ save meets a Rending wound on 5+.
     target.data.profile.armor_save = 2
     dice = ScriptedDice.new([4, 4, 4, 6, 2, 5])
@@ -14740,7 +14823,7 @@ func test_rending_with_cover_and_saves_that_cannot_be_made() -> void:
     result.target_cover = TerrainPiece.Cover.LIGHT
     DamageRules.resolve_wounds_and_saves(result, dice)
     _check_eq([result.model_results[0].save_targets, result.get_saves()], [[2, 5], 2], "cover helps against both")
-    _check(DiceSidebar.stages_for(result)[2].header.contains("(2+/5+)"), "each save's number is shown")
+    _check(DiceView.stages_for(result)[2].header.ends_with("on 2+/5+"), "each save's number is shown")
 
 
 func test_computer_counts_rending() -> void:
@@ -14893,7 +14976,7 @@ func test_force_choice_on_the_selection_screen() -> void:
     await process_frame
     _check_eq([selector.force_options[P1].selected, selector.force_options[P2].selected], [0, 1], "Choose scenario keeps them")
     var panel_size: Vector2 = selector.get_node("Center/Panel").size
-    _check(panel_size.x <= 1280.0 and panel_size.y <= 720.0, "the screen fits: %s" % panel_size)
+    _check(panel_size.x <= HUD.DESIGN_SIZE.x and panel_size.y <= HUD.DESIGN_SIZE.y, "the screen fits: %s" % panel_size)
     _check_eq(load(OFFSET_FRONT).forces.size(), 6, "the scenario itself is unchanged")
     selector.queue_free()
     await process_frame
@@ -14925,8 +15008,8 @@ func test_faction_squads_in_the_panels() -> void:
     await process_frame
     await process_frame
     var panel := main.hud.allocation_panel
-    _check_eq(panel.model_buttons.get_child_count(), 12, "every model is offered")
-    _check(panel.get_global_rect().end.y <= 720.0, "and all of them fit on the screen: %s" % panel.get_global_rect())
+    _check_eq(panel.get_child_count(), 12, "every model is offered")
+    await _check_screen(main, "a full Levy's allocation")
     main.queue_free()
     await process_frame
 
@@ -15238,14 +15321,14 @@ func test_frames_in_the_panels() -> void:
     _check_eq(info.rule_label.text, "Agile (free turns), Breakaway (leaves combat, still shoots and charges)", "Nilen's traits")
     nilen.broke_away_this_turn = true
     main.hud._on_move_ordered(nilen, Vector2.ZERO, Vector2.ZERO)
-    _check(main.hud.order_feedback.text.contains("it can still shoot and charge this round"), "said when it leaves combat")
+    _check(_latest(main).contains("it can still shoot and charge this round"), "said when it leaves combat")
     main.queue_free()
     await process_frame
 
 
-## The longest reports the Alter cannon and a dying Frame can give keep the dice on
-## the screen, at both window shapes (the design is 1280 x 720 at every size).
-func test_frame_reports_keep_the_dice_on_screen() -> void:
+## The longest reports the Alter cannon and a dying Frame can give are all there
+## to read, with their dice.
+func test_frame_reports_can_be_read() -> void:
     var main: Main = await _faction_match(SeatSettings.Force.TRUE_SONS, SeatSettings.Force.HTO)
     var nilen := main.battle.get_squad(&"p1_alter_frame")
     var frame := main.battle.get_squad(&"p2_iso_frame")
@@ -15260,25 +15343,13 @@ func test_frame_reports_keep_the_dice_on_screen() -> void:
     var shot := ShootingRules.resolve(nilen, frame, main.shooting.line_of_sight, dice)
     DamageRules.resolve_wounds_and_saves(shot, dice)
     main.casualties.dice = ScriptedDice.new([6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
-    main.hud.dice_sidebar.show_result(shot)
-    main.hud.dice_sidebar.settle()
     main.selection.select(nilen)
     main.casualties.begin(shot)
-    var report := main.hud.order_feedback.text
+    var report := _latest(main)
     _check(report.contains("Damage 3, 2: 2 hits took 4 wounds"), "each Damage roll: %s" % report)
     _check(report.contains("ISO Frame lost") and report.contains("Blast on"), "the loss and the blast")
-    _check(main.hud.dice_sidebar.get_header(3).text.begins_with("Damage  3, 2"), "and in the sidebar")
-    await _check_report_fits(main, "a Frame shot to pieces by the Alter cannon")
-    # The longest there can be: every other squad in the blast, the attacker too.
-    main.hud.order_feedback.text = report + "\nBlast on Player 2's Compliance Troopers 3: 3 hit, 0 saved, 3 removed, destroyed" \
-        + "\nBlast on Player 1's Nilen's Alter Frame: 1 hit, 0 saved, 1 wound lost" \
-        + "\nSystem damage: 6, catastrophic. Die 4: weapons, Alter cannon destroyed (die 2) for good"
-    await _check_report_fits(main, "every squad in the blast")
-    var layout := [main.hud.dice_sidebar.get_global_rect(), main.hud.order_feedback.get_global_rect()]
-    await _settle_hud()
-    _check_eq([main.hud.dice_sidebar.get_global_rect(), main.hud.order_feedback.get_global_rect()], layout, "and it stays put")
-    main.hud.order_feedback.text = "short"
-    await _settle_hud()
-    _check(main.hud.order_feedback.get_global_rect().position.x >= 1120.0, "a short report is back in its column")
+    await _check_result_readable(main, "a Frame shot to pieces by the Alter cannon")
+    _dice(main).settle()
+    _check(_dice(main).get_header(3).text.begins_with("3, 2"), "each Damage die beside it: %s" % _dice(main).get_header(3).text)
     main.queue_free()
     await process_frame

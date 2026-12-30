@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.39 |
+| **Version** | 0.40 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 29, 2026 |
+| **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -589,7 +589,7 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   - **Formation rotation:** before placing, the deploying player may rotate
     the squad's whole formation about its centre (the mean of its models'
     slots) in 15° steps: Q/E turn it 15° counter-clockwise/clockwise,
-    Shift+Q/Shift+E 90°, and the deployment panel has the same four buttons.
+    Shift+Q/Shift+E 90°, and the "Your move" box has the same four buttons.
     Every model keeps its position relative to the others, and a full turn
     returns every model exactly. Unrotated, the sergeant stands at the chosen
     point, as before. Each player has their own rotation, which carries over to
@@ -631,8 +631,8 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     Cohesion is the enforced rule ([section 5](#5-movement)).
   - A deployment zone that overlaps any terrain is rejected at setup, and the game
     does not start.
-- **Terminology:** this document uses *round* throughout. The on-screen banner
-  still labels rounds "Turn N" (a UI cleanup item, [section 16](#16-remaining-design-and-development-work)).
+- **Terminology:** this document uses *round* throughout, and so does the
+  screen.
 
 ## 5. Movement
 
@@ -946,7 +946,7 @@ Non-assault casualties can trigger an ordinary morale test.
   spends the activation, even if no model can fire.
 - **Shot report (interface behaviour, not a rule):** every shot is summarised in
   a few lines read from its resolved model results. The dice themselves, and
-  the numbers they needed, are in the ranged dice sidebar
+  the numbers they needed, are beside it in the results box
   ([section 13](#13-user-interface)).
   - **No shots fired:** if no model fired, the report says so and counts the
     models by reason, most common first. For example: "No shots fired — 2 no
@@ -1100,8 +1100,8 @@ stays Broken and falls back once at Consolidation.
       other's follow.
     - The HUD then reports every test of the phase together: squad, player,
       both dice and total, Leadership (with the below-half modifier), passed or
-      failed, and the resulting status. A Morale phase with no tests leaves the
-      feedback unchanged.
+      failed, and the resulting status. A Morale phase with no tests reports
+      nothing.
     - The phase then moves on to Charge.
   - *Rally tests,* at a Broken squad's first activation in a turn (normally its
     Movement activation).
@@ -1564,27 +1564,73 @@ rules outcomes.
   - **Returning to it:** through **Choose scenario** after a game ends, or
     **Leave match** during one (see Computer opponent below). The scenario just
     played is selected to begin with.
-- **Deployment:**
-  - The banner reads "Deployment - Player N".
-  - A deployment panel replaces the activation panel. It shows the placing player,
-    the squad in hand, the legal zone, the facing and the squads already
-    placed, with a Switch squad button and four rotation buttons.
-  - The board highlights the placing player's zone and previews the squad's bases
-    at the mouse: all green where the placement would be accepted. Otherwise the
-    models at fault are red and the rest amber. An arrow shows the facing.
-  - A refused placement shows its reason.
-- **Phase banner:** shows the turn, the phase and who acts first this round
-  ("Turn 2 - Movement - Player 1 acts first"), plus a score line that updates only
-  at scoring checkpoints and then shows the final result.
-- **Roll for who acts first:** the game rolls by itself. The order
-  feedback reports it under the finished round's scoring ("Round 2: Player 1
-  rolled 5, Player 2 rolled 3. Player 1 acts first."), with any tie that was
-  rolled again.
-- **Activation panel:** shows who may activate and the active squad, with
-  Activate / End activation and Regroup buttons. In the Shooting phase it shows a
-  Weapon button for a squad that has a choice of weapons; its text wraps, so the
-  panel stays beside the battlefield. After the game ends it
-  shows "Game over", and Rematch and Choose scenario buttons appear beneath it.
+- **Match screen:** every box has a fixed place. None moves, grows, covers another
+  box or covers the battlefield, whatever it has to say.
+  - **Top strip** (above the battlefield): the round, who acts first, all six phases
+    with the current one lit, the score (which changes only at scoring checkpoints),
+    and the Menu button that leaves the match. In a match with a computer the speed
+    button is there too.
+  - **Your move** (top right): who must act and what, one instruction, and every
+    button and choice of the moment.
+  - **Squad** (below it): the selected squad; while wounds are allocated, the squad
+    taking them; during deployment, the squad in hand.
+  - **What just happened** (bottom right): the results.
+  - **Army strip** (under the battlefield): every squad of both sides.
+- **Look:** dark iron boxes. Brass marks what to do next, and blue and red mean only
+  the two players. Headings are in Barlow Condensed and text in Barlow, shipped with
+  the game under the SIL Open Font License (`assets/fonts/barlow/OFL.txt`). No text is
+  smaller than 13 at the design size.
+- **Your move (interface behaviour, not a rule):**
+  - **Heading and instruction:** the player who must act and the task ("Player 1:
+    move Line Squad"), then how to do it with the mouse or keys. Everything said is
+    read from the controllers: the phase and game over, the selection, who may act
+    and why not, and the pending shot, charge preview, Assault declaration, wound
+    allocation or deployment. It holds no state and rules nothing.
+  - **Refusals and previews** take the instruction's place until something changes.
+    They never touch the last result.
+  - **Deployment:** the facing and the legal zone, four rotation buttons, and a button
+    that places another squad first. The board highlights the placing player's zone
+    and previews the squad's bases at the mouse: all green where the placement would
+    be accepted. Otherwise the models at fault are red and the rest amber. An arrow
+    shows the facing.
+  - **Activation phases:** Activate or End activation, Regroup, the Weapon button for a
+    squad with a choice of weapons, and a vehicle's turning and repair buttons. A
+    squad that cannot act gets its reason. A squad with nothing it can shoot is told
+    so before it is asked to choose a weapon.
+  - **Wound allocation:** a button for each model, twelve without scrolling, shown only
+    when the defender has a real choice. Models the next wound may not go to are
+    disabled. Hovering a button rings that model on the battlefield in cyan until the
+    pointer leaves or the options change, without affecting the choice.
+  - **Assault declaration:** a button for each valid target, as well as the
+    right-click.
+  - **Computer's turn:** the computer's style and the squad it is playing, and no
+    buttons.
+  - **Game over:** the result, Rematch and Choose scenario.
+- **What just happened (interface behaviour, not a rule):**
+  - **Outcome first:** each result gives its title, its dice and what came of it.
+    "Model by model" opens the full report in the same box, which scrolls.
+  - **Dice:** shooting and close combat show their dice as D6 faces, in stages: Hits
+    (every attack die), Wounds (one die per hit) and Saves (one die per wound that
+    could be saved). A weapon that rolls its Damage adds a fourth, with a die for each
+    unsaved hit. Beside each stage are its tally and the number needed ("2 of 4, on
+    4+"); where models needed different numbers, each is listed once ("on 4+/3+").
+    A stage without dice says why.
+  - The dice are always those of the result beside them, with the outcomes resolution
+    recorded. The display rolls no game dice and judges nothing. It appears as soon
+    as the dice are rolled and never waits for the allocation.
+  - Each stage rolls for about a third of a second and settles; successes are pale
+    dice and failures dark, outlined ones. A newer result waits until the dice on show
+    have settled and been seen for a moment.
+  - **Earlier results:** arrows step through every result of the match. A new result
+    returns to the latest.
+  - **What is a result:** a shot, a strike, an engagement (with the dice of every
+    strike in it), a squad's movement, a charge, the Morale phase, a rally test, a
+    regroup, consolidation, and the end of a round with its scoring, its close combats
+    and the roll for who acts first, including any tie that was rolled again.
+- **Army strip:** each squad shows its models left (its wounds, for a vehicle). Squads
+  that have acted this phase are dimmed, Shaken and Broken ones marked, and destroyed
+  ones stay in place, crossed out. Clicking one selects its squad, or takes it in hand
+  during deployment.
 - **Battlefield grid (display only):** faint lines every 3 board units and stronger
   lines every 6, aligned to the board's coordinates. It never constrains positions
   or changes any distance.
@@ -1609,40 +1655,10 @@ rules outcomes.
   - Availability is read from the activation controller; it never decides it.
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
-- **Other panels:** the squad info panel, order-feedback text, the wound-allocation
-  panel (shown only when the defender has a real choice; it disables the buttons
-  of models the next wound may not go to; hovering a model's button rings that
-  model on the battlefield in cyan until the pointer leaves the button or the
-  options change, without affecting the choice) and the
-  Assault target-declaration panel.
-- **Damage on screen:** the squad info panel names each weapon above
-  Damage 1, and the Weapon button gives its Damage. The allocation panel says how
-  many wounds the next hit takes, and reports give the hits and the wounds they
-  took separately. For a weapon that rolls its Damage, the dice sidebar adds a
-  fourth stage, Damage, with a die for each unsaved hit.
-- **Ranged dice sidebar (interface behaviour, not a rule):** after a ranged
-  attack is rolled, a panel in the right-hand column, between the squad info
-  panel and the order feedback, shows its dice as D6 faces in three stages:
-  Hits (every attack die of the firing models), Wounds (one die per hit) and
-  Saves (one die per wound that could be saved). Each stage's header gives
-  its tally and the number its rolls needed, for example "Wounds 2 of 4 (4+)";
-  where models needed different numbers, each is listed once ("(4+/3+)").
-  - Each stage's dice appear together, roll for about a third of a second and
-    settle on their actual results; the stages follow one another
-    automatically, with no pauses or buttons. Successes are pale dice and
-    failures dark, outlined dice.
-  - Settled stages stay while the next one rolls. The whole attack stays until
-    the next ranged attack replaces it, through allocation and later phases.
-  - A stage without dice says why (no model could fire, no hits, no wounds, or
-    no save possible) rather than showing any.
-  - The faces and outcomes are the ones resolution recorded. The sidebar rolls
-    no game dice and judges nothing. It appears as soon as the dice are rolled,
-    so the saves show while the defender is still allocating wounds; it neither
-    waits for nor affects the allocation.
-  - It has no title: the order feedback directly below it begins with the shot
-    ("Raider Squad shot Line Squad") and keeps its shortened text report.
-    Assault dice are not shown, and there is no step-by-step or paused
-    presentation.
+- **Damage on screen:** the squad box names each weapon above Damage 1, and the
+  Weapon button gives its Damage. During allocation the instruction says how many
+  wounds the next hit takes, and reports give the hits and the wounds they took
+  separately.
 - **Controls:**
   - during deployment, right-click inside your zone places the squad in hand.
     Q/E rotate it 15° and Shift+Q/Shift+E 90°;
@@ -1662,48 +1678,16 @@ rules outcomes.
     confirm ([section 6](#6-shooting)). In the Charge phase the first right-click
     shows a maximum-reach preview and the second confirms and rolls
     ([section 9](#9-charge-and-engagement)). A right-click elsewhere cancels.
-- **Action prompt (interface behaviour, not a rule):**
-  - **What it is:** one compact line centred in the margin under the
-    battlefield. It says what the player can do now and with which input. It
-    is the at-a-glance instruction, and the activation panel's hint remains the
-    fuller fallback.
-  - **Display only:** it takes no mouse input, holds no state and rules
-    nothing. Everything it says is read from the controllers: the phase and
-    game over, the selection, who may act and why not (the activation checks,
-    in the same words as other refusals), and the pending shot, charge preview,
-    Assault declaration, wound allocation or deployment.
-  - **Updating:** it is recomputed on their signals and changes only when its
-    text does.
-  - **Per phase:**
-    - **Deployment:** the placing player and squad, and the right-click
-      placement.
-    - **Movement:** select a squad; drag a model to move (this activates it),
-      or Activate then right-click; while active, drag again or End activation;
-      a Broken squad that must rally first is told to Activate.
-    - **Shooting:** right-click a ringed enemy (this activates the squad);
-      choose the weapon first where there is a choice; a squad with nothing it
-      can shoot is told so, and that takes precedence over the weapon choice; a pending out-of-reach shot says how to confirm or
-      cancel.
-    - **Charge:** right-click an enemy to preview, then again to charge and roll
-      the D6. The preview is said to be the maximum reach, not the result.
-    - **Assault:** the declaring squad and its player, and that the right-click
-      must name a highlighted target (other squads are refused, and nothing is
-      lost).
-    - **Morale, Consolidation, and Assault with nothing to declare:** resolving
-      automatically.
-    - **Wound allocation:** the allocating player and squad.
-    - **Game over:** Rematch or Choose scenario.
-  - **Squad names:** a squad that cannot act gets its reason, never an action.
-    Pending targets are named with their player, as both forces share squad
-    names.
 - **Display:**
   - During an Assault target declaration, the declaring squad is ringed in
     solid violet and its valid targets in dashed mint ([section 10](#10-assault)).
-  - The interface is laid out for a 1280 × 720 design size and scales with the
-    window: canvas-items stretching with the "expand" aspect.
+  - The interface is laid out for a 1600 × 900 design size and scales with the
+    window: canvas-items stretching with the "expand" aspect. The battlefield is
+    1200 × 800 of it. At 1920 × 1080 the battlefield and models are the same size as
+    in the earlier 1280 × 720 layout.
   - At 16:9 sizes (1920 × 1080, 2560 × 1440) it fills the window exactly.
-  - Other shapes add space instead of black bars. The battlefield stays centred
-    in that space, and the HUD panels follow the window edges.
+  - Other shapes add empty space instead of black bars, with the whole screen
+    centred in it.
   - The window opens maximized and can be resized.
   - Display scaling never changes board units, model sizes or any distance.
 
@@ -1719,33 +1703,23 @@ rules outcomes.
 - **Moving:** the outline shows where it can get to with turning paid for.
   Dragging previews the turn, the path, and the movement each uses.
 - **Turning on the spot:** in Movement, Q and E turn it 15° and Shift+Q and
-  Shift+E 90°, as do four buttons in the activation panel. It happens at once.
-- **Repair:** the activation panel has a button for each system with major
+  Shift+E 90°, as do four buttons in the "Your move" box. It happens at once.
+- **Repair:** the "Your move" box has a button for each system with major
   damage, only in Movement and only before it has moved.
 - **Zone struck:** shooting and charge previews mark the zone that would be
   struck, with its save.
 - **Deploying:** a walker in hand starts facing the opponent's zone; the
-  preview arrow and the panel's facing show it.
-- **Damage:** the squad panel lists wounds, both saves and the damaged systems,
+  preview arrow and the facing in "Your move" show it.
+- **Damage:** the squad box lists wounds, both saves and the damaged systems,
   and names the Stomp once the walker strikes with it ("Weapons: catastrophic
-  (Power fist destroyed; Stomp in close combat)"). The dice sidebar shows the
-  save each zone needed and the system damage roll, and the report gives its
-  effect.
+  (Power fist destroyed; Stomp in close combat)"). The dice show the
+  save each zone needed, and the outcome gives the system damage roll and its effect.
 - **Destruction:** the report gives the roll and whether it exploded ("Destroyed:
   4+2=6, catastrophic: it explodes", or "Destroyed: 3. Die 6: it explodes"),
   then a line for each squad the blast reached ("Blast on Player 1's Line Squad:
   3 hit, 1 saved, 2 removed"), each walker's system damage or own destruction
-  under its line. The dice sidebar gives the roll in short ("Destroyed 3, die 6:
-  explodes; blast removes 2 models"). In close combat the lines follow the
-  engagement result.
-- **Long reports** are measured as wrapped, and every line stays on the 1280x720
-  screen. In order, the first that fits: smaller letters (13 down to 10); the
-  squad panel above compacted (the same lines in smaller letters); and the
-  report in the dice sidebar's place, the sidebar moved to the left-hand column
-  under the activation panel; and the report widened over the battlefield's edge.
-  Each report gets the least of these it needs, whether or not a squad is
-  selected. The dice are hidden only while the
-  left-hand column is needed to allocate wounds or declare an assault target.
+  under its line. In close combat the lines follow the engagement result.
+- **Long reports** scroll inside the results box.
 
 ### Factions on screen
 
@@ -1753,12 +1727,12 @@ rules outcomes.
 
 - **Choosing a force:** a list beside each player's seat on the scenario-selection
   screen.
-- **Squad panel:** names the squad's rule and whether it is active, marks Rending
+- **Squad box:** names the squad's rule and whether it is active, marks Rending
   weapons, and shows the armor save and Leadership the squad has now, for every
   squad.
 - **Weapon button:** marks a Rending weapon.
 - **Reports:** give the number of Rending wounds and the save they left, and say
-  when a squad adapts. The dice sidebar shows the save each wound needed.
+  when a squad adapts. The dice show the save each wound needed.
 - **Commander:** selecting the ISO Frame draws a dashed ring as far as its command
   reaches. Morale reports show the bonus ("+1 Command Net") and mark tests taken
   because it was lost. The report of its destruction announces them.
@@ -1767,8 +1741,8 @@ rules outcomes.
 - **Agile vehicles:** the drag preview and the turn buttons say that turning is free.
 - **Breakaway:** the drag preview, and the report once it has moved, say that the
   Alter Frame can still shoot and charge.
-- **Casualties:** a squad of more than six models gets smaller buttons in the
-  allocation panel, so that twelve fit on a 1280x720 screen.
+- **Casualties:** a squad of more than six models gets its buttons in three columns
+  instead of two, so that twelve fit without scrolling.
 
 ### Computer opponent
 
@@ -1788,9 +1762,8 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
 - **Orders:** while a choice is the computer's, the mouse and keyboard give no
   orders, but squads can still be selected. Each side removes its own
   casualties, whoever's turn it is.
-- **Who is acting:** in a match with a computer, the activation, deployment and
-  allocation panels name each seat as person or computer, and the prompt under
-  the battlefield names the computer's style and the squad it is playing.
+- **Who is acting:** on the computer's turn the "Your move" box names its style and
+  the squad it is playing, and offers no buttons.
 - **Vehicles:** both styles deploy, move, turn, repair, shoot and
   charge with an armored walker, and fight against one.
 - **Damage:** both styles count a weapon's Damage when they choose
@@ -1803,7 +1776,7 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
 - **Heavy weapons:** both styles follow the rule but do not plan for
   it. They fire the weapon expected to hurt most, so their Support Squads usually
   give up the charge.
-- **Leave match:** in every match, a button in the top left corner returns to
+- **Leave match:** in every match, the Menu button at the top right of the battlefield returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
 
@@ -1909,7 +1882,7 @@ through PR #61, except the last two, which are in review:
 | Movement congestion | Slot matching, bounded detours and waiting on moving squad-mates in voluntary moves (PRs #40 and #41) |
 | Shooting and allocation feedback | Short reports for shots that hit nothing; the hovered model ringed during allocation (PRs #43 and #44) |
 | Scenario selection | A selection screen, Rematch and Choose scenario (PR #45) |
-| Ranged dice sidebar | Hit, wound and save dice shown for each ranged attack (PR #47) |
+| Ranged dice | Hit, wound and save dice shown for each ranged attack (PR #47) |
 | Formation rotation | Rotation at deployment, kept when the squad moves (PRs #48 and #49) |
 | Playtest bot | Scripted players that run full matches and report faults (PR #50) |
 | Charge phase fix | The phase ends when a charge destroys the last enemy squad (PR #51) |
@@ -1921,13 +1894,15 @@ through PR #61, except the last two, which are in review:
 | Keeping clear of the enemy | Ordinary moves end more than 1.0 from every enemy model (PR #59) |
 | Heavy weapons | An infantry squad that fires one cannot charge that round (PR #60) |
 | Roll for who acts first | A D6 each at the start of every round; the higher acts first (PR #61) |
-| First two factions (in review) | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
-| Second two factions (in review) | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
+| First two factions | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
+| Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
+| Match screen (in review) | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
-all four factions it is **595 tests, 0 failed**.
+all four factions and the display fixes (PR #64) it is 599. With the match screen it
+is **604 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -1949,15 +1924,13 @@ about implemented features:
   styles rather than difficulty levels, and no pause or step, by decision.
 - Additional rules and balance iteration.
 - Art, animation, audio and presentation. Everything on screen is currently drawn
-  procedurally; the files in `assets/` are not yet used.
+  procedurally except for the lettering; the other files in `assets/` are not yet used.
 - Web export and release workflow.
 - Save/load.
 - Accessibility and usability.
 
 ### Known cleanup items
 
-- **Round terminology in the UI:** the phase banner shows "Turn N - Phase" and who acts
-  first, for what this document calls a round.
 - **Weapon type keywords:** Assault, Pistol and Melee have no rules effect yet;
   they are recorded only as attack counts. The Support Squad's Heavy weapon still
   beats its Support rifle on every number; its one drawback is that firing it
@@ -2052,3 +2025,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.37 | December 29, 2026 | The first two factions (in review): each player chooses the Standard force, the Tribes of the Last Earth or the Venusian Alchemists. New rules: Rending (a natural 6 to wound has AP -4), Last Tribe Standing (+1 Leadership below half strength) and Bioadaptation (+1 armor save after the first loss). The squad panel shows every squad's current armor save and Leadership. Matches between Standard forces are unchanged. The roll for who acts first is recorded as merged (PR #61). |
 | 0.38 | December 29, 2026 | The HTO Remnant and the True Sons of Aries (in review). New rules: Agile vehicles (free turning, any direction), Command Net (the ISO Frame as commander), Speed Burst (one reroll of a short charge), Breakaway and Dust-Born. The Alter cannon is the first weapon that rolls its Damage. Long vehicle reports no longer hide the dice sidebar. Matches without these factions are unchanged. |
 | 0.39 | December 29, 2026 | Display fixes only: a long report no longer runs off the bottom of the screen when no squad is selected, and the Weapon button wraps its text, so the activation panel no longer covers the edge of the battlefield. No rules change. |
+| 0.40 | December 30, 2026 | Interface only: the match screen is rebuilt (in review). Every box has a fixed place around the battlefield: a top strip, "Your move", the squad, "What just happened" and a strip of both armies. Results show their outcome and dice first, close combat included, with the full report a click away and every earlier result kept. Refused orders and previews no longer replace the last result. The design size is 1600 x 900 instead of 1280 x 720. It replaces the ranged dice sidebar, the order feedback text, the action prompt line and the separate panels. No rules, numbers or computer decisions change. |

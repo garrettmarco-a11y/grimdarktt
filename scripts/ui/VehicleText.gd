@@ -65,12 +65,6 @@ static func systems(state: SquadState) -> String:
     return "\n".join(lines) if not lines.is_empty() else "Systems: all working"
 
 
-## "System damage 4+1=5: legs, major": the roll in short, for the dice sidebar.
-static func system_roll(roll: SystemDamageRules.Roll) -> String:
-    return "System damage %s: %s, %s" % [_severity_dice(roll), VehicleSystems.SYSTEM_NAMES[roll.system].to_lower(),
-        VehicleSystems.SEVERITY_NAMES[roll.severity]]
-
-
 static func _severity_dice(roll: SystemDamageRules.Roll) -> String:
     return "%d+%d=%d" % [roll.severity_die, roll.bonus, roll.total()] if roll.bonus > 0 else str(roll.severity_die)
 
@@ -90,15 +84,6 @@ static func system_damage(roll: SystemDamageRules.Roll) -> String:
         VehicleSystems.Severity.MAJOR: " until repaired"}.get(roll.severity, " for good")
     return "System damage: %s, %s. Die %d: %s, %s%s" % [_severity_dice(roll), VehicleSystems.SEVERITY_NAMES[roll.severity],
         roll.system_die, VehicleSystems.SYSTEM_NAMES[roll.system].to_lower(), what, lasts]
-
-
-## "Destroyed 4+2=6: explodes" or "Destroyed 3, die 2: no explosion": the
-## roll in short, for the dice sidebar.
-static func destruction_roll(roll: ExplosionRules.Destruction) -> String:
-    var text := "Destroyed %s" % _destruction_dice(roll)
-    if roll.explosion_die > 0:
-        text += ", die %d" % roll.explosion_die
-    return text + (": explodes" if roll.exploded else ": no explosion")
 
 
 ## The roll and what the blast did, one line each: "Destroyed: 4+2=6,

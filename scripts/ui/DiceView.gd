@@ -1,22 +1,23 @@
-extends PanelContainer
-class_name DiceSidebar
-## Shows the dice of the last ranged attack, stage by stage: Hits (every attack
-## die rolled by an eligible firing model), Wounds (a die per hit) and Saves (a
+extends VBoxContainer
+class_name DiceView
+## Shows one attack's dice, shooting or close combat, stage by stage: Hits (every
+## attack die rolled by an eligible model), Wounds (a die per hit) and Saves (a
 ## die per wound the defender could save). A weapon that rolls its Damage adds a
 ## fourth, Damage (a die per unsaved hit); other attacks show no such row. Each
-## stage's dice appear together,
-## roll briefly and settle on their actual results, bright for a success and
-## dark for a failure; completed stages stay while the next one rolls, and the
-## whole attack stays until the next ranged attack replaces it.
+## stage's dice appear together, roll briefly and settle on their actual
+## results, bright for a success and dark for a failure; completed stages stay
+## while the next one rolls. ResultsBox shows it with the result it belongs to.
 ##
 ## Presentation only. The faces and outcomes are copied from the CombatResult
 ## as resolution recorded them (rolls and their *_success flags); nothing is
 ## re-judged and no game dice are rolled. The rolling faces come from the
-## sidebar's own random generator. It never changes the result, and it does not
-## wait for or affect casualty allocation. It has no title of its own: the
-## order feedback below it begins with the shot ("X shot Y").
+## view's own random generator. It never changes the result, and it does not
+## wait for or affect casualty allocation.
 
 const STAGE_NAMES := ["Hits", "Wounds", "Saves", "Damage"]
+## With more dice than this in one stage, all of them are drawn smaller.
+const MANY_DICE := 20
+const NAME_WIDTH := 60.0
 ## Seconds each stage spends rolling before it settles.
 const ROLL_TIME := 0.35
 ## Seconds between the starts of successive stages.
@@ -24,53 +25,46 @@ const STAGE_GAP := 0.45
 ## Seconds between changes of the rolling faces.
 const TUMBLE_STEP := 0.06
 
-## The result shown, or null before the first ranged attack.
+## The result shown, or null before the first.
 var result: CombatResult
 ## The stages read from `result` (see stages_for).
 var stages: Array = []
 
 var _rows: Array[DiceRow] = []
 var _headers: Array[Label] = []
-## The target vehicle's system damage or destruction roll, shown once the
-## dice have settled.
-var _system_label: Label
+var _lines: Array[HBoxContainer] = []
 var _clock := 0.0
 var _tumble := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
-    name = "DiceSidebar"
+    name = "DiceView"
     mouse_filter = Control.MOUSE_FILTER_IGNORE
-    visible = false
-    var box := StyleBoxFlat.new()
-    box.bg_color = Color(0.08, 0.08, 0.1, 0.85)
-    box.set_corner_radius_all(4)
-    add_theme_stylebox_override("panel", box)
-    var margin := MarginContainer.new()
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    for side in ["left", "right"]:
-        margin.add_theme_constant_override("margin_" + side, 6)
-    for side in ["top", "bottom"]:
-        margin.add_theme_constant_override("margin_" + side, 3)
-    add_child(margin)
-    var column := VBoxContainer.new()
-    column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    column.add_theme_constant_override("separation", 0)
-    margin.add_child(column)
+    add_theme_constant_override("separation", 4)
     for stage_name in STAGE_NAMES:
-        var header := _label(11, Color(0.85, 0.85, 0.85))
-        header.name = "%sHeader" % stage_name
-        column.add_child(header)
-        _headers.append(header)
+        var line := HBoxContainer.new()
+        line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        line.name = stage_name
+        var title := UiTheme.label(UiTheme.BODY)
+        title.autowrap_mode = TextServer.AUTOWRAP_OFF
+        title.custom_minimum_size.x = NAME_WIDTH
+        title.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+        title.text = stage_name
+        line.add_child(title)
+        var column := VBoxContainer.new()
+        column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        column.add_theme_constant_override("separation", 0)
+        line.add_child(column)
         var row := DiceRow.new()
-        row.name = "%sDice" % stage_name
         column.add_child(row)
+        var header := UiTheme.label(UiTheme.SMALL, UiTheme.DIM_TEXT)
+        column.add_child(header)
+        add_child(line)
+        _lines.append(line)
         _rows.append(row)
-    _system_label = _label(11, Color(1.0, 0.75, 0.45))
-    _system_label.name = "SystemDamage"
-    _system_label.visible = false
-    column.add_child(_system_label)
+        _headers.append(header)
     set_process(false)
 
 
@@ -78,7 +72,7 @@ func _init() -> void:
 ## [{name, faces, success, header}] for Hits, Wounds and Saves, then Damage if
 ## any was rolled; an empty
 ## stage's header says why it has no dice. Headers give the numbers the rolls
-## needed, each different one once in model order ("(4+/3+)"). Faces run
+## needed, each different one once in model order ("on 4+/3+"). Faces run
 ## model by model, each model's dice in the order they were rolled.
 static func stages_for(result: CombatResult) -> Array:
     var hit_faces: Array[int] = []
@@ -104,21 +98,21 @@ static func stages_for(result: CombatResult) -> Array:
         save_ok.append_array(model.save_success)
         unsavable += model.get_unsavable()
     var wounds := wound_ok.count(true)
-    var hits_header := "Hits: no attack dice (no model could fire)"
+    var hits_header := "No attack dice: no model could %s" % ("fight" if result.attack_type == CombatResult.AttackType.MELEE else "fire")
     if not hit_faces.is_empty():
-        hits_header = "Hits  %d of %d  (%d+)" % [hit_ok.count(true), hit_faces.size(), result.hit_target]
-    var wounds_header := "Wounds: no rolls (no hits)"
+        hits_header = "%d of %d, on %d+" % [hit_ok.count(true), hit_faces.size(), result.hit_target]
+    var wounds_header := "No rolls: no hits"
     if not wound_faces.is_empty():
-        wounds_header = "Wounds  %d of %d  (%s)" % [wounds, wound_faces.size(), "/".join(wound_targets)]
-    var saves_header := "Saves  %d of %d saved  (%s)" % [save_ok.count(true), save_faces.size(), "/".join(save_targets)]
+        wounds_header = "%d of %d, on %s" % [wounds, wound_faces.size(), "/".join(wound_targets)]
+    var saves_header := "%d of %d, on %s" % [save_ok.count(true), save_faces.size(), "/".join(save_targets)]
     if wounds == 0:
-        saves_header = "Saves: no rolls (no wounds)"
+        saves_header = "No rolls: no wounds"
     elif save_faces.is_empty():
-        saves_header = "Saves: none possible, %d unsaved" % wounds
+        saves_header = "None possible: %d unsaved" % wounds
     elif unsavable > 0:
         saves_header += "; %d had no save" % unsavable
     if result.target_squad and result.target_squad.is_vehicle() and not save_faces.is_empty():
-        saves_header = "Saves  " + _saves_by_zone(result)
+        saves_header = _saves_by_zone(result)
     var shown := [
         {"name": "Hits", "faces": hit_faces, "success": hit_ok, "header": hits_header},
         {"name": "Wounds", "faces": wound_faces, "success": wound_ok, "header": wounds_header},
@@ -135,12 +129,12 @@ static func stages_for(result: CombatResult) -> Array:
         bright.resize(damage_faces.size())
         bright.fill(true)
         shown.append({"name": "Damage", "faces": damage_faces, "success": bright,
-            "header": "Damage  %s  (half the die, rounded up)" % ", ".join(damages)})
+            "header": "%s (half the die, rounded up)" % ", ".join(damages)})
     return shown
 
 
-## The saves of a target vehicle by the zone struck: "front 1 of 3 (4+), rear 0
-## of 2 (6+)". Dice are in model order, as everywhere.
+## The saves of a target vehicle by the zone struck: "Front 1 of 3, on 4+; rear
+## 0 of 2, on 6+". Dice are in model order, as everywhere.
 static func _saves_by_zone(result: CombatResult) -> String:
     var parts := PackedStringArray()
     for zone in VehicleRules.Zone.values():
@@ -158,28 +152,29 @@ static func _saves_by_zone(result: CombatResult) -> String:
             saved += model.saves
             unsavable += model.get_unsavable()
         if rolled > 0:
-            parts.append("%s %d of %d (%s)" % [VehicleText.ZONE_NAMES[zone], saved, rolled, "/".join(targets)])
+            parts.append("%s %d of %d, on %s" % [VehicleText.ZONE_NAMES[zone], saved, rolled, "/".join(targets)])
         if unsavable > 0:
             parts.append("%s %d with no save" % [VehicleText.ZONE_NAMES[zone], unsavable])
-    return ", ".join(parts)
+    var text := "; ".join(parts)
+    return text.left(1).to_upper() + text.substr(1)
 
 
 ## Shows `shown`'s dice, replacing the previous attack, and starts rolling.
 ## The same result again (e.g. re-sent while its wounds are allocated) changes
 ## nothing.
-func show_result(shown: CombatResult) -> void:
+func show_result(shown: CombatResult, small := false) -> void:
     if shown == null or shown == result:
         return
     result = shown
     stages = stages_for(shown)
+    if small or stages.any(func(stage: Dictionary) -> bool: return stage.faces.size() > MANY_DICE):
+        small = true
     for i in _rows.size():
-        _rows[i].visible = i < stages.size()
-        _headers[i].visible = i < stages.size()
+        _lines[i].visible = i < stages.size()
         if i < stages.size():
-            _rows[i].set_dice(stages[i].faces, stages[i].success)
+            _rows[i].set_dice(stages[i].faces, stages[i].success, DiceRow.SMALL_SIZE if small else DiceRow.SIZE)
     _clock = 0.0
     _tumble = 0.0
-    visible = true
     advance(0.0)
     set_process(true)
 
@@ -208,9 +203,9 @@ func advance(delta: float) -> void:
         var started := _clock >= start
         var settled := _clock >= start + ROLL_TIME
         # A stage's tally appears only once its dice settle; before that the
-        # header names the stage (dimmed until it starts rolling).
-        _headers[i].text = stages[i].header if settled or stages[i].faces.is_empty() and started else STAGE_NAMES[i]
-        _headers[i].modulate = Color.WHITE if started else Color(1, 1, 1, 0.35)
+        # line under them is blank (it keeps its place).
+        _headers[i].text = stages[i].header if settled or stages[i].faces.is_empty() and started else " "
+        _lines[i].modulate = Color.WHITE if started else Color(1, 1, 1, 0.35)
         if not started:
             row.show = DiceRow.Show.WAITING
         elif _clock < start + ROLL_TIME:
@@ -221,23 +216,8 @@ func advance(delta: float) -> void:
             row.show = DiceRow.Show.ROLLING
         else:
             row.show = DiceRow.Show.SETTLED
-    _system_label.visible = is_settled() and (result.system_damage != null or result.destruction != null)
-    if _system_label.visible:
-        _system_label.text = vehicle_text(result)
     if is_settled():
         set_process(false)
-
-
-## The target vehicle's system damage roll, or the roll for its destruction
-## and how many models the blast removed, in short.
-static func vehicle_text(shown: CombatResult) -> String:
-    if shown.system_damage:
-        return VehicleText.system_roll(shown.system_damage)
-    var text := VehicleText.destruction_roll(shown.destruction)
-    if shown.destruction.exploded:
-        var removed := shown.destruction.models_removed()
-        text += "; blast removes %d model%s" % [removed, "" if removed == 1 else "s"]
-    return text
 
 
 ## Ends the animation at once on the actual results.
@@ -257,12 +237,3 @@ func get_row(index: int) -> DiceRow:
 
 func get_header(index: int) -> Label:
     return _headers[index]
-
-
-static func _label(size: int, color: Color) -> Label:
-    var label := Label.new()
-    label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    label.add_theme_font_size_override("font_size", size)
-    label.add_theme_color_override("font_color", color)
-    return label

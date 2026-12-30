@@ -1,90 +1,126 @@
-extends PanelContainer
+extends UiBox
 class_name SquadInfoPanel
-## Shows the selected squad's identity, affiliation and statistics.
+## Shows one squad's identity, affiliation and statistics: the selected squad,
+## or the one taking wounds or being placed (the HUD decides, and says which in
+## the caption).
 ##
-## Reads through the selected SquadState to its SquadData each time selection
-## changes; it keeps no copy of the statistics. W is the profile's Wounds
+## Reads through the SquadState to its SquadData each time another squad is
+## shown; it keeps no copy of the statistics. W is the profile's Wounds
 ## characteristic; the models line shows the squad's current condition. Both
 ## that line and the movement line follow the shown squad as it changes.
 
 const EMPTY_TEXT := "No unit selected"
+const STAT_NAMES := ["M", "Q", "T", "W", "Ld", "Sv"]
+const STAT_TIPS := ["Movement", "Quality: rolls this or more to hit", "Toughness", "Wounds for each model", "Leadership",
+    "Armor save"]
 
-@onready var name_label: Label = %NameLabel
-@onready var player_label: Label = %PlayerLabel
-@onready var stats_grid: GridContainer = %StatsGrid
-@onready var movement_value: Label = %MovementValue
-@onready var quality_value: Label = %QualityValue
-@onready var toughness_value: Label = %ToughnessValue
-@onready var wounds_value: Label = %WoundsValue
-@onready var leadership_value: Label = %LeadershipValue
-@onready var save_value: Label = %SaveValue
-@onready var models_label: Label = %ModelsLabel
-@onready var status_label: Label = %StatusLabel
-@onready var cover_label: Label = %CoverLabel
-@onready var cohesion_label: Label = %CohesionLabel
-
-## Battlefield terrain, for the cover line; none if null.
-var terrain: TerrainMap
-@onready var movement_label: Label = %MovementLabel
-
-## A vehicle's damaged systems, in place of the cohesion line. Built in code.
+var name_label: Label
+var player_label: Label
+var stats_grid: GridContainer
+var movement_value: Label
+var quality_value: Label
+var toughness_value: Label
+var wounds_value: Label
+var leadership_value: Label
+var save_value: Label
+var models_label: Label
+var status_label: Label
+var cover_label: Label
+var cohesion_label: Label
+var movement_label: Label
+## A vehicle's damaged systems, in place of the cohesion line.
 var systems_label: Label
 ## Weapons with extra Damage or Rending; hidden without any.
 var weapons_label: Label
 ## The squad's faction rule and traits; hidden without any.
 var rule_label: Label
 
-## Letter size of the compact panel (see set_compact), and of its systems,
-## weapons and rule lines.
-const COMPACT_FONT_SIZE := 12
-const SYSTEMS_FONT_SIZE := 12
-const COMPACT_SYSTEMS_FONT_SIZE := 11
-var _compact_theme := Theme.new()
-## The panel's height at full size when it was last compacted (0 once another
-## squad is shown, until it is next compacted).
-var full_height := 0.0
+## Battlefield terrain, for the cover line; none if null.
+var terrain: TerrainMap
+## Whether the shown squad is still to be placed: it has no cover, cohesion or
+## movement yet.
+var _unplaced := false
 
 var _shown: SquadState
 
 
-func _ready() -> void:
-    systems_label = Label.new()
-    systems_label.name = "SystemsLabel"
-    systems_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    systems_label.add_theme_font_size_override("font_size", SYSTEMS_FONT_SIZE)
-    cohesion_label.add_sibling(systems_label)
-    weapons_label = Label.new()
-    weapons_label.name = "WeaponsLabel"
-    weapons_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    weapons_label.add_theme_font_size_override("font_size", SYSTEMS_FONT_SIZE)
-    cohesion_label.add_sibling(weapons_label)
-    rule_label = Label.new()
-    rule_label.name = "RuleLabel"
-    rule_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    rule_label.add_theme_font_size_override("font_size", SYSTEMS_FONT_SIZE)
-    cohesion_label.add_sibling(rule_label)
-    _compact_theme.default_font_size = COMPACT_FONT_SIZE
+func _init() -> void:
+    super("Selected squad")
+    name = "SquadInfoPanel"
+    var title_row := HBoxContainer.new()
+    title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    rows.add_child(title_row)
+    name_label = _line(UiTheme.HEADING, UiTheme.HEADING_FONT)
+    name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    title_row.add_child(name_label)
+    player_label = _line(16, UiTheme.HEADING_FONT)
+    title_row.add_child(player_label)
+    var well := PanelContainer.new()
+    well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    well.add_theme_stylebox_override("panel", UiTheme.style(UiTheme.WELL, UiTheme.WELL))
+    rows.add_child(well)
+    stats_grid = GridContainer.new()
+    stats_grid.columns = STAT_NAMES.size()
+    stats_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    stats_grid.add_theme_constant_override("v_separation", -4)
+    well.add_child(stats_grid)
+    stats_grid.visibility_changed.connect(func() -> void: well.visible = stats_grid.visible)
+    for i in STAT_NAMES.size():
+        var header := _stat(UiTheme.SMALL, UiTheme.DIM_TEXT)
+        header.text = STAT_NAMES[i]
+        header.tooltip_text = STAT_TIPS[i]
+        header.mouse_filter = Control.MOUSE_FILTER_STOP
+    var values: Array[Label] = []
+    for i in STAT_NAMES.size():
+        values.append(_stat(UiTheme.HEADING, UiTheme.TEXT, UiTheme.HEADING_FONT))
+    movement_value = values[0]
+    quality_value = values[1]
+    toughness_value = values[2]
+    wounds_value = values[3]
+    leadership_value = values[4]
+    save_value = values[5]
+    var body := add_scroll()
+    body.add_theme_constant_override("separation", 3)
+    # What it is now: as many to a line as fit.
+    var facts := HFlowContainer.new()
+    facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    facts.add_theme_constant_override("h_separation", 18)
+    facts.add_theme_constant_override("v_separation", 3)
+    body.add_child(facts)
+    models_label = _line(UiTheme.BODY)
+    status_label = _line(UiTheme.BODY)
+    movement_label = _line(UiTheme.BODY)
+    cover_label = _line(UiTheme.BODY)
+    cohesion_label = _line(UiTheme.BODY)
+    for label in [models_label, status_label, movement_label, cover_label, cohesion_label]:
+        facts.add_child(label)
+    systems_label = UiTheme.label(14)
+    rule_label = UiTheme.label(14)
+    weapons_label = UiTheme.label(14)
+    for label in [systems_label, weapons_label, rule_label]:
+        body.add_child(label)
     show_squad(null)
 
 
-## Compact: the same lines in smaller letters, so that a long report below the
-## panel fits on the screen. The HUD decides (HUD._choose_column_layout).
-func set_compact(compact: bool) -> void:
-    if is_compact() == compact:
-        return
-    if compact:
-        full_height = get_combined_minimum_size().y
-    theme = _compact_theme if compact else null
-    for label in [systems_label, weapons_label, rule_label]:
-        label.add_theme_font_size_override("font_size", COMPACT_SYSTEMS_FONT_SIZE if compact else SYSTEMS_FONT_SIZE)
+static func _line(size: int, font: Font = null) -> Label:
+    var label := UiTheme.label(size, UiTheme.TEXT, font)
+    label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    return label
 
 
-func is_compact() -> bool:
-    return theme == _compact_theme
+func _stat(size: int, color: Color, font: Font = null) -> Label:
+    var label := UiTheme.label(size, color, font)
+    label.autowrap_mode = TextServer.AUTOWRAP_OFF
+    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    stats_grid.add_child(label)
+    return label
 
 
-func show_squad(state: SquadState) -> void:
-    full_height = 0.0  # unknown for this squad until the panel is full size again
+## Shows `state` (null: no squad), `unplaced` if it is not on the battlefield yet.
+func show_squad(state: SquadState, unplaced := false) -> void:
+    _unplaced = unplaced
     if _shown:
         _shown.movement_changed.disconnect(_update_movement)
         _shown.position_changed.disconnect(_update_movement)
@@ -101,6 +137,7 @@ func show_squad(state: SquadState) -> void:
     var squad := state.data if state else null
     if squad == null or squad.profile == null:
         name_label.text = EMPTY_TEXT
+        name_label.add_theme_color_override("font_color", UiTheme.DIM_TEXT)
         player_label.visible = false
         stats_grid.visible = false
         movement_label.visible = false
@@ -125,9 +162,10 @@ func show_squad(state: SquadState) -> void:
     _update_systems(state)
     var profile := squad.profile
     name_label.text = squad.display_name
+    name_label.add_theme_color_override("font_color", UiTheme.player_text(squad.player))
     player_label.text = "Player %d" % squad.player
     player_label.visible = true
-    movement_value.text = String.num(profile.movement)
+    movement_value.text = String.num(profile.movement).trim_suffix(".0")
     quality_value.text = str(profile.quality)
     toughness_value.text = str(profile.toughness)
     wounds_value.text = str(profile.wounds)
@@ -140,15 +178,15 @@ func _update_cover(state: SquadState) -> void:
     var save := TerrainRules.majority_armor_save(state)
     cover_label.text = "Cover: %s, Sv %s" % [TerrainPiece.cover_name(TerrainRules.squad_cover(state, terrain)),
         VehicleText.saves(state) if state.is_vehicle() else "%d+" % save if save > 0 else "-"]
-    cover_label.visible = true
+    cover_label.visible = not _unplaced
 
 
 ## Cohesion of the living models, recalculated whenever they move or one is
 ## removed. Report only.
 func _update_cohesion(state: SquadState) -> void:
     cohesion_label.text = CohesionRules.describe(state)
-    cohesion_label.modulate = Color.WHITE if CohesionRules.is_coherent(state) else Color(1.0, 0.6, 0.4)
-    cohesion_label.visible = not state.is_vehicle()
+    cohesion_label.modulate = Color.WHITE if CohesionRules.is_coherent(state) else UiTheme.WARNING
+    cohesion_label.visible = not state.is_vehicle() and not _unplaced
 
 
 ## A vehicle's system damage; its saves can change with it.
@@ -156,7 +194,7 @@ func _update_systems(state: SquadState) -> void:
     systems_label.visible = state.is_vehicle()
     if state.is_vehicle():
         systems_label.text = VehicleText.systems(state)
-        systems_label.modulate = Color(1.0, 0.6, 0.4) if VehicleSystems.System.values().any(state.systems.is_damaged) \
+        systems_label.modulate = UiTheme.WARNING if VehicleSystems.System.values().any(state.systems.is_damaged) \
             else Color.WHITE
         _update_models(state)  # a weapon may be destroyed
 
@@ -178,7 +216,7 @@ func _update_movement(state: SquadState) -> void:
         movement_label.text = "Moved %.1f / %s (done)" % [state.movement_used, String.num(state.movement_allowance)]
     else:
         movement_label.text = "Moved %.1f / %s" % [state.movement_used, String.num(state.movement_allowance)]
-    movement_label.visible = true
+    movement_label.visible = not _unplaced
     _update_cover(state)
     _update_cohesion(state)
     if state.commander:

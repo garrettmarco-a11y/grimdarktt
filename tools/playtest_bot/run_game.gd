@@ -144,5 +144,5 @@ func _animate(game: Main) -> void:
     for token in game.squad_layer.get_tokens():
         if token.is_moving():
             token.advance(FRAME)
-    if game.hud.dice_sidebar.result != null and not game.hud.dice_sidebar.is_settled():
-        game.hud.dice_sidebar.advance(FRAME)
+    if not game.hud.results.is_settled():
+        game.hud.results.advance(FRAME)

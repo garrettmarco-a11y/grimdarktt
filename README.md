@@ -20,8 +20,9 @@ have:
   once a game ends.
 
 The game opens on a scenario-selection screen, where each seat can be a person or
-the computer, in one of two playing styles. A dice sidebar shows the hit,
-wound and save dice of the last ranged attack. The profiles are not yet
+the computer, in one of two playing styles. Every shot and close combat
+shows its result with the dice behind it, and earlier results can be stepped
+back through. The profiles are not yet
 balance-tested. Army construction and network play are not built.
 
 The full rules, design decisions and per-feature implementation status are in
@@ -58,12 +59,13 @@ A match starts with deployment:
 - Player 2 places first, then the players alternate, one squad at a time.
 - Right-click inside your highlighted zone to place the squad in hand, with its
   sergeant at the point. The preview turns red where a placement isn't allowed.
-- The panel on the left can switch which of your squads to place.
+- "Your move", at the top right, says what to do and can switch which of your
+  squads to place. So can a click on a squad in the strip under the battlefield.
 
 Round 1 begins once all six squads are placed. In play:
 
-- left-click selects a squad, and the panel on the left activates it or ends its
-  activation; double-clicking one of your squads also activates it;
+- left-click selects a squad (or click it in the strip under the battlefield), and
+  the buttons in "Your move" activate it or end its activation; double-clicking one of your squads also activates it;
 - in the Movement phase, drag from a model of your selected squad to move it:
   the battlefield previews every model's path and final position, releasing
   orders the move (activating the squad if needed), and a right-click during

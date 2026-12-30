@@ -17,7 +17,7 @@ class_name ShootingController
 
 signal shot_resolved(result: CombatResult)
 ## A ranged attack's dice are all rolled (hits, wounds, saves), before the
-## defender allocates any casualties. For display only (the dice sidebar).
+## defender allocates any casualties. For display only (the results box).
 signal shot_rolled(result: CombatResult)
 signal shot_rejected(firing: SquadState, target: SquadState, result: ShootingRules.OrderResult)
 ## The defender must allocate `wounds_left` more unsaved wounds from a shot.
