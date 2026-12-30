@@ -89,6 +89,7 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     outcome.models_in_contact = plan.models_in_contact()
     outcome.succeeded = plan.succeeds()
     if outcome.succeeded:
+        charger.charged_this_turn = true
         outcome.engagement = _tracker.record_charge(charger.squad_id, target.squad_id)
         _activation.withdraw(target)
         if morale and target.morale_status == SquadState.MoraleStatus.BROKEN:

@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/resources/VehicleProfile.gd" id="4_vehicle"]
+[ext_resource type="Resource" path="res://data/forces/weapons/scatter_gun.tres" id="w_scatter_gun"]
+[ext_resource type="Resource" path="res://data/forces/weapons/great_blade.tres" id="w_great_blade"]
+[ext_resource type="Resource" path="res://data/forces/weapons/stomp.tres" id="w_stomp"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 8.0
+quality = 4
+toughness = 5
+wounds = 4
+armor_save = 3
+
+[sub_resource type="Resource" id="Resource_vehicle"]
+script = ExtResource("4_vehicle")
+is_agile = true
+is_ruin_walker = true
+is_frame = true
+rear_arc_degrees = 120.0
+rear_armor_save = 4
+blind_arc_degrees = 120.0
+counts_as_wounds = true
+blast_radius = 3.0
+fallback_melee_weapon = ExtResource("w_stomp")
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Alter Frame pilot"
+weapon = ExtResource("w_scatter_gun")
+melee_weapon = ExtResource("w_great_blade")
+base_radius = 1.0
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"blade_frame"
+display_name = "Blade Frame"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+vehicle = SubResource("Resource_vehicle")

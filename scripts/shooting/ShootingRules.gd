@@ -26,7 +26,7 @@ class_name ShootingRules
 ##     has line of sight to at least one of its living models.
 ##   - Each attack rolls one D6 and hits on a roll >= CombatModifiers.hit_target:
 ##     the firer's Quality, one higher while Shaken, one higher again if the
-##     target squad is in heavy cover.
+##     target squad is in heavy cover. A linked Frame rolls each 1 again, once.
 ##   - A lone hero may be shielded by a squad near it (AbilityRules.shield_of).
 ##   - A squad that marks (AbilityRules.marks) takes no shot: it marks a squad
 ##     that one of its models can see within range, engaged or shielded or not,
@@ -175,6 +175,23 @@ static func roll_attacks(attacks: int, dice: DiceRoller) -> Array[int]:
     return rolls
 
 
+## Rolls the attacks of `model_result`'s weapon and counts the hits. A linked
+## attacker (`rerolls_ones`) then rolls each 1 again, once; the second roll stands.
+static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rerolls_ones: bool, dice: DiceRoller) -> void:
+    var rolls := roll_attacks(model_result.weapon.attacks, dice)
+    if rerolls_ones:
+        for i in rolls.size():
+            if rolls[i] == 1:
+                rolls[i] = dice.roll_d6()
+                model_result.rerolled += 1
+    model_result.rolls = rolls
+    for roll in rolls:
+        var hit := is_hit(roll, quality)
+        model_result.hit_success.append(hit)
+        if hit:
+            model_result.hits += 1
+
+
 static func is_hit(roll: int, quality: int) -> bool:
     return roll >= quality
 
@@ -235,6 +252,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     if target.is_vehicle():
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
+    result.attacker_linked = firing.is_linked
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target)
     var targets := target_bases(target)
     var quality := result.hit_target
@@ -245,11 +263,6 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():
-            model_result.rolls = roll_attacks(weapon.attacks, dice)
-            for roll in model_result.rolls:
-                var hit := is_hit(roll, quality)
-                model_result.hit_success.append(hit)
-                if hit:
-                    model_result.hits += 1
+            roll_hits(model_result, quality, result.attacker_linked, dice)
         result.model_results.append(model_result)
     return result

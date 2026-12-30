@@ -481,7 +481,7 @@ func _add_option_rows(entry: UnitEntry, models: int) -> void:
     var roles := entry.options_of_kind(UnitOption.Kind.ROLE)
     var given := taken.filter(func(id_text: String) -> bool: return roles.has(entry.option_of(id_text)))
     for i in entry.roles:
-        _add_choice("Role" if entry.roles == 1 else "Attendant %d" % (i + 1), roles, given[i] if i < given.size() else "", false)
+        _add_choice(entry.role_name.capitalize() if entry.roles == 1 else "Attendant %d" % (i + 1), roles, given[i] if i < given.size() else "", false)
 
 
 ## A list of `offered`, the one with id `taken` chosen. The unit's lines below
@@ -503,7 +503,7 @@ func _add_choice(caption: String, offered: Array[UnitOption], taken: String, may
         list.add_item("Nothing extra" if may_be_none else "Choose one")
     for option in offered:
         ids.append(String(option.option_id))
-        list.add_item("%s, %d points" % [option.option_name, option.cost])
+        list.add_item("%s, %d points" % [option.option_name, option.cost] if option.cost > 0 else option.option_name)
         list.set_item_tooltip(list.item_count - 1, option.summary)
         if String(option.option_id) == taken:
             list.select(list.item_count - 1)
@@ -545,7 +545,8 @@ func _refresh_status() -> void:
     slots_label.text = "   ".join(slots)
     var problems := ArmyRules.problems(army, army.size)
     problems_label.add_theme_color_override("font_color", UiTheme.DIM_TEXT if problems.is_empty() else UiTheme.WARNING)
-    problems_label.text = "Ready to field." if problems.is_empty() else " ".join(problems)
+    problems_label.text = " ".join(problems if not problems.is_empty()
+        else PackedStringArray(["Ready to field."]) + ArmyRules.warnings(army))
     save_button.disabled = saved_name != "" and not has_unsaved_changes()
     delete_button.disabled = saved_name == ""
 
@@ -561,8 +562,10 @@ static func slot_range(faction: ForceData, type: int) -> String:
 ## "12 to 16 models, 90 points, 7 for each extra".
 static func entry_text(entry: UnitEntry) -> String:
     var text := models_text(entry, entry.base_models())
+    if entry.roles > 0 and entry.options_of_kind(UnitOption.Kind.ROLE)[0].cost == 0:
+        return "%s, %d points with a %s" % [text, entry.base_cost, entry.role_name]
     if entry.roles > 0:
-        return "%s, %d points and %s" % [text, entry.base_cost, "a role" if entry.roles == 1 else "%d roles" % entry.roles]
+        return "%s, %d points and %s" % [text, entry.base_cost, "a %s" % entry.role_name if entry.roles == 1 else "%d %ss" % [entry.roles, entry.role_name]]
     if entry.most_models() > entry.base_models():
         return "%d to %d models, %d points, %d for each extra" % [entry.base_models(), entry.most_models(), entry.base_cost,
             entry.extra_model_cost]

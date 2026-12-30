@@ -95,7 +95,7 @@ static func destruction_lines(roll: ExplosionRules.Destruction) -> PackedStringA
     else:
         line += ". Die %d: %s" % [roll.explosion_die, "it explodes" if roll.exploded else "no explosion"]
     var lines := PackedStringArray([line])
-    if roll.vehicle and roll.vehicle.is_commander():
+    if roll.vehicle and roll.vehicle.is_last_commander():
         lines.append(FactionText.commander_lost(roll.vehicle))
     if roll.exploded:
         lines.append_array(blast(roll))

@@ -11,7 +11,7 @@ class_name SquadModel
 const DEFAULT_BASE_RADIUS := 0.5
 
 ## What a model can do for squads around it (AbilityRules).
-enum Ability { NONE, AURA, STRATEGIST, WARD, SURGEON, CATALYST }
+enum Ability { NONE, AURA, STRATEGIST, WARD, SURGEON, CATALYST, REPAIR, LINK }
 
 @export var model_name: String = ""
 ## The model's ranged weapon, or null if it has none. This is the weapon it

@@ -44,6 +44,12 @@ static func leadership(result: MoraleResult) -> String:
     return "Ld %d (%d, %s)" % [result.leadership, result.base_leadership, ", ".join(changes)]
 
 
+## True if `squad` was the last commander, on foot, and has been destroyed. (The
+## report of a vehicle's destruction speaks for itself.)
+static func lost_on_foot(squad: SquadState) -> bool:
+    return squad.is_destroyed() and not squad.is_vehicle() and squad.is_last_commander()
+
+
 ## "ISO Frame lost: its squads test in the next Morale phase".
 static func commander_lost(commander: SquadState) -> String:
     return "%s lost: its squads test in the next Morale phase" % commander.data.display_name

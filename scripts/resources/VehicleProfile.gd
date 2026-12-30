@@ -16,6 +16,8 @@ class_name VehicleProfile
 @export var has_breakaway := false
 ## Ruin Walker: it may enter terrain that bars vehicles, such as ruins.
 @export var is_ruin_walker := false
+## True for a Frame, which a Frame crew can repair (AbilityRules).
+@export var is_frame := false
 ## Width of the rear armor zone, centred directly behind the vehicle. The rest
 ## of the circle is its front; the exact boundary counts as front.
 @export var rear_arc_degrees := 120.0

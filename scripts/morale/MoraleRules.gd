@@ -47,15 +47,13 @@ static func effective_leadership(state: SquadState) -> int:
     return base_leadership(state) + below_half_modifier(state) + command_modifier(state)
 
 
-## Added to Leadership now for having a model within reach of the squad's
-## commander, base to base (FactionRules.commander_range).
+## Added to Leadership now for having a model within reach of a model of one of
+## the squad's commanders, base to base (FactionRules.commander_range). Once,
+## however many reach it.
 static func command_modifier(state: SquadState) -> int:
-    var anchor := state.commander.get_leader() if state.commander else null
-    if anchor == null:
-        return 0
-    for model in state.get_living_models():
-        if model.position.distance_to(anchor.position) - model.get_base_radius() - anchor.get_base_radius() \
-                <= state.data.rules.commander_range + EPSILON:
+    for commander in state.commanders:
+        if commander.get_model_count() > 0 and state.get_model_count() > 0 \
+                and ChargeRules.closest_edge_distance(commander, state) <= state.data.rules.commander_range + EPSILON:
             return state.data.rules.commander_leadership
     return 0
 

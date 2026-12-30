@@ -12390,6 +12390,29 @@ func test_a_detour_step_never_snaps_onto_the_target() -> void:
     _free_fixture(f)
 
 
+func test_the_final_step_checks_the_jump_onto_its_target() -> void:
+    # A full step may end inside the rounding band of contact. The jump from
+    # there onto the target skipped the checks, and could go just past the band
+    # (from a computer match: two Levy models 0.00001 too close).
+    var tolerance := ModelPlacement.CONTACT_TOLERANCE
+    var squad := _placed_squad(&"line", P1, [Vector2(1.0, 1.0), Vector2(2.1, 1.0)])
+    var mover := SquadMover._Mover.new()
+    mover.model = squad.get_leader()
+    mover.radius = 0.5
+    mover.position = Vector2(1.0, 1.0)
+    mover.target = Vector2(1.1 + 1.6 * tolerance, 1.0)
+    mover.budget = 5.0
+    var mate := SquadMover._Mover.new()
+    mate.model = squad.get_model(1)
+    mate.radius = 0.5
+    mate.position = Vector2(2.1, 1.0)
+    var step := Vector2(0.1 + 0.8 * tolerance, 0.0)
+    SquadMover._try(mover, step, [mover, mate], [mate], [], null, Vector2(48.0, 32.0), true)
+    _check(mover.position.x > 1.09, "it takes the step")
+    _check(not ModelPlacement.bases_overlap(mover.position, 0.5, mate.position, 0.5),
+        "and never ends on its squad-mate: gap %.7f" % (mover.position.distance_to(mate.position) - 1.0))
+
+
 func test_preview_and_order_agree_for_a_re_forming_squad() -> void:
     # Slot matching, detours and waiting are part of the one plan that both
     # the drag preview and the order use: the preview shows exactly where
@@ -14546,7 +14569,7 @@ func test_which_weapons_are_heavy() -> void:
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         if file.ends_with(".tres"):
             var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres", "acid_mortar.tres"], weapon.weapon_name)
+            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres", "acid_mortar.tres", "breach_cannon.tres"], weapon.weapon_name)
 
 
 func test_firing_a_heavy_weapon_stops_the_squad_charging_that_round() -> void:
@@ -15331,14 +15354,14 @@ func test_frames_in_the_panels() -> void:
     frame.place_formation(Vector2(10, 16))
     troopers.place_formation(Vector2(14, 16))
     main.selection.select(troopers)
-    _check_eq([info.leadership_value.text, info.rule_label.text], ["8", "Command Net: +1 Leadership within 6 of the ISO Frame (active)"],
+    _check_eq([info.leadership_value.text, info.rule_label.text], ["8", "Command Net: +1 Leadership within 6 of a commander (active)"],
         "in reach")
     frame.place_formation(Vector2(4, 4))
     _check_eq([info.leadership_value.text, info.rule_label.text.ends_with("(active)")], ["7", false], "the panel follows the Frame")
     _check_eq(main.movement_overlay.command_radius(), 0.0, "no reach is drawn for the squad")
     main.selection.select(frame)
     _near(main.movement_overlay.command_radius(), 7.0, "the Frame's is: 6 from its base")
-    _check(info.rule_label.text.contains("within 6; all test if it is destroyed\nAgile (free turns), Speed Burst (charge reroll), Ruin Walker (enters ruins)"),
+    _check(info.rule_label.text.contains("within 6; all test when the last commander falls\nAgile (free turns), Speed Burst (charge reroll), Ruin Walker (enters ruins)"),
         "its rule and traits: %s" % info.rule_label.text)
     _check_eq(info.weapons_label.text, "Plasma gun: Damage 2", "its special gun")
     main.selection.select(main.battle.get_squad(&"p2_enclave_warband"))
@@ -15640,10 +15663,13 @@ func test_army_units_match_the_approved_table() -> void:
         slots[faction.faction_id] = [faction.least_slots, faction.most_slots]
         for entry in faction.units:
             table[String(entry.id())] = [entry.type, entry.base_cost, entry.extra_model_cost, entry.base_models(), entry.most_models()]
-            _check_eq(entry.max_in_army, 1 if entry.id() == &"alter_frame" else 0, "%s: only Nilen is limited" % entry.id())
+            _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame"] else 0, "%s: how many an army may have" % entry.id())
     _check_eq(table, {
         "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
         "command_squad": [UnitType.HQ, 75, 0, 3, 3], "perfected_body": [UnitType.HQ, 120, 0, 1, 1],
+        "kill_team_officer": [UnitType.HQ, 110, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 100, 0, 1, 1],
+        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 120, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
+        "elite_alter_frame": [UnitType.ELITE, 135, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 65, 22, 3, 5],
@@ -15814,7 +15840,7 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     screen.open_ready_made(ArmyRules.FACTIONS[3].ready_made[0])
     _check_eq([screen.saved_name, screen.problems_label.text], ["", "Ready to field."], "a ready-made army starts a new one")
     screen.army.units[1].models = 12
-    _check_eq(ArmyRules.FACTIONS[3].ready_made[0].units[1].models, 11, "and stays as it is")
+    _check_eq(ArmyRules.FACTIONS[3].ready_made[0].units[1].models, 9, "and stays as it is")
     selector = screen.close()
     await process_frame
     _check(selector is ScenarioSelect and selector.is_inside_tree(), "Back returns to the scenario screen")
@@ -15991,7 +16017,12 @@ func test_option_weapons_match_the_approved_table() -> void:
             ["heavy_claws", 0.0, 3, 5, 1, 1, false, false], ["great_claws", 0.0, 5, 6, 1, 1, false, false],
             ["firebombs", 12.0, 3, 4, 0, 1, false, false], ["long_rifle", 30.0, 1, 6, 2, 1, false, false],
             ["wrecking_charge", 6.0, 1, 6, 2, 1, false, false], ["chain_axe", 0.0, 3, 4, 1, 1, false, false],
-            ["leaders_hammer", 0.0, 2, 6, 2, 2, false, true], ["great_hammer", 0.0, 4, 6, 2, 2, false, true]]:
+            ["leaders_hammer", 0.0, 2, 6, 2, 2, false, true], ["great_hammer", 0.0, 4, 6, 2, 2, false, true],
+            ["plasma_carbine", 18.0, 1, 5, 2, 1, false, false], ["breach_cannon", 24.0, 1, 7, 2, 1, true, false],
+            ["heavy_carbine", 18.0, 2, 4, 1, 1, false, false], ["power_baton", 0.0, 3, 4, 1, 1, false, false],
+            ["rail_rifle", 24.0, 1, 5, 2, 1, false, false], ["rider_carbine", 18.0, 1, 4, 1, 1, false, false],
+            ["saber", 0.0, 3, 4, 1, 1, false, false], ["heavy_tools", 0.0, 2, 5, 1, 1, false, false],
+            ["light_alter_cannon", 24.0, 2, 6, 2, 1, false, false]]:
         _check_eq(_arm_stats(row[0]), [row[1], row[2], row[3], row[4], row[5], false, row[6], row[7]], row[0])
     var mark: WeaponProfile = load(FORCES + "weapons/marking.tres")
     _check_eq([mark.is_mark, mark.range], [true, 18.0], "the elders' mark")
@@ -16000,7 +16031,7 @@ func test_option_weapons_match_the_approved_table() -> void:
 ## Every option: its cost, and what the squad that takes it carries or gains.
 func test_every_option_reaches_the_squad() -> void:
     var costs := {}
-    for faction in 2:
+    for faction in 4:
         for entry in ArmyRules.FACTIONS[faction].units:
             for option in entry.options:
                 var id_text := String(option.option_id)
@@ -16016,14 +16047,16 @@ func test_every_option_reaches_the_squad() -> void:
                 match option.kind:
                     UnitOption.Kind.SPECIAL: expected = [last]
                     UnitOption.Kind.SWAP: expected = range(last + 1)
-                    UnitOption.Kind.LEADER: expected = [] if option.charge_bonus + option.adaptation_bonus > 0 else [0]
+                    UnitOption.Kind.LEADER: expected = [] if option.weapon == null and option.melee_weapon == null else [0]
                     UnitOption.Kind.ROLE: expected = range(last + 1) if entry.roles_are_shared else [maxi(last + 1 - entry.roles, 0)]
                 _check_eq(changed, expected, "%s %s: who has it" % [entry.id(), id_text])
-                _check_eq([made.charge_bonus, made.adaptation_bonus], [option.charge_bonus, option.adaptation_bonus], "and the squad's bonus")
+                _check_eq([made.charge_bonus, made.adaptation_bonus, made.charge_strength, made.ignores_light_cover],
+                    [option.charge_bonus, option.adaptation_bonus, option.charge_strength, option.ignores_light_cover], "and the squad's bonus")
                 _check(made != entry.squad and entry.squad.charge_bonus + entry.squad.adaptation_bonus == 0, "the unit itself is unchanged")
     for key: String in costs:
-        _check_eq(costs[key], 15 if key.get_slice(" ", 1) in ["war_drum", "deeper_adaptation", "acid_mortars"] else 10, key)
-    _check_eq(costs.size(), 27, "all counted")
+        _check_eq(costs[key], 15 if key.get_slice(" ", 1) in ["war_drum", "deeper_adaptation", "acid_mortars", "targeting_link",
+            "momentum", "breach_cannons", "rider_carbines"] else 0 if key.begins_with("elite_iso_frame") else 10, key)
+    _check_eq(costs.size(), 41, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
     _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
@@ -16495,4 +16528,250 @@ func test_army_screen_offers_options() -> void:
     await process_frame
     _check_eq(screen.army.options_of(1), ["aura"], "one in place of the other")
     screen.queue_free()
+    await process_frame
+
+
+# --- HTO and the True Sons in the army builder ---
+
+const CommandLost := "Kill-Team Officer lost: its squads test in the next Morale phase"
+
+
+func test_hto_and_true_sons_new_units_match_the_approved_table() -> void:
+    _check_eq(_roster_line("kill_team_officer"), [[6.0, 3, 3, 2, 4, 7], 3, 1, 0.5], "Kill-Team Officer")
+    _check_eq(_roster_line("frame_crew"), [[7.0, 4, 3, 1, 5, 6], 3, 1, 0.5], "Frame Crew")
+    _check_eq(_arms("frame_crew"), ["", "Heavy tools"], "crew's arms")
+    _check_eq(_roster_line("linked_cyborg"), [[7.0, 3, 4, 4, 4, 8], 1, 0, 0.5], "Linked Cyborg")
+    _check_eq(_arms("linked_cyborg"), ["Link carbine", "Cyborg fist"], "cyborg's arms")
+    _check(load(FORCES + "linked_cyborg.tres").is_lone_hero, "a lone hero")
+    var team: SquadData = load(FORCES + "kill_team_officer.tres")
+    _check_eq(team.models.map(func(m: SquadModel) -> Array: return [m.weapon.weapon_name, m.melee_weapon.weapon_name]),
+        [["Heavy carbine", "Power baton"], ["Heavy carbine", "Shock baton"], ["Heavy carbine", "Shock baton"]], "kill team's arms")
+    for spec in [["elite_iso_frame", "iso_frame", 7.0, 3, "Rotary cannon", "Frame fist"],
+            ["elite_alter_frame", "alter_frame", 8.0, 4, "Light Alter cannon", "Alter blade"],
+            ["blade_frame", "alter_frame", 8.0, 4, "Scatter gun", "Great blade"],
+            ["long_range_frame", "alter_frame", 8.0, 4, "Rail cannon", "Stomp"]]:
+        var data: SquadData = load(FORCES + spec[0] + ".tres")
+        var hero: SquadData = load(FORCES + spec[1] + ".tres")
+        var model := data.models[0]
+        _check_eq([data.profile.movement, data.profile.quality, data.profile.toughness, data.profile.wounds, data.profile.armor_save,
+            data.vehicle.rear_armor_save, model.base_radius], [spec[2], 4, 5, spec[3], 3, 4, 1.0], "%s's body" % spec[0])
+        _check_eq([model.weapon.weapon_name, model.melee_weapon.weapon_name, model.alternate_weapons.size()], [spec[4], spec[5], 0], "one gun")
+        _check_eq([data.vehicle.is_agile, data.vehicle.is_ruin_walker, data.vehicle.is_frame], [true, true, true], "a Frame")
+        _check_eq([data.vehicle.has_breakaway, data.has_speed_burst, data.is_commander, data.rules], [false, false, false, null], "and no more than that")
+        _check(hero.vehicle.is_frame, "as the hero's is")
+    _check(not load(FORCES + "armored_walker.tres").vehicle.is_frame, "the Alchemists' walker is none")
+    var plasma := _entry(2, &"elite_iso_frame").squad_with(1, ["plasma_gun"])
+    _check_eq(plasma.models[0].weapon.weapon_name, "Plasma gun", "the gun is chosen in the builder")
+    _check_eq(ArmyRules.problems(_army(&"hto", [["elite_iso_frame", 1]]), 500).has("Elite ISO Frame: needs 1 gun, not 0."), true, "and must be")
+
+
+func test_officer_commands_on_foot() -> void:
+    var team := _unit("kill_team_officer", P1, Vector2(10, 10))
+    var troopers := _unit("compliance_troopers", P1, Vector2(17, 10))
+    var frame := _unit("iso_frame", P1, Vector2(24, 10))
+    var elite := _unit("elite_iso_frame", P1, Vector2(30, 10))
+    var f := _morale_fixture([team, troopers, frame, elite], [6, 6])
+    _check_eq(MoraleRules.command_modifier(troopers), 1, "two commanders in reach, one bonus")
+    frame.place_formation(Vector2(40, 10))
+    _check_eq(MoraleRules.command_modifier(troopers), 1, "the officer is enough")
+    troopers.place_formation(Vector2(17.6, 10))
+    _check_eq(MoraleRules.command_modifier(troopers), 0, "6 and no farther")
+    elite.place_formation(Vector2(19, 13))
+    _check_eq(MoraleRules.command_modifier(troopers), 0, "an Elite Frame commands nobody")
+    team.place_formation(Vector2(38, 14))
+    _check_eq([MoraleRules.command_modifier(team), MoraleRules.effective_leadership(team)], [1, 9], "one commander helps the other")
+    _check(not team.is_last_commander(), "two are left")
+    # The first loss alarms nobody, the last everyone.
+    frame.take_wound(0, true, 4)
+    f.battle.remove_squad(frame.squad_id)
+    _check(f.morale.ordinary_test_order().is_empty(), "the officer still commands")
+    var destroyed := ExplosionRules.Destruction.new()
+    destroyed.vehicle = frame
+    _check(team.is_last_commander(), "alone now")
+    for i in 3:
+        team.take_wound(i, true, 2)
+    f.battle.remove_squad(team.squad_id)
+    _check_eq(f.morale.ordinary_test_order(), [troopers] as Array[SquadState], "the last HQ has fallen")
+    var report := _strike(_squad(&"p2_a", P2, Vector2(38, 15), 1), team, 1)
+    _check(HUD.format_combat_result(report).contains(CommandLost), "and the report says so")
+    _free_morale_fixture(f)
+
+
+func test_frame_loss_is_quiet_beside_an_officer() -> void:
+    var team := _unit("kill_team_officer", P1, Vector2(10, 10))
+    var frame := _unit("iso_frame", P1, Vector2(24, 10))
+    var f := _morale_fixture([team, frame], [])
+    frame.take_wound(0, true, 4)
+    var destroyed := ExplosionRules.Destruction.new()
+    destroyed.vehicle = frame
+    _check_eq(VehicleText.destruction_lines(destroyed).size(), 1, "no alarm while the officer lives")
+    _free_morale_fixture(f)
+
+
+func test_frame_crew_repairs() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["frame_crew", 3], ["alter_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    var crew := main.battle.get_squad(&"p1_frame_crew")
+    var frame := main.battle.get_squad(&"p1_alter_frame")
+    _place(main, {&"p1_frame_crew": Vector2(12, 3), &"p1_alter_frame": Vector2(16.4, 3), &"p2_compliance_troopers": Vector2(44, 28)})
+    frame.take_wound(0)
+    frame.damage_system(System.LEGS, Severity.MAJOR)
+    frame.damage_system(System.WEAPONS, Severity.CATASTROPHIC)
+    frame.damage_system(System.PLATING, Severity.MINOR)
+    _check(main.abilities.uses_for(crew).is_empty(), "not in the Movement phase")
+    _go_to(main, Phase.SHOOTING)
+    var uses := main.abilities.uses_for(crew)
+    _check_eq(uses.map(AbilityText.target_item), ["Nilen's Alter Frame: repair legs", "Nilen's Alter Frame (5 of 6 wounds)"], "major damage or a wound")
+    main.selection.select(crew)
+    main.hud.ability_panel.refresh()
+    _check(main.hud.ability_panel.repair_menu.is_visible_in_tree(), "offered")
+    frame.place_formation(Vector2(20, 3))
+    _check(main.abilities.uses_for(crew).is_empty(), "beyond 3")
+    frame.place_formation(Vector2(16.4, 3))
+    var used := []
+    main.abilities.ability_used.connect(func(use: AbilityController.Use) -> void: used.append(AbilityText.used(use)))
+    _check(main.abilities.apply(uses[0]), "repaired")
+    _check_eq([used, frame.systems.severity_of(System.LEGS), frame.repaired_this_turn], [["Nilen's Alter Frame: legs repaired"], Severity.NONE, false], "at no cost to the Frame")
+    _check(main.activation.active_squad == null and main.activation.can_activate(crew) != ActivationController.Result.OK, "that was the crew's activation")
+    _complete_round(main)
+    _go_to(main, Phase.SHOOTING)
+    uses = main.abilities.uses_for(crew)
+    _check(uses.size() == 1 and main.abilities.apply(uses[0]), "the next round a wound")
+    _check_eq(frame.get_leader().wounds_remaining, 6, "whole again")
+    _complete_round(main)
+    _go_to(main, Phase.SHOOTING)
+    _check(main.abilities.uses_for(crew).is_empty(), "nothing more it can mend")
+    main.queue_free()
+    await process_frame
+
+
+func test_crew_without_a_frame_is_pointed_out() -> void:
+    var lone := _army(&"true_sons", [["frame_crew", 3], ["enclave_warband", 8]])
+    _check_eq(ArmyRules.warnings(lone).size(), 1, "a crew alone is odd")
+    for id in ["alter_frame", "elite_alter_frame"]:
+        _check(ArmyRules.warnings(_army(&"true_sons", [["frame_crew", 3], [id, 1]])).is_empty(), "%s is one to repair" % id)
+
+
+func test_a_unit_set_aside_is_kept_but_not_fielded() -> void:
+    var sons := ArmyRules.faction_of(&"true_sons")
+    _check_eq(sons.set_aside.map(func(entry: UnitEntry) -> StringName: return entry.id()), [&"frame_crew"], "the Frame Crew")
+    _check(not sons.units.any(func(entry: UnitEntry) -> bool: return entry.id() == &"frame_crew"), "is not offered")
+    var army := _army(&"true_sons", [["alter_frame", 1], ["frame_crew", 3], ["enclave_warband", 8]])
+    _check_eq(ArmyRules.cost(army), 380, "a saved army still knows it")
+    _check_eq(Array(ArmyRules.problems(army, 500)), ["Frame Crew is not available for now."], "but cannot be fielded")
+
+
+func test_targeting_link_ignores_light_cover() -> void:
+    var linked := _unit("compliance_troopers", P1, Vector2(10, 10))
+    var target := _unit("tribal_levy", P2, Vector2(20, 10))
+    for cover in [TerrainPiece.Cover.LIGHT, TerrainPiece.Cover.HEAVY]:
+        var ground := _terrain([_piece(_rect_poly(12.0, 2.0, 30.0, 18.0), PackedVector2Array(), cover)])
+        linked.data.ignores_light_cover = false
+        _check_eq(TerrainRules.shot_cover(target, linked, ground), cover, "without the link")
+        linked.data.ignores_light_cover = true
+        _check_eq(TerrainRules.shot_cover(target, linked, ground), TerrainPiece.Cover.NONE if cover == TerrainPiece.Cover.LIGHT else cover, "light only")
+        _check_eq(TerrainRules.squad_cover(target, ground), cover, "the ground is what it was")
+
+
+func test_momentum_needs_a_charge() -> void:
+    var charger := _unit("enclave_warband", P1, Vector2(10, 10))
+    charger.data.charge_strength = 1
+    var target := _unit("pressure_born", P2, Vector2(11, 10))
+    var wound_on := func() -> int:
+        var strike := _strike(charger, target, 1)
+        strike.model_results[0].weapon = load(FORCES + "weapons/knife.tres")
+        DamageRules.resolve_wounds_and_saves(strike, ScriptedDice.new([1]))
+        return strike.model_results[0].wound_target
+    _check_eq(wound_on.call(), 5, "Strength 3 against 4")
+    charger.charged_this_turn = true
+    _check_eq(wound_on.call(), 4, "Strength 4 in a round when it charged")
+    _check_eq(CombatModifiers.strength(charger, load(FORCES + "weapons/rail_rifle.tres"), false), 5, "never for shooting")
+
+
+func test_a_charge_gives_momentum_for_the_round() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["enclave_warband", 8, ["momentum"]]], &"alchemists", [["pressure_born", 6]])
+    var band := main.battle.get_squad(&"p1_enclave_warband")
+    var born := main.battle.get_squad(&"p2_pressure_born")
+    _place(main, {&"p1_enclave_warband": Vector2(10, 5), &"p2_pressure_born": Vector2(20, 5)})
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.SHOOTING)
+    _go_to(main, Phase.CHARGE)
+    main.charge.dice = ScriptedDice.new([6])
+    main.activation.activate(band)
+    main.charge.declare_charge(band, born)
+    _check(main.charge.last_result.succeeded and band.charged_this_turn and not born.charged_this_turn, "the charger has it")
+    main.shooting._on_turn_started(9)
+    _check(not band.charged_this_turn, "until the next round")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_repairs_a_frame() -> void:
+    var bot := ObjectiveBot.new()
+    var main: Main = await _ability_match(&"true_sons", [["frame_crew", 3], ["elite_alter_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    var crew := main.battle.get_squad(&"p1_frame_crew")
+    var frame := main.battle.get_squad(&"p1_elite_alter_frame")
+    _place(main, {&"p1_frame_crew": Vector2(12, 3), &"p1_elite_alter_frame": Vector2(16, 3), &"p2_compliance_troopers": Vector2(44, 28)})
+    _check(bot.position_score(main, crew, Vector2(17, 5)) > bot.position_score(main, crew, Vector2(30, 5)), "it keeps by its Frame")
+    frame.take_wound(0)
+    _go_to(main, Phase.SHOOTING)
+    main.activation.activate(crew)
+    var decision := main.computer.decisions.next_decision()
+    var option: Dictionary = decision.options[bot.choose(decision)]
+    _check_eq(option.type, "ability", "and repairs it")
+    _check_eq(main.computer.decisions.apply(decision, option), "", "allowed")
+    _check_eq(frame.get_leader().wounds_remaining, 4, "whole")
+    main.queue_free()
+    await process_frame
+
+
+func test_cyborg_links_to_one_frame_a_round() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["elite_alter_frame", 1], ["blade_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    var cyborg := main.battle.get_squad(&"p1_linked_cyborg")
+    var frame := main.battle.get_squad(&"p1_elite_alter_frame")
+    var blade := main.battle.get_squad(&"p1_blade_frame")
+    _place(main, {&"p1_linked_cyborg": Vector2(12, 3), &"p1_elite_alter_frame": Vector2(19.6, 3), &"p1_blade_frame": Vector2(5, 3),
+        &"p2_compliance_troopers": Vector2(44, 28)})
+    _check_eq(main.abilities.uses_for(cyborg).map(AbilityText.target_item), ["Blade Frame"], "a Frame within 6, in the Movement phase too")
+    frame.place_formation(Vector2(18, 3))
+    var uses := main.abilities.uses_for(cyborg)
+    _check_eq(uses.size(), 2, "either of two")
+    main.selection.select(cyborg)
+    main.hud.ability_panel.refresh()
+    _check(main.hud.ability_panel.link_menu.is_visible_in_tree(), "offered")
+    var use: AbilityController.Use = uses.filter(func(u: AbilityController.Use) -> bool: return u.target == frame)[0]
+    _check(main.abilities.apply(use), "linked")
+    _check_eq([frame.is_linked, blade.is_linked, main.activation.active_squad == cyborg], [true, false, true], "one Frame, and the cyborg may still act")
+    _check(main.abilities.uses_for(cyborg).is_empty(), "once a round")
+    _complete_round(main)
+    _check(not frame.is_linked, "it ends with the round")
+    main.queue_free()
+    await process_frame
+
+
+func test_a_linked_frame_rerolls_ones_to_hit() -> void:
+    var frame := _unit("blade_frame", P1, Vector2(10, 10))
+    var target := _unit("compliance_troopers", P2, Vector2(12, 10))
+    var eligible: Array = frame.get_living_models()
+    var plain := AssaultRules.resolve_strike(frame, target, eligible, ScriptedDice.new([1, 1, 3, 4, 6]))
+    _check_eq([plain.model_results[0].rolls, plain.model_results[0].hits, plain.get_rerolled()], [[1, 1, 3, 4, 6] as Array[int], 2, 0], "no link, no reroll")
+    frame.is_linked = true
+    var linked := AssaultRules.resolve_strike(frame, target, eligible, ScriptedDice.new([1, 1, 3, 4, 6, 5, 1]))
+    _check_eq([linked.model_results[0].rolls, linked.model_results[0].hits, linked.get_rerolled()], [[5, 1, 3, 4, 6] as Array[int], 3, 2], "each 1 once, and a second 1 stands")
+    _check(HUD.target_line(linked).ends_with("hits on 4+, 2 rolls of 1 rerolled"), HUD.target_line(linked))
+    var shot := CombatResult.ModelResult.new()
+    shot.weapon = load(FORCES + "weapons/rail_cannon.tres")
+    ShootingRules.roll_hits(shot, 4, true, ScriptedDice.new([2, 1, 4]))
+    _check_eq([shot.rolls, shot.hits, shot.rerolled], [[2, 4] as Array[int], 1, 1], "and in shooting")
+
+
+func test_computer_links_the_frame_in_the_fight() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["elite_alter_frame", 1], ["blade_frame", 1], ["enclave_warband", 8]], &"hto", [["compliance_troopers", 3]])
+    _place(main, {&"p1_linked_cyborg": Vector2(12, 3), &"p1_elite_alter_frame": Vector2(5, 3), &"p1_blade_frame": Vector2(18, 3),
+        &"p2_compliance_troopers": Vector2(26, 3)})
+    main.activation.activate(main.battle.get_squad(&"p1_linked_cyborg"))
+    var decision := main.computer.decisions.next_decision()
+    var option: Dictionary = decision.options[main.computer.decisions.choose_confirmed(decision, ObjectiveBot.new())]
+    _check_eq(option.type, "ability", "it links at once")
+    _check_eq(option.use.target.squad_id, &"p1_blade_frame", "to the Frame that will do most")
+    main.queue_free()
     await process_frame

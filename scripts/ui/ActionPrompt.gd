@@ -169,6 +169,8 @@ func gather() -> Dictionary:
                 facts["rally_first"] = true
         TurnManager.Phase.SHOOTING:
             facts["marks"] = AbilityRules.marks(squad)
+            facts["repairs"] = _shooting != null and _shooting.has_ability_use.is_valid() \
+                and AbilityRules.has(squad, SquadModel.Ability.REPAIR) and _shooting.has_ability_use.call(squad)
             facts["cannot_attack"] = not MoraleRules.may_attack(squad)
             if _shooting:
                 facts["needs_weapon"] = active == null and _shooting.has_weapon_choice(squad) \
@@ -236,7 +238,8 @@ static func compose(facts: Dictionary) -> Dictionary:
     if facts.has("refusal"):
         return _prompt(player, "%s a squad" % _task(phase), "%s. Select one of your squads." % facts.refusal) \
             if player != TurnManager.NO_PLAYER else _prompt(player, "", "%s." % facts.refusal)
-    return _prompt(player, "%s %s" % ["mark with" if facts.get("marks", false) else _task(phase), facts.squad], _instruction(facts, phase))
+    return _prompt(player, "%s %s" % ["mark with" if facts.get("marks", false)
+        else "repair with" if facts.get("repairs", false) else _task(phase), facts.squad], _instruction(facts, phase))
 
 
 static func _prompt(player: int, task: String, how: String) -> Dictionary:
@@ -288,6 +291,8 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
                 return "Its morale keeps it from shooting this turn: press End activation."
             # Nothing to shoot outranks the weapon choice: choosing a weapon
             # would not give the squad a target.
+            if facts.get("repairs", false):
+                return "Choose below what it repairs. That is its activation."
             if facts.get("no_target", false):
                 return "It has no enemy squad it can %s. %s" % ["mark" if facts.get("marks", false) else "shoot", "End its activation." if active
                     else "Select another squad, or Activate then End to hold."]

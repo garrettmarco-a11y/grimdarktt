@@ -21,6 +21,7 @@ script = ExtResource("4_vehicle")
 is_agile = true
 has_breakaway = true
 is_ruin_walker = true
+is_frame = true
 rear_arc_degrees = 120.0
 rear_armor_save = 4
 blind_arc_degrees = 120.0

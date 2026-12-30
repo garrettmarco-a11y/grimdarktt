@@ -1,12 +1,14 @@
 extends HFlowContainer
 class_name AbilityPanel
 ## The abilities the player may use now (AbilityController), under the
-## activation buttons: a menu of squads for a Surgeon or a Catalyst, and a
-## button for the Strategist, pressed while two activations in a row are asked
+## activation buttons: a menu of squads for a Surgeon, a Catalyst, a Frame crew
+## or a linked cyborg, and a button for the Strategist, pressed while two activations in a row are asked
 ## for. Hidden while there are none. It only sends orders to the AbilityController.
 
 var surgeon_menu: MenuButton
 var catalyst_menu: MenuButton
+var repair_menu: MenuButton
+var link_menu: MenuButton
 var strategist_button: Button
 
 var _abilities: AbilityController
@@ -22,6 +24,8 @@ func _init() -> void:
     visible = false
     surgeon_menu = _menu("Surgeon: heal", SquadModel.Ability.SURGEON, "Gives a squad within 6 one lost wound back, once a round")
     catalyst_menu = _menu("Catalyst: adapt", SquadModel.Ability.CATALYST, "Improves the armor save of a squad within 6 for good, once a match")
+    repair_menu = _menu("Repair a Frame", SquadModel.Ability.REPAIR, "Repairs major damage on a Frame within 3, or gives it a lost wound back. This is the crew's activation")
+    link_menu = _menu("Link to a Frame", SquadModel.Ability.LINK, "A Frame within 6 rerolls its hit rolls of 1 for the rest of the round, once a round")
     strategist_button = UiTheme.button("Strategist: act twice")
     strategist_button.toggle_mode = true
     strategist_button.tooltip_text = "After this activation you act again before your opponent, once a round"
@@ -69,7 +73,8 @@ func refresh() -> void:
     var uses: Array[AbilityController.Use] = []
     if may_act:
         uses = _abilities.uses_for(squad)
-    for pair in [[SquadModel.Ability.SURGEON, surgeon_menu], [SquadModel.Ability.CATALYST, catalyst_menu]]:
+    for pair in [[SquadModel.Ability.SURGEON, surgeon_menu], [SquadModel.Ability.CATALYST, catalyst_menu],
+            [SquadModel.Ability.REPAIR, repair_menu], [SquadModel.Ability.LINK, link_menu]]:
         var offered := uses.filter(func(use: AbilityController.Use) -> bool: return use.ability == pair[0])
         _offered[pair[0]] = offered
         var popup: PopupMenu = pair[1].get_popup()
@@ -80,7 +85,7 @@ func refresh() -> void:
     var asked := _abilities.is_strategist_asked(player)
     strategist_button.set_pressed_no_signal(asked)
     strategist_button.visible = may_act and (asked or _abilities.can_ask_strategist(player))
-    visible = surgeon_menu.visible or catalyst_menu.visible or strategist_button.visible
+    visible = surgeon_menu.visible or catalyst_menu.visible or repair_menu.visible or link_menu.visible or strategist_button.visible
 
 
 func _on_strategist_pressed() -> void:

@@ -31,3 +31,9 @@ class_name SquadData
 @export var is_fearless := false
 ## A hero on foot, whom nearby squads shield from shooting (AbilityRules.shield_of).
 @export var is_lone_hero := false
+## It commands its faction's other squads (FactionRules.commander_range).
+@export var is_commander := false
+## Its shooting ignores light cover (a targeting link).
+@export var ignores_light_cover := false
+## Added to its Strength in close combat in a round when it charged (momentum).
+@export var charge_strength := 0

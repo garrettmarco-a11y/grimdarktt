@@ -127,9 +127,10 @@ func show_squad(state: SquadState, unplaced := false) -> void:
         _shown.models_changed.disconnect(_update_models)
         _shown.morale_changed.disconnect(_update_status)
         _shown.systems_changed.disconnect(_update_systems)
-        if _shown.commander and _shown.commander.position_changed.is_connected(_on_commander_changed):
-            _shown.commander.position_changed.disconnect(_on_commander_changed)
-            _shown.commander.models_changed.disconnect(_on_commander_changed)
+        for commander in _shown.commanders:
+            if commander.position_changed.is_connected(_on_commander_changed):
+                commander.position_changed.disconnect(_on_commander_changed)
+                commander.models_changed.disconnect(_on_commander_changed)
     _shown = null
     systems_label.visible = false
     weapons_label.visible = false
@@ -152,9 +153,9 @@ func show_squad(state: SquadState, unplaced := false) -> void:
     state.models_changed.connect(_update_models)
     state.morale_changed.connect(_update_status)
     state.systems_changed.connect(_update_systems)
-    if state.commander:
-        state.commander.position_changed.connect(_on_commander_changed)
-        state.commander.models_changed.connect(_on_commander_changed)
+    for commander in state.commanders:
+        commander.position_changed.connect(_on_commander_changed)
+        commander.models_changed.connect(_on_commander_changed)
     _update_movement(state)
     _update_models(state)
     _update_status(state)
@@ -219,11 +220,11 @@ func _update_movement(state: SquadState) -> void:
     movement_label.visible = not _unplaced
     _update_cover(state)
     _update_cohesion(state)
-    if state.commander:
+    if not state.commanders.is_empty():
         _update_models(state)  # it may have moved into or out of its reach
 
 
-## The shown squad's commander moved or was destroyed.
+## A commander of the shown squad moved or was destroyed.
 func _on_commander_changed(_commander: SquadState) -> void:
     if _shown:
         _update_models(_shown)
@@ -274,4 +275,6 @@ func _update_status(state: SquadState) -> void:
     status_label.text = "Status: %s" % status_text(state)
     if state.is_marked:
         status_label.text += " · Marked: +1 to hit it"
-    status_label.visible = not state.is_vehicle() or state.is_marked
+    if state.is_linked:
+        status_label.text += " · Linked: rerolls 1s to hit"
+    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked

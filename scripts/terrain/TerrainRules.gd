@@ -59,8 +59,15 @@ static func squad_cover(state: SquadState, terrain: TerrainMap) -> TerrainPiece.
     return _majority_cover(state, cover_counts(state, terrain))
 
 
-## The cover `target` has from a shot by `firing`, from where both stand now.
+## The cover `target` has from a shot by `firing`, from where both stand now. A
+## targeting link ignores light cover (SquadData.ignores_light_cover).
 static func shot_cover(target: SquadState, firing: SquadState, terrain: TerrainMap) -> TerrainPiece.Cover:
+    var cover := _cover_from(target, firing, terrain)
+    var ignored := firing != null and firing.data != null and firing.data.ignores_light_cover
+    return TerrainPiece.Cover.NONE if ignored and cover == TerrainPiece.Cover.LIGHT else cover
+
+
+static func _cover_from(target: SquadState, firing: SquadState, terrain: TerrainMap) -> TerrainPiece.Cover:
     var leader := firing.get_leader() if firing else null
     if terrain == null or leader == null:
         return squad_cover(target, terrain)

@@ -277,7 +277,9 @@ func _has_use(state: SquadState) -> bool:
 func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_squads():
         state.fired_heavy_this_turn = false
+        state.charged_this_turn = false
         state.is_marked = false
+        state.is_linked = false
 
 
 func _on_allocation_required(result: CombatResult, wounds_left: int) -> void:

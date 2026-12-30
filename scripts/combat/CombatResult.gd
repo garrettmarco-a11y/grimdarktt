@@ -48,6 +48,9 @@ class ModelResult:
     var wound_success: Array[bool] = []
     var save_success: Array[bool] = []
 
+    ## How many hit rolls of 1 were rolled again. `rolls` holds the second rolls.
+    var rerolled := 0
+
     func is_eligible() -> bool:
         return eligibility == CombatResult.Eligibility.ELIGIBLE
 
@@ -81,6 +84,8 @@ var target_rear_armor_save := -1
 var hit_target := 0
 ## True if the target was marked, which made it easier to hit (AbilityRules).
 var target_marked := false
+## True if the attacker was linked, so it rerolled its hit rolls of 1 (AbilityRules).
+var attacker_linked := false
 ## The squad whose Ward prevented the first unsaved hit; null if none did.
 var warded_by: SquadState
 var model_results: Array[ModelResult] = []
@@ -121,6 +126,11 @@ func describe_strike() -> String:
 
 func get_eligible_count() -> int:
     return model_results.filter(func(r): return r.is_eligible()).size()
+
+
+## Hit rolls of 1 that were rolled again.
+func get_rerolled() -> int:
+    return model_results.reduce(func(total: int, r: ModelResult) -> int: return total + r.rerolled, 0)
 
 
 ## True if at least one model attacked with a Heavy weapon.

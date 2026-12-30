@@ -695,7 +695,10 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Arr
     if reach <= 0.0:
         return
     var to := from + step * reach
-    if may_snap and reach >= 1.0 and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE:
+    # The step itself may already end inside the rounding band, so the jump onto
+    # the target is checked too: it could otherwise take the model just past it.
+    if may_snap and reach >= 1.0 and from.distance_to(mover.target) <= step.length() + ModelPlacement.CONTACT_TOLERANCE \
+            and _legal(mover, from, mover.target, mates, obstacles, terrain, board_size, ModelPlacement.CONTACT_TOLERANCE):
         to = mover.target  # the final step lands exactly on the target
     if cohesion != null:
         # Cohesion: never leave more deficit than the order began with, at any

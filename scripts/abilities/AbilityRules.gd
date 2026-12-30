@@ -19,6 +19,12 @@ class_name AbilityRules
 ##     included, adapts at once.
 ##   - Strategist: once a round, two of the player's squads act back to back
 ##     (AbilityController).
+##   - Repair: instead of shooting, a Frame crew gives one of the player's Frames
+##     (VehicleProfile.is_frame) within REPAIR_RANGE one lost wound back, or
+##     repairs one of its systems with major damage.
+##   - Link: once a round, one of the player's Frames within RANGE rerolls each of
+##     its hit rolls of 1, once, for the rest of the round, in shooting and in
+##     close combat. No Frame is linked twice in a round.
 ##   - Mark (a weapon, WeaponProfile.is_mark): instead of shooting, the squad
 ##     marks a visible enemy squad in range. For the rest of the round attacks on it
 ##     hit on 1 less. A mark may be put on a squad in combat or a shielded hero.
@@ -28,6 +34,7 @@ class_name AbilityRules
 ##     squad that shoots. Vehicles do not shield. Close combat ignores this.
 
 const RANGE := 6.0
+const REPAIR_RANGE := 3.0
 const SHIELD_RANGE := 3.0
 const SHIELD_MODELS := 3
 ## Taken off the roll needed to hit a marked squad.
@@ -39,9 +46,10 @@ static func has(squad: SquadState, ability: SquadModel.Ability) -> bool:
     return squad.get_living_models().any(func(model: ModelState) -> bool: return model.get_ability() == ability)
 
 
-## True if one of the squad's abilities reaches out to other squads.
+## True if one of the squad's abilities reaches out to other squads, or it
+## commands them on foot.
 static func helps_others(squad: SquadState) -> bool:
-    return squad.get_living_models().any(func(model: ModelState) -> bool:
+    return squad.is_commander() and not squad.is_vehicle() or squad.get_living_models().any(func(model: ModelState) -> bool:
         return model.get_ability() not in [SquadModel.Ability.NONE, SquadModel.Ability.STRATEGIST])
 
 
@@ -58,6 +66,21 @@ static func same_faction(a: SquadState, b: SquadState) -> bool:
 static func reaches(helper: SquadState, squad: SquadState) -> bool:
     return squad.get_model_count() > 0 and same_faction(helper, squad) \
         and (helper == squad or is_within(helper, squad, RANGE))
+
+
+## True if `target` is a Frame that `crew` stands near enough to repair.
+static func reaches_frame(crew: SquadState, target: SquadState) -> bool:
+    return is_friendly_frame(crew, target) and is_within(crew, target, REPAIR_RANGE)
+
+
+## True if `cyborg` can link to `target` from where they stand.
+static func can_link(cyborg: SquadState, target: SquadState) -> bool:
+    return is_friendly_frame(cyborg, target) and not target.is_linked and is_within(cyborg, target, RANGE)
+
+
+static func is_friendly_frame(crew: SquadState, target: SquadState) -> bool:
+    return target.get_player() == crew.get_player() and target.is_vehicle() and target.data.vehicle.is_frame \
+        and target.get_model_count() > 0
 
 
 ## True if a charge by `squad` that falls short is rolled once more: by Speed
