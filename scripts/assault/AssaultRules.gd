@@ -13,8 +13,8 @@ class_name AssaultRules
 ##     squad: contact only). All its attacks go to its squad's declared target.
 ##   - Each attack rolls one D6 and hits on a roll >= CombatModifiers.hit_target
 ##     (the established hit rule, no automatic natural-1 miss): Quality, one
-##     higher while Shaken, one higher again if the target is in heavy cover.
-##   - Line of sight does not apply to melee.
+##     higher while Shaken.
+##   - Neither line of sight nor cover applies to melee.
 
 ## Tolerance for distance comparisons, in board units.
 const EPSILON := 0.001

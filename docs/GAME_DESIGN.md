@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.41 |
+| **Version** | 0.42 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -326,7 +326,7 @@ Suppression gun is the only Heavy weapon of the four factions.
   `BattleState` puts the player's other squads with the same rule under it
   (`SquadState.commander`) and marks them for a test when it is destroyed;
   `MoraleRules.command_modifier` gives the bonus.
-- **Traits:** `VehicleProfile.is_agile` and `has_breakaway`,
+- **Traits:** `VehicleProfile.is_agile`, `has_breakaway` and `is_ruin_walker`,
   `SquadData.has_speed_burst`, `FactionRules.ignores_difficult_ground`.
 
 ### Vehicles: the armored walker
@@ -356,6 +356,11 @@ in, whether it counts as one model or as its wounds, how far its explosion
 reaches and what it strikes with when it has no melee weapon left are data on
 each vehicle type. The rules below give the armored walker's values; a larger
 vehicle may have a larger blast.
+
+**Ruins.** A vehicle may not enter ruins, in any move or when it is deployed, unless
+its type has the *Ruin Walker* trait. The ISO Frame and the Alter Frame have it; the
+armored walker does not. A vehicle has light cover at most
+([section 8](#8-terrain-line-of-sight-and-cover)).
 
 **Facing and turning**
 
@@ -629,8 +634,9 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     preferred arrangement: where models are deployed and the slots followers
     head for when the squad moves. Models may end anywhere around it.
     Cohesion is the enforced rule ([section 5](#5-movement)).
-  - A deployment zone that overlaps any terrain is rejected at setup, and the game
-    does not start.
+  - **Terrain in a zone:** terrain may stand in a deployment zone. A squad may be
+    placed on any of it that it could enter: not on a solid block, and a vehicle
+    without Ruin Walker not in ruins ([section 8](#8-terrain-line-of-sight-and-cover)).
 - **Terminology:** this document uses *round* throughout, and so does the
   screen.
 
@@ -648,7 +654,8 @@ Movement must respect:
 
 - Enemy models and models of the same squad as obstacles. Models of other
   friendly squads may be passed through (see below).
-- Impassable terrain.
+- Impassable terrain, which for most vehicles includes ruins
+  ([section 8](#8-terrain-line-of-sight-and-cover)).
 - Board boundaries.
 - Each model's available movement allowance.
 - Difficult terrain.
@@ -869,8 +876,8 @@ Wounds are resolved using the Strength-versus-Toughness table:
 
 A natural 1 fails.
 
-Armor saves use the model's armor save, modified by weapon AP and applicable
-cover. A natural 1 fails. Against a Rending weapon, a wound rolled on a natural 6 has AP -4
+Armor saves use the model's armor save, modified by weapon AP and, against
+shooting, by cover. A natural 1 fails. Against a Rending weapon, a wound rolled on a natural 6 has AP -4
 ([section 3](#faction-forces)). A target worse than 6+ receives no save, except that
 cover may grant a 6+ save to an otherwise unarmored model.
 
@@ -1128,7 +1135,8 @@ Terrain properties are independent. A terrain piece may define:
 - A line-of-sight-blocking polygon.
 - An impassable polygon.
 - Difficult terrain.
-- A cover category.
+- A cover category, and whether it also covers what is behind it.
+- Whether it bars vehicles.
 
 The footprint, line-of-sight obstruction, and impassable area do not have to be
 identical.
@@ -1141,28 +1149,56 @@ objective setups and round limits do.
 Difficult terrain doubles movement cost. Fallback movement ignores difficult
 terrain.
 
-Cover categories:
+**The pieces**
+
+| Piece | Cover | Protects | Movement | Sight |
+|---|---|---|---|---|
+| Barricade | Light | Inside or behind | Difficult | Open |
+| Ruins | Heavy | Inside or behind | Difficult; vehicles need Ruin Walker | Blocked |
+| Solid block | None of its own | | Impassable | Blocked |
+| Crater | Light | Inside only | Difficult | Open |
+| Scrubland | Light | Inside or behind | Difficult | Open |
+| Rough ground | None | | Difficult | Open |
+
+**What cover does**
 
 - **None:** no benefit.
 - **Light:** +1 to armor saves.
 - **Heavy:** +1 to armor saves and -1 to enemy hit rolls.
 
-Cover is determined by the majority of models in the squad: mixed cover uses
-the majority category. Mixed armor saves use the majority armor value, and ties
-use the worse save.
+Cover counts only against shooting, never in close combat. A vehicle has light
+cover at most, so it is never harder to hit.
 
-The armor-save calculation incorporates AP and cover. Cover is applied once per
-strike. The defender allocates unsaved wounds as described in the shooting
-rules.
+**Who has cover**
 
-Current terrain examples include scrubland, ruins, mud flats, a wall and a
-crater.
+- A model has cover from a shot if it stands in a piece that gives cover, or if the
+  shot crosses a piece that also covers what is behind it.
+- The shot is traced from the leader of the shooting squad to each model of the
+  target. The same squad can have cover from one enemy and none from another.
+- A piece within 1 of the shooting leader's base, or that the leader stands in,
+  protects nobody behind it: the squad fires over it. Models standing in it keep
+  their cover.
+- Only the best piece counts. Covers never add up.
+- The squad has the cover that most of its living models have. Ties go to the
+  weaker cover.
+
+Mixed armor saves use the majority armor value, and ties use the worse save. The
+armor-save calculation incorporates AP and cover, and cover is applied once per
+shot. The defender allocates unsaved wounds as described in the shooting rules.
+
+**Ruins and vehicles:** a vehicle without the *Ruin Walker* trait treats ruins as
+impassable when it moves, charges, consolidates or is deployed. Infantry and
+vehicles with the trait enter them as difficult terrain.
 
 *Implementation notes:*
 
-- **Model cover:** a model's cover is that of the footprint it stands in. On a
-  boundary shared by touching footprints the less protective cover applies.
-- **Cover ties:** go to the less protective category.
+- **Cover from a shot:** `TerrainRules.shot_cover`. The squad box shows only the
+  cover of the ground a squad stands in, which holds from every side.
+- **Shared boundaries:** on a boundary shared by touching footprints the less
+  protective cover applies.
+- **Sight through ruins:** a squad wholly behind ruins cannot be shot at all. Their
+  cover behind matters for a squad that some shooters see past the edge while its
+  leader's line crosses them.
 - **Heavy cover hit modifier:** applied as a required hit roll one higher.
 - **Line of sight:** only obstruction crossed between the two endpoints counts, so
   a model inside blocking terrain can see out and be seen.
@@ -1326,9 +1362,9 @@ followed by ongoing engagements in player-priority and squad-ID order.
 - **Order of strikes and tests:** strikes are rolled and allocated in turn order
   (alternating players, priority player first, each player's squads by squad ID).
   Losers' tests run in squad ID order.
-- **Melee hits:** use the same hit rule as shooting, Quality plus Shaken and heavy
-  cover modifiers, with no automatic natural-1 miss. Line of sight does not apply
-  to melee.
+- **Melee hits:** use the same hit rule as shooting, Quality plus the Shaken
+  modifier, with no automatic natural-1 miss. Neither line of sight nor cover
+  applies to melee.
 - **Resolution:** an engagement is marked resolved only after scoring and every
   loss test, and after the explosion of any walker it destroyed
   ([section 3](#vehicles-the-armored-walker)). Then the next engagement begins.
@@ -1460,19 +1496,27 @@ draw.
 - **Battlefield and timing:** 48 × 32, symmetrical around x = 24, five rounds.
 - **Forces:** two identical fixed forces ([section 3](#fixed-forces)).
 - **Deployment zones:** Player 1 deploys in x 0–8 and Player 2 in x 40–48, across
-  the full height of the battlefield. The zones are free of terrain.
+  the full height of the battlefield.
 - **Objectives:** A, B and C as above.
-- **Terrain:** every piece is mirrored across x = 24. Scrubland is light cover
-  and difficult terrain, creating slower approaches as well as cover. (The
-  earlier placeholder scrubland preset, used only by tests, is cover-only.)
-  The other pieces keep the properties of their existing presets.
+- **Terrain:** 22 pieces on brown dust, every one mirrored across x = 24. What each
+  piece does is in [section 8](#8-terrain-line-of-sight-and-cover). Every objective
+  has cover inside or beside its circle, and two solid blocks break the long line of
+  sight through the middle. Scrubland, a barricade and a solid block stand in each
+  deployment zone.
 
-| Terrain | Positions | Footprint | Properties |
-|---|---|---|---|
-| Ruins | (12, 5), (36, 5), (12, 29), (36, 29) | 4 × 4 | Heavy cover, difficult, blocks line of sight |
-| Craters | (10, 17), (38, 17), (19, 9), (29, 9) | Radius 1.5, as an octagon | Heavy cover, difficult |
-| Scrubland | (15, 16), (33, 16) | 4 × 3 | Light cover, difficult |
-| Walls | (20, 7), (28, 7) | 4 × 0.5 | Impassable, blocks line of sight |
+![The Fixed Scenario in play](images/terrain-fixed-scenario.png)
+
+| Terrain | Positions | Size |
+|---|---|---|
+| Barricade | (18.6, 24) turned 90°, (29.4, 24) turned 90°, (6.8, 25) turned 90°, (41.2, 25) turned 90° | 4 × 0.5 |
+| Barricade (short) | (21.7, 16) turned 90°, (26.3, 16) turned 90° | 3.5 × 0.5 |
+| Ruins | (13.5, 28.6), (34.5, 28.6) | 5 × 4 |
+| Ruins (small) | (17.5, 8), (30.5, 8) | 4.5 × 4 |
+| Crater | (14, 20.8), (34, 20.8) | Radius 1.5, as an octagon |
+| Scrubland | (11.5, 12.5), (36.5, 12.5), (4, 6.5), (44, 6.5) | 4 × 3 |
+| Rough ground | (24, 8), (24, 26) | Irregular, 7 × 4 |
+| Solid block (narrow) | (6.2, 16), (41.8, 16) | 2 × 4 |
+| Solid block (wide) | (18, 16.5), (30, 16.5) | 3.5 × 3 |
 
 **Rematch:** a rematch rebuilds everything from the scenario: both forces,
 model positions and casualties, morale and activation state, objective control
@@ -1485,7 +1529,7 @@ scenario-selection screen).
 
 - **Unchanged from the fixed scenario:** the 48 × 32 battlefield, five rounds,
   the same two fixed forces, deployment zones (Player 1 in x 0–8, Player 2 in
-  x 40–48, full height, free of terrain), Player 2 deploying first, objective
+  x 40–48, full height), Player 2 deploying first, objective
   radius 3, and every rule.
 - **Objectives:** an offset diagonal instead of the fixed scenario's row.
   - A is at (14, 8), B at (24, 16) and C at (34, 24).
@@ -1496,35 +1540,34 @@ scenario-selection screen).
     deployment zone.
   - The suggested coordinates were kept: none sits in impassable terrain, the
     circles do not overlap and all lie on the board.
-- **Terrain:** deliberately not mirrored, built only from the existing presets,
-  with no footprints overlapping.
-  - **North (y below 16):** the *obstructed* approach. Ruins and a wall shelter
-    A, mud flats slow the middle without giving cover, and a long wall and
-    scrubland break line of sight on Player 2's side.
-  - **South (y above 16):** the *open* approach. Two small craters are the only
-    cover pockets until a large crater and a short wall beside C.
-  - **Routes to B:** a large ruin south-west of B and scrubland north-east of
-    it give two different routes. One is past the ruin, which blocks line of
-    sight and is heavy cover but slow. The other is past the scrubland, which
-    is light cover.
-  - **Comparable routes, not mirrored ones:** each side has a more open route
-    towards the enemy's outer objective, Player 2's through the middle band
-    north of B and Player 1's along the southern lane. Each outer objective has
-    heavy cover beside it and a wall breaking line of sight towards it, but
-    from different pieces: ruins and a short wall at A; a large crater and a
-    short wall at C.
-  - **Not playtested:** the balance has not been tested in play.
+- **Terrain:** 23 pieces on gray ash, deliberately not mirrored, with no footprints
+  overlapping.
+  - **A and C** each have ruins on their outer edge and a barricade on the side
+    facing the enemy.
+  - **B** has a crater on its north-east edge and a slanted barricade to its
+    south-west.
+  - **Between them,** solid blocks and one large ruin break the long lines of sight,
+    from different places on each side.
+  - **Each deployment zone** has scrubland, a barricade and a solid block.
+  - **Balance:** tested only in matches between computers, which seldom look for
+    cover. Player 1 won 57% of the decided matches here and on the mirrored
+    fixed scenario, so that lead does not come from this layout. It has not been
+    balanced by people playing.
 
-| Terrain | Positions | Footprint | Properties |
-|---|---|---|---|
-| Ruins (small) | (17, 4) | 4 × 4 | Heavy cover, difficult, blocks line of sight |
-| Ruins (large) | (19, 20) | 6 × 6 | Heavy cover, difficult, blocks line of sight |
-| Crater (small) | (12, 26), (24, 27) | Radius 1.5, as an octagon | Heavy cover, difficult |
-| Crater (large) | (30, 28) | Radius 3, as an octagon | Heavy cover, difficult |
-| Scrubland (small) | (37, 4), (29, 13) | 4 × 3 | Light cover, difficult |
-| Mud flats | (27, 5) | Irregular, about 8 × 5 | Difficult, no cover |
-| Wall (short) | (11, 13) turned 90°, (37, 20) | 4 × 0.5 | Impassable, blocks line of sight |
-| Wall (long) | (33, 10) | 7 × 0.6 | Impassable, blocks line of sight |
+![Offset Front in play](images/terrain-offset-front.png)
+
+| Terrain | Positions | Size |
+|---|---|---|
+| Barricade | (16.7, 9) turned 90°, (22.2, 17.8) turned 135°, (31.3, 23.5) turned 90°, (6.8, 7) turned 90°, (41.2, 25) turned 90° | 4 × 0.5 |
+| Ruins | (15, 3.6), (36.2, 28.4) | 5 × 4 |
+| Ruins (large) | (33.5, 12.2) | 5 × 5 |
+| Crater | (25.6, 13.6), (11, 25), (31.4, 27.6) | Radius 1.5, as an octagon |
+| Scrubland | (37, 8), (11, 14.5), (4.5, 17) turned 90°, (43.5, 15) turned 90° | 4 × 3 |
+| Rough ground | (30, 5), (20, 26.5) | Irregular, 7 × 4 |
+| Solid block (narrow) | (6, 25.5), (42, 6.5) | 2 × 4 |
+| Solid block (short) | (27, 22.5) turned 90°, (38, 20) | 2.5 × 4 |
+| Solid block (square) | (16.5, 18.5) | 3.5 × 3.5 |
+| Solid block (long) | (22, 9) | 5 × 2.5 |
 
 **Launching it:** run the project and choose **Offset Front** on the
 scenario-selection screen. For development, `scenes/core/OffsetFront.tscn`
@@ -1582,6 +1625,13 @@ rules outcomes.
     taking them; during deployment, the squad in hand.
   - **What just happened** (bottom right): the results.
   - **Army strip** (under the battlefield): every squad of both sides.
+- **Terrain (display only):** drawn by the game in muted colors, to exactly the outline
+  the rules use, on the scenario's own ground (`ScenarioData.ground`).
+  - **Pointing at a piece** shows its name and what it does beside the mouse. A squad
+    standing there hides the label.
+  - **Cover before a shot:** pointing at an enemy the squad may shoot shows, in "Your
+    move", the cover that enemy has from this squad ("Raider Squad: light cover from
+    Line Squad (saves +1)"). It stays while a shot waits for its confirming click.
 - **Look:** dark iron boxes. Brass marks what to do next, and blue and red mean only
   the two players. Headings are in Barlow Condensed and text in Barlow, shipped with
   the game under the SIL Open Font License (`assets/fonts/barlow/OFL.txt`). No text is
@@ -1849,7 +1899,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #61, except the last two, which are in review:
+through PR #66, except the last, which is in review:
 
 | Milestone | Scope |
 |---|---|
@@ -1902,14 +1952,15 @@ through PR #61, except the last two, which are in review:
 | Roll for who acts first | A D6 each at the start of every round; the higher acts first (PR #61) |
 | First two factions | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
 | Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
-| Match screen (in review) | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies |
-| Scenario screen (in review) | A map of each scenario, and a box for each player with the squads the chosen force brings |
+| Match screen | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies (PR #65) |
+| Scenario screen | A map of each scenario, and a box for each player with the squads the chosen force brings (PR #66) |
+| Terrain overhaul (in review) | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
-screens it is **606 tests, 0 failed**.
+screens (PRs #65 and #66) it is 606, and with the terrain overhaul **617 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2034,3 +2085,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.39 | December 29, 2026 | Display fixes only: a long report no longer runs off the bottom of the screen when no squad is selected, and the Weapon button wraps its text, so the activation panel no longer covers the edge of the battlefield. No rules change. |
 | 0.40 | December 30, 2026 | Interface only: the match screen is rebuilt (in review). Every box has a fixed place around the battlefield: a top strip, "Your move", the squad, "What just happened" and a strip of both armies. Results show their outcome and dice first, close combat included, with the full report a click away and every earlier result kept. Refused orders and previews no longer replace the last result. The design size is 1600 x 900 instead of 1280 x 720. It replaces the ranged dice sidebar, the order feedback text, the action prompt line and the separate panels. No rules, numbers or computer decisions change. |
 | 0.41 | December 30, 2026 | Interface only: the scenario-selection screen is rebuilt in the same look (in review). Each scenario has a small map drawn from its data, and each player has a box with who plays, the force and the squads it brings. The armored walker choice shows only while a player has the Standard force. No rules or numbers change. |
+| 0.42 | December 30, 2026 | The terrain overhaul (in review). Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
