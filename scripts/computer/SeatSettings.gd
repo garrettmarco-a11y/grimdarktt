@@ -2,9 +2,10 @@ extends RefCounted
 class_name SeatSettings
 ## The choices made before a match: the match size, who plays each seat and with
 ## which army, and how fast the computer gives its orders. Without an army a
-## player has a fixed force: the scenario's own (the Standard force, with an
-## armored walker if asked) or a faction's. Only tests and the playtest bot use
-## those; the scenario-selection screen offers armies. One object
+## player has a fixed force: the scenario's own (the Standard force) or a
+## faction's. The scenario-selection screen offers armies and, to try vehicles
+## out, the test army: the Standard force with the vehicles chosen for it. The
+## other fixed forces are for tests and the playtest bot. One object
 ## is handed from the scenario-selection screen to the match and on to every
 ## rematch, so the choices last until they are changed.
 
@@ -25,6 +26,14 @@ const FORCE_DATA := {
     Force.HTO: preload("res://data/forces/hto_remnant.tres"),
     Force.TRUE_SONS: preload("res://data/forces/true_sons_of_aries.tres"),
 }
+## The vehicles a test army may add, one of each. The speeder is one of
+## SPEEDERS, by its gun.
+enum TestVehicle { TANK, SPEEDER, WALKER }
+const TEST_VEHICLE_NAMES := ["Tank", "Speeder", "Armored walker"]
+const TANK := preload("res://data/forces/tank.tres")
+const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
+const SPEEDERS := [preload("res://data/forces/speeder_hunter.tres"), preload("res://data/forces/speeder_harasser.tres")]
+const SPEEDER_GUN_NAMES := ["Lance (hunts vehicles)", "Twin repeater (harasses infantry)"]
 const SPEED_NAMES := ["Slow", "Normal", "Fast"]
 ## Seconds the computer waits between orders, by Speed.
 const SPEED_DELAYS := [2.0, 1.0, 0.25]
@@ -45,6 +54,9 @@ var _armies := {TurnManager.PLAYER_ONE: null, TurnManager.PLAYER_TWO: null}
 ## the computer has the seat. False once a person has chosen it.
 var _random_armies := {TurnManager.PLAYER_ONE: true, TurnManager.PLAYER_TWO: true}
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
+var _test_armies := {TurnManager.PLAYER_ONE: false, TurnManager.PLAYER_TWO: false}
+var _test_vehicles := {TurnManager.PLAYER_ONE: {}, TurnManager.PLAYER_TWO: {}}
+var _speeder_guns := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
 var _forces := {TurnManager.PLAYER_ONE: Force.STANDARD, TurnManager.PLAYER_TWO: Force.STANDARD}
 
 
@@ -59,10 +71,53 @@ func get_seat(player: int) -> Seat:
 ## The army `player` fields; null for the fixed force set_force chose.
 func set_army(player: int, army: ArmyData) -> void:
     _armies[player] = army
+    if army:
+        _test_armies[player] = false
 
 
 func get_army(player: int) -> ArmyData:
     return _armies.get(player)
+
+
+## Has `player` field the test army, in place of any other, or no longer.
+func set_test_army(player: int, on: bool) -> void:
+    _test_armies[player] = on
+    if on:
+        _armies[player] = null
+        _forces[player] = Force.STANDARD
+
+
+func has_test_army(player: int) -> bool:
+    return _test_armies[player]
+
+
+## The choice of vehicles is kept while the player has another army.
+func set_test_vehicle(player: int, vehicle: TestVehicle, on: bool) -> void:
+    _test_vehicles[player][vehicle] = on
+
+
+func has_test_vehicle(player: int, vehicle: TestVehicle) -> bool:
+    return _test_vehicles[player].get(vehicle, false)
+
+
+## `gun` is an index in SPEEDERS.
+func set_speeder_gun(player: int, gun: int) -> void:
+    _speeder_guns[player] = gun
+
+
+func get_speeder_gun(player: int) -> int:
+    return _speeder_guns[player]
+
+
+## The vehicles `player`'s test army adds; none without a test army.
+func test_vehicles(player: int) -> Array[SquadData]:
+    var vehicles: Array[SquadData] = []
+    if has_test_army(player):
+        for vehicle in TestVehicle.values():
+            if has_test_vehicle(player, vehicle):
+                vehicles.append({TestVehicle.TANK: TANK, TestVehicle.SPEEDER: SPEEDERS[_speeder_guns[player]],
+                    TestVehicle.WALKER: ARMORED_WALKER}[vehicle])
+    return vehicles
 
 
 func set_random_army(player: int, on: bool) -> void:
@@ -71,7 +126,7 @@ func set_random_army(player: int, on: bool) -> void:
 
 ## True if `player` is the computer and gets an army picked at random.
 func has_random_army(player: int) -> bool:
-    return is_computer(player) and _random_armies[player]
+    return is_computer(player) and _random_armies[player] and not has_test_army(player)
 
 
 func set_force(player: int, force: Force) -> void:

@@ -60,6 +60,9 @@ const PREVIEW_SHORT_COLOR := Color(0.95, 0.45, 0.2, 0.45)
 ## outside the target ring (distinct from the gold selection rings).
 const PENDING_SHOT_COLOR := Color(0.45, 0.8, 1.0, 1.0)
 const PENDING_SHOT_MARGIN := 8.0
+## Where a vehicle's gun can fire.
+const GUN_COLOR := Color(1.0, 0.45, 0.2, 0.05)
+const GUN_EDGE_COLOR := Color(1.0, 0.45, 0.2, 0.45)
 ## Points round a vehicle's reach outline.
 const REACH_POINTS := 90
 const ZONE_FONT_SIZE := 12
@@ -89,6 +92,12 @@ var shoot_zones := Callable()
 ## Callable(state: SquadState) -> bool: whether `state` could be ordered to move
 ## now. If unset, the range shows while movement remains (the old behaviour).
 var move_available := Callable()
+## Callable(state: SquadState) -> bool: whether the next move of `state` is
+## backward. Never if unset.
+var is_reversing := Callable()
+## Callable(state: SquadState) -> WeaponProfile: the gun vehicle `state` would
+## fire now, whose arc and range are shown; null for none. None if unset.
+var gun_ready := Callable()
 
 var _squad: SquadState
 ## The target of a shot awaiting confirmation (ShootingInteraction), or null.
@@ -246,9 +255,10 @@ func is_showing_move_range() -> bool:
 
 
 ## The outline, in board units, of where `vehicle` could get with `reach` to
-## spend on turning and then going straight ahead, its base's `edge` added.
+## spend on turning and then going straight ahead (or backward, in `reverse`),
+## its base's `edge` added.
 ## Empty if it cannot get anywhere.
-static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> PackedVector2Array:
+static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0, reverse := false) -> PackedVector2Array:
     var outline := PackedVector2Array()
     if reach <= 0.01:
         return outline
@@ -256,7 +266,10 @@ static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> Pac
     var cut_off := false
     for i in REACH_POINTS:
         var turned := 360.0 * i / REACH_POINTS
-        var ahead := reach - VehicleRules.turn_cost(vehicle, VehicleRules.angle_between(0.0, turned))
+        var ahead := reach - VehicleRules.turn_cost(vehicle, VehicleRules.angle_between(0.0,
+            turned + (180.0 if reverse else 0.0)))
+        if reverse:
+            ahead /= VehicleRules.REVERSE_FACTOR
         if ahead > 0.01 or edge > 0.0:
             outline.append(centre + Vector2.from_angle(deg_to_rad(vehicle.facing_degrees + turned)) \
                 * (maxf(ahead, 0.0) + edge))
@@ -264,6 +277,22 @@ static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0) -> Pac
             outline.append(centre)
             cut_off = true
     return outline
+
+
+## The part of a battlefield of `board_size` that `gun` of vehicle `state` can
+## fire into, as an outline in board units: its arc, out to its range.
+static func gun_field(state: SquadState, gun: WeaponProfile, board_size: Vector2) -> PackedVector2Array:
+    var outline := PackedVector2Array()
+    var arc := VehicleRules.fire_arc(state, gun)
+    var reach := state.get_leader().get_base_radius() + gun.range
+    if arc < 360.0:
+        outline.append(state.board_position)
+    for i in REACH_POINTS + 1:
+        var turned := arc * (float(i) / REACH_POINTS - 0.5)
+        outline.append(state.board_position + Vector2.from_angle(deg_to_rad(state.facing_degrees + turned)) * reach)
+    var board := PackedVector2Array([Vector2.ZERO, Vector2(board_size.x, 0.0), board_size, Vector2(0.0, board_size.y)])
+    var parts := Geometry2D.intersect_polygons(outline, board)
+    return parts[0] if not parts.is_empty() else PackedVector2Array()
 
 
 ## How far from the centre of each of its models the selected commander's reach is drawn: a squad
@@ -326,7 +355,8 @@ func _draw() -> void:
         if is_showing_move_range():
             var radius := _squad.get_remaining_movement() * board.pixels_per_unit
             if _squad.is_vehicle():
-                _draw_reach(board, vehicle_reach(_squad, _squad.get_remaining_movement()), RANGE_COLOR, RANGE_EDGE_COLOR)
+                _draw_reach(board, vehicle_reach(_squad, _squad.get_remaining_movement(), 0.0,
+                    is_reversing.is_valid() and is_reversing.call(_squad)), RANGE_COLOR, RANGE_EDGE_COLOR)
             else:
                 draw_circle(current, radius, RANGE_COLOR)
                 draw_circle(current, radius, RANGE_EDGE_COLOR, false, 1.5)
@@ -354,6 +384,10 @@ func _draw() -> void:
             for model in target.get_living_models():
                 draw_circle(board.units_to_pixels(model.position),
                     (model.get_base_radius() * board.pixels_per_unit) + 4.0, CHARGE_TARGET_COLOR, false, 2.0)
+    if _squad and _squad.is_vehicle() and phase == TurnManager.Phase.SHOOTING and gun_ready.is_valid():
+        var gun: WeaponProfile = gun_ready.call(_squad)
+        if gun:
+            _draw_reach(board, gun_field(_squad, gun, board.board_size), GUN_COLOR, GUN_EDGE_COLOR)
     var rings := shooting_rings()
     for key in rings:
         var target: SquadState = key
@@ -473,7 +507,7 @@ func _draw_move_preview(board: GameBoard) -> void:
     var start := board.units_to_pixels(leader.position)
     var reach := state.get_remaining_movement() * board.pixels_per_unit
     if state.is_vehicle():
-        _draw_reach(board, vehicle_reach(state, state.get_remaining_movement()), RANGE_COLOR, RANGE_EDGE_COLOR)
+        _draw_reach(board, vehicle_reach(state, state.get_remaining_movement(), 0.0, _move_preview.reverse), RANGE_COLOR, RANGE_EDGE_COLOR)
     else:
         draw_circle(start, reach, RANGE_EDGE_COLOR, false, 1.5)
     for model in state.get_living_models():

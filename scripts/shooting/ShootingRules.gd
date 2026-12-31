@@ -79,10 +79,16 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         return OrderResult.ENGAGED_TARGET
     if AbilityRules.shield_of(target, firing, battle.get_squads()):
         return OrderResult.SHIELDED
-    if firing.is_vehicle() and target_points(target).all(func(point: Vector2) -> bool:
-            return VehicleRules.is_in_blind_arc(firing, point)):
+    if not can_bear(firing, target):
         return OrderResult.BLIND_ARC
     return OrderResult.OK
+
+
+## False if `firing` is a vehicle that has every model of `target` in its blind
+## arc, or, with `weapon` given, outside the arc that gun covers.
+static func can_bear(firing: SquadState, target: SquadState, weapon: WeaponProfile = null) -> bool:
+    return not firing.is_vehicle() or not target_points(target).all(func(point: Vector2) -> bool:
+        return VehicleRules.is_in_blind_arc(firing, point, weapon))
 
 
 ## True if any living firing model can see any living target model.
@@ -152,7 +158,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
     var any_in_arc := false
     for base in targets:
         var point: Vector2 = base[0]
-        if firing and VehicleRules.is_in_blind_arc(firing, point):
+        if firing and VehicleRules.is_in_blind_arc(firing, point, weapon):
             continue
         any_in_arc = true
         if in_range(weapon, edge_distance(position, base_radius, point, base[1])):

@@ -18,6 +18,11 @@ var _severity := {System.LEGS: Severity.NONE, System.WEAPONS: Severity.NONE, Sys
 var _minor_rounds := {}
 
 
+## "Legs", or what this type moves on (VehicleProfile.drive_name).
+static func name_of(vehicle: SquadState, system: System) -> String:
+    return vehicle.data.vehicle.drive_name if system == System.LEGS else SYSTEM_NAMES[system]
+
+
 func severity_of(system: System) -> Severity:
     return _severity[system]
 

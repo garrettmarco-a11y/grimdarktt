@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.49 |
+| **Version** | 0.50 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -144,9 +144,15 @@ the movement rules, but the +1 is lost for the rest of the game.
 
 ### Fixed forces
 
-**Status: Implemented, for tests only.** This is the Standard force, three squads. Players
-field armies instead ([Army building](#army-building)); automated tests and the
-playtest bot keep this force as a baseline.
+**Status: Implemented.** This is the Standard force, three squads. It is the **test
+army**: a player can pick it on the scenario-selection screen, in place of a faction,
+to try out new vehicles. Faction players field armies instead
+([Army building](#army-building)). Automated tests and the playtest bot also keep this
+force as a baseline.
+
+**The test army.** Each player who picks it may add any of a tank, a speeder and an
+armored walker, one of each, and chooses the speeder's gun. It costs no points and
+ignores the match size. No faction can field the tank or the speeder yet.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -345,8 +351,8 @@ A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The oth
 wounds of the attack keep the weapon's AP, and cover helps against both. The
 Suppression gun, the breach cannon and the acid mortar are the only Heavy weapons of the four factions.
 
-**The armored walker setting** affects only players with the Standard force, so only
-tests and the playtest bot use it.
+**The armored walker setting** gives each player with the Standard force a walker. Only
+tests and the playtest bot use it; on screen, the test army has its own choice.
 
 *Implementation notes:*
 
@@ -525,9 +531,10 @@ because Frames are seldom damaged. Its data, code and tests are kept.
 
 **Status: Implemented.** All vehicle rules are in this section. Where it says
 nothing, a vehicle follows the same rules as a squad. The Alchemists
-can field an armored walker as a Support unit ([Army building](#army-building)). In
-tests and the playtest bot, a setting also gives the Standard force one as its
-fourth unit.
+can field an armored walker as a Support unit ([Army building](#army-building)), and
+the test army ([Fixed forces](#fixed-forces)) can add one. The
+[tank and the speeder](#the-tank-and-the-speeder) follow these rules except where
+their own section says otherwise.
 
 | Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|---|
@@ -684,8 +691,53 @@ Every Frame is Agile:
 Everything else is as the armored walker: system damage, repair, the explosion, the
 Stomp, no morale tests, and counting as its remaining wounds.
 
+#### The tank and the speeder
+
+**Status: Implemented, in the test army only.** Approved on December 31, 2026. A
+transport is approved as well and comes next. The numbers are starting points.
+
+| Unit | Base radius | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Tank | 1.75 | 5 | 4+ | 7 | 8 | 2+ | 5+ | 45° | 4 | Battle cannon and Hull gun; Tank ram |
+| Speeder | 1.0 | 12 | 4+ | 5 | 4 | 4+ | 5+ | 90° | 2 | Lance or Twin repeater; Speeder ram |
+
+| Weapon | Range | S | AP | Attacks | D | Fires |
+|---|---|---|---|---|---|---|
+| Battle cannon (tank's turret) | 30 | 8 | -3 | 2 | 3 | All round |
+| Hull gun (tank) | 18 | 4 | 0 | 4 | 1 | Front 120° only |
+| Lance (speeder, against vehicles) | 12 | 7 | -3 | 2 | 2 | All but the rear 120° |
+| Twin repeater (speeder, against infantry) | 18 | 3 | 0 | 6 | 1 | All but the rear 120° |
+| Tank ram | Melee | 8 | -2 | 4 | 2 | |
+| Speeder ram | Melee | 5 | 0 | 2 | 1 | |
+| Hull and crew (both) | Melee | 4 | 0 | 2 | 1 | |
+
+- **Ramming.** Each strikes with its ram in the round in which it made a successful
+  charge. In any other round it strikes with its Hull and crew. Neither can be
+  destroyed. Both may drive out of close combat, as the walker walks out.
+- **Reversing.** Both may drive straight backward at double cost: each unit costs 2, and
+  4 in difficult terrain. To back up to a place that is not straight behind it, it first
+  turns its rear that way, at the usual cost. A charge never goes backward. The armored
+  walker and the Frames cannot reverse.
+- **Skimming (speeder).** Craters, scrubland and rough ground do not slow it.
+  Barricades do. Ruins and solid blocks stop it, as they stop the tank.
+- **The speeder's gun** is chosen before the match.
+- **The tank's two guns** both fire in its Shooting activation, in either order, each at
+  a target of its own. They are two separate attacks, so each can damage a vehicle's
+  system. Its activation ends once the gun left has nothing it can hit; the player may
+  also end it sooner.
+- **System damage.** What the walker calls legs is their drive. A catastrophic weapons
+  result on the tank destroys the turret gun on 1 to 3 and the hull gun on 4 to 6. The
+  speeder loses its only gun.
+
 *Implementation notes:*
 
+- **Tank and speeder:** `data/forces/tank.tres`, `speeder_hunter.tres` and
+  `speeder_harasser.tres`. Their traits are `VehicleProfile.can_reverse`, `skims`,
+  `fires_every_gun`, `ram_weapon` and `drive_name`, and `WeaponProfile.front_arc_degrees`
+  for the hull gun. `TerrainPiece.can_be_skimmed` marks the ground a skimmer ignores;
+  `TerrainMap.vehicle_view` gives each kind of vehicle its own view of the terrain.
+  `ShootingController` keeps the tank's activation open for its second gun, and
+  `SquadState.fired_guns` records what it has fired.
 - **Data:** `SquadData.vehicle` holds the type (`VehicleProfile`); it is empty
   for every other squad. The walker is `data/forces/armored_walker.tres`.
 - **Rules:** `VehicleRules` (turning, zones, saves), `SystemDamageRules` (the
@@ -695,8 +747,10 @@ Stomp, no morale tests, and counting as its remaining wounds.
   `VehicleProfile.fallback_melee_weapon` the Stomp
   (`data/forces/weapons/stomp.tres`). The `CasualtyAllocator` rolls for a
   destroyed vehicle and removes the squads its blast destroys; in close combat
-  the `EngagementController` asks it to once the engagement is scored. `Main` adds the walkers to the scenario's forces when
-  `SeatSettings.armored_walkers` is set; the scenarios are not changed.
+  the `EngagementController` asks it to once the engagement is scored. `Main` adds the
+  vehicles of a test army (`SeatSettings.test_vehicles`), and walkers when
+  `SeatSettings.armored_walkers` is set, to the scenario's forces; the scenarios are not
+  changed.
 
 ## 4. Turn and Activation Structure
 
@@ -1807,6 +1861,8 @@ rules outcomes.
     vehicle). The armies offered are the ready-made ones for the match size and
     every saved army of the faction. One that is not legal at that size cannot be
     chosen, and pointing at it says why.
+  - **The test army:** the last entry in the faction list, "Standard force (test army)".
+    Switches for its vehicles and the speeder's gun take the place of the army list.
   - **The computer's army:** a computer player gets one of its faction's ready-made
     armies for the match size at random, and the box names it. Its list starts with
     "Random"; choosing that again picks again. A person can choose any other army for it
@@ -1969,6 +2025,12 @@ rules outcomes.
   its rear.
 - **Moving:** the outline shows where it can get to with turning paid for.
   Dragging previews the turn, the path, and the movement each uses.
+- **Reversing:** a Reverse button, or R, has the next move of a tank or a speeder go
+  backward. The outline shrinks to where it can back up to, and the preview gives the
+  cost of the turn and of reversing. After that move it drives forward again.
+- **Gun arcs:** in Shooting, the selected vehicle's gun shows the area it can fire into,
+  out to its range. For a tank it is the gun that fires next; the weapon button changes
+  which goes first.
 - **Turning on the spot:** in Movement, Q and E turn it 15° and Shift+Q and
   Shift+E 90°, as do four buttons in the "Your move" box. It happens at once.
 - **Repair:** the "Your move" box has a button for each system with major
@@ -2047,7 +2109,9 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   If that move turns out not to be allowed, it takes the next best. The orders are
   the same as when every move was worked out in full.
 - **Vehicles:** both styles deploy, move, turn, repair, shoot and
-  charge with an armored walker, and fight against one.
+  charge with an armored walker, and fight against one. With the test army they
+  also reverse where that is the better place or facing, fire both of the tank's guns, and count
+  on the ram when they consider a charge.
 - **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
 - **Factions:** both styles play every force, and count Rending when they choose
@@ -2131,8 +2195,8 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #73:
+Milestones in the order they were delivered. Every row but those marked in review is
+merged into `main`:
 
 | Milestone | Scope |
 |---|---|
@@ -2194,6 +2258,7 @@ through PR #73:
 | Army builder, fourth step | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning (PR #71) |
 | Display fixes | Long model names fit the wound buttons; the army builder is centred in the window (PR #72) |
 | Background music | Music for the menus and for matches, with a Music button (PR #73) |
+| Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (in review) |
 
 Sections 2–14 are implemented as described.
 
@@ -2201,7 +2266,7 @@ Sections 2–14 are implemented as described.
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
 the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
-the fourth **665 tests, 0 failed**.
+the fourth 665. With the tank and the speeder it is **691 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2209,7 +2274,8 @@ the fourth **665 tests, 0 failed**.
 about implemented features:
 
 - Point costs after people have played with them. The first tuning used computer matches only.
-- Other vehicles and large units, with the armored walker
+- The transport, approved and next to be built, and then versions of the tank, the
+  speeder and the transport for the factions. Other large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
   the rear).
@@ -2334,3 +2400,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.47 | December 31, 2026 | Two display fixes (PR #72), with no rule changes: long model names are no longer cut off on the wound buttons, and the army builder stands in the middle of the window. |
 | 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |
 | 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
+| 0.50 | December 31, 2026 | The tank and the speeder (in review), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |

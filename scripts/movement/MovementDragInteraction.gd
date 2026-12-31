@@ -27,6 +27,9 @@ class_name MovementDragInteraction
 ##     move. The player activates it explicitly (Activate), then drags.
 ##   - Vehicles are also given their turns on the spot (turn) and repairs
 ##     (repair) here, which activate and end the activation as a drag does.
+##   - A vehicle that can reverse drives backward on its next move after
+##     set_reversing. It is forward gear again after that move, or when the
+##     selection or the phase changes.
 ##   - The preview is dropped on release, on a right-click during the drag, a
 ##     selection or phase change, the squad leaving the battlefield or the game
 ##     ending.
@@ -38,6 +41,7 @@ signal preview_changed(state: SquadState, preview: MovementController.MovePrevie
 ## result), or must be activated explicitly first (Refusal.RALLY_FIRST).
 signal activation_refused(state: SquadState, result: ActivationController.Result)
 signal rally_required(state: SquadState)
+signal reversing_changed
 
 enum Refusal { NONE, CANNOT_ACTIVATE, RALLY_FIRST, CANNOT_MOVE, INVALID_DESTINATION }
 enum Outcome { MOVED, REFUSED, IGNORED }
@@ -49,6 +53,10 @@ var _selection: SelectionManager
 var _state: SquadState
 var _press_point := Vector2.ZERO
 var _preview: MovementController.MovePreview
+## Where the pointer was last during the drag.
+var _pointer := Vector2.ZERO
+## The vehicle whose next move is backward, or null.
+var _reversing: SquadState
 
 
 func bind(turn_manager: TurnManager, activation: ActivationController, movement: MovementController,
@@ -57,10 +65,32 @@ func bind(turn_manager: TurnManager, activation: ActivationController, movement:
     _activation = activation
     _movement = movement
     _selection = selection
-    selection.selection_changed.connect(func(_s): cancel())
-    turn_manager.phase_changed.connect(func(_p, _t): cancel())
+    selection.selection_changed.connect(func(_s): _reset())
+    turn_manager.phase_changed.connect(func(_p, _t): _reset())
     turn_manager.game_ended.connect(func(_t): cancel())
     battle.squad_removed.connect(func(s): if s == _state: cancel())
+
+
+func _reset() -> void:
+    cancel()
+    set_reversing(null, false)
+
+
+## True if the next move of `state` is backward.
+func is_reversing(state: SquadState) -> bool:
+    return state != null and state == _reversing
+
+
+## Has the next move of `state` be backward, if it can be, or forward again. A
+## drag under way follows at once.
+func set_reversing(state: SquadState, on: bool) -> void:
+    var next := state if on and VehicleRules.can_reverse(state) and can_order_vehicle(state) else null
+    if next == _reversing:
+        return
+    _reversing = next
+    reversing_changed.emit()
+    if _state:
+        drag_moved(_state, _pointer)
 
 
 ## The squad being dragged, or null.
@@ -105,7 +135,8 @@ func drag_started(state: SquadState, press_point: Vector2) -> void:
 func drag_moved(state: SquadState, board_point: Vector2) -> void:
     if _state == null or state != _state:
         return
-    _preview = _movement.preview_move(_state, destination_for(board_point))
+    _pointer = board_point
+    _preview = _movement.preview_move(_state, destination_for(board_point), is_reversing(_state))
     preview_changed.emit(_state, _preview, _current_refusal())
 
 
@@ -190,9 +221,10 @@ func _order(state: SquadState, destination: Vector2) -> Outcome:
             _movement.report_rejection(state, destination, MovementRules.Result.MOVEMENT_COMPLETE \
                 if state.movement_complete else MovementRules.Result.NOT_ACTIVATED)
             return Outcome.REFUSED
-    var preview := _movement.preview_move(state, destination)
+    var reverse := is_reversing(state)
+    var preview := _movement.preview_move(state, destination, reverse)
     if preview.result != MovementRules.Result.OK:
-        _movement.report_rejection(state, destination, preview.result)
+        _movement.report_rejection(state, destination, preview.result, reverse)
         return Outcome.REFUSED
     if not _activation.is_active_squad(state):
         var activated := _activation.activate(state)
@@ -202,13 +234,14 @@ func _order(state: SquadState, destination: Vector2) -> Outcome:
         if not _activation.is_active_squad(state):
             return Outcome.REFUSED  # its activation ended at once (nothing to move)
         # Activating must not have changed the move that was previewed.
-        var after := _movement.preview_move(state, destination)
+        var after := _movement.preview_move(state, destination, reverse)
         if after.result != MovementRules.Result.OK or not _same_plan(after.plan, preview.plan):
             _movement.report_rejection(state, destination, after.result \
-                if after.result != MovementRules.Result.OK else MovementRules.Result.OUT_OF_RANGE)
+                if after.result != MovementRules.Result.OK else MovementRules.Result.OUT_OF_RANGE, reverse)
             return Outcome.REFUSED
-    if _movement.order_move(state, destination) != MovementRules.Result.OK:
+    if _movement.order_move(state, destination, reverse) != MovementRules.Result.OK:
         return Outcome.REFUSED
+    set_reversing(state, false)
     _end_if_complete(state)
     return Outcome.MOVED
 

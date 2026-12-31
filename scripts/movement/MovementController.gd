@@ -10,12 +10,15 @@ class_name MovementController
 ## check_move), so the rule holds for every one of them.
 
 signal move_ordered(state: SquadState, from: Vector2, to: Vector2)
+## `rejected_in_reverse` says whether it was to go backward.
 signal move_rejected(state: SquadState, destination: Vector2, result: MovementRules.Result)
 ## Vehicles only: `state` turned on the spot by `degrees`, or could not.
 signal turned(state: SquadState, degrees: float)
 signal turn_rejected(state: SquadState, degrees: float, result: MovementRules.Result)
 ## Vehicles only: `state` repaired `system`.
 signal repaired(state: SquadState, system: VehicleSystems.System)
+
+var rejected_in_reverse := false
 
 ## Battlefield size in board units, used to reject off-board destinations.
 var board_size := Vector2.ZERO
@@ -41,6 +44,8 @@ class MovePreview:
     ## Allowance the leader would spend, and how much of it on a vehicle's turn.
     var cost := 0.0
     var turn_cost := 0.0
+    ## A vehicle driving backward.
+    var reverse := false
     ## TOO_CLOSE_TO_ENEMY only: model_id -> the final position at which that
     ## model would end within MovementRules.ENEMY_GAP of an enemy model.
     var too_close := {}
@@ -96,17 +101,18 @@ func bind(battle: BattleState, turn_manager: TurnManager, board_units: Vector2) 
 ## Orders `state`'s leader to move to `destination` (board units); the
 ## followers make for their formation slots. Returns the result; only an OK
 ## order changes the squad's state. The resolved plan is kept in last_plan.
-func order_move(state: SquadState, destination: Vector2) -> MovementRules.Result:
+## `reverse`: a vehicle that can drives there backward.
+func order_move(state: SquadState, destination: Vector2, reverse := false) -> MovementRules.Result:
     var activated := activation == null or activation.is_active_squad(state)
     var result := MovementRules.validate(state, destination, _turn_manager.current_phase, board_size, activated,
-        terrain, _battle.get_squads())
+        terrain, _battle.get_squads(), reverse)
     var plan: SquadMover.Plan
     if result == MovementRules.Result.OK:
-        plan = _plan_move(state, destination)
+        plan = _plan_move(state, destination, reverse)
         if not _ends_near_enemy(state, plan).is_empty():
             result = MovementRules.Result.TOO_CLOSE_TO_ENEMY
     if result != MovementRules.Result.OK:
-        move_rejected.emit(state, destination, result)
+        report_rejection(state, destination, result, reverse)
         return result
     var from := state.board_position
     last_plan = plan
@@ -184,26 +190,26 @@ func can_order_move(state: SquadState) -> bool:
 ## now, without giving the order or emitting anything. The move is planned
 ## only if a model could end near an enemy (MovementRules.could_end_near_enemy),
 ## so this is cheap enough to test many destinations (the computer players).
-func check_move(state: SquadState, destination: Vector2) -> MovementRules.Result:
-    var check := begin_check(state, destination)
+func check_move(state: SquadState, destination: Vector2, reverse := false) -> MovementRules.Result:
+    var check := begin_check(state, destination, reverse)
     while not check.advance():
         pass
     return check.result
 
 
 ## check_move, prepared but not yet worked out (MoveCheck).
-func begin_check(state: SquadState, destination: Vector2) -> MoveCheck:
+func begin_check(state: SquadState, destination: Vector2, reverse := false) -> MoveCheck:
     var check := MoveCheck.new()
     var squads := _battle.get_squads()
     check.result = MovementRules.validate(state, destination, _turn_manager.current_phase, board_size,
-        activation == null or activation.is_active_squad(state), terrain, squads)
+        activation == null or activation.is_active_squad(state), terrain, squads, reverse)
     if check.result != MovementRules.Result.OK or not MovementRules.could_end_near_enemy(state, squads):
         return check
     check._movement = self
     check._state = state
     check._destination = destination
-    check._signature = _plan_signature(state, destination)
-    check._resolution = SquadMover.begin_move(state, destination, squads, terrain, board_size)
+    check._signature = _plan_signature(state, destination, reverse)
+    check._resolution = SquadMover.begin_move(state, destination, squads, terrain, board_size, Callable(), reverse)
     return check
 
 
@@ -213,20 +219,21 @@ func begin_check(state: SquadState, destination: Vector2) -> MoveCheck:
 ## check that no model ends near an enemy, plus each model's stepped path.
 ## Changes nothing (read-only, for the drag preview).
 ## Whether the squad may be activated is for the ActivationController.
-func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
+func preview_move(state: SquadState, destination: Vector2, reverse := false) -> MovePreview:
     var preview := MovePreview.new()
     preview.state = state
     preview.destination = destination
+    preview.reverse = reverse
     preview.result = MovementRules.validate(state, destination,
         _turn_manager.current_phase if _turn_manager else TurnManager.Phase.MOVEMENT, board_size, true, terrain,
-        _battle.get_squads() if _battle else [])
+        _battle.get_squads() if _battle else [], reverse)
     if preview.result != MovementRules.Result.OK:
         return preview
-    preview.cost = order_cost(state, destination)
-    preview.turn_cost = VehicleRules.turn_cost_to(state, destination)
+    preview.cost = order_cost(state, destination, reverse)
+    preview.turn_cost = VehicleRules.turn_cost_to(state, destination, reverse)
     for model in state.get_living_models():
         preview.paths[model.model_id] = PackedVector2Array([model.position])
-    preview.plan = _plan_move(state, destination, func(current: Dictionary) -> void:
+    preview.plan = _plan_move(state, destination, reverse, func(current: Dictionary) -> void:
         for model_id in current:
             var path: PackedVector2Array = preview.paths[model_id]
             if path[path.size() - 1] != current[model_id]:
@@ -244,16 +251,18 @@ func preview_move(state: SquadState, destination: Vector2) -> MovePreview:
 
 ## Reports a refused move (move_rejected) found by preview_move, with the same
 ## feedback as a refused order_move.
-func report_rejection(state: SquadState, destination: Vector2, result: MovementRules.Result) -> void:
+func report_rejection(state: SquadState, destination: Vector2, result: MovementRules.Result,
+        reverse := false) -> void:
+    rejected_in_reverse = reverse
     move_rejected.emit(state, destination, result)
 
 
 ## The one movement plan both order_move and preview_move use. `observer` only
 ## watches; it never changes the plan.
-func _plan_move(state: SquadState, destination: Vector2, observer := Callable()) -> SquadMover.Plan:
-    var signature := _plan_signature(state, destination)
+func _plan_move(state: SquadState, destination: Vector2, reverse := false, observer := Callable()) -> SquadMover.Plan:
+    var signature := _plan_signature(state, destination, reverse)
     if observer.is_valid() or signature != _kept_signature:
-        _keep_plan(signature, SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer))
+        _keep_plan(signature, SquadMover.plan_move(state, destination, _battle.get_squads(), terrain, board_size, observer, reverse))
     return _kept_plan
 
 
@@ -264,8 +273,8 @@ func _keep_plan(signature: Array, plan: SquadMover.Plan) -> void:
 
 ## Everything about the battlefield that a plan depends on: the move ordered,
 ## how far each of the squad's models may still go, and where every model stands.
-func _plan_signature(state: SquadState, destination: Vector2) -> Array:
-    var signature := [state, destination, terrain, board_size, state.movement_allowance, state.facing_degrees]
+func _plan_signature(state: SquadState, destination: Vector2, reverse: bool) -> Array:
+    var signature := [state, destination, reverse, terrain, board_size, state.movement_allowance, state.facing_degrees]
     for squad in _battle.get_squads():
         signature.append(squad)
         for model in squad.get_living_models():
@@ -280,8 +289,8 @@ func _ends_near_enemy(state: SquadState, plan: SquadMover.Plan) -> Array[ModelSt
 
 
 ## Allowance the leader would spend on a move to `destination`, for feedback.
-func order_cost(state: SquadState, destination: Vector2) -> float:
-    return MovementRules.leader_cost(state, destination, terrain)
+func order_cost(state: SquadState, destination: Vector2, reverse := false) -> float:
+    return MovementRules.leader_cost(state, destination, TerrainRules.for_squad(state, terrain), reverse)
 
 
 ## Movement must never leave bases overlapping; report it if it ever does.

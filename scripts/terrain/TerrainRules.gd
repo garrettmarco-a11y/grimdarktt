@@ -32,11 +32,12 @@ const SHOOT_OVER := 1.0
 
 
 ## `terrain` as `state` meets it when it moves or is placed: a vehicle that is no
-## Ruin Walker finds pieces that bar vehicles impassable.
+## Ruin Walker finds pieces that bar vehicles impassable, and one that skims finds
+## no difficult ground where it can.
 static func for_squad(state: SquadState, terrain: TerrainMap) -> TerrainMap:
-    if terrain == null or state == null or not state.is_vehicle() or state.data.vehicle.is_ruin_walker:
+    if terrain == null or state == null or not state.is_vehicle():
         return terrain
-    return terrain.vehicle_view()
+    return terrain.vehicle_view(not state.data.vehicle.is_ruin_walker, state.data.vehicle.skims)
 
 
 ## The cover the footprint `model` stands in gives it, whoever shoots.

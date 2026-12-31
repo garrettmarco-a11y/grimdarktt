@@ -253,6 +253,9 @@ func _ready() -> void:
     movement_overlay.shoot_feedback = shooting.target_feedback
     movement_overlay.shoot_zones = shooting.zones_struck
     movement_overlay.move_available = movement.can_order_move
+    movement_overlay.is_reversing = move_drag.is_reversing
+    movement_overlay.gun_ready = gun_ready
+    move_drag.reversing_changed.connect(movement_overlay.queue_redraw)
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
     shooting_input.pending_changed.connect(movement_overlay.show_pending_shot)
     charge_input.preview_changed.connect(movement_overlay.show_charge_preview)
@@ -283,7 +286,8 @@ func _ready() -> void:
 
 ## The squads both players deploy in `scenario` with the choices in `seats`: for
 ## each, the army chosen, or without one the fixed force: the scenario's own (with
-## a walker if SeatSettings.armored_walkers is on) or a faction's. None if the
+## the test army's vehicles, and a walker if SeatSettings.armored_walkers is on)
+## or a faction's. None if the
 ## scenario has no forces to deploy.
 static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[ForceEntry]:
     var forces: Array[ForceEntry] = []
@@ -298,16 +302,20 @@ static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[For
             forces.append_array(ArmyRules.entries_for(seats.get_army(player), player))
         elif faction:
             forces.append_array(faction.entries_for(player))
-        elif seats.armored_walkers:
-            forces.append(_walker_entry(player))
+        else:
+            var vehicles := seats.test_vehicles(player)
+            if seats.armored_walkers and ARMORED_WALKER not in vehicles:
+                vehicles.append(ARMORED_WALKER)
+            for vehicle in vehicles:
+                forces.append(_vehicle_entry(player, vehicle))
     return forces
 
 
-static func _walker_entry(player: int) -> ForceEntry:
+static func _vehicle_entry(player: int, vehicle: SquadData) -> ForceEntry:
     var entry := ForceEntry.new()
-    entry.squad = ARMORED_WALKER
+    entry.squad = vehicle
     entry.player = player
-    entry.squad_id = StringName("p%d_armored_walker" % player)
+    entry.squad_id = StringName("p%d_%s" % [player, vehicle.squad_id])
     return entry
 
 
@@ -395,10 +403,17 @@ static func board_origin_for(design_origin: Vector2, design: Vector2, visible: V
 
 ## Rotation keys: Q/E turn the formation in hand 15 degrees counter-
 ## clockwise/clockwise during deployment, with Shift 90 degrees, and the selected
-## vehicle in the Movement phase. Ignored at any other time.
+## vehicle in the Movement phase, in which R has it reverse. Ignored at any other
+## time.
 func _unhandled_input(event: InputEvent) -> void:
     var steps := deployment_rotation_steps(event)
     if computer.is_choosing():
+        return
+    var key := event as InputEventKey
+    if key and key.pressed and not key.echo and key.keycode == KEY_R \
+            and VehicleRules.can_reverse(selection.selected_squad):
+        move_drag.set_reversing(selection.selected_squad, not move_drag.is_reversing(selection.selected_squad))
+        get_viewport().set_input_as_handled()
         return
     if steps == 0:
         return
@@ -440,7 +455,9 @@ func _on_destination_clicked(board_point: Vector2) -> void:
     if turn_manager.current_phase == TurnManager.Phase.SHOOTING and shooting_input.has_pending():
         shooting_input.cancel()  # a right-click on open ground cancels a pending shot
         return
-    movement.order_move(selection.selected_squad, board_point)
+    var squad := selection.selected_squad
+    if movement.order_move(squad, board_point, move_drag.is_reversing(squad)) == MovementRules.Result.OK:
+        move_drag.set_reversing(squad, false)
 
 
 ## A right-click on a squad targets it in the Shooting and Assault phases;
@@ -497,6 +514,15 @@ func shootable_by(state: SquadState) -> Array[SquadState]:
             or activation.can_activate(state) != ActivationController.Result.OK):
         return none
     return shooting.valid_targets(state)
+
+
+## The gun vehicle `state` would fire now: while it is activated to shoot or, with
+## no squad active, could be. Null for none.
+func gun_ready(state: SquadState) -> WeaponProfile:
+    if turn_manager.current_phase != TurnManager.Phase.SHOOTING or not activation.is_active_squad(state) \
+            and (activation.active_squad != null or activation.can_activate(state) != ActivationController.Result.OK):
+        return null
+    return shooting.get_selected_weapon(state)
 
 
 ## Whether `state` can still declare a charge this phase: it is the squad

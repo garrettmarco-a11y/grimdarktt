@@ -25,6 +25,8 @@ var weapon_button: Button
 var turn_label: Label
 var turn_buttons: Array[Button] = []
 var repair_buttons := {}
+## Has the vehicle's next move be backward, for one that can reverse.
+var reverse_button: Button
 
 var _vehicle_orders: MovementDragInteraction
 var _vehicle_box: VBoxContainer
@@ -74,6 +76,7 @@ func bind_deployment(deployment: DeploymentController) -> void:
 
 func bind_shooting(shooting: ShootingController) -> void:
     _shooting = shooting
+    shooting.weapon_selected.connect(func(_firing, _weapon) -> void: refresh())
     weapon_button = UiTheme.button()
     weapon_button.name = "WeaponButton"
     weapon_button.visible = false
@@ -86,6 +89,7 @@ func bind_shooting(shooting: ShootingController) -> void:
 
 func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
     _vehicle_orders = orders
+    orders.reversing_changed.connect(refresh)
     _vehicle_box = VBoxContainer.new()
     _vehicle_box.name = "VehicleBox"
     var turn_row := HBoxContainer.new()
@@ -102,6 +106,14 @@ func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
         button.pressed.connect(func() -> void: _vehicle_orders.turn(_vehicle_to_order(), degrees))
         turn_row.add_child(button)
         turn_buttons.append(button)
+    reverse_button = UiTheme.button("Reverse (R)")
+    reverse_button.name = "ReverseButton"
+    reverse_button.toggle_mode = true
+    reverse_button.tooltip_text = "Its next move is straight backward, at double cost"
+    reverse_button.pressed.connect(func() -> void:
+        var state := _vehicle_to_order()
+        _vehicle_orders.set_reversing(state, not _vehicle_orders.is_reversing(state)))
+    _vehicle_box.add_child(reverse_button)
     var repair_row := HBoxContainer.new()
     _vehicle_box.add_child(repair_row)
     for system in VehicleSystems.System.values():
@@ -143,7 +155,12 @@ func _refresh_vehicle_box() -> void:
         if free:
             button.tooltip_text = "Turn %d° on the spot, free (%s)" % [absi(degrees), button.get_meta("key")]
         button.disabled = MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) != MovementRules.Result.OK
+    reverse_button.visible = VehicleRules.can_reverse(state)
+    reverse_button.disabled = VehicleRules.is_immobile(state)
+    reverse_button.set_pressed_no_signal(_vehicle_orders.is_reversing(state))
+    reverse_button.text = "Reversing: next move goes backward (R)" if _vehicle_orders.is_reversing(state) else "Reverse (R)"
     for system in repair_buttons:
+        repair_buttons[system].text = "Repair %s" % VehicleSystems.name_of(state, system).to_lower()
         repair_buttons[system].visible = VehicleRules.may_repair(state) and system in state.systems.repairable()
 
 

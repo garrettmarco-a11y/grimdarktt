@@ -52,6 +52,9 @@ signal vehicle_destroyed(destruction: ExplosionRules.Destruction)
 ## strikes, when the EngagementController calls resolve_destructions once the
 ## engagement is scored.
 var dice := DiceRoller.new()
+## Whether a squad whose shot is finished may shoot again before its activation
+## ends: Callable(attacker: SquadState) -> bool. Never if unset.
+var may_shoot_again := Callable()
 
 var _activation: ActivationController
 var _battle: BattleState
@@ -319,5 +322,6 @@ func _finish(outcome: CombatResult) -> void:
         _remove_if_present(outcome.attacker_squad)
     # A listener may already have removed the attacker (ending its activation
     # through BattleState); never end an activation twice.
-    if _activation.is_active_squad(outcome.attacker_squad):
+    if _activation.is_active_squad(outcome.attacker_squad) \
+            and not (may_shoot_again.is_valid() and may_shoot_again.call(outcome.attacker_squad)):
         _activation.end_activation()

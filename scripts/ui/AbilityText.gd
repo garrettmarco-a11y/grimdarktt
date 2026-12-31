@@ -52,7 +52,7 @@ static func lines(state: SquadState) -> PackedStringArray:
 static func target_item(use: AbilityController.Use) -> String:
     var target := use.target
     if use.system >= 0:
-        return "%s: repair %s" % [target.data.display_name, VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
+        return "%s: repair %s" % [target.data.display_name, VehicleSystems.name_of(use.target, use.system).to_lower()]
     if use.ability not in [SquadModel.Ability.CATALYST, SquadModel.Ability.LINK]:
         var left := 0
         for model in target.get_living_models():
@@ -70,7 +70,7 @@ static func used(use: AbilityController.Use) -> String:
             return FactionText.adaptation(use.target)
         SquadModel.Ability.REPAIR:
             return "%s: %s" % [use.target.data.display_name, "1 wound restored" if use.system < 0
-                else "%s repaired" % VehicleSystems.SYSTEM_NAMES[use.system].to_lower()]
+                else "%s repaired" % VehicleSystems.name_of(use.target, use.system).to_lower()]
         SquadModel.Ability.LINK:
             return "%s rerolls hit rolls of 1 this round" % use.target.data.display_name
     return "Player %d acts again" % use.squad.get_player()

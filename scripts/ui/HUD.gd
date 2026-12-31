@@ -64,6 +64,7 @@ var _battle: BattleState
 var _turn_manager: TurnManager
 var _movement: MovementController
 var _activation_ref: ActivationController
+var _shooting_ref: ShootingController
 var _selection: SelectionManager
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
@@ -390,7 +391,7 @@ func bind_movement(movement: MovementController) -> void:
     movement.repaired.connect(func(state: SquadState, system: VehicleSystems.System) -> void:
         _report_more("%s: movement" % state.data.display_name,
             "%s repairs its %s: it stands still this round and cannot charge, but may shoot" % [
-            state.data.display_name, VehicleSystems.SYSTEM_NAMES[system].to_lower()], _move_key(state)))
+            state.data.display_name, VehicleSystems.name_of(state, system).to_lower()], _move_key(state)))
 
 
 ## One squad's moves and turns in a round are one result.
@@ -421,6 +422,7 @@ func bind_abilities(abilities: AbilityController, activation: ActivationControll
 
 func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
+    _shooting_ref = shooting
     shooting.shot_rejected.connect(_on_shot_rejected)
     shooting.squad_auto_passed.connect(_on_squad_auto_passed)
     shooting.shot_rolled.connect(_show_attack)
@@ -642,11 +644,11 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             if charger.is_vehicle() and not VehicleRules.is_agile(charger):
                 text += " (turning towards it counts)"
         ChargeRules.Result.IMMOBILE:
-            text = "%s cannot charge: its legs are beyond repair" % charger.data.display_name
+            text = "%s cannot charge: its %s beyond repair" % [charger.data.display_name, VehicleText.drive_is(charger)]
         ChargeRules.Result.REPAIRED:
             text = "%s stood still to repair this round: it cannot charge" % charger.data.display_name
         ChargeRules.Result.LEFT_COMBAT:
-            text = "%s walked out of combat this round: it cannot charge" % charger.data.display_name
+            text = "%s %s out of combat this round: it cannot charge" % [charger.data.display_name, VehicleText.moved(charger)]
         ChargeRules.Result.FIRED_HEAVY:
             text = heavy_fire_text(charger)
     _refuse(text)
@@ -824,12 +826,12 @@ func _on_move_ordered(state: SquadState, _from: Vector2, _to: Vector2) -> void:
 
 
 func _on_move_rejected(state: SquadState, destination: Vector2, result: MovementRules.Result) -> void:
-    _refuse(move_rejection_text(state, destination, result))
+    _refuse(move_rejection_text(state, destination, result, _movement.rejected_in_reverse))
 
 
 ## Why a move of `state` to `destination` is refused (`result`), as shown for
 ## a click order and for the drag preview alike.
-func move_rejection_text(state: SquadState, destination: Vector2, result: MovementRules.Result) -> String:
+func move_rejection_text(state: SquadState, destination: Vector2, result: MovementRules.Result, reverse := false) -> String:
     match result:
         MovementRules.Result.NO_SQUAD:
             return "Select a squad to move"
@@ -842,7 +844,7 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
         MovementRules.Result.OFF_BOARD:
             return "Destination is off the battlefield"
         MovementRules.Result.OUT_OF_RANGE:
-            var cost := _movement.order_cost(state, destination) if _movement \
+            var cost := _movement.order_cost(state, destination, reverse) if _movement \
                 else MovementRules.distance(state.board_position, destination)
             return "Out of range: %.1f > %.1f left" % [cost, state.get_remaining_movement()]
         MovementRules.Result.IMPASSABLE:
@@ -853,7 +855,10 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
         MovementRules.Result.ENDS_ON_FRIEND:
             return "Cannot end on a friendly model"
         MovementRules.Result.IMMOBILE:
-            return "%s cannot move: its legs are beyond repair (it can still turn: Q/E)" % state.data.display_name
+            return "%s cannot move: its %s beyond repair (it can still turn: Q/E)" % [state.data.display_name,
+                VehicleText.drive_is(state)]
+        MovementRules.Result.CANNOT_REVERSE:
+            return "%s cannot reverse" % state.data.display_name
         MovementRules.Result.TOO_CLOSE_TO_ENEMY:
             return "Must end more than %s from the enemy" % String.num(MovementRules.ENEMY_GAP).trim_suffix(".0")
     return ""
@@ -879,7 +884,8 @@ func _on_move_preview_changed(state: SquadState, preview: MovementController.Mov
             state.get_remaining_movement()]
         if state.is_vehicle():
             text += "\nIt keeps its facing; turning is free (Q/E)" if VehicleRules.is_agile(state) \
-                else "\nTurning %.1f, moving %.1f" % [preview.turn_cost, preview.cost - preview.turn_cost]
+                else ("\nTurning %.1f, reversing %.1f (double cost)" if preview.reverse else "\nTurning %.1f, moving %.1f") \
+                    % [preview.turn_cost, preview.cost - preview.turn_cost]
             if ChargeRules.in_enemy_contact(state, _movement.get_squads()):
                 text += "\nIt leaves the combat (Breakaway): it can still shoot and charge" \
                     if state.data.vehicle.has_breakaway \
@@ -890,7 +896,7 @@ func _on_move_preview_changed(state: SquadState, preview: MovementController.Mov
         return
     match refusal:
         MovementDragInteraction.Refusal.INVALID_DESTINATION:
-            text = move_rejection_text(state, preview.destination, preview.result)
+            text = move_rejection_text(state, preview.destination, preview.result, preview.reverse)
         MovementDragInteraction.Refusal.RALLY_FIRST:
             text = "%s is Broken: activate it first to take its rally test, then drag" \
                 % state.data.display_name
@@ -944,10 +950,14 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
         ShootingRules.OrderResult.NO_ENGAGEMENT_CONTEXT:
             text = "%s is not on the battlefield" % target.data.display_name
         ShootingRules.OrderResult.LEFT_COMBAT:
-            text = "%s walked out of combat this round: it cannot shoot" % firing.data.display_name
+            text = "%s %s out of combat this round: it cannot shoot" % [firing.data.display_name, VehicleText.moved(firing)]
         ShootingRules.OrderResult.BLIND_ARC:
             text = "%s is behind %s, which cannot shoot backwards" % [target.data.display_name,
                 firing.data.display_name]
+            var gun := _shooting_ref.get_selected_weapon(firing) if _shooting_ref and firing.is_vehicle() else null
+            if gun and gun.front_arc_degrees > 0.0:
+                text = "%s is outside the arc of the %s, which fires only to the front" % [target.data.display_name,
+                    gun.weapon_name.to_lower()]
         ShootingRules.OrderResult.SHIELDED:
             text = AbilityText.shielded(target, AbilityRules.shield_of(target, firing, _battle.get_squads()) if _battle else null)
         ShootingRules.OrderResult.ALREADY_MARKED:
@@ -1216,5 +1226,5 @@ static func eligibility_text(eligibility: int) -> String:
         CombatResult.Eligibility.NOT_ENGAGED:
             return "not engaged"
         CombatResult.Eligibility.BLIND_ARC:
-            return "target behind it"
+            return "target outside its arc"
     return "can fire"

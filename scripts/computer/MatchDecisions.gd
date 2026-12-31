@@ -17,6 +17,8 @@ const MAX_MOVE_ORDERS := 4
 const TURNS := [45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
 ## Random positions offered for a move, besides those towards something.
 const MOVE_SAMPLES := 24
+## The same for driving backward, for a vehicle that can.
+const REVERSE_SAMPLES := 8
 ## Legal placements offered per squad in deployment, and tries to find them.
 const DEPLOY_SAMPLES := 12
 const DEPLOY_TRIES := 400
@@ -252,7 +254,31 @@ func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
         elif MovementRules.validate(state, point, TurnManager.Phase.MOVEMENT, _game.game_board.board_size, true,
                 _game.terrain, _game.battle.get_squads()) == MovementRules.Result.OK:
             options.append({"type": "move", "to": point, "unconfirmed": true})
+    if VehicleRules.can_reverse(state):
+        _add_reverse_options(state, options, landmarks, reach, check_moves)
     return _turn_options(state, options) if state.is_vehicle() else options
+
+
+## Adds places vehicle `state` may drive to backward, as _move_options does: some
+## towards each of `landmarks`, some straight back, some anywhere.
+func _add_reverse_options(state: SquadState, options: Array[Dictionary], landmarks: Array[Vector2], reach: float,
+        check_moves: bool) -> void:
+    var from := state.board_position
+    var towards: Array[Vector2] = landmarks.duplicate()
+    towards.append(from - Vector2.from_angle(deg_to_rad(state.facing_degrees)) * reach)
+    for i in REVERSE_SAMPLES:
+        towards.append(from + Vector2.from_angle(sampler.randf() * TAU) * reach)
+    for point in towards:
+        for share in [1.0, 0.5]:
+            var to := from + (point - from).limit_length(_reach_towards(state, point, reach, true) * share)
+            if from.distance_to(to) < 0.1:
+                continue
+            if check_moves:
+                if _game.movement.check_move(state, to, true) == MovementRules.Result.OK:
+                    options.append({"type": "move", "to": to, "reverse": true})
+            elif MovementRules.validate(state, to, TurnManager.Phase.MOVEMENT, _game.game_board.board_size, true,
+                    _game.terrain, _game.battle.get_squads(), true) == MovementRules.Result.OK:
+                options.append({"type": "move", "to": to, "reverse": true, "unconfirmed": true})
 
 
 ## `options` with the turns on the spot vehicle `state` may make.
@@ -280,7 +306,7 @@ func confirm(decision: BotDecision, option: Dictionary) -> bool:
 func advance_confirm(decision: BotDecision, option: Dictionary) -> bool:
     if not is_same(option, _checked_option):
         _checked_option = option
-        _check = _game.movement.begin_check(decision.squad, option.to)
+        _check = _game.movement.begin_check(decision.squad, option.to, option.get("reverse", false))
     if not _check.advance():
         return false
     option.erase("unconfirmed")
@@ -304,9 +330,13 @@ func choose_confirmed(decision: BotDecision, player: BotPlayer) -> int:
     return -1
 
 
-## How much of `reach` is left once a vehicle has turned towards `point`.
-static func _reach_towards(state: SquadState, point: Vector2, reach: float) -> float:
-    return maxf(reach - VehicleRules.turn_cost_to(state, point), 0.0) if state.is_vehicle() else reach
+## How far `state` can go with `reach` once a vehicle has turned towards `point`,
+## or its rear to it to go there in `reverse`.
+static func _reach_towards(state: SquadState, point: Vector2, reach: float, reverse := false) -> float:
+    if not state.is_vehicle():
+        return reach
+    return maxf(reach - VehicleRules.turn_cost_to(state, point, reverse), 0.0) \
+        / (VehicleRules.REVERSE_FACTOR if reverse else 1.0)
 
 
 func _shoot_options(state: SquadState) -> Array[Dictionary]:
@@ -316,6 +346,8 @@ func _shoot_options(state: SquadState) -> Array[Dictionary]:
         weapons = weapons.slice(0, 1)
     for target in _game.shooting.valid_targets(state):
         for weapon in weapons:
+            if not ShootingRules.can_bear(state, target, weapon):
+                continue
             options.append({"type": "shoot", "target": target, "weapon": weapon,
                 "in_range": ShootingRules.shot_outlook(state, target, _game.shooting.line_of_sight, weapon) \
                     == ShootingRules.ShotOutlook.CAN_FIRE})
@@ -343,7 +375,8 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
             return _refusal(MoraleController.RegroupResult, _game.morale.regroup(state))
         "move":
             _move_orders += 1
-            return _refusal(MovementRules.Result, _game.movement.order_move(state, option.to))
+            return _refusal(MovementRules.Result, _game.movement.order_move(state, option.to,
+                option.get("reverse", false)))
         "turn":
             _move_orders += 1
             return _refusal(MovementRules.Result, _game.movement.order_turn(state, option.degrees))
