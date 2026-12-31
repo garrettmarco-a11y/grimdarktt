@@ -13032,6 +13032,10 @@ class CountingBot extends "res://scripts/computer/AggressiveBot.gd":
 ## With large squads, working that out again at every step took most of a turn.
 func test_steps_of_a_charge_plan_do_not_judge_the_charge_again() -> void:
     var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.AGGRESSIVE)
+    # Fixed dice: in about one match in twenty nobody comes near enough to plan
+    # a charge.
+    for controller in [main.shooting, main.charge, main.engagement, main.morale, main.turn_manager]:
+        controller.dice = DiceRoller.new(1)
     var steps := 0
     while steps == 0 and not main.turn_manager.is_game_over():
         var decision := main.computer.decisions.next_decision()
@@ -16872,9 +16876,14 @@ func test_a_charge_gives_momentum_for_the_round() -> void:
     _go_to(main, Phase.SHOOTING)
     _go_to(main, Phase.CHARGE)
     main.charge.dice = ScriptedDice.new([6])
+    # Seen as the charge lands: with no casualties to choose, the fight that
+    # follows plays itself out and the next round, which ends it, begins.
+    var charged := []
+    main.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
+        charged.append([result.succeeded, band.charged_this_turn, born.charged_this_turn]))
     main.activation.activate(band)
     main.charge.declare_charge(band, born)
-    _check(main.charge.last_result.succeeded and band.charged_this_turn and not born.charged_this_turn, "the charger has it")
+    _check_eq(charged, [[true, true, false]], "the charger has it")
     main.shooting._on_turn_started(9)
     _check(not band.charged_this_turn, "until the next round")
     main.queue_free()
