@@ -149,7 +149,7 @@ func resolve_morale_phase() -> void:
 ## none left, the other's follow.
 func ordinary_test_order() -> Array[SquadState]:
     var queues := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if state.tests_morale() and (state.lost_models_since_morale or state.lost_commander_since_morale) \
                 and queues.has(state.get_player()):
             queues[state.get_player()].append(state)
@@ -187,7 +187,7 @@ func run_ordinary_tests() -> Array[MoraleResult]:
 
 
 func _on_turn_started(_turn: int) -> void:
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         state.morale_restricted_this_turn = false
         state.rally_attempted_this_turn = false
 

@@ -22,9 +22,14 @@ signal models_changed(state: SquadState)
 signal morale_changed(state: SquadState)
 ## Emitted when a vehicle's system damage changes.
 signal systems_changed(state: SquadState)
+## Emitted when the squad gets into or out of a transport, and by that transport.
+signal carrying_changed(state: SquadState)
 
 ## Morale condition. Broken takes precedence over Shaken; they never stack.
 enum MoraleStatus { STEADY, SHAKEN, BROKEN }
+## How the squad got out of a transport this round (TransportRules): not at all,
+## before the transport moved, after it moved, or because it was destroyed.
+enum Exit { NONE, FREE, LATE, WRECKED }
 
 ## Stable identifier, taken from the squad's data at creation.
 var squad_id: StringName:
@@ -116,6 +121,12 @@ var repaired_this_turn := false
 ## of an engagement with Breakaway, which costs it nothing.
 var turned_this_turn := false
 var broke_away_this_turn := false
+## The transport the squad is in, or null; and for a transport, the squad in it.
+## Both are set by BattleState.
+var transport: SquadState
+var passengers: SquadState
+## Reset at each turn start by TransportController.
+var exit := Exit.NONE
 ## The other squads that command this one (SquadData.is_commander), set by
 ## BattleState. Some or all may be destroyed.
 var commanders: Array[SquadState] = []
@@ -374,6 +385,12 @@ func get_starting_model_count() -> int:
 ## True if fewer than half the starting models survive (exactly half is not).
 func is_below_half_strength() -> bool:
     return get_model_count() * 2 < get_starting_model_count()
+
+
+## The leader or, for a destroyed squad, its first model, where it last stood.
+func get_leader_or_last() -> ModelState:
+    var leader := get_leader()
+    return leader if leader else _models[0]
 
 
 func is_destroyed() -> bool:

@@ -20,6 +20,9 @@ class_name DeploymentController
 ##     the opponent's zone (DeploymentRules.default_vehicle_steps) and carries
 ##     over to the player's next vehicle. It applies, and rotating changes it,
 ##     while a vehicle is in hand; the formation rotation is left as it was.
+##   - While a transport is in hand, its player may have one of their squads still
+##     to be placed that fits (TransportRules) start inside it. The two are then
+##     one placement.
 
 signal deployment_changed
 signal squad_deployed(state: SquadState)
@@ -35,6 +38,8 @@ var _board_size := Vector2.ZERO
 var _zones := {}
 var _pending := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
 var _selected := {}
+## The squad that will start inside the transport in hand, or null.
+var _loaded: SquadState
 var _deployed: Array[SquadState] = []
 var _started := false
 ## Rotation steps per player (see DeploymentRules.ROTATION_STEP_DEGREES).
@@ -116,6 +121,7 @@ func select_squad(state: SquadState) -> bool:
     if not is_deploying() or state not in _pending[current_player]:
         return false
     _selected[current_player] = state
+    _loaded = null
     deployment_changed.emit()
     return true
 
@@ -127,6 +133,30 @@ func select_next_squad() -> void:
     var pending: Array = _pending[current_player]
     var index := pending.find(get_current_squad())
     select_squad(pending[(index + 1) % pending.size()])
+
+
+## The current player's squads that could start inside the transport in hand;
+## none if it is not a transport.
+func get_loadable() -> Array[SquadState]:
+    var transport := get_current_squad()
+    if transport == null:
+        return []
+    return get_pending(current_player).filter(func(squad: SquadState) -> bool:
+        return TransportRules.check_fit(squad, transport) == TransportRules.Result.OK)
+
+
+func get_loaded() -> SquadState:
+    return _loaded
+
+
+## Has `squad`, one of get_loadable, start inside the transport in hand; null for
+## nobody. Refused (false) for any other.
+func load_squad(squad: SquadState) -> bool:
+    if not is_deploying() or squad != null and squad not in get_loadable():
+        return false
+    _loaded = squad
+    deployment_changed.emit()
+    return true
 
 
 ## Turns the current player's formation by `steps` rotation steps (positive
@@ -210,6 +240,14 @@ func place(point: Vector2) -> DeploymentRules.Result:
     _deployed.append(squad)
     _battle.add_squad(squad)
     squad_deployed.emit(squad)
+    if _loaded:
+        var inside := _loaded
+        _loaded = null
+        _pending[current_player].erase(inside)
+        _deployed.append(inside)
+        _battle.add_squad(inside)
+        _battle.embark(inside, squad)
+        squad_deployed.emit(inside)
     current_player = _next_player()
     deployment_changed.emit()
     if current_player == TurnManager.NO_PLAYER:

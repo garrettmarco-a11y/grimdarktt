@@ -296,7 +296,7 @@ func _auto_pass_if_due() -> void:
             and _turn_manager.state == TurnManager.State.IN_PHASE \
             and _activation.active_squad == null and not _activation.locked and not allocator.is_pending():
         var waiting: Array[SquadState] = []
-        for state in _battle.get_squads():
+        for state in _battle.get_all_squads():
             if state.get_player() == _turn_manager.active_player \
                     and _activation.can_activate(state) == ActivationController.Result.OK:
                 waiting.append(state)
@@ -317,7 +317,7 @@ func _has_use(state: SquadState) -> bool:
 
 
 func _on_turn_started(_turn: int) -> void:
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         state.fired_heavy_this_turn = false
         state.charged_this_turn = false
         state.fired_guns.clear()

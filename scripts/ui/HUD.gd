@@ -294,6 +294,10 @@ func bind_deployment(deployment: DeploymentController) -> void:
     deployment.deployment_changed.connect(update)
     update.call()
     deployment.squad_deployed.connect(func(state: SquadState) -> void:
+        if state.transport:
+            _report_more("Deployment", "%s starts inside the %s" % [state.data.display_name,
+                state.transport.data.display_name], "deployment")
+            return
         _report_more("Deployment", "%s placed %s" % [_seats.label(state.get_player()), state.data.display_name], "deployment"))
     deployment.placement_rejected.connect(func(state: SquadState, _point: Vector2, result: DeploymentRules.Result) -> void:
         _refuse("Cannot place %s there: %s" % [state.data.display_name if state else "a squad", placement_reason(result)]))
@@ -394,6 +398,20 @@ func bind_movement(movement: MovementController) -> void:
             state.data.display_name, VehicleSystems.name_of(state, system).to_lower()], _move_key(state)))
 
 
+func bind_transports(transports: TransportController) -> void:
+    activation_panel.bind_transports(transports)
+    transports.got_out.connect(func(_squad: SquadState, _transport: SquadState) -> void: action_prompt.refresh())
+    transports.got_in.connect(func(squad: SquadState, transport: SquadState) -> void:
+        _report_more("%s: movement" % squad.data.display_name, "%s gets into the %s" % [squad.data.display_name,
+            transport.data.display_name], _move_key(squad)))
+    transports.got_out.connect(func(squad: SquadState, transport: SquadState) -> void:
+        _report_more("%s: movement" % squad.data.display_name, "%s gets out of the %s%s" % [squad.data.display_name,
+            transport.data.display_name, ", which has moved: it can shoot, but not move further or charge" \
+            if squad.exit == SquadState.Exit.LATE else " and can act normally"], _move_key(squad)))
+    transports.refused.connect(func(squad: SquadState, result: TransportRules.Result) -> void:
+        _refuse(VehicleText.transport_refusal(squad, result)))
+
+
 ## One squad's moves and turns in a round are one result.
 func _move_key(state: SquadState) -> String:
     return "move:%d:%s" % [_round(), state.squad_id]
@@ -467,6 +485,10 @@ static func activation_refusal_text(squad: SquadState, result: ActivationControl
         ActivationController.Result.NOT_ELIGIBLE:
             if verb == "charge" and ChargeRules.is_held_by_heavy_fire(squad):
                 return heavy_fire_text(squad)
+            if verb == "charge" and ChargeRules.is_held_by_transport(squad):
+                return transport_text(squad)
+            if squad.transport:
+                return "%s is inside the %s and cannot act now" % [squad.data.display_name, squad.transport.data.display_name]
             return "%s can no longer act this phase" % squad.data.display_name
     return "%s cannot %s now" % [squad.data.display_name, verb]
 
@@ -478,6 +500,14 @@ static func possessive(name_text: String) -> String:
 
 static func heavy_fire_text(squad: SquadState) -> String:
     return "%s fired a Heavy weapon this round: it cannot charge" % squad.data.display_name
+
+
+## Why `squad` cannot charge because of a transport.
+static func transport_text(squad: SquadState) -> String:
+    if squad.transport:
+        return "%s is inside the %s" % [squad.data.display_name, squad.transport.data.display_name]
+    return "%s got out of a %s transport this round: it cannot charge" % [squad.data.display_name,
+        "destroyed" if squad.exit == SquadState.Exit.WRECKED else "moving"]
 
 
 ## Feedback for a click on an enemy squad in the Charge phase.
@@ -651,6 +681,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             text = "%s %s out of combat this round: it cannot charge" % [charger.data.display_name, VehicleText.moved(charger)]
         ChargeRules.Result.FIRED_HEAVY:
             text = heavy_fire_text(charger)
+        ChargeRules.Result.LEFT_TRANSPORT:
+            text = transport_text(charger)
     _refuse(text)
 
 
@@ -857,6 +889,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
         MovementRules.Result.IMMOBILE:
             return "%s cannot move: its %s beyond repair (it can still turn: Q/E)" % [state.data.display_name,
                 VehicleText.drive_is(state)]
+        MovementRules.Result.INSIDE_TRANSPORT:
+            return "%s is inside a transport: it must get out first" % state.data.display_name
         MovementRules.Result.CANNOT_REVERSE:
             return "%s cannot reverse" % state.data.display_name
         MovementRules.Result.TOO_CLOSE_TO_ENEMY:
@@ -951,6 +985,10 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
             text = "%s is not on the battlefield" % target.data.display_name
         ShootingRules.OrderResult.LEFT_COMBAT:
             text = "%s %s out of combat this round: it cannot shoot" % [firing.data.display_name, VehicleText.moved(firing)]
+        ShootingRules.OrderResult.WRECKED_TRANSPORT:
+            text = "%s got out of a destroyed transport this round: it cannot shoot" % firing.data.display_name
+        ShootingRules.OrderResult.INSIDE_TRANSPORT:
+            text = "%s cannot shoot from inside the transport now" % firing.data.display_name
         ShootingRules.OrderResult.BLIND_ARC:
             text = "%s is behind %s, which cannot shoot backwards" % [target.data.display_name,
                 firing.data.display_name]

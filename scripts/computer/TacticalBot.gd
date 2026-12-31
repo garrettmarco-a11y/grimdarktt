@@ -19,6 +19,10 @@ const FACING_RANGE := 26.0
 const FIGHT_VALUE := 3.0
 ## How near a squad that helps others keeps to them.
 const HELPER_DISTANCE := 3.0
+## A squad inside a transport gets out once an objective is this many of its own
+## moves away, or an enemy is; or once its transport has this many wounds left.
+const EXIT_MOVES := 1.0
+const EXIT_WOUNDS := 2
 ## More than any move or shot is worth.
 const LINK_VALUE := 10000.0
 
@@ -91,6 +95,10 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
         "move":
             return position_score(game, decision.squad, option.to) + _vehicle_move_score(game, decision.squad, option.to,
                 option.get("reverse", false))
+        "get_in":
+            return -INF  # it only uses the transport it starts the match in
+        "get_out":
+            return LINK_VALUE + position_score(game, decision.squad, option.to) if wants_out(game, decision.squad) else -INF
         "turn":
             return position_score(game, decision.squad, decision.squad.board_position) + _facing_enemies(game,
                 decision.squad, decision.squad.board_position, decision.squad.facing_degrees + option.degrees)
@@ -152,6 +160,18 @@ func charge_score(_game: Main, _squad: SquadState, _target: SquadState) -> float
 
 
 # --- Judging the battlefield ---
+
+## Whether `squad` should get out of its transport now.
+func wants_out(game: Main, squad: SquadState) -> bool:
+    var transport := squad.transport
+    var from := transport.board_position
+    var near := transport.get_leader().get_base_radius() + TransportRules.REACH \
+        + MovementRules.allowance_for(squad.data) * EXIT_MOVES
+    return VehicleRules.is_immobile(transport) or transport.get_leader().wounds_remaining <= EXIT_WOUNDS \
+        or game.objectives.any(func(o: ObjectiveSetup) -> bool: return from.distance_to(o.position) <= near) \
+        or enemies_of(game, squad).any(func(e: SquadState) -> bool:
+            return ChargeRules.closest_edge_distance(transport, e) <= near)
+
 
 func enemies_of(game: Main, squad: SquadState) -> Array[SquadState]:
     return game.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() != squad.get_player())
@@ -341,6 +361,9 @@ func _facing_enemies(game: Main, squad: SquadState, at: Vector2, facing: float) 
 func _activation_score(game: Main, squad: SquadState) -> float:
     match game.turn_manager.current_phase:
         TurnManager.Phase.MOVEMENT:
+            if squad.transport:
+                # Out before the transport moves, or wait to see where it goes.
+                return LINK_VALUE if wants_out(game, squad) else -LINK_VALUE
             return position_score(game, squad, squad.board_position)
         TurnManager.Phase.SHOOTING:
             # A mark helps every shot that follows it.

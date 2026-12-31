@@ -21,6 +21,7 @@ const PLAYERS := {
 
 ## name -> the SeatSettings.TestVehicle and, for a speeder, its gun.
 const TEST_VEHICLES := {
+    "transport": [SeatSettings.TestVehicle.TRANSPORT, 0],
     "tank": [SeatSettings.TestVehicle.TANK, 0],
     "speeder_hunter": [SeatSettings.TestVehicle.SPEEDER, 0],
     "speeder_harasser": [SeatSettings.TestVehicle.SPEEDER, 1],
@@ -95,6 +96,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
         _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
             "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
             "blast_wounds": 0})
+    if "transport" in test_vehicles:
+        _record.stats.merge({"got_in": 0, "got_out": 0, "got_out_late": 0, "passengers_lost": 0})
     _players = {TurnManager.PLAYER_ONE: _new_player(p1, match_seed, "p1"),
         TurnManager.PLAYER_TWO: _new_player(p2, match_seed, "p2")}
     _game = load(MATCH_SCENE).instantiate()
@@ -212,6 +215,12 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
             stats.turns += 1
         "repair":
             stats.repairs += 1
+        "get_in":
+            stats.got_in += 1
+        "get_out":
+            stats.got_out += 1
+            if TransportRules.has_moved(state.transport):
+                stats.got_out_late += 1
     if option.type != "move":
         return _decisions.apply(decision, option)
     stats.moves += 1
@@ -255,6 +264,15 @@ func _follow_events() -> void:
             stats.system_damage[what] = stats.system_damage.get(what, 0) + 1
     if stats.has("walkers_destroyed"):
         _game.casualties.vehicle_destroyed.connect(_count_destruction)
+    if stats.has("passengers_lost"):
+        # Counted once those without room are known.
+        _game.casualties.resolved.connect(func(result: CombatResult) -> void:
+            if result.destruction:
+                stats.passengers_lost += result.destruction.passengers_removed())
+        _game.engagement.engagement_resolved.connect(func(outcome: EngagementOutcome) -> void:
+            for strike in outcome.results:
+                if strike.destruction:
+                    stats.passengers_lost += strike.destruction.passengers_removed())
     _game.casualties.resolved.connect(count_damage)
     _game.casualties.queue_resolved.connect(func(results: Array[CombatResult]) -> void: results.map(count_damage))
     _game.battle.squad_removed.connect(func(state: SquadState) -> void:
@@ -291,7 +309,7 @@ func _on_round_scored(score: VictoryRules.RoundScore) -> void:
     for entry in score.entries:
         control[entry.objective.display_name] = entry.status.player
     var conditions := {}
-    for state in _game.battle.get_squads():
+    for state in _game.battle.get_all_squads():
         conditions[String(state.squad_id)] = CONDITIONS[state.morale_status]
     _record.rounds.append({"points": [score.points[TurnManager.PLAYER_ONE], score.points[TurnManager.PLAYER_TWO]],
         "control": control, "conditions": conditions})
@@ -322,7 +340,7 @@ func _when() -> String:
 ## Everything about the squads that play can change, as text.
 func _state_text() -> String:
     var text := ""
-    for state in _game.battle.get_squads():
+    for state in _game.battle.get_all_squads():
         text += "%s %d" % [state.squad_id, state.morale_status]
         for model in state.get_living_models():
             text += " %d:%d:%.6f:%.6f" % [model.model_id, model.wounds_remaining, model.position.x, model.position.y]

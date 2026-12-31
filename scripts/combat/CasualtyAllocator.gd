@@ -55,6 +55,9 @@ var dice := DiceRoller.new()
 ## Whether a squad whose shot is finished may shoot again before its activation
 ## ends: Callable(attacker: SquadState) -> bool. Never if unset.
 var may_shoot_again := Callable()
+## Places the squads that were inside destroyed transports, once the squads a blast
+## destroyed are gone; none are placed if null.
+var transports: TransportController
 
 var _activation: ActivationController
 var _battle: BattleState
@@ -282,6 +285,8 @@ func resolve_destructions(results: Array[CombatResult]) -> void:
             destroyed.append_array(result.destruction.destroyed_squads())
     for squad in destroyed:
         _remove_if_present(squad)
+    for result in results:
+        _evacuate(result)
 
 
 ## Rolls for the vehicle `result` destroyed, if it did, and applies its blast
@@ -292,6 +297,11 @@ func _roll_destruction(result: CombatResult) -> void:
     result.destruction = ExplosionRules.resolve(result.target_squad, result.get_wounds_lost(), _battle.get_squads(), dice)
     if result.destruction:
         vehicle_destroyed.emit(result.destruction)
+
+
+func _evacuate(result: CombatResult) -> void:
+    if transports and result.destruction:
+        transports.evacuate(result.destruction)
 
 
 func _remove_if_present(squad: SquadState) -> void:
@@ -317,6 +327,7 @@ func _finish(outcome: CombatResult) -> void:
                 attacker_destroyed = true
             else:
                 _remove_if_present(squad)
+        _evacuate(outcome)
     resolved.emit(outcome)
     if attacker_destroyed:
         _remove_if_present(outcome.attacker_squad)

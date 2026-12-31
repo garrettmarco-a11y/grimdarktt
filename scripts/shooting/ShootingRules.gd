@@ -32,6 +32,10 @@ class_name ShootingRules
 ##     that one of its models can see within range, engaged or shielded or not,
 ##     unless that is marked already.
 ##   - Morale may forbid shooting this turn (MoraleRules.may_attack).
+##   - A squad that was inside a transport when it was destroyed cannot shoot for
+##     the rest of the round. One inside an Open Top transport shoots from it
+##     (TransportRules): each model is measured from the transport's base and
+##     sees from its centre.
 ##   - Target legality is never judged without the engagement context: every
 ##     validation takes the authoritative BattleState and finds engagements
 ##     among all of its squads, so no squad can be left out. A missing battle,
@@ -40,7 +44,7 @@ class_name ShootingRules
 ##     error, rather than judged without the engagement check.
 
 enum OrderResult { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, ALLOCATION_PENDING, MORALE_RESTRICTED, NO_VISIBLE_TARGET,
-    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE }
+    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE, WRECKED_TRANSPORT, INSIDE_TRANSPORT }
 
 ## Tolerance for range comparisons, in board units.
 const EPSILON := 0.001
@@ -64,15 +68,19 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         return OrderResult.MORALE_RESTRICTED
     if firing.left_combat_this_turn:
         return OrderResult.LEFT_COMBAT
+    if firing.exit == SquadState.Exit.WRECKED:
+        return OrderResult.WRECKED_TRANSPORT
     if target.get_player() == firing.get_player():
         return OrderResult.OWN_SQUAD
     if battle == null:
         push_error("ShootingRules.validate_order: no battlefield to judge engagements by")
         return OrderResult.NO_ENGAGEMENT_CONTEXT
     for squad in [firing, target]:
-        if battle.get_squad(squad.squad_id) != squad:
+        if battle.get_squad(squad.squad_id) != squad and not (squad == firing and battle.is_aboard(squad)):
             push_error("ShootingRules.validate_order: %s is not a squad of this battlefield" % squad.squad_id)
             return OrderResult.NO_ENGAGEMENT_CONTEXT
+    if firing.transport and not TransportRules.can_shoot_from_inside(firing, battle.get_squads()):
+        return OrderResult.INSIDE_TRANSPORT
     if AbilityRules.marks(firing):
         return OrderResult.ALREADY_MARKED if target.is_marked else OrderResult.OK
     if EngagementRules.is_in_active_engagement(target, battle.get_squads()):
@@ -122,6 +130,11 @@ static func target_bases(target: SquadState) -> Array:
     if bases.is_empty():
         bases.append([target.board_position, 0.0])
     return bases
+
+
+## The base `model` of `firing` shoots from: its own, or its transport's.
+static func firing_radius(firing: SquadState, model: ModelState) -> float:
+    return firing.transport.get_leader().get_base_radius() if firing.transport else model.get_base_radius()
 
 
 ## Shortest distance between two circular bases (0 if they touch or overlap).
@@ -221,7 +234,7 @@ static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSigh
     var range_only := false
     for model in firing.get_living_models():
         var model_result := evaluate_model(model.get_model_name(), model.get_weapon_for(weapon_choice),
-            firing.get_model_position(model), model.get_base_radius(), targets, los, firing)
+            firing.get_model_position(model), firing_radius(firing, model), targets, los, firing)
         if model_result.is_eligible():
             return ShotOutlook.CAN_FIRE
         if model_result.eligibility == CombatResult.Eligibility.OUT_OF_RANGE:
@@ -239,7 +252,7 @@ static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSigh
         return zones
     var targets := target_bases(target)
     for model in firing.get_living_models():
-        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, model.get_base_radius(), targets,
+        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, firing_radius(firing, model), targets,
                 los, firing).is_eligible():
             var zone := VehicleRules.zone_facing(target, model.position)
             zones[zone] = zones.get(zone, 0) + 1
@@ -265,7 +278,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     for model in firing.get_living_models():
         var weapon := model.get_weapon_for(weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
-            firing.get_model_position(model), model.get_base_radius(), targets, los, firing)
+            firing.get_model_position(model), firing_radius(firing, model), targets, los, firing)
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():

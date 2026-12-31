@@ -31,6 +31,10 @@ static func traits_line(state: SquadState) -> String:
         traits.append("Ruin Walker (enters ruins)")
     if state.is_vehicle() and state.data.vehicle.skims:
         traits.append("Skims (craters, scrubland and rough ground don't slow it)")
+    if TransportRules.is_transport(state):
+        traits.append("Carries a squad (%d places)" % state.data.vehicle.capacity)
+        if state.data.vehicle.is_open_top:
+            traits.append("Open Top (the squad inside may shoot)")
     if VehicleRules.can_reverse(state):
         traits.append("Reverses (double cost)")
     if state.is_vehicle() and state.data.vehicle.fires_every_gun:

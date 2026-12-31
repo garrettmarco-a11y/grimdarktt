@@ -178,7 +178,7 @@ func repair(state: SquadState, system: VehicleSystems.System) -> bool:
 func can_order_move(state: SquadState) -> bool:
     if state == null or _turn_manager == null or _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
         return false
-    if state.movement_complete or state.is_destroyed():
+    if state.movement_complete or state.is_destroyed() or state.transport:
         return false
     if activation == null:
         return true
@@ -301,7 +301,7 @@ func _check_layout() -> void:
 
 
 func _on_turn_started(_turn: int) -> void:
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         state.start_vehicle_turn()
         _begin_squad_turn(state)
 

@@ -14,6 +14,7 @@ var selected_squad: SquadState = null
 ## Clears the selection when its squad is removed from `battle`.
 func bind_battle(battle: BattleState) -> void:
     battle.squad_removed.connect(_on_squad_removed)
+    battle.squad_embarked.connect(_on_squad_removed)
 
 
 func select(state: SquadState) -> void:

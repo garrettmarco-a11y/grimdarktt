@@ -19,6 +19,8 @@ const TURNS := [45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
 const MOVE_SAMPLES := 24
 ## The same for driving backward, for a vehicle that can.
 const REVERSE_SAMPLES := 8
+## Directions in which a squad is offered to get out of its transport.
+const EXIT_DIRECTIONS := 8
 ## Legal placements offered per squad in deployment, and tries to find them.
 const DEPLOY_SAMPLES := 12
 const DEPLOY_TRIES := 400
@@ -111,7 +113,7 @@ func next_decision(check_moves := true) -> BotDecision:
     if _game.turn_manager.state == TurnManager.State.IN_PHASE:
         decision.kind = BotDecision.Kind.ACTIVATE
         decision.player = _game.turn_manager.active_player
-        for state in squads:
+        for state in _game.battle.get_all_squads():
             if _game.activation.can_activate(state) == ActivationController.Result.OK:
                 decision.options.append({"type": "activate", "squad": state})
         if _game.abilities.can_ask_strategist(decision.player):
@@ -126,18 +128,29 @@ func next_decision(check_moves := true) -> BotDecision:
 ## default facing (towards the opponent's zone). An army that nearly fills its
 ## zone is offered only the first place that is free (_first_free_place), as is
 ## a squad for which chance finds no place: placed at random, the first squads
-## would leave gaps too small for the last.
+## would leave gaps too small for the last. Equal squads go by name, compared as
+## text: comparing StringNames follows memory addresses, which vary between runs.
 func _deploy_options() -> Array[Dictionary]:
     var options: Array[Dictionary] = []
     var player := _game.deployment.current_player
     var zone := _game.deployment.zone_for(player)
     var pending := _game.deployment.get_pending(player)
     pending.sort_custom(func(a: SquadState, b: SquadState) -> bool:
-        return _room_for(a) > _room_for(b) or _room_for(a) == _room_for(b) and a.squad_id < b.squad_id)
+        return _room_for(a) > _room_for(b) or _room_for(a) == _room_for(b) and String(a.squad_id) < String(b.squad_id))
     var room := 0.0
     for state in pending + _game.battle.get_squads():
         if state.get_player() == player:
             room += _room_for(state)
+    var transports := pending.filter(TransportRules.is_transport)
+    var inside: SquadState = null
+    if not transports.is_empty():
+        # A transport goes first, with the squad that fills it best.
+        for state in pending:
+            if TransportRules.check_fit(state, transports[0]) == TransportRules.Result.OK \
+                    and (inside == null or TransportRules.places_for(state) > TransportRules.places_for(inside)):
+                inside = state
+        pending.erase(transports[0])
+        pending.push_front(transports[0])
     var is_tight := room > zone.get_area() * TIGHT_ZONE
     for state in pending:
         for i in (0 if is_tight else DEPLOY_TRIES):
@@ -156,6 +169,10 @@ func _deploy_options() -> Array[Dictionary]:
             options.append_array(_first_free_place(state, zone))
         if not options.is_empty():
             break
+    if inside:
+        for option in options:
+            if option.squad == transports[0]:
+                option["inside"] = inside
     return options
 
 
@@ -225,6 +242,10 @@ func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
     if _game.movement.can_repair(state):
         for system in state.systems.repairable():
             options.append({"type": "repair", "system": system})
+    for transport in _game.transports.transports_for(state):
+        options.append({"type": "get_in", "transport": transport})
+    if state.transport:
+        return _exit_options(state, options)
     var reach := state.get_remaining_movement()
     if not _game.movement.can_order_move(state) or _move_orders >= MAX_MOVE_ORDERS:
         return options
@@ -257,6 +278,26 @@ func _move_options(state: SquadState, check_moves := true) -> Array[Dictionary]:
     if VehicleRules.can_reverse(state):
         _add_reverse_options(state, options, landmarks, reach, check_moves)
     return _turn_options(state, options) if state.is_vehicle() else options
+
+
+## Adds the places where `state` may get out of its transport: towards every
+## objective and enemy squad, and all round. None if it does not fit anywhere.
+func _exit_options(state: SquadState, options: Array[Dictionary]) -> Array[Dictionary]:
+    var from := state.transport.board_position
+    if not _game.transports.may_get_out(state) or not _game.transports.preview_exit(state, from).is_complete:
+        return options
+    var directions: Array[Vector2] = []
+    for objective in _game.objectives:
+        directions.append(from.direction_to(objective.position))
+    for other in _game.battle.get_squads():
+        if other.get_player() != state.get_player():
+            directions.append(from.direction_to(other.board_position))
+    for i in EXIT_DIRECTIONS:
+        directions.append(Vector2.from_angle(TAU * i / EXIT_DIRECTIONS))
+    for direction in directions:
+        options.append({"type": "get_out",
+            "to": from + direction * (state.transport.get_leader().get_base_radius() + TransportRules.REACH)})
+    return options
 
 
 ## Adds places vehicle `state` may drive to backward, as _move_options does: some
@@ -364,6 +405,8 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
         "place":
             var deployment := _game.deployment
             deployment.select_squad(option.squad)
+            if option.has("inside") and not deployment.load_squad(option.inside):
+                return "the squad could not start inside"
             deployment.rotate(option.steps - deployment.get_rotation_steps(decision.player))
             return _refusal(DeploymentRules.Result, deployment.place(option.to))
         "activate":
@@ -377,6 +420,10 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
             _move_orders += 1
             return _refusal(MovementRules.Result, _game.movement.order_move(state, option.to,
                 option.get("reverse", false)))
+        "get_in":
+            return _refusal(TransportRules.Result, _game.transports.get_in(state, option.transport))
+        "get_out":
+            return _refusal(TransportRules.Result, _game.transports.get_out(state, option.to))
         "turn":
             _move_orders += 1
             return _refusal(MovementRules.Result, _game.movement.order_turn(state, option.degrees))

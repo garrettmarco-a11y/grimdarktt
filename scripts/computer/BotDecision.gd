@@ -4,10 +4,12 @@ extends RefCounted
 ## plays it (BotPlayer.choose returns an index into `options`).
 ##
 ## Options are Dictionaries with a "type" and the values that type needs:
-##   DEPLOY          place: squad, to (Vector2), steps (formation rotation)
+##   DEPLOY          place: squad, to (Vector2), steps (formation rotation); for a
+##                   transport also inside: the squad that starts in it, if any
 ##   ACTIVATE        activate: squad | strategist
 ##   MOVE            move: to (Vector2), unconfirmed (only from
 ##                   MatchDecisions.next_decision(false): see confirm) | regroup | end
+##                   get_in: transport | get_out: to (Vector2)
 ##                   vehicles also: turn: degrees | repair: system
 ##   SHOOT           shoot: target, weapon, in_range | end
 ##                   MOVE and SHOOT also: ability: use (AbilityController.Use)
@@ -35,12 +37,17 @@ static func kind_name(of: Kind) -> String:
 static func describe(option: Dictionary) -> String:
     match option.type:
         "place":
-            return "place %s at (%.3f, %.3f), rotated %d degrees" % [option.squad.squad_id, option.to.x, option.to.y,
-                DeploymentRules.facing_degrees(option.steps)]
+            return "place %s at (%.3f, %.3f), rotated %d degrees%s" % [option.squad.squad_id, option.to.x, option.to.y,
+                DeploymentRules.facing_degrees(option.steps),
+                " with %s inside" % option.inside.squad_id if option.has("inside") else ""]
         "activate":
             return "activate %s" % option.squad.squad_id
         "move":
             return "move to (%.3f, %.3f)%s" % [option.to.x, option.to.y, " in reverse" if option.get("reverse", false) else ""]
+        "get_in":
+            return "get into %s" % option.transport.squad_id
+        "get_out":
+            return "get out towards (%.3f, %.3f)" % [option.to.x, option.to.y]
         "turn":
             return "turn %d degrees" % option.degrees
         "repair":

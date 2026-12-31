@@ -27,6 +27,8 @@ func bind(objectives: Array[ObjectiveSetup], battle: BattleState) -> void:
     _battle = battle
     battle.squad_added.connect(_watch)
     battle.squad_removed.connect(_unwatch)
+    battle.squad_embarked.connect(_unwatch)
+    battle.squad_disembarked.connect(_watch)
     for squad in battle.get_squads():
         _watch(squad)
     queue_redraw()

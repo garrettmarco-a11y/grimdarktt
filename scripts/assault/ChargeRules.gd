@@ -31,7 +31,7 @@ class_name ChargeRules
 
 enum Result { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, MORALE_RESTRICTED, ALREADY_ENGAGED,
     TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT,
-    FIRED_HEAVY }
+    FIRED_HEAVY, LEFT_TRANSPORT }
 
 ## Highest possible charge roll.
 const MAX_ROLL := 6
@@ -62,11 +62,17 @@ static func is_held_by_heavy_fire(squad: SquadState) -> bool:
     return squad.fired_heavy_this_turn and not squad.is_vehicle()
 
 
+## True if `squad` may not charge this round because it got out of a transport that
+## had moved, or that was destroyed, or because it is inside one.
+static func is_held_by_transport(squad: SquadState) -> bool:
+    return squad.transport != null or squad.exit in [SquadState.Exit.LATE, SquadState.Exit.WRECKED]
+
+
 ## Whether `squad` may declare any charge this phase: morale allows it, it is
 ## not already engaged this round or in contact now, and an enemy squad exists.
 static func can_declare_any(squad: SquadState, squads: Array, tracker: EngagementTracker) -> bool:
     if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad) \
-            or is_held_by_heavy_fire(squad) or vehicle_restriction(squad) != Result.OK:
+            or is_held_by_heavy_fire(squad) or is_held_by_transport(squad) or vehicle_restriction(squad) != Result.OK:
         return false
     if tracker and tracker.is_committed(squad.squad_id):
         return false
@@ -95,6 +101,8 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
         return Result.MORALE_RESTRICTED
     if is_held_by_heavy_fire(charger):
         return Result.FIRED_HEAVY
+    if is_held_by_transport(charger):
+        return Result.LEFT_TRANSPORT
     if vehicle_restriction(charger) != Result.OK:
         return vehicle_restriction(charger)
     if (tracker and tracker.is_committed(charger.squad_id)) or in_enemy_contact(charger, squads):

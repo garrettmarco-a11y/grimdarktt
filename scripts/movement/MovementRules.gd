@@ -33,7 +33,7 @@ class_name MovementRules
 ##     charges and consolidation, which are how models reach close combat.
 
 enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
-    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE }
+    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE, INSIDE_TRANSPORT }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -73,6 +73,8 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
     var leader := state.get_leader()
     if leader == null:
         return Result.NO_SQUAD
+    if state.transport:
+        return Result.INSIDE_TRANSPORT
     if VehicleRules.is_immobile(state):
         return Result.IMMOBILE
     if reverse and not VehicleRules.can_reverse(state):

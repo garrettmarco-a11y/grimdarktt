@@ -1001,9 +1001,9 @@ func _complete_phase(activation: ActivationController, battle: BattleState, tm: 
     var phase := tm.current_phase
     var turn := tm.turn_number
     var order := []
-    while tm.current_phase == phase and tm.turn_number == turn and order.size() <= battle.get_squads().size():
+    while tm.current_phase == phase and tm.turn_number == turn and order.size() <= battle.get_all_squads().size():
         var next: SquadState = null
-        for state in battle.get_squads():
+        for state in battle.get_all_squads():
             if activation.can_activate(state) == ActivationController.Result.OK:
                 next = state
                 break
@@ -16956,6 +16956,7 @@ func test_computer_gets_a_random_ready_made_army() -> void:
 # --- Tank, speeder and the test army ---
 
 const TANK := preload("res://data/forces/tank.tres")
+const TRANSPORT := preload("res://data/forces/transport.tres")
 const SPEEDER_HUNTER := preload("res://data/forces/speeder_hunter.tres")
 const SPEEDER_HARASSER := preload("res://data/forces/speeder_harasser.tres")
 
@@ -17296,10 +17297,10 @@ func test_test_army_is_chosen_on_the_scenario_screen() -> void:
     for vehicle in SeatSettings.TestVehicle.values():
         selector.vehicle_buttons[P1][vehicle].button_pressed = true
     pick.call(selector.gun_options[P1], 1)
-    _check_eq(names.call(P1).slice(3), ["Tank", "Speeder", "Armored Walker"], "each added")
+    _check_eq(names.call(P1).slice(3), ["Transport", "Tank", "Speeder", "Armored Walker"], "each added")
     _check(selector.seats.get_army(P2) != null and names.call(P2).size() > 0, "the other player keeps an army")
     pick.call(selector.size_option, 0)
-    _check_eq(names.call(P1).size(), 6, "whatever the match size")
+    _check_eq(names.call(P1).size(), 7, "whatever the match size")
     var main: Main = selector.start_match()
     await process_frame
     var speeder: SquadState = main.deployment.get_pending(P1).filter(func(s: SquadState) -> bool: return s.squad_id == &"p1_speeder")[0]
@@ -17358,15 +17359,15 @@ func test_step_cut_short_beside_a_tank_stays_clear_of_it() -> void:
     _check_eq(record.problem, "", "nothing overlaps")
 
 
-## On both maps a tank and a speeder can drive from their own zone to every
+## On both maps a transport, a tank and a speeder can drive from their own zone to every
 ## objective, ruins and solid blocks being closed to them.
-func test_tank_and_speeder_can_reach_every_objective() -> void:
+func test_vehicles_can_reach_every_objective() -> void:
     for path in [FIXED_SCENARIO, OFFSET_FRONT]:
         var main: Main = load("res://scenes/core/Main.tscn").instantiate()
         main.scenario = load(path)
         root.add_child(main)
         await process_frame
-        for type: SquadData in [TANK, SPEEDER_HUNTER]:
+        for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER]:
             var radius := type.models[0].base_radius
             var ground := main.terrain.vehicle_view(true, type.vehicle.skims)
             for player in [P1, P2]:
@@ -17397,3 +17398,542 @@ func test_tank_and_speeder_can_reach_every_objective() -> void:
                         "%s: %s of player %d reaches %s" % [path.get_file(), type.display_name, player, objective.display_name])
         main.queue_free()
         await process_frame
+
+
+# --- The transport ---
+
+## A battle with TRANSPORT &"p1_t" at (20, 16) facing right, `squad` and `others`,
+## in round 1's Movement phase, player 1 to act; with `inside`, `squad` is in the
+## transport. `vehicle` may be another transport.
+func _transport_fixture(squad: SquadState, others: Array = [], inside := true, vehicle: SquadData = TRANSPORT) -> Dictionary:
+    var transport := _vehicle(vehicle, &"p1_t", P1, Vector2(20, 16))
+    var squads: Array = [transport, squad]
+    squads.append_array(others)
+    if others.is_empty():
+        squads.append(_formation(&"p2_far", P2, [Vector2(45, 30)]))
+    var f := _battle_fixture(squads)
+    var transports := TransportController.new()
+    transports.bind(f.battle, f.tm, f.activation, Vector2(48, 32))
+    f.shooting.allocator.transports = transports
+    f.merge({"transports": transports, "transport": transport, "squad": squad})
+    if inside:
+        f.battle.embark(squad, transport)
+    return f
+
+
+## `count` models in ranks of five, the first at `at`.
+func _riders(count: int, at := Vector2(20, 19), player := P1) -> SquadState:
+    return _formation(&"p1_s" if player == P1 else &"p2_s", player,
+        range(count).map(func(i: int) -> Vector2: return at + Vector2(i % 5, i / 5)))
+
+
+## Ends activations, or passes, until player 1 may act.
+func _pass_to_p1(f: Dictionary) -> void:
+    if f.activation.active_squad:
+        f.activation.end_activation()
+    while f.tm.state == TurnManager.State.IN_PHASE and f.activation.get_active_player() == P2:
+        for state in f.battle.get_all_squads():
+            if f.activation.can_activate(state) == ActivationController.Result.OK:
+                f.activation.activate(state)
+                f.activation.end_activation()
+                break
+
+
+## TRANSPORT with the Open Top trait.
+func _open_top() -> SquadData:
+    var data := TRANSPORT.duplicate()
+    data.vehicle = TRANSPORT.vehicle.duplicate()
+    data.vehicle.is_open_top = true
+    return data
+
+
+func test_transport_numbers() -> void:
+    var p := TRANSPORT.profile
+    var v := TRANSPORT.vehicle
+    var model := TRANSPORT.models[0]
+    _check_eq([model.base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save, v.blast_radius],
+        [1.5, 8.0, 4, 6, 6, 4, 5, 3.0], "body")
+    _check_eq([v.degrees_per_unit, v.can_reverse, v.skims, v.is_ruin_walker, v.drive_name, v.counts_as_wounds],
+        [45.0, true, false, false, "Drive", true], "drive")
+    _check_eq([v.capacity, v.is_open_top, v.rear_arc_degrees, v.blind_arc_degrees], [10, false, 120.0, 120.0], "carrying and arcs")
+    for case in [[model.weapon, 24.0, 4, 0, 3], [v.ram_weapon, 0.0, 6, 1, 3], [v.fallback_melee_weapon, 0.0, 4, 0, 2]]:
+        var w: WeaponProfile = case[0]
+        _check_eq([w.range, w.strength, w.armor_piercing, w.attacks, w.damage], case.slice(1) + [1], w.weapon_name)
+
+
+func test_transport_places() -> void:
+    var transport := _vehicle(TRANSPORT, &"p1_t", P1, Vector2(20, 16))
+    var fit := func(squad: SquadState) -> TransportRules.Result: return TransportRules.check_fit(squad, transport)
+    _check_eq(fit.call(_riders(10)), TransportRules.Result.OK, "10 models fit")
+    _check_eq(fit.call(_riders(11)), TransportRules.Result.TOO_BIG, "11 do not")
+    var support := SquadState.new(load("res://data/forces/support_squad.tres"))
+    _check_eq(TransportRules.places_for(support), 6, "a Support Squad takes 6 places")
+    _check_eq(fit.call(_riders(3, Vector2(5, 5), P2)), TransportRules.Result.NOT_A_TRANSPORT, "not the enemy's")
+    _check_eq(fit.call(_vehicle(TANK, &"tank", P1, Vector2(5, 5))), TransportRules.Result.NOT_A_TRANSPORT, "nor a vehicle")
+    _check_eq(TransportRules.check_fit(_riders(3), _vehicle(TANK, &"tank", P1, Vector2(5, 5))),
+        TransportRules.Result.NOT_A_TRANSPORT, "a tank carries nobody")
+    transport.passengers = support
+    _check_eq(fit.call(_riders(3)), TransportRules.Result.OCCUPIED, "one squad only")
+    transport.passengers = null
+
+
+func test_getting_in_ends_the_activation_and_leaves_the_battlefield() -> void:
+    var squad := _riders(5, Vector2(18, 21))
+    var f := _transport_fixture(squad, [], false)
+    var transports: TransportController = f.transports
+    _check_eq(transports.check_getting_in(squad, f.transport), TransportRules.Result.NOT_NOW, "only when activated")
+    f.activation.activate(squad)
+    _check_eq(transports.get_in(squad, f.transport), TransportRules.Result.TOO_FAR, "too far before its move")
+    f.movement.order_move(squad, Vector2(18, 19.5))
+    _check_eq(transports.transports_for(squad), [f.transport] as Array[SquadState], "near enough after it")
+    _check_eq(transports.get_in(squad, f.transport), TransportRules.Result.OK, "it gets in")
+    _check(f.activation.has_activated(squad) and f.activation.active_squad == null, "that ends its activation")
+    _check(f.battle.get_squad(squad.squad_id) == null and squad not in f.battle.get_squads(), "it is off the battlefield")
+    _check(f.battle.is_aboard(squad) and squad in f.battle.get_all_squads(), "but still in the battle")
+    _check_eq([squad.transport, f.transport.passengers], [f.transport, squad], "each knows the other")
+    _pass_to_p1(f)
+    f.activation.activate(f.transport)
+    f.movement.order_move(f.transport, Vector2(26, 16))
+    _check_eq(squad.board_position, Vector2(26, 16), "it rides along in the same round")
+    _free_battle_fixture(f)
+
+
+func test_every_model_must_be_within_3_to_get_in() -> void:
+    for case in [[Vector2(20, 21.0), TransportRules.Result.OK], [Vector2(20, 21.01), TransportRules.Result.TOO_FAR]]:
+        var squad := _formation(&"p1_s", P1, [Vector2(20, 19), Vector2(20, 20), case[0]])
+        var f := _transport_fixture(squad, [], false)
+        f.activation.activate(squad)
+        _check_eq(f.transports.check_getting_in(squad, f.transport), case[1], "last model at %s" % case[0])
+        _free_battle_fixture(f)
+
+
+func test_who_cannot_get_in() -> void:
+    var squad := _riders(3)
+    var foe := _formation(&"p2_a", P2, [Vector2(22, 16)])
+    var f := _transport_fixture(squad, [foe], false)
+    var check := func() -> TransportRules.Result: return TransportRules.check_getting_in(squad, f.transport, f.battle.get_squads())
+    _check_eq(check.call(), TransportRules.Result.TRANSPORT_ENGAGED, "an enemy touches the transport")
+    foe.board_position = Vector2(30, 16)
+    _check_eq(check.call(), TransportRules.Result.OK, "no longer")
+    squad.morale_status = SquadState.MoraleStatus.BROKEN
+    _check_eq(check.call(), TransportRules.Result.BROKEN, "Broken")
+    squad.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check_eq(check.call(), TransportRules.Result.OK, "Shaken may")
+    squad.exit = SquadState.Exit.FREE
+    _check_eq(check.call(), TransportRules.Result.SAME_ROUND, "it got out this round")
+    _free_battle_fixture(f)
+
+
+func test_getting_out_of_a_transport_that_has_not_moved() -> void:
+    var squad := _riders(10)
+    var f := _transport_fixture(squad)
+    _check(f.transports.may_get_out(squad), "it may, once activated")
+    _check_eq(f.transports.get_out(squad, Vector2(30, 16)), TransportRules.Result.OK, "it gets out")
+    _check(f.activation.is_active_squad(squad), "its activation goes on")
+    _check(squad.transport == null and f.transport.passengers == null and f.battle.get_squad(squad.squad_id) == squad, "outside again")
+    _check(CohesionRules.is_coherent(squad), "in cohesion")
+    _check_eq(ModelPlacement.layout_errors(f.battle.get_squads(), Vector2(48, 32)), PackedStringArray(), "nobody overlaps")
+    for model in squad.get_living_models():
+        _check(model.position.distance_to(Vector2(20, 16)) <= 1.5 + 0.5 + 3.0 + 0.001, "within 3: %s" % model.position)
+    _check(squad.board_position.x > 24.0, "on the side asked for: %s" % squad.board_position)
+    _near(squad.get_remaining_movement(), squad.data.profile.movement, "with its whole move")
+    var from := squad.board_position
+    _check_eq(f.movement.order_move(squad, from + Vector2(5, 0)), MovementRules.Result.OK, "it moves")
+    _check(not ChargeRules.is_held_by_transport(squad), "and may charge")
+    f.transports._on_turn_started(2)
+    _check_eq(squad.exit, SquadState.Exit.NONE, "all forgotten next round")
+    _free_battle_fixture(f)
+
+
+## However it moved: driving, turning and repairing all count.
+func test_getting_out_of_a_transport_that_has_moved() -> void:
+    for how in ["drive", "turn", "repair"]:
+        var squad := _riders(5)
+        var foe := _formation(&"p2_a", P2, [Vector2(40, 16)])
+        var f := _transport_fixture(squad, [foe])
+        if how == "repair":
+            f.transport.damage_system(System.WEAPONS, Severity.MAJOR)
+        f.activation.activate(f.transport)
+        match how:
+            "drive":
+                f.movement.order_move(f.transport, Vector2(22, 16))
+            "turn":
+                f.movement.order_turn(f.transport, 15.0)
+            "repair":
+                f.movement.repair(f.transport, System.WEAPONS)
+        _pass_to_p1(f)
+        _check_eq(f.transports.get_out(squad, Vector2(30, 16)), TransportRules.Result.OK, "%s: it may still get out" % how)
+        _check(not f.activation.is_active_squad(squad) and squad.movement_complete, "%s: with no move of its own" % how)
+        _check_eq(ChargeRules.validate(squad, foe, Phase.CHARGE, true, f.battle.get_squads(), null),
+            ChargeRules.Result.LEFT_TRANSPORT, "%s: no charge" % how)
+        _check(not ChargeRules.can_declare_any(squad, f.battle.get_squads(), null), "%s: not even offered" % how)
+        _check_eq(ShootingRules.validate_order(squad, foe, Phase.SHOOTING, true, f.battle), ShootingRules.OrderResult.OK,
+            "%s: but it may shoot" % how)
+        _free_battle_fixture(f)
+
+
+func test_staying_inside_uses_the_activation() -> void:
+    var squad := _riders(5)
+    var f := _transport_fixture(squad)
+    _check_eq(f.tm.get_remaining_activations(P1), 2, "both have a Movement activation")
+    f.activation.activate(squad)
+    _check(not f.movement.can_order_move(squad), "it cannot walk in there")
+    _check_eq(f.movement.order_move(squad, Vector2(20, 20)), MovementRules.Result.INSIDE_TRANSPORT, "and is told why")
+    f.activation.end_activation()
+    _check(not f.transports.may_get_out(squad), "then it is too late")
+    _check_eq(f.transports.get_out(squad, Vector2(20, 20)), TransportRules.Result.NOT_NOW, "refused")
+    _free_battle_fixture(f)
+
+
+func test_no_getting_out_in_the_round_it_got_in() -> void:
+    var squad := _riders(3)
+    var f := _transport_fixture(squad, [], false)
+    f.activation.activate(squad)
+    f.transports.get_in(squad, f.transport)
+    _pass_to_p1(f)
+    _check_eq(f.transports.get_out(squad, Vector2(20, 20)), TransportRules.Result.NOT_NOW, "its activation is spent")
+    _free_battle_fixture(f)
+
+
+func test_getting_out_keeps_clear_of_enemies() -> void:
+    var squad := _riders(6)
+    var foe := _formation(&"p2_a", P2, [Vector2(23, 14), Vector2(24, 15), Vector2(24, 16)])
+    var f := _transport_fixture(squad, [foe])
+    f.transports.get_out(squad, Vector2(24, 16))
+    _check(squad.transport == null, "there is room on another side")
+    _check(MovementRules.ends_near_enemy(squad, {}, f.battle.get_squads()).is_empty(), "more than 1 from each enemy")
+    _check(ChargeRules.closest_edge_distance(squad, foe) > 1.0, "measured")
+    _free_battle_fixture(f)
+
+
+func test_squad_stays_inside_without_room_for_all() -> void:
+    # Enemies all round leave no gap wide enough.
+    var ring := range(12).map(func(i: int) -> Vector2: return Vector2(20, 16) + Vector2.from_angle(TAU * i / 12.0) * 3.5)
+    var squad := _riders(10)
+    var f := _transport_fixture(squad, [_formation(&"p2_a", P2, ring)])
+    _check_eq(f.transports.get_out(squad, Vector2(24, 16)), TransportRules.Result.NO_ROOM, "refused")
+    _check(squad.transport == f.transport and f.activation.active_squad == null, "still inside, nothing spent")
+    # Room for some is not enough.
+    f.battle.get_squad(&"p2_a").place_models({0: Vector2(40, 10)})
+    var plan: TransportRules.Exit = f.transports.preview_exit(squad, Vector2(24, 16))
+    _check(plan.positions.size() > 0 and not plan.is_complete, "room for %d of 10" % plan.positions.size())
+    _free_battle_fixture(f)
+
+
+func test_getting_out_avoids_walls_and_the_edge() -> void:
+    var squad := _riders(5)
+    var f := _transport_fixture(squad)
+    f.transport.board_position = Vector2(20, 1.5)
+    var wall := _rect_poly(22.0, 0.0, 26.0, 6.0)
+    f.transports.terrain = _terrain([_piece(wall, wall)])
+    f.transports.get_out(squad, Vector2(23, 1.5))
+    _check(squad.transport == null, "it gets out")
+    _check_eq(ModelPlacement.layout_errors(f.battle.get_squads(), Vector2(48, 32), f.transports.terrain),
+        PackedStringArray(), "on the battlefield and out of the wall")
+    _free_battle_fixture(f)
+
+
+func test_passengers_are_out_of_the_battle_outside() -> void:
+    var squad := _riders(5)
+    var foe := _formation(&"p2_a", P2, [Vector2(30, 16)])
+    var f := _transport_fixture(squad, [foe])
+    var objective := ObjectiveSetup.new()
+    objective.position = Vector2(20, 16)
+    _check_eq(ObjectiveRules.presence(objective, f.battle)[P1], 6, "only the transport counts for an objective")
+    _to_shooting(f)
+    _check(not f.activation.is_squad_eligible(squad, Phase.SHOOTING), "it does not shoot")
+    _check_eq(f.tm.get_remaining_activations(P1), 1, "nor is it waited for")
+    _check(squad not in f.shooting.valid_targets(foe), "it is no target")
+    _check(not f.activation.is_squad_eligible(squad, Phase.CHARGE), "and does not charge")
+    _check(squad not in ChargeRules.valid_targets(foe, f.battle.get_squads(), null), "nor is it charged")
+    _check_eq(ShootingRules.validate_order(squad, foe, Phase.SHOOTING, true, f.battle),
+        ShootingRules.OrderResult.INSIDE_TRANSPORT, "a shot from inside is refused")
+    _free_battle_fixture(f)
+
+
+## The whole squad shoots from the transport's base, in any direction.
+func test_open_top_lets_the_squad_inside_shoot() -> void:
+    var squad := _make_shooter(&"p1_s", P1, Vector2(20, 19), [["A", _make_weapon(12.0, 1), Vector2.ZERO],
+        ["B", _make_weapon(12.0, 1), Vector2(1, 0)]])
+    # Behind it, 12 from its edge: 20 - 1.5 - 12 - 0.5.
+    var foe := _formation(&"p2_a", P2, [Vector2(6.0, 16)])
+    var f := _transport_fixture(squad, [foe], true, _open_top())
+    var shots := []
+    f.shooting.shot_resolved.connect(func(r: CombatResult) -> void: shots.append(r))
+    f.shooting.dice = ScriptedDice.new([1, 1])
+    _to_shooting(f)
+    _check(f.activation.is_squad_eligible(squad, Phase.SHOOTING), "it may shoot")
+    f.activation.activate(squad)
+    _check_eq(f.shooting.order_shot(squad, foe), ShootingRules.OrderResult.OK, "backwards too")
+    _check_eq(shots.map(func(r: CombatResult) -> Array: return [r.get_eligible_count(), r.get_total_attacks()]), [[2, 2]], "every model")
+    _check(squad not in f.shooting.valid_targets(foe), "it still cannot be shot")
+    _check(FactionText.traits_line(f.transport).contains("Open Top"), "the trait is named")
+    _free_battle_fixture(f)
+
+
+func test_open_top_is_no_use_in_close_combat() -> void:
+    var squad := _riders(2)
+    var foe := _formation(&"p2_a", P2, [Vector2(22, 16)])
+    var f := _transport_fixture(squad, [foe], true, _open_top())
+    _check(not TransportRules.can_shoot_from_inside(squad, f.battle.get_squads()), "an enemy touches the transport")
+    foe.board_position = Vector2(30, 16)
+    _check(TransportRules.can_shoot_from_inside(squad, f.battle.get_squads()), "none does")
+    f.transport.left_combat_this_turn = true
+    _check(not TransportRules.can_shoot_from_inside(squad, f.battle.get_squads()), "it drove out of combat this round")
+    _free_battle_fixture(f)
+
+
+## A transport with one wound left and `riders` inside is shot in the Shooting
+## phase by player 1's gunner. `rolls`: what the destruction rolls.
+func _wreck_transport(riders: int, rolls: Array[int], others: Array = []) -> Dictionary:
+    var transport := _vehicle(TRANSPORT, &"p2_t", P2, Vector2(20, 16))
+    var squad := _riders(riders, Vector2(20, 19), P2)
+    var gun := _make_weapon(24.0, 1)
+    gun.strength = 10
+    gun.armor_piercing = 6
+    var gunner := _make_shooter(&"p1_g", P1, Vector2(35, 16), [["Gunner", gun, Vector2.ZERO]])
+    var squads: Array = [gunner, transport, squad]
+    squads.append_array(others)
+    var f := _battle_fixture(squads)
+    var transports := TransportController.new()
+    transports.bind(f.battle, f.tm, f.activation, Vector2(48, 32))
+    f.shooting.allocator.transports = transports
+    f.battle.embark(squad, transport)
+    transport.take_wound(0, false, 5)
+    _to_shooting(f)
+    f.shooting.dice = ScriptedDice.new([6, 6])
+    f.shooting.allocator.dice = ScriptedDice.new(rolls)
+    f.merge({"transports": transports, "transport": transport, "squad": squad, "gunner": gunner, "shots": []})
+    f.shooting.shot_resolved.connect(func(r: CombatResult) -> void: f.shots.append(r))
+    f.activation.activate(gunner)
+    f.shooting.order_shot(gunner, transport)
+    return f
+
+
+func test_destroyed_transport_costs_models_and_places_the_rest() -> void:
+    # Severity 1, no explosion on a 2, then a die for each model inside.
+    # Another squad of player 2 still waits to shoot, so the round goes on.
+    var f := _wreck_transport(6, [1, 2, 4, 3, 6, 1, 2, 5], [_formation(&"p2_x", P2, [Vector2(45, 3)])])
+    var squad: SquadState = f.squad
+    _check(f.battle.get_squad(&"p2_t") == null, "the transport is gone")
+    _check_eq(squad.get_model_count(), 3, "one lost for each 4 or more")
+    _check_eq(squad.get_leader().model_id, 0, "its leader is spared")
+    _check(squad.transport == null and f.battle.get_squad(squad.squad_id) == squad, "the rest are out")
+    _check(CohesionRules.is_coherent(squad), "in cohesion")
+    _check(squad.board_position.x < 20.0, "away from the enemy: %s" % squad.board_position)
+    _check(squad.lost_models_since_morale, "the losses count for the Morale test")
+    _check_eq(ShootingRules.validate_order(squad, f.gunner, Phase.SHOOTING, true, f.battle),
+        ShootingRules.OrderResult.WRECKED_TRANSPORT, "no shooting this round")
+    _check(not ChargeRules.can_declare_any(squad, f.battle.get_squads(), null), "nor charging")
+    var losses: ExplosionRules.PassengerLosses = f.shots[0].destruction.passengers
+    _check_eq([losses.models, losses.rolls, losses.lost, losses.without_room], [6, [4, 3, 6, 1, 2, 5] as Array[int], 3, 0], "the record")
+    _check("p2_s inside (6): 4 3 6 1 2 5, 3 lost; 3 get out, no shooting or charging this round" \
+        in VehicleText.destruction_lines(f.shots[0].destruction), "the report: %s" % VehicleText.destruction_lines(f.shots[0].destruction))
+    _free_battle_fixture(f)
+
+
+func test_catastrophic_destruction_kills_everyone_inside() -> void:
+    var f := _wreck_transport(6, [6])
+    _check(f.squad.is_destroyed(), "all lost, without a die")
+    _check(f.squad not in f.battle.get_all_squads(), "and gone")
+    _check("p2_s inside (6): all lost" in VehicleText.destruction_lines(f.shots[0].destruction), "the report")
+    _free_battle_fixture(f)
+
+
+func test_wreck_does_not_blast_its_own_survivors() -> void:
+    var bystander := _formation(&"p2_b", P2, [Vector2(20, 18)])
+    # Severity 1, explodes on a 6, nobody inside lost, then the bystander's save if any.
+    var f := _wreck_transport(4, [1, 6, 1, 2, 3, 1, 1], [bystander])
+    _check(f.shots[0].destruction.exploded, "the wreck explodes")
+    _check_eq(f.squad.get_model_count(), 4, "everyone inside is unhurt")
+    _check_eq(f.shots[0].destruction.hits.map(func(h: ExplosionRules.BlastHit) -> StringName: return h.squad.squad_id),
+        [&"p2_b"], "the blast hits who stood outside")
+    _free_battle_fixture(f)
+
+
+func test_survivors_without_room_are_lost() -> void:
+    var ring := range(12).map(func(i: int) -> Vector2: return Vector2(20, 16) + Vector2.from_angle(TAU * i / 12.0) * 3.5)
+    var f := _wreck_transport(4, [1, 2, 1, 1, 1, 6], [_formation(&"p1_ring", P1, ring)])
+    _check(f.squad.is_destroyed() and f.squad not in f.battle.get_all_squads(), "nobody can get out")
+    var losses: ExplosionRules.PassengerLosses = f.shots[0].destruction.passengers
+    _check_eq([losses.lost, losses.without_room], [1, 3], "1 rolled, 3 without room")
+    _free_battle_fixture(f)
+
+
+## One wreck's blast destroys another transport: those inside it roll too.
+func test_chained_explosion_reaches_a_squad_in_another_transport() -> void:
+    var second := _vehicle(TRANSPORT, &"p2_t2", P2, Vector2(20, 12))
+    var riders := _formation(&"p2_s2", P2, [Vector2(20, 9), Vector2(21, 9)])
+    var transport := _vehicle(TRANSPORT, &"p2_t", P2, Vector2(20, 16))
+    var battle := BattleState.new()
+    for state in [transport, second, riders]:
+        battle.add_squad(state)
+    battle.embark(riders, second)
+    second.take_wound(0, false, 5)
+    transport.take_wound(0, false, 6)
+    # First: 1, explodes on 6. Second: save fails on 1; severity 1, no explosion; dice 4 and 1.
+    var destruction := ExplosionRules.resolve(transport, 1, [second], ScriptedDice.new([1, 6, 1, 1, 2, 4, 1]))
+    _check_eq(riders.get_model_count(), 1, "one of two lost")
+    _check_eq(destruction.passengers_removed(), 1, "and counted")
+    battle.remove_squad(&"p2_t")
+    battle.remove_squad(&"p2_t2")
+    _check(riders not in battle.get_squads(), "still to be placed")
+    var transports := TransportController.new()
+    transports._battle = battle
+    transports.board_size = Vector2(48, 32)
+    transports.evacuate(destruction)
+    _check(riders in battle.get_squads() and riders.exit == SquadState.Exit.WRECKED, "the survivor is placed")
+
+
+func test_passengers_take_morale_tests_and_reset_each_round() -> void:
+    var squad := _riders(4)
+    var f := _transport_fixture(squad)
+    squad.movement_complete = true
+    squad.fired_heavy_this_turn = true
+    f.movement._on_turn_started(2)
+    f.shooting._on_turn_started(2)
+    _check(not squad.movement_complete and not squad.fired_heavy_this_turn, "a new round reaches those inside")
+    var morale := MoraleController.new()
+    morale._battle = f.battle
+    morale._turn_manager = f.tm
+    squad.take_wound(3)
+    _check_eq(morale.ordinary_test_order(), [squad] as Array[SquadState], "a loss is tested inside as well")
+    morale.free()
+    _free_battle_fixture(f)
+
+
+func test_transport_rams_and_reverses() -> void:
+    var transport := _vehicle(TRANSPORT, &"p1_t", P1, Vector2(10, 10))
+    var foe := _formation(&"p2_a", P2, [Vector2(15, 10)])
+    _check(VehicleRules.can_reverse(transport), "it can reverse")
+    var f := _charge_fixture([transport, foe], [6])
+    f.activation.activate(transport)
+    f.charge.declare_charge(transport, foe)
+    _check_eq(transport.get_leader().get_melee_weapon().weapon_name, "Transport ram", "it rams when it charges")
+    transport.charged_this_turn = false
+    _check_eq(transport.get_leader().get_melee_weapon().weapon_name, "Hull and crew", "and is weak otherwise")
+    _free_charge_fixture(f)
+
+
+## A match with both sides' test armies including a transport, still deploying.
+func _transport_match() -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    BotMatch.add_test_vehicles(main.seats, ["transport"])
+    root.add_child(main)
+    await process_frame
+    return main
+
+
+func test_squad_starts_the_match_inside() -> void:
+    var main := await _transport_match()
+    var deployment := main.deployment
+    var player := deployment.current_player
+    var panel := main.hud.deployment_panel
+    _check(not panel.load_button.visible, "nothing to load a squad on foot into")
+    var transport: SquadState = deployment.get_pending(player).filter(TransportRules.is_transport)[0]
+    deployment.select_squad(transport)
+    _check(panel.load_button.visible and panel.load_button.text.ends_with("nobody"), "offered with a transport in hand")
+    var before := deployment.get_pending(player).size()
+    panel.load_button.pressed.emit()
+    var inside := deployment.get_loaded()
+    _check(inside != null and panel.load_button.text.ends_with(inside.data.display_name), "a press loads the first squad")
+    var zone := deployment.zone_for(player)
+    main.terrain = null
+    deployment._terrain = null
+    _check_eq(deployment.place(zone.get_center()), DeploymentRules.Result.OK, "placed together")
+    _check_eq(deployment.get_pending(player).size(), before - 2, "both are done")
+    _check(deployment.current_player != player, "as one placement")
+    _check(inside.transport == transport and main.squad_layer.get_token(inside.squad_id) == null, "it is inside, with no token")
+    _check_eq(main.hud.army_strip.chip_of(inside).status, "Inside", "as the army strip says")
+    main.queue_free()
+    await process_frame
+
+
+func test_loading_is_dropped_for_another_squad() -> void:
+    var main := await _transport_match()
+    var deployment := main.deployment
+    var transport: SquadState = deployment.get_pending(deployment.current_player).filter(TransportRules.is_transport)[0]
+    deployment.select_squad(transport)
+    var squad := deployment.get_loadable()[0]
+    _check(deployment.load_squad(squad), "loaded")
+    deployment.select_squad(squad)
+    _check(deployment.get_loaded() == null and not deployment.load_squad(squad), "not into a squad on foot")
+    main.queue_free()
+    await process_frame
+
+
+func test_transport_on_screen() -> void:
+    var main := await _transport_match()
+    for i in 100:
+        if not main.deployment.is_deploying():
+            break
+        var choice := main.computer.decisions.next_decision()
+        main.computer.decisions.apply(choice, choice.options[0])
+    var player := main.turn_manager.active_player
+    var transport := main.battle.get_squad(&"p%d_transport" % player)
+    var squad := transport.passengers
+    _check_eq(squad.data.display_name, "Line Squad", "the computer starts its Line Squad inside")
+    var panel := main.hud.activation_panel
+    main.selection.select(transport)
+    _check(main.hud.squad_info_panel.cohesion_label.text.begins_with("Carrying Line Squad"), "the panel says who is inside")
+    _check(panel.passengers_button.is_visible_in_tree(), "and offers to select them")
+    panel.passengers_button.pressed.emit()
+    _check_eq(main.selection.selected_squad, squad, "selected")
+    _check(main.hud.squad_info_panel.cohesion_label.text.begins_with("Inside"), "shown as inside")
+    _check(main.movement_overlay.is_showing_exit(), "where it may get out is drawn")
+    _check(main.hud.action_prompt.text.begins_with("Right-click where it should get out"), "and explained")
+    main._on_destination_clicked(Vector2(24, 16))
+    _check(squad.transport == null and main.activation.is_active_squad(squad), "a right-click gets it out")
+    _check(not main.hud.action_prompt.text.contains("get out"), "the prompt moves on: %s" % main.hud.action_prompt.text)
+    _check(main.squad_layer.get_token(squad.squad_id) != null and main.squad_layer.get_token(squad.squad_id).selected, "with its token back")
+    _check(not panel.get_in_button.visible, "it cannot get in again this round")
+    squad.exit = SquadState.Exit.NONE
+    panel.refresh()
+    _check(panel.get_in_button.is_visible_in_tree(), "next round it could")
+    squad.movement_complete = true
+    main.move_drag._end_if_complete(squad)
+    _check(main.activation.is_active_squad(squad), "a full move does not end the activation beside a transport")
+    panel.get_in_button.pressed.emit()
+    _check(squad.transport == transport and main.activation.active_squad == null, "in again")
+    main.queue_free()
+    await process_frame
+
+
+func test_computer_gets_out_near_an_objective() -> void:
+    var main := await _transport_match()
+    for i in 100:
+        if not main.deployment.is_deploying():
+            break
+        var choice := main.computer.decisions.next_decision()
+        main.computer.decisions.apply(choice, choice.options[0])
+    var player := main.turn_manager.active_player
+    var transport := main.battle.get_squad(&"p%d_transport" % player)
+    var squad := transport.passengers
+    var bot := ObjectiveBot.new()
+    var enemies := main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() != player)
+    for enemy: SquadState in enemies:
+        enemy.board_position = Vector2(200, 200)  # out of the way
+    var objective := main.objectives[0].position
+    transport.board_position = Vector2(24, 2)
+    var far := main.objectives.all(func(o: ObjectiveSetup) -> bool: return o.position.distance_to(transport.board_position) > 11.0)
+    _check(far, "the test's place is far from every objective")
+    _check(not bot.wants_out(main, squad), "far away it stays inside")
+    transport.board_position = objective + Vector2(6, 0)
+    _check(bot.wants_out(main, squad), "near one it gets out")
+    main.activation.activate(squad)
+    var decision := main.computer.decisions.next_decision()
+    _check_eq(decision.options[bot.choose(decision)].type, "get_out", "as it then chooses")
+    main.queue_free()
+    await process_frame
+
+
+func test_playtest_bot_plays_with_transports() -> void:
+    for case in [[FIXED_SCENARIO, "objective", 1], [OFFSET_FRONT, "random", 6]]:
+        var scenario: ScenarioData = load(case[0]).duplicate()
+        scenario.round_limit = 3
+        var bot := BotMatch.new()
+        bot.test_vehicles = ["transport"]
+        var record: Dictionary = await bot.play(self, scenario, "test", case[1], "aggressive", case[2])
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % case[0])
+        _check(record.stats.got_out > 0, "%s: squads get out" % case[0])
+        _check_eq(record.models_left.size(), 8, "%s: those inside are counted" % case[0])

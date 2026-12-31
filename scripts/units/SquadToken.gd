@@ -234,6 +234,12 @@ func _draw() -> void:
     var leader := _shown_offsets[0]
     if state and state.is_vehicle():
         draw_vehicle_facing(self, leader, radius, facing_degrees, state.data.vehicle.rear_arc_degrees)
+    if state and state.passengers:
+        # How many models are inside.
+        var font := ThemeDB.fallback_font
+        draw_circle(leader, radius * 0.46, Color(0.08, 0.08, 0.09, 0.9))
+        draw_string(font, leader + Vector2(-radius, 5.0), str(state.passengers.get_model_count()),
+            HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 15, Color.WHITE)
     draw_circle(leader, maxf(radius - 4.0, 1.0), color.lightened(0.35), false, 2.0)
     for ring in selection_highlights():
         draw_circle(ring[0], ring[1], SELECTION_COLOR, false, 2.0)

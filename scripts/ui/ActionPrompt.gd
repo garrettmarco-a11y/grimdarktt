@@ -162,6 +162,8 @@ func gather() -> Dictionary:
     match _tm.current_phase:
         TurnManager.Phase.MOVEMENT:
             facts["movement_complete"] = squad.movement_complete
+            facts["inside"] = squad.transport != null
+            facts["transport_moved"] = squad.transport != null and TransportRules.has_moved(squad.transport)
             facts["movement_left"] = "%s of %s" % [_number(squad.get_remaining_movement()),
                 _number(squad.movement_allowance)]
             facts["vehicle"] = squad.is_vehicle()
@@ -176,6 +178,7 @@ func gather() -> Dictionary:
             facts["repairs"] = _shooting != null and _shooting.has_ability_use.is_valid() \
                 and AbilityRules.has(squad, SquadModel.Ability.REPAIR) and _shooting.has_ability_use.call(squad)
             facts["cannot_attack"] = not MoraleRules.may_attack(squad)
+            facts["wrecked"] = squad.exit == SquadState.Exit.WRECKED
             if _shooting:
                 facts["needs_weapon"] = active == null and _shooting.has_weapon_choice(squad) \
                     and not _shooting.has_chosen_weapon(squad)
@@ -280,6 +283,11 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
     var active: bool = facts.get("active", false)
     match phase:
         TurnManager.Phase.MOVEMENT:
+            if facts.get("inside", false):
+                return "Right-click where it should get out, within %d of the transport%s. To stay inside, %s." % [
+                    int(TransportRules.REACH), ", which has moved: it can then only shoot" \
+                    if facts.get("transport_moved", false) else "; it can then act normally",
+                    "press End activation" if active else "Activate then End"]
             if active and facts.get("movement_complete", false):
                 return "It has finished moving: press End activation."
             if facts.get("rally_first", false):
@@ -299,6 +307,8 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
                     % facts.pending_target
             if active and facts.get("cannot_attack", false):
                 return "Its morale keeps it from shooting this turn: press End activation."
+            if active and facts.get("wrecked", false):
+                return "It got out of a destroyed transport and cannot shoot this round: press End activation."
             # Nothing to shoot outranks the weapon choice: choosing a weapon
             # would not give the squad a target.
             if facts.get("repairs", false):
