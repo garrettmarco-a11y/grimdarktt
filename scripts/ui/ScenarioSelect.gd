@@ -51,6 +51,7 @@ var points_labels := {}
 var size_option := OptionButton.new()
 var builder_button := UiTheme.button("Army builder")
 var start_button := UiTheme.button("Start Match")
+var music_button := MusicPlayer.make_button()
 
 var store := ArmyStore.new()
 ## Picks the computer's army.
@@ -83,6 +84,7 @@ func _ready() -> void:
     _build_foot()
     _refresh_choices()
     select(maxi(index_of(initial_scenario), 0))
+    MusicPlayer.play(MusicPlayer.MENU)
 
 
 func _layout() -> void:
@@ -183,7 +185,7 @@ func _build_foot() -> void:
         seats.match_size = ArmyRules.SIZES.values()[index]
         _refresh_choices())
     builder_button.pressed.connect(open_army_builder)
-    for part: Control in [caption, size_option, builder_button]:
+    for part: Control in [caption, size_option, builder_button, music_button]:
         part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(part)
     var gap := Control.new()

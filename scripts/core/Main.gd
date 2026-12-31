@@ -92,6 +92,7 @@ var abilities := AbilityController.new()
 
 
 func _ready() -> void:
+    MusicPlayer.play(MusicPlayer.MATCH)
     if scenario == null:
         scenario = ScenarioData.new()  # an empty battlefield
     round_limit = scenario.round_limit

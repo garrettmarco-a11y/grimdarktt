@@ -135,6 +135,8 @@ func _initialize() -> void:
     # Never the armies of whoever runs the tests.
     ArmyStore.path = "user://test_armies.json"
     DirAccess.remove_absolute(ArmyStore.path)
+    MusicPlayer.path = "user://test_settings.cfg"
+    DirAccess.remove_absolute(MusicPlayer.path)
     # Every match a test opens starts with Player 1 acting first (see
     # FirstPlayerDice), unless the test chose its own dice beforehand.
     node_added.connect(func(node: Node) -> void:
@@ -15060,7 +15062,7 @@ func test_selection_screen_maps_and_layout() -> void:
         await process_frame
         var screen := Rect2(selector.frame.position, HUD.DESIGN_SIZE)
         _check(selector.get_viewport_rect().encloses(screen), "%s: on the screen: %s" % [shape, screen])
-        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.size_option, selector.builder_button, selector.start_button]
+        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.size_option, selector.builder_button, selector.music_button, selector.start_button]
         for i in parts.size():
             var rect: Rect2 = parts[i].get_global_rect()
             _check(screen.encloses(rect), "%s: part %d inside it: %s" % [shape, i, rect])
@@ -15077,6 +15079,56 @@ func test_selection_screen_maps_and_layout() -> void:
         selector.queue_free()
         await process_frame
     root.size = window_size
+
+
+func test_music_follows_the_screens() -> void:
+    var music := MusicPlayer.instance
+    var selector := await _open_selector()
+    _check_eq(music.tracks, MusicPlayer.MENU, "the menu's music on the selection screen")
+    var builder := selector.open_army_builder()
+    await process_frame
+    _check_eq(music.tracks, MusicPlayer.MENU, "which plays on in the army builder")
+    selector = builder.close()
+    await process_frame
+    var main: Main = selector.start_match()
+    await process_frame
+    _check_eq(music.tracks, MusicPlayer.MATCH, "the match has its own")
+    music._start(0)
+    for i in MusicPlayer.MATCH.size():
+        _check_eq(music.player.stream.resource_path, MusicPlayer.MATCH[i], "track %d in turn" % i)
+        music.player.finished.emit()
+    _check_eq(music.track, 0, "then the first again")
+    main.queue_free()
+    await process_frame
+
+
+func test_music_volume() -> void:
+    var music := MusicPlayer.instance
+    music.set_level(MusicPlayer.DEFAULT_LEVEL)
+    var selector := await _open_selector()
+    _check_eq(selector.music_button.text, "Music: Medium", "Medium to begin with")
+    _click(selector.music_button.get_global_rect().get_center())
+    _check_eq(selector.music_button.text, "Music: High", "a click makes it louder")
+    _click(selector.music_button.get_global_rect().get_center())
+    _check_eq([selector.music_button.text, music.player.stream_paused], ["Music: Off", true], "then turns it off")
+    music.level = MusicPlayer.DEFAULT_LEVEL
+    music.load_level()
+    _check_eq(music.level, 0, "the choice is kept")
+    var main: Main = selector.start_match()
+    await process_frame
+    var button: Button = main.hud.phase_banner.right_side.get_node("MusicButton")
+    _check_eq(button.text, "Music: Off", "and the match shows it")
+    var strip := main.hud.phase_banner.get_global_rect()
+    _check(strip.encloses(button.get_global_rect()), "inside the top strip: %s in %s" % [button.get_global_rect(), strip])
+    _click(button.get_global_rect().get_center())
+    _check_eq([music.level, music.player.stream_paused], [1, false], "and turns it on again")
+    var file := FileAccess.open(MusicPlayer.path, FileAccess.WRITE)
+    file.store_string("[music]\nlevel=\"loud\"")
+    file.close()
+    music.load_level()
+    _check_eq(music.level, MusicPlayer.DEFAULT_LEVEL, "a value it cannot use is Medium")
+    main.queue_free()
+    await process_frame
 
 
 func test_faction_squads_in_the_panels() -> void:
