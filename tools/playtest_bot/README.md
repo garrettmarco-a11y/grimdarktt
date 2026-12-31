@@ -29,7 +29,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 | `--out` | Output folder | a folder in `build/playtest_bot/` named after the batch |
 | `--walkers` | Each player with the Standard force also brings an armored walker | off |
 | `--force1`, `--force2` | Each player's force: `standard`, `tribes`, `alchemists`, `hto` or `true_sons` | `standard` |
-| `--size` | Each player fields its faction's ready-made army of this match size, `small`, `standard` or `large`, instead of its fixed force | none |
+| `--size` | Each player fields one of its faction's ready-made armies of this match size, picked by the seed, `small`, `standard` or `large`, instead of its fixed force | none |
 | `--trace` | Also print every order | off |
 
 A match takes a few seconds on one processor core. To go faster, run several

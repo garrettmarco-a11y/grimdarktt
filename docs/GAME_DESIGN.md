@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.45 |
+| **Version** | 0.46 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 30, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -370,7 +370,8 @@ tests and the playtest bot use it.
 
 ### Army building
 
-**Status: Implemented.** Costs are drafts until people have played them.
+**Status: Implemented.** Costs were tuned once with computer matches, and stay drafts until
+people have played them.
 
 - **Match size:** both players share one: Small 350, Standard 500 or Large 750 points.
   An army may not cost more.
@@ -403,21 +404,21 @@ tests and the playtest bot use it.
 | Tribal Levy | Troop | 12 to 16 | 90 | 7 |
 | Machine-Breakers | Elite | 6 to 10 | 110 | 18 |
 | Hunters | Elite | 5 to 8 | 100 | 20 |
-| Command Squad | HQ | 3 | 75, and two roles | |
-| Perfected Body | HQ | 1 | 120 | |
+| Command Squad | HQ | 3 | 70, and two roles | |
+| Perfected Body | HQ | 1 | 130 | |
 | Pressure-Born | Troop | 6 to 8 | 115 | 19 |
 | Chrysalids | Elite | 3 to 5 | 75 | 25 |
-| Acid Gardeners | Support | 3 to 5 | 65 | 22 |
+| Acid Gardeners | Support | 3 to 5 | 60 | 22 |
 | Armored Walker (Alchemists) | Support | 1 | 130 | |
-| Kill-Team Officer | HQ | 3 | 110 | |
+| Kill-Team Officer | HQ | 3 | 90 | |
 | Elite ISO Frame | Elite | 1 | 100 | |
-| ISO Frame | HQ | 1 | 150 | |
-| Compliance Troopers | Troop | 3 to 5 | 70 | 22 |
-| Suppression Team | Support | 3 to 4 | 110 | 35 |
+| ISO Frame | HQ | 1 | 140 | |
+| Compliance Troopers | Troop | 3 to 5 | 65 | 20 |
+| Suppression Team | Support | 3 to 4 | 100 | 32 |
 | Linked Cyborg | HQ | 1 | 110 | |
-| Blade Frame | Support | 1 | 120 | |
+| Blade Frame | Support | 1 | 130 | |
 | Long-Range Frame | Support | 1 | 135 | |
-| Elite Alter Frame | Elite | 1 | 135 | |
+| Elite Alter Frame | Elite | 1 | 140 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 100 | 12 |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
@@ -431,24 +432,29 @@ tests and the playtest bot use it.
 | Leader's hammer | Leader of Machine-Breakers | 10 |
 | War drum: adds 1 to the squad's charge rolls | Tribes leaders | 15 |
 | Harpoon gun | Pressure-Born, one model | 10 |
-| Acid spitter | Chrysalids, one for every 3 models | 10 each |
+| Acid spitter | Chrysalids, one for every 3 models | 15 each |
 | Acid mortars | Acid Gardeners, the whole squad | 15 |
 | Hooked talons | Alchemist leaders | 10 |
 | Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 15 |
-| Plasma carbine | Compliance Troopers, one model | 10 |
-| Breach cannons | Suppression Team, the whole squad | 15 |
+| Plasma carbine | Compliance Troopers, one model | 5 |
+| Breach cannons | Suppression Team, the whole squad | 5 |
 | Power baton | HTO leaders | 10 |
-| Targeting link: the squad's shooting ignores light cover | HTO leaders | 15 |
+| Targeting link: the squad's shooting ignores light cover | HTO leaders | 10 |
 | Rail rifle | Enclave Warband, one model | 10 |
 | Rider carbines | Dust Riders, the whole squad | 15 |
 | Saber | True Sons leaders | 10 |
 | Momentum: adds 1 to the squad's Strength in close combat in a round when it charged | True Sons leaders | 15 |
-| A role | Lone Hero and Council of Elders one, Command Squad two | 10 each |
+| Killer | Lone Hero's role | 20 |
+| Aura, or Strategist | Lone Hero's role | 5 |
+| Ward | Council of Elders' role | 15 |
+| Mark | Council of Elders' role | 5 |
+| A role | Command Squad, two | 10 each |
 
 *Implementation notes:*
 
 - **Data:** each faction's `ForceData` lists its units (`UnitEntry`: squad, type,
-  costs, sizes), its slots, and one ready-made army (`ArmyData`) for each match size.
+  costs, sizes), its slots, and at least two ready-made armies
+  (`ArmyData`) for each match size.
 - **Rules:** `ArmyRules` gives an army's cost, its slots and every rule it breaks, in
   words, and turns it into deployment entries.
 - **Saving:** `ArmyStore` keeps the armies in `user://armies.json`. It writes a second
@@ -1793,9 +1799,14 @@ rules outcomes.
     clicking a card selects it.
   - **Player boxes:** for each player, who plays the seat, the faction, the army and
     what it costs, and the squads it brings, with their models (wounds, for a
-    vehicle). The armies offered are the ready-made one for the match size and
+    vehicle). The armies offered are the ready-made ones for the match size and
     every saved army of the faction. One that is not legal at that size cannot be
     chosen, and pointing at it says why.
+  - **The computer's army:** a computer player gets one of its faction's ready-made
+    armies for the match size at random, and the box names it. Its list starts with
+    "Random"; choosing that again picks again. A person can choose any other army for it
+    instead. The pick is made anew each time this screen opens or the faction, the match size
+    or the computer's style changes. A rematch keeps both armies.
   - **Match size** and **Army builder** are at the bottom left.
   - **Start Match** starts a match of the selected scenario, which begins with
     deployment as usual.
@@ -2173,21 +2184,23 @@ through PR #66, except the last, which is in review:
 | Terrain overhaul | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look (PR #67) |
 | Army builder, first step | Points, slots and unit sizes with today's units, saved and ready-made armies, the army screen, faster computer moves, and room for every squad in deployment (PR #68) |
 | Army builder, second step | HQ units, special weapons, leader upgrades and abilities for the Tribes and the Alchemists (PR #69) |
-| Army builder, third step (in review) | The same for HTO and the True Sons, with an Elite Frame each and two Support Frames for the True Sons |
+| Army builder, third step | The same for HTO and the True Sons, with an Elite Frame each and two Support Frames for the True Sons (PR #70) |
+| Army builder, fourth step (in review) | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning |
 
 Sections 2–14 are implemented as described.
 
 **Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
-the army builder (PR #68) it is 628, with the second (PR #69) 650, and with the third **664 tests, 0 failed**.
+the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
+the fourth **665 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
 **Status: Undecided unless noted.** These are areas of future work, not claims
 about implemented features:
 
-- Army building beyond its third step: the computer's own choice of army, and tuned costs. Designed and approved.
+- Point costs after people have played with them. The first tuning used computer matches only.
 - Other vehicles and large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
@@ -2308,4 +2321,5 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.42 | December 30, 2026 | The terrain overhaul. Cover counts only against shooting and depends on the shot: a model has it in a piece or behind one, unless the piece is right beside the shooter. Vehicles have light cover at most. Six pieces (barricade, ruins, solid block, crater, scrubland, rough ground) replace the old ones; walls and mud flats are gone. Vehicles need the new Ruin Walker trait to enter ruins; both Frames have it. Both scenarios have new layouts, and terrain may stand in deployment zones. Terrain is drawn in muted colors on brown dust or gray ash, pointing at it says what it does, and a target's cover shows before the shot. The computer judges its shots by the new cover. PRs #65 and #66 are recorded as merged. |
 | 0.43 | December 30, 2026 | The army builder, first step (PR #68). Players field armies built from points and slots instead of fixed forces: three match sizes, unit types, growing units, one ready-made army for each faction and size, and saved armies. A new army screen builds them. The Standard force and the walker setting remain for tests only. The computer judges moves by one point for each squad and works out the models only for the move it picks, with the same orders as before, and places its largest squads first, so that none is left without room. The army strip keeps the number of a squad whose name is cut, and the wound choices fit a squad of 16. No combat rule changes. PR #67 is recorded as merged. |
 | 0.44 | December 30, 2026 | The army builder, second step (PR #69). The Tribes get the Lone Hero and the Council of Elders, the Alchemists the Command Squad and the Perfected Body, and both now need 1 to 2 HQ units, so earlier saved armies of theirs need one added. Their other units can take special weapons and leader upgrades. New rules: abilities, shielding a lone hero, marks and Wards. New ready-made armies for both. The computer uses all of it. The fixed forces and the armies of HTO and the True Sons are unchanged. |
-| 0.45 | December 30, 2026 | The army builder, third step (in review). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Linked Cyborg, a lone hero who lets one Frame a round reroll its hit rolls of 1. Each gets an Elite Frame, weaker than its hero's, and the True Sons two Support Frames, for close combat and for long range. The Frame Crew, who repair Frames, is built but set aside. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
+| 0.45 | December 30, 2026 | The army builder, third step (PR #70). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Linked Cyborg, a lone hero who lets one Frame a round reroll its hit rolls of 1. Each gets an Elite Frame, weaker than its hero's, and the True Sons two Support Frames, for close combat and for long range. The Frame Crew, who repair Frames, is built but set aside. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
+| 0.46 | December 30, 2026 | The army builder, fourth and last step (in review). A computer player gets one of its ready-made armies at random, named on the scenario-selection screen, unless a person chooses one for it. Each faction has two ready-made armies for each match size, 24 in all. A first round of cost tuning from computer matches makes the HTO Remnant cheaper, and the Killer, the Ward, the Perfected Body, the Blade Frame and the Elite Alter Frame dearer. Saved armies keep their units but may now cost more or less. No combat rule changes. PR #70 is recorded as merged. |

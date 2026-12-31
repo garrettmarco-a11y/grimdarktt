@@ -44,6 +44,8 @@ class ErrorLog extends Logger:
 ## Called with the match (Main) after every order, before the checks. For
 ## tests, which use it to plant faults.
 var after_order := Callable()
+## player -> the ArmyData it fields, for a match with a size; empty to pick.
+var armies := {}
 ## One line per decision.
 var trace := PackedStringArray()
 
@@ -59,7 +61,8 @@ var _fingerprint := ""
 ## Plays `scenario` with players named in PLAYERS, each side with an armored
 ## walker if asked, and returns the record. `forces` are both players' forces,
 ## as SeatSettings.Force; with a `size` (a name in ArmyRules.SIZES) each fields
-## its faction's ready-made army of that size instead.
+## one of its faction's ready-made armies of that size instead, picked by the
+## seed, or the one `armies` holds for it.
 func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: String, p2: String,
         match_seed: int, armored_walkers := false,
         forces := [SeatSettings.Force.STANDARD, SeatSettings.Force.STANDARD], size := "") -> Dictionary:
@@ -91,7 +94,10 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
         _game.seats.match_size = ArmyRules.SIZES[size]
         for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
             var faction := _game.seats.get_force_data(player)
-            _game.seats.set_army(player, faction.ready_made[ArmyRules.SIZES.keys().find(size)] if faction else null)
+            var army := _pick_army(faction, player, match_seed) if faction else null
+            _game.seats.set_army(player, army)
+            if army:
+                _record.get_or_add("armies", {})["p%d" % player] = army.army_name
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
@@ -108,6 +114,13 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     await tree.process_frame
     OS.remove_logger(_errors)
     return _record
+
+
+func _pick_army(faction: ForceData, player: int, match_seed: int) -> ArmyData:
+    if armies.has(player):
+        return armies[player]
+    var ready := faction.ready_made.filter(func(army: ArmyData) -> bool: return army.size == _game.seats.match_size)
+    return ready[posmod(_derived_seed(match_seed, "army%d" % player), ready.size())]
 
 
 func _run(tree: SceneTree) -> void:
