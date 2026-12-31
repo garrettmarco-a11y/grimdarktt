@@ -246,7 +246,7 @@ func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
     speed_button.name = "SpeedButton"
     speed_button.tooltip_text = "How fast the computer plays; applies from its next order"
     speed_button.pressed.connect(seats.next_speed)
-    for button in [speed_button, leave_match_button]:
+    for button in [speed_button, MusicPlayer.make_button(), leave_match_button]:
         button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         phase_banner.right_side.add_child(button)
     phase_banner.right_side.move_child(speed_button, 0)

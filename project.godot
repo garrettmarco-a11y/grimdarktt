@@ -8,6 +8,9 @@ config/name="Grimdark Tactical Tactics"
 run/main_scene="res://scenes/core/ScenarioSelect.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
+[autoload]
+Music="*res://scripts/core/MusicPlayer.gd"
+
 [display]
 window/size/viewport_width=1600
 window/size/viewport_height=900
