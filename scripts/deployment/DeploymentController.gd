@@ -12,14 +12,15 @@ class_name DeploymentController
 ##     their first remaining squad in roster order until they choose another.
 ##   - A refused placement changes nothing; the same player tries again.
 ##   - Each player has their own formation rotation (in DeploymentRules steps),
-##     which applies to whichever of their squads is in hand and carries over
-##     to their next one. Rotating is always allowed; models it takes out of
+##     which starts facing the opponent's zone (DeploymentRules.default_steps),
+##     applies to whichever of their squads is in hand and carries over to
+##     their next one. Rotating is always allowed; models it takes out of
 ##     the zone or onto terrain are flagged and block placement until fixed.
-##     A placed squad keeps the rotation as its facing.
-##   - Vehicles have a rotation of their own per player, which starts facing
-##     the opponent's zone (DeploymentRules.default_vehicle_steps) and carries
-##     over to the player's next vehicle. It applies, and rotating changes it,
-##     while a vehicle is in hand; the formation rotation is left as it was.
+##     A placed squad keeps the rotation as its facing, and so does one that
+##     starts inside a transport.
+##   - Vehicles have a rotation of their own per player, which starts the same
+##     way and carries over to the player's next vehicle. It applies, and
+##     rotating changes it, while a vehicle is in hand; the formation rotation is left as it was.
 ##   - While a transport is in hand, its player may have one of their squads still
 ##     to be placed that fits (TransportRules) start inside it. The two are then
 ##     one placement.
@@ -58,18 +59,19 @@ func setup(battle: BattleState, squads: Array[SquadState], zones: Dictionary, fi
     _zones = zones
     for state in squads:
         _pending[state.get_player()].append(state)
-    for player in _vehicle_rotation:
-        _vehicle_rotation[player] = default_vehicle_steps(player)
+    for player in _rotation:
+        _rotation[player] = default_steps(player)
+        _vehicle_rotation[player] = default_steps(player)
     current_player = first_player
 
 
-## The rotation, in steps, `player`'s vehicles start with: facing the other
-## player's zone (DeploymentRules.default_vehicle_steps).
-func default_vehicle_steps(player: int) -> int:
+## The rotation, in steps, `player`'s squads and vehicles start with: facing the
+## other player's zone (DeploymentRules.default_steps).
+func default_steps(player: int) -> int:
     var enemy := TurnManager.other_player(player)
     if not _zones.has(player) or not _zones.has(enemy):
         return 0
-    return DeploymentRules.default_vehicle_steps(_zones[player], _zones[enemy])
+    return DeploymentRules.default_steps(_zones[player], _zones[enemy])
 
 
 ## Begins deployment (emits deployment_completed at once if nothing is to be
@@ -243,6 +245,7 @@ func place(point: Vector2) -> DeploymentRules.Result:
     if _loaded:
         var inside := _loaded
         _loaded = null
+        inside.facing_degrees = DeploymentRules.facing_degrees(_rotation[current_player])
         _pending[current_player].erase(inside)
         _deployed.append(inside)
         _battle.add_squad(inside)

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.54 |
+| **Version** | 0.55 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -923,25 +923,26 @@ The initial scenario uses a five-round limit. The round limit is configurable.
     Shift+Q/Shift+E 90°, and the "Your move" box has the same four buttons.
     Every model keeps its position relative to the others, and a full turn
     returns every model exactly. Unrotated, the sergeant stands at the chosen
-    point, as before. Each player has their own rotation, which carries over to
-    their next squad; nothing is mirrored. Rotating is always allowed: models
-    it takes out of the zone, off the board, onto another model or onto
+    point. Each player has their own rotation, which starts facing the
+    opponent's zone (`DeploymentRules.default_steps`), so 0° for Player 1 and
+    180° for Player 2 in both scenarios, and carries over to their next squad.
+    Player 2's formation is turned, not mirrored. Rotating is always allowed:
+    models it takes out of the zone, off the board, onto another model or onto
     impassable terrain are drawn red (the squad's other models amber), and the
     placement is refused until they are clear. The preview shows the facing as
     an arrow from the formation's centre.
-  - **Facing:** each placed squad stores the rotation as its facing
-    (`SquadState.facing_degrees`, clockwise on screen from +x, the way an
-    unrotated front rank faces). For ordinary squads it has no combat effect.
-    Movement reads it only to keep the squad's deployed orientation
-    ([section 5](#5-movement)), and no move changes it. A vehicle's facing
-    matters, and it turns as it moves
+  - **Facing:** each placed squad, or one that starts inside a transport,
+    stores the rotation as its facing (`SquadState.facing_degrees`, clockwise
+    on screen from +x, the way an unrotated front rank faces). For ordinary
+    squads it has no combat effect. Movement reads it only to keep the squad's
+    deployed orientation ([section 5](#5-movement)), and no move changes it. A
+    vehicle's facing matters, and it turns as it moves
     ([section 3](#vehicles-the-armored-walker)).
   - **Vehicle rotation:** each player also has a rotation for vehicles, which
     applies, and which the rotation keys change, while a vehicle is in hand. It
-    starts facing the opponent's zone (`DeploymentRules.default_vehicle_steps`)
-    and carries over to the player's next vehicle; the formation rotation is
-    left as it was. The computer tries that facing for half of its sampled
-    placements of a vehicle.
+    starts facing the opponent's zone in the same way and carries over to the
+    player's next vehicle; the formation rotation is left as it was. The
+    computer tries that facing for half of its sampled placements of a vehicle.
   - **Small-base formation (5×N):** squads of small-based models (base radius
     0.5) stand in ranks five wide, with as many ranks as they need: five models
     form one rank of five, ten form two ranks of five, fifteen three. Within a
@@ -1141,8 +1142,9 @@ rebased, while surviving models keep their world positions.
       earlier than the furthest position that would in theory keep cohesion.
       The next step checks again from there.
     - A squad out of cohesion is not moved back together automatically.
-    - Formations are not mirrored for Player 2, by decision. Each player may
-      rotate their own (see section 4's deployment notes).
+    - Formations are not mirrored for Player 2, by decision; they start turned
+      to face Player 1's zone instead. Each player may rotate their own (see
+      section 4's deployment notes).
 - **Drag orders (interface behaviour, not a rule):**
   - **Starting a drag:** in the Movement phase the player drags from a model of
     the squad they had selected *before* pressing. The press only selects, as a
@@ -2374,8 +2376,8 @@ about implemented features:
 - Scenario design and configuration beyond the two fixed scenarios (the fixed
   scenario and Offset Front). Choosing between those two is implemented.
 - Deployment variations: alternative zones and deployment rules. Whole-formation
-  rotation is implemented (section 4); automatic mirroring for Player 2 was
-  decided against.
+  rotation is implemented (section 4), and every squad starts facing the
+  opponent's zone; automatic mirroring for Player 2 was decided against.
 - Player experience direction: beyond hot-seat and the computer opponent
   (section 13), network play is not designed. The computer has two playing
   styles rather than difficulty levels, and no pause or step, by decision.
@@ -2497,3 +2499,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.52 | December 31, 2026 | The factions' transports (PR #77): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with Toughness 5, 4 wounds and one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
 | 0.53 | December 31, 2026 | HTO's Tank and the True Sons' Speeder (in review), as Support units. Eight new ready-made armies bring vehicles, so the computer fields them too. Costs after computer matches: the Tank 175 (planned 190), the Speeder 80 (90) and the Raider Truck 65 (75). |
 | 0.54 | December 31, 2026 | The Web build runs well enough for testers (PR #79, in review), with no rule changes: the computer's hard choices come several times sooner, large squads' moves no longer hold the game up, and the music no longer breaks up in a browser. |
+| 0.55 | December 31, 2026 | Every squad starts deployment facing the opponent's zone, as vehicles already did, so Player 2 no longer has to turn theirs by 180° (in review). Formations are turned, not mirrored, and may still be rotated. |
