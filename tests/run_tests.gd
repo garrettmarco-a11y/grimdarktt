@@ -13815,6 +13815,53 @@ func test_sixteen_models_fit_the_move_box() -> void:
     await process_frame
 
 
+## Every unit that an army can field, at every size and with every special weapon
+## or role it can take: each model's name is whole on its button, and all of the
+## buttons are in the box.
+func test_allocation_buttons_show_whole_names() -> void:
+    var main: Main = await _faction_match(SeatSettings.Force.TRIBES, SeatSettings.Force.ALCHEMISTS)
+    var panel := main.hud.allocation_panel
+    var shooter := _make_shooter(&"p2_gun", P2, Vector2(20, 20), [["A", _make_weapon(24.0, 2), Vector2.ZERO]])
+    var seen: Array[String] = []
+    for faction in ArmyRules.FACTIONS:
+        for entry: UnitEntry in faction.units:
+            for models in range(entry.base_models(), entry.most_models() + 1):
+                for option: UnitOption in [null] + entry.options:
+                    var data := entry.squad_with(models, [String(option.option_id)] if option else [])
+                    if data.models.size() < 2 or (option and option.model_name.is_empty()):
+                        continue
+                    data = data.duplicate()
+                    data.squad_id = &"p1_wounded"
+                    data.player = P1
+                    var squad := SquadState.new(data, Vector2(18, 20))
+                    var shot := ShootingRules.resolve(shooter, squad, LineOfSight.new(), ScriptedDice.new([6, 6]))
+                    DamageRules.resolve_wounds_and_saves(shot, ScriptedDice.new([6, 6, 1, 1]))
+                    main.casualties.begin(shot)
+                    await _settle_hud()
+                    var box := main.hud.move_box.get_global_rect()
+                    _check_eq(main.hud.move_box.overflow(), 0.0, "%s, %d models: nothing cut off" % [data.display_name, models])
+                    _check_eq(panel.get_child_count(), models, "%s: a button for each model" % data.display_name)
+                    for button: Button in panel.get_children():
+                        var room := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+                        var words := button.text.split(" ") if button.autowrap_mode != TextServer.AUTOWRAP_OFF else PackedStringArray([button.text])
+                        for word in words:
+                            _check(button.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1,
+                                button.get_theme_font_size("font_size")).x <= room, "\"%s\" is whole among %d models" % [button.text, models])
+                        _check(button.size.y >= button.get_combined_minimum_size().y and box.encloses(button.get_global_rect()),
+                            "\"%s\" is in the box among %d models" % [button.text, models])
+                        if not seen.has(button.text):
+                            seen.append(button.text)
+                    while main.casualties.get_pending_result():
+                        for button: Button in panel.get_children():
+                            if not button.disabled:
+                                button.pressed.emit()
+                                break
+    for text in ["Breaker with charge", "Hunter with long rifle", "Levy firebomber", "Pressure-Born harpooner (2\u00a0W)"]:
+        _check(seen.has(text), "%s was shown" % text)
+    main.queue_free()
+    await process_frame
+
+
 ## The Weapon button is wholly inside the move box, whichever weapon is chosen.
 func test_weapon_button_fits_the_move_box() -> void:
     var main := await _walker_match()
@@ -15887,6 +15934,30 @@ func test_army_screen_layout() -> void:
                 _check_eq(box.overflow(), 0.0, "%s: nothing cut off in %s" % [shape, box.caption.text])
         screen.queue_free()
         await process_frame
+    root.size = window_size
+
+
+## The builder stands in the middle of a window of any shape, as the screen it
+## opens from does, and stays there when the window changes.
+func test_army_screen_is_centred() -> void:
+    _empty_store()
+    var window_size := root.size
+    root.size = Vector2i(1600, 874)
+    var selector := await _open_selector()
+    selector.open_army_builder()
+    await process_frame
+    await process_frame
+    var screen: ArmyScreen = root.get_children().filter(func(n: Node) -> bool: return n is ArmyScreen)[0]
+    for shape in [Vector2i(1600, 874), Vector2i(1600, 1000), Vector2i(2100, 900), Vector2i(1600, 900)]:
+        root.size = shape
+        await process_frame
+        await process_frame
+        var visible_size := root.get_visible_rect().size
+        _check(screen.size.is_equal_approx(visible_size), "%s: it fills the window: %s of %s" % [shape, screen.size, visible_size])
+        _check(screen.frame.position.is_equal_approx((visible_size - UiTheme.DESIGN_SIZE) / 2.0),
+            "%s: in the middle: %s" % [shape, screen.frame.position])
+    screen.queue_free()
+    await process_frame
     root.size = window_size
 
 

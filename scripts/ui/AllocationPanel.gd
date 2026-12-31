@@ -7,7 +7,8 @@ class_name AllocationPanel
 ## person: the computer places its own squads' wounds. It sends each choice to
 ## the CasualtyAllocator and never changes game state itself. The ActionPrompt says how many wounds there are and where from.
 ##
-## A large squad gets a grid of more columns, so that it fits in the box.
+## A large squad gets a grid of more columns, so that it fits in the box. A name
+## too long for its column goes on two lines.
 ##
 ## Hovering a model's button reports that model (model_hovered), so the
 ## battlefield can ring it; leaving the button, or any change to the options
@@ -62,15 +63,19 @@ func refresh() -> void:
     var many := target.get_model_count() > TWO_COLUMN_OPTIONS
     columns = 4 if target.get_model_count() > THREE_COLUMN_OPTIONS else 3 if many else 2
     for model in target.get_living_models():
-        var button := UiTheme.button("%s (%d W)" % [model.get_model_name(), model.wounds_remaining])
+        var button := UiTheme.button("%s (%d\u00a0W)" % [model.get_model_name(), model.wounds_remaining])
         # In narrow columns a model's last wound goes without saying.
         if many and model.wounds_remaining == 1:
             button.text = model.get_model_name()
         button.tooltip_text = "%s, %d wound%s left" % [model.get_model_name(), model.wounds_remaining,
             "" if model.wounds_remaining == 1 else "s"]
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        button.clip_text = true
+        button.theme_type_variation = &"SlimButton"
+        # A long name takes a second line rather than being cut off.
+        button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         button.add_theme_font_override("font", UiTheme.NARROW_FONT)
+        if columns == 4:
+            button.add_theme_font_size_override("font_size", UiTheme.SMALL)
         button.set_meta("model_id", model.model_id)
         button.disabled = not _allocator.can_allocate(model.model_id)
         button.pressed.connect(_allocator.allocate_wound.bind(model.model_id))
