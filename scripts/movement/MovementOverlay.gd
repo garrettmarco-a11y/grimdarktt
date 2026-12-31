@@ -124,6 +124,9 @@ var _preview_plan: ChargePlan
 var _orders_enabled := true
 var _reject_point := Vector2.ZERO
 var _reject_time_left := 0.0
+## Drawn above the squads: where a vehicle will stand, which its own hull would
+## mostly hide.
+var _above := Node2D.new()
 
 
 ## Shows guidance for `state`, or nothing when it is null.
@@ -340,6 +343,9 @@ func is_showing_rejection() -> bool:
 
 func _ready() -> void:
     set_process(false)
+    _above.z_index = 1
+    _above.draw.connect(_draw_above)
+    add_child(_above)
 
 
 func _process(delta: float) -> void:
@@ -353,7 +359,45 @@ func _on_squad_changed(_state: SquadState) -> void:
     queue_redraw()
 
 
+## What _draw() shows of a vehicle's end position, on `_above`.
+func _draw_above() -> void:
+    var board := get_parent() as GameBoard
+    if board == null:
+        return
+    if _move_preview and phase == TurnManager.Phase.MOVEMENT:
+        var state := _move_preview.state
+        if not state.is_vehicle() or state.get_leader() == null:
+            return
+        if _move_preview.blocked_turn:
+            _draw_turn(board, state, _move_preview.blocked_turn)
+        elif _move_preview_ok and _move_preview.plan:
+            var model := state.get_leader()
+            _draw_end_hull(board, state, _move_preview.plan.position_of(model), _move_preview.plan.facing,
+                PATH_COLOR, _move_preview.plan.reached.get(model.model_id, false))
+    elif _turn_preview and _squad and _squad.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
+        _draw_turn(board, _squad, _turn_preview)
+    if _preview_plan and phase == TurnManager.Phase.CHARGE and _preview_charger.is_vehicle():
+        var model := _preview_charger.get_leader()
+        if model and _preview_plan.positions.has(model.model_id):
+            var arrives := _preview_plan.contacting.has(model.model_id)
+            _draw_end_hull(board, _preview_charger, _preview_plan.positions[model.model_id], _preview_plan.mover_plan.facing,
+                PREVIEW_REACH_COLOR if arrives else PREVIEW_SHORT_COLOR, arrives)
+
+
+## The hull of vehicle `state` standing at `at` and facing `facing`, its ring
+## solid or dashed.
+func _draw_end_hull(board: GameBoard, state: SquadState, at: Vector2, facing: float, color: Color, solid: bool) -> void:
+    var shape := state.get_leader().get_footprint_facing(facing)
+    var centre := board.units_to_pixels(at)
+    SquadToken.draw_vehicle_facing(_above, centre, shape, board.pixels_per_unit, facing, state.data.vehicle.rear_arc_degrees)
+    if solid:
+        SquadToken.draw_ring(_above, centre, shape, board.pixels_per_unit, 0.0, color, 2.5)
+    else:
+        SquadToken.draw_dashed_ring(_above, centre, shape, board.pixels_per_unit, 0.0, color, 2.0, OUT_OF_RANGE_DASHES)
+
+
 func _draw() -> void:
+    _above.queue_redraw()
     var board := get_parent() as GameBoard
     if board == null:
         return
@@ -415,8 +459,6 @@ func _draw() -> void:
         _draw_assault_declaration(board)
     if _move_preview and phase == TurnManager.Phase.MOVEMENT:
         _draw_move_preview(board)
-    elif _turn_preview and _squad and _squad.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
-        _draw_turn(board, _squad, _turn_preview)
     if _preview_plan and phase == TurnManager.Phase.CHARGE:
         _draw_charge_preview(board)
     if _pending_shot and phase == TurnManager.Phase.SHOOTING:
@@ -519,11 +561,9 @@ func _draw_charge_preview(board: GameBoard) -> void:
         if points.size() >= 2:
             draw_polyline(points, PREVIEW_PATH_COLOR, 2.0)
         var end := board.units_to_pixels(_preview_plan.positions[model.model_id])
-        var shape := model.get_footprint()
         if _preview_charger.is_vehicle():
-            shape = shape.facing(_preview_plan.mover_plan.facing)
-            SquadToken.draw_vehicle_facing(self, end, shape, board.pixels_per_unit, _preview_plan.mover_plan.facing,
-                _preview_charger.data.vehicle.rear_arc_degrees)
+            continue  # _draw_above()
+        var shape := model.get_footprint()
         if _preview_plan.contacting.has(model.model_id):
             SquadToken.draw_ring(self, end, shape, board.pixels_per_unit, 0.0, PREVIEW_REACH_COLOR, 2.5)
         else:
@@ -548,8 +588,6 @@ func _draw_move_preview(board: GameBoard) -> void:
             if _move_preview.too_close.has(model.model_id):
                 SquadToken.draw_ring(self, board.units_to_pixels(_move_preview.too_close[model.model_id]), model.get_footprint(),
                     board.pixels_per_unit, 0.0, REJECT_COLOR, 2.5)
-        if _move_preview.blocked_turn:
-            _draw_turn(board, state, _move_preview.blocked_turn)
         return
     var start := board.units_to_pixels(leader.position)
     var reach := state.get_remaining_movement() * board.pixels_per_unit
@@ -565,11 +603,9 @@ func _draw_move_preview(board: GameBoard) -> void:
         if points.size() >= 2:
             draw_polyline(points, PATH_COLOR, 2.0)
         var end := board.units_to_pixels(_move_preview.plan.position_of(model))
-        var shape := model.get_footprint()
         if state.is_vehicle():
-            shape = shape.facing(_move_preview.plan.facing)
-            SquadToken.draw_vehicle_facing(self, end, shape, board.pixels_per_unit, _move_preview.plan.facing,
-                state.data.vehicle.rear_arc_degrees)
+            continue  # _draw_above()
+        var shape := model.get_footprint()
         if _move_preview.plan.reached.get(model.model_id, false):
             SquadToken.draw_ring(self, end, shape, board.pixels_per_unit, 0.0, PATH_COLOR, 2.5)
         else:
@@ -579,16 +615,13 @@ func _draw_move_preview(board: GameBoard) -> void:
 ## Where a turn on the spot would leave vehicle `state`: in the movement colour if
 ## it can turn all the way, else in red, with a red ring round the model in its way.
 func _draw_turn(board: GameBoard, state: SquadState, turn: HullTurn.Sweep) -> void:
-    var facing := state.facing_degrees + turn.degrees
-    var shape := state.get_leader().get_footprint_facing(facing)
-    var centre := board.units_to_pixels(state.board_position)
-    SquadToken.draw_vehicle_facing(self, centre, shape, board.pixels_per_unit, facing, state.data.vehicle.rear_arc_degrees)
-    SquadToken.draw_ring(self, centre, shape, board.pixels_per_unit, 0.0, PATH_COLOR if turn.is_complete else REJECT_COLOR, 2.5)
+    _draw_end_hull(board, state, state.board_position, state.facing_degrees + turn.degrees,
+        PATH_COLOR if turn.is_complete else REJECT_COLOR, true)
     if turn.blocker.is_finite() and battle:
         for squad in battle.get_squads():
             for model in squad.get_living_models():
                 if model.position == turn.blocker:
-                    SquadToken.draw_ring(self, board.units_to_pixels(model.position), model.get_footprint(),
+                    SquadToken.draw_ring(_above, board.units_to_pixels(model.position), model.get_footprint(),
                         board.pixels_per_unit, 3.0, REJECT_COLOR, 2.5)
 
 

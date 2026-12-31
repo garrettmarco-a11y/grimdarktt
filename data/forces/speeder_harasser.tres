@@ -35,7 +35,8 @@ fallback_melee_weapon = ExtResource("w_hull_and_crew")
 script = ExtResource("3_model")
 model_name = "Speeder"
 weapon = ExtResource("w_twin_repeater")
-base_radius = 1.0
+base_radius = 0.3
+hull_size = Vector2(2.5, 1.3)
 
 [resource]
 script = ExtResource("1_squad")

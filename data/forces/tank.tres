@@ -37,7 +37,8 @@ script = ExtResource("3_model")
 model_name = "Tank"
 weapon = ExtResource("w_battle_cannon")
 alternate_weapons = Array[ExtResource("5_weapon")]([ExtResource("w_hull_gun")])
-base_radius = 1.75
+base_radius = 0.5
+hull_size = Vector2(4, 2.5)
 
 [resource]
 script = ExtResource("1_squad")

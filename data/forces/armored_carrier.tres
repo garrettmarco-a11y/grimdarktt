@@ -35,7 +35,8 @@ fallback_melee_weapon = ExtResource("w_hull_and_crew")
 script = ExtResource("3_model")
 model_name = "Armored Carrier"
 weapon = ExtResource("w_light_autogun")
-base_radius = 1.5
+base_radius = 0.4
+hull_size = Vector2(3.5, 2.1)
 
 [resource]
 script = ExtResource("1_squad")
