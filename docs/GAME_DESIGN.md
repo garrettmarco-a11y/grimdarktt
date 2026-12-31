@@ -2273,9 +2273,11 @@ are under way. Point costs and the open questions in
 weapon choices in the army builder feel different. It is design only for now.
 Building waits for the playtest results.
 
+**Alongside it, a Web version**, so that testers can play in a browser with nothing to
+install. It changes no rules. Where it will be hosted is not chosen.
+
 **Candidates after that.** The project lead has not chosen one:
 - more scenarios, with new objectives and deployment zones;
-- a Web version, which needs little design and could run alongside other work;
 - art and sound effects.
 
 ---
@@ -2331,4 +2333,4 @@ Building waits for the playtest results.
 | 0.46 | December 30, 2026 | The army builder, fourth and last step (PR #71). A computer player gets one of its ready-made armies at random, named on the scenario-selection screen, unless a person chooses one for it. Each faction has two ready-made armies for each match size, 24 in all. A first round of cost tuning from computer matches makes the HTO Remnant cheaper, and the Killer, the Ward, the Perfected Body, the Blade Frame and the Elite Alter Frame dearer. Saved armies keep their units but may now cost more or less. No combat rule changes. PR #70 is recorded as merged. |
 | 0.47 | December 31, 2026 | Two display fixes (PR #72), with no rule changes: long model names are no longer cut off on the wound buttons, and the army builder stands in the middle of the window. |
 | 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |
-| 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
+| 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
