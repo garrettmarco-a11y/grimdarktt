@@ -33,6 +33,8 @@ class Roll:
     var system_die := 0
     var severity := VehicleSystems.Severity.NONE
     var system := VehicleSystems.System.LEGS
+    ## What the interface calls that system on this vehicle.
+    var system_name := ""
     ## The die that chose the destroyed weapon; 0 if none was needed.
     var weapon_die := 0
     ## The weapon destroyed, or null.
@@ -64,6 +66,7 @@ static func resolve(vehicle: SquadState, wounds_lost: int, dice: DiceRoller) -> 
     roll.severity = severity_for(roll.total())
     roll.system_die = dice.roll_d6()
     roll.system = system_for(roll.system_die)
+    roll.system_name = VehicleSystems.name_of(vehicle, roll.system)
     if roll.system == VehicleSystems.System.WEAPONS and roll.severity == VehicleSystems.Severity.CATASTROPHIC:
         _destroy_weapon(vehicle, roll, dice)
     vehicle.damage_system(roll.system, roll.severity)

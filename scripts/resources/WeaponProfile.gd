@@ -21,6 +21,10 @@ class_name WeaponProfile
 ## True for the few weapons that roll their Damage, 1 to 3, for every unsaved
 ## hit (DamageRules.damage_from_die).
 @export var rolls_damage: bool = false
+## For a vehicle's gun that covers only its front: the width of the arc it fires
+## into, centred straight ahead. 0 for any other, which the vehicle's own blind arc
+## (VehicleProfile.blind_arc_degrees) limits.
+@export var front_arc_degrees: float = 0.0
 ## True for Heavy weapons: a squad that fires one may not charge that round,
 ## unless it is a vehicle (ChargeRules.is_held_by_heavy_fire).
 @export var is_heavy: bool = false
@@ -49,6 +53,8 @@ func special_text() -> String:
         parts.append(damage_text())
     if is_rending:
         parts.append("Rending")
+    if front_arc_degrees > 0.0:
+        parts.append("fires only to the front")
     if is_mark:
         parts.append("attacks on its target hit on 1 less this round")
     return ", ".join(parts)

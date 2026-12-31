@@ -29,6 +29,14 @@ static func traits_line(state: SquadState) -> String:
         traits.append("Breakaway (leaves combat, still shoots and charges)")
     if state.is_vehicle() and state.data.vehicle.is_ruin_walker:
         traits.append("Ruin Walker (enters ruins)")
+    if state.is_vehicle() and state.data.vehicle.skims:
+        traits.append("Skims (craters, scrubland and rough ground don't slow it)")
+    if VehicleRules.can_reverse(state):
+        traits.append("Reverses (double cost)")
+    if state.is_vehicle() and state.data.vehicle.fires_every_gun:
+        traits.append("Fires all its guns")
+    if state.is_vehicle() and state.data.vehicle.ram_weapon:
+        traits.append("Rams when it charges")
     return "\n".join(PackedStringArray([", ".join(traits)] if not traits.is_empty() else []) + AbilityText.lines(state))
 
 

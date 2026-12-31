@@ -16,6 +16,16 @@ class_name VehicleProfile
 @export var has_breakaway := false
 ## Ruin Walker: it may enter terrain that bars vehicles, such as ruins.
 @export var is_ruin_walker := false
+## Skims: craters, scrubland and rough ground cost it nothing extra
+## (TerrainPiece.can_be_skimmed). Barricades still do.
+@export var skims := false
+## It may drive straight backward, at VehicleRules.REVERSE_FACTOR times the cost.
+@export var can_reverse := false
+## It fires each of its guns once in its Shooting activation, each at a target
+## of its own (ShootingController).
+@export var fires_every_gun := false
+## What it moves on, as the interface names it: "Legs" or "Drive".
+@export var drive_name := "Legs"
 ## True for a Frame, which a Frame crew can repair (AbilityRules).
 @export var is_frame := false
 ## Width of the rear armor zone, centred directly behind the vehicle. The rest
@@ -36,6 +46,9 @@ class_name VehicleProfile
 ## board units: every other model whose base is wholly or partly within it
 ## takes one wound (ExplosionRules).
 @export var blast_radius := 3.0
+## The melee weapon it strikes with in a round in which it charged, in place of
+## any other; null if it does not ram. It is never destroyed.
+@export var ram_weapon: WeaponProfile
 ## The melee weapon it strikes with when it has no melee weapon left (its own
 ## destroyed by system damage); null if it then cannot strike.
 @export var fallback_melee_weapon: WeaponProfile

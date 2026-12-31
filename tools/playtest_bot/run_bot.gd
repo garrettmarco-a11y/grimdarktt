@@ -15,7 +15,7 @@ const SCENARIOS := {
 }
 
 var _options := {"scenario": "both", "p1": "objective", "p2": "objective", "matches": "10", "seed": "1", "out": "",
-    "summarize": "", "trace": "", "walkers": "",
+    "summarize": "", "trace": "", "walkers": "", "vehicles": "",
     "force1": "standard", "force2": "standard", "size": ""}
 
 
@@ -27,9 +27,10 @@ func _main() -> void:
     var problem := _read_options()
     if problem:
         printerr(problem)
-        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --force1=FORCE --force2=FORCE --size=small|standard|large")
+        printerr("Options: --scenario=fixed|offset|both --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --vehicles=VEHICLE,VEHICLE --force1=FORCE --force2=FORCE --size=small|standard|large")
         printerr("         --summarize=FOLDER,FOLDER --out=FOLDER")
         printerr("Players: %s" % ", ".join(PackedStringArray(BotMatch.PLAYERS.keys())))
+        printerr("Vehicles: %s" % ", ".join(PackedStringArray(BotMatch.TEST_VEHICLES.keys())))
         printerr("Forces: %s" % ", ".join(PackedStringArray(SeatSettings.Force.keys())).to_lower())
         quit(2)
         return
@@ -78,6 +79,7 @@ func _play_batch() -> Array:
             # Said first, so that a match that never returns names itself.
             print("%s, seed %d ..." % [scenario, match_seed])
             var bot_match := BotMatch.new()
+            bot_match.test_vehicles = _options.vehicles.split(",", false)
             var record: Dictionary = await bot_match.play(self, load(SCENARIOS[scenario]), scenario, _options.p1,
                 _options.p2, match_seed, _options.walkers != "",
                 [SeatSettings.Force[_options.force1.to_upper()], SeatSettings.Force[_options.force2.to_upper()]],
@@ -115,6 +117,11 @@ func _read_options() -> String:
             return "Unknown force %s" % _options[force]
         if _options.size and _options[force] == "standard":
             return "--size needs two factions, as --force1 and --force2"
+        if _options.vehicles and _options[force] != "standard":
+            return "--vehicles are for the standard force only"
+    for vehicle in _options.vehicles.split(",", false):
+        if not BotMatch.TEST_VEHICLES.has(vehicle):
+            return "Unknown vehicle %s" % vehicle
     if _options.size and not ArmyRules.SIZES.has(_options.size.capitalize()):
         return "Unknown size %s" % _options.size
     if not _options.matches.is_valid_int() or int(_options.matches) < 1:
@@ -136,7 +143,8 @@ func _out_folder() -> String:
     if _options.size:
         forces += "-" + _options.size
     return _absolute("build/playtest_bot/%s-%s-vs-%s-seed%s-x%s%s%s" % [_options.scenario, _options.p1, _options.p2,
-        _options.seed, _options.matches, "-walkers" if _options.walkers else "", forces])
+        _options.seed, _options.matches, "-walkers" if _options.walkers else "",
+        "-" + _options.vehicles.replace(",", "-") + forces if _options.vehicles else forces])
 
 
 ## Relative paths start at the project folder.

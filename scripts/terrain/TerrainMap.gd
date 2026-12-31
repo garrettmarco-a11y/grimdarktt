@@ -26,8 +26,8 @@ class Placed:
 var errors := PackedStringArray()
 
 var _placed: Array[Placed] = []
-## This map as vehicles meet it, once asked for (vehicle_view).
-var _vehicle_view: TerrainMap
+## This map as each kind of vehicle meets it, once asked for (vehicle_view).
+var _vehicle_views := {}
 
 ## Far above any rounding or tolerance in TerrainGeometry, so that a path
 ## outside a piece's bounds is certain not to touch the piece.
@@ -67,28 +67,38 @@ func add(piece: TerrainPiece, position := Vector2.ZERO, rotation := 0.0) -> bool
             _refuse("%s at %s and placed %s" % [_name_of(piece), position, _name_of(other.piece)])
             return false
     _placed.append(placed)
-    _vehicle_view = null
+    _vehicle_views.clear()
     return true
 
 
-## The same terrain for a vehicle that may not enter pieces that bar vehicles:
-## their footprints are impassable as well. Movement and placement use it in
-## place of this map (TerrainRules.for_squad).
-func vehicle_view() -> TerrainMap:
-    if _vehicle_view == null:
-        _vehicle_view = TerrainMap.new()
+## The same terrain for a vehicle. If it is `barred` from pieces that bar
+## vehicles, their footprints are impassable as well; if it `skims`, pieces that
+## can be skimmed are not difficult. Movement and placement use it in place of
+## this map (TerrainRules.for_squad).
+func vehicle_view(barred := true, skims := false) -> TerrainMap:
+    if not barred and not skims:
+        return self
+    var key := [barred, skims]
+    if not _vehicle_views.has(key):
+        var view := TerrainMap.new()
         for placed in _placed:
+            var is_barred: bool = barred and placed.piece.bars_vehicles
+            var is_skimmed: bool = skims and placed.piece.difficult and placed.piece.can_be_skimmed
             var seen := placed
-            if placed.piece.bars_vehicles:
+            if is_barred or is_skimmed:
                 seen = Placed.new()
                 seen.piece = placed.piece
                 seen.footprint = placed.footprint
                 seen.los_blocker = placed.los_blocker
-                seen.impassable_area = placed.footprint
+                seen.impassable_area = placed.footprint if is_barred else placed.impassable_area
                 seen.footprint_bounds = placed.footprint_bounds
-                seen.impassable_bounds = placed.footprint_bounds
-            _vehicle_view._placed.append(seen)
-    return _vehicle_view
+                seen.impassable_bounds = placed.footprint_bounds if is_barred else placed.impassable_bounds
+            if is_skimmed:
+                seen.piece = placed.piece.duplicate()
+                seen.piece.difficult = false
+            view._placed.append(seen)
+        _vehicle_views[key] = view
+    return _vehicle_views[key]
 
 
 func get_placed() -> Array[Placed]:

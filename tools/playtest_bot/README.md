@@ -28,6 +28,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 | `--seed` | The first match's seed; each further match adds 1 | `1` |
 | `--out` | Output folder | a folder in `build/playtest_bot/` named after the batch |
 | `--walkers` | Each player with the Standard force also brings an armored walker | off |
+| `--vehicles` | Both players field the test army with these vehicles, separated by commas: `tank`, `speeder_hunter` or `speeder_harasser`, `walker` | none |
 | `--force1`, `--force2` | Each player's force: `standard`, `tribes`, `alchemists`, `hto` or `true_sons` | `standard` |
 | `--size` | Each player fields one of its faction's ready-made armies of this match size, picked by the seed, `small`, `standard` or `large`, instead of its fixed force | none |
 | `--trace` | Also print every order | off |
@@ -56,7 +57,8 @@ godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=1
 
 It plays that many matches of both scenarios with every mix of the two styles.
 Add `--people` to include seats played by random orders in place of a person, and
-`--walkers` to give each player with the Standard force an armored walker.
+`--walkers` to give each player with the Standard force an armored walker, or
+`--vehicles` to give both the test army with a tank and a speeder.
 `--forces` plays that many matches of every pairing of forces.
 
 ## The players

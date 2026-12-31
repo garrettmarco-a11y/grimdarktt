@@ -19,6 +19,14 @@ const PLAYERS := {
     "aggressive": preload("res://scripts/computer/AggressiveBot.gd"),
 }
 
+## name -> the SeatSettings.TestVehicle and, for a speeder, its gun.
+const TEST_VEHICLES := {
+    "tank": [SeatSettings.TestVehicle.TANK, 0],
+    "speeder_hunter": [SeatSettings.TestVehicle.SPEEDER, 0],
+    "speeder_harasser": [SeatSettings.TestVehicle.SPEEDER, 1],
+    "walker": [SeatSettings.TestVehicle.WALKER, 0],
+}
+
 ## Frames with nothing to decide before the match counts as stuck (the game
 ## itself needs one now and then, between rounds in which nobody can act).
 const STUCK_FRAMES := 10
@@ -46,6 +54,8 @@ class ErrorLog extends Logger:
 var after_order := Callable()
 ## player -> the ArmyData it fields, for a match with a size; empty to pick.
 var armies := {}
+## The vehicles both players' test armies add (names in TEST_VEHICLES).
+var test_vehicles := PackedStringArray()
 ## One line per decision.
 var trace := PackedStringArray()
 
@@ -79,7 +89,9 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
         _record["forces"] = forces.map(func(f: int) -> String: return SeatSettings.Force.keys()[f].to_lower())
     if size:
         _record["size"] = size.to_lower()
-    if armored_walkers or factions:
+    if not test_vehicles.is_empty():
+        _record["vehicles"] = Array(test_vehicles)
+    if armored_walkers or factions or not test_vehicles.is_empty():
         _record.stats.merge({"turns": 0, "repairs": 0, "left_combat": 0, "walker_charges": 0, "system_damage": {},
             "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
             "blast_wounds": 0})
@@ -90,6 +102,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _game.seats.armored_walkers = armored_walkers
     _game.seats.set_force(TurnManager.PLAYER_ONE, forces[0])
     _game.seats.set_force(TurnManager.PLAYER_TWO, forces[1])
+    if not test_vehicles.is_empty():
+        add_test_vehicles(_game.seats, test_vehicles)
     if size:
         _game.seats.match_size = ArmyRules.SIZES[size]
         for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
@@ -114,6 +128,16 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     await tree.process_frame
     OS.remove_logger(_errors)
     return _record
+
+
+## Has both players field the test army with the vehicles `named`.
+static func add_test_vehicles(seats: SeatSettings, named: PackedStringArray) -> void:
+    for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+        seats.set_test_army(player, true)
+        for vehicle in named:
+            seats.set_test_vehicle(player, TEST_VEHICLES[vehicle][0], true)
+            if TEST_VEHICLES[vehicle][0] == SeatSettings.TestVehicle.SPEEDER:
+                seats.set_speeder_gun(player, TEST_VEHICLES[vehicle][1])
 
 
 func _pick_army(faction: ForceData, player: int, match_seed: int) -> ArmyData:

@@ -5,7 +5,9 @@ class_name ScenarioSelect
 ## selected. Each player has a box: who plays the seat, its faction, its army (one
 ## ready-made for the match size, or one saved) and the squads that army brings.
 ## An army that is not legal at the match size cannot be chosen. A computer player
-## gets one of its ready-made armies at random, unless a person chooses. The army builder
+## gets one of its ready-made armies at random, unless a person chooses. In place of
+## a faction a player may have the test army: the Standard force with the vehicles
+## switched on here, which costs no points. The army builder
 ## opens from here, and Start Match plays the selected scenario in the shared
 ## match scene.
 ##
@@ -20,6 +22,7 @@ signal selection_changed(index: int)
 const MAIN_SCENE := "res://scenes/core/Main.tscn"
 ## The computer's first choice of army.
 const RANDOM_TEXT := "Random"
+const TEST_ARMY_TEXT := "Standard force (test army)"
 const PLAYERS := [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]
 ## Where things stand on the 1600 x 900 screen, as on the match screen.
 const TITLE_RECT := Rect2(40, 22, 1520, 48)
@@ -45,6 +48,11 @@ var player_boxes := {}
 var seat_options := {}
 var faction_options := {}
 var army_options := {}
+## For the test army: the row with its vehicles, a switch for each
+## (SeatSettings.TestVehicle), and the speeder's gun.
+var vehicle_rows := {}
+var vehicle_buttons := {}
+var gun_options := {}
 ## The squads each player's army brings, a row each, and what it costs.
 var squad_lists := {}
 var points_labels := {}
@@ -130,6 +138,9 @@ func _build_player(player: int) -> void:
     var names := ArmyRules.FACTIONS.map(func(faction: ForceData) -> String: return faction.force_name)
     var army := seats.get_army(player)
     var chosen := ArmyRules.FACTIONS.find(ArmyRules.faction_of(army.faction)) if army else player - 1
+    names.append(TEST_ARMY_TEXT)
+    if seats.has_test_army(player):
+        chosen = ArmyRules.FACTIONS.size()
     var faction := _option(choices, "Faction", names, chosen)
     faction.item_selected.connect(func(_index: int) -> void: _refresh_choices([player]))
     faction_options[player] = faction
@@ -142,6 +153,7 @@ func _build_player(player: int) -> void:
     # Choosing the random pick again picks again.
     option.allow_reselect = true
     army_options[player] = option
+    _build_vehicle_row(player, box)
     var points := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
     points.autowrap_mode = TextServer.AUTOWRAP_OFF
     box.caption_row.add_child(points)
@@ -151,6 +163,41 @@ func _build_player(player: int) -> void:
     squads.columns = 2
     box.rows.add_child(squads)
     squad_lists[player] = squads
+
+
+func _build_vehicle_row(player: int, box: UiBox) -> void:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 8)
+    box.rows.add_child(row)
+    vehicle_rows[player] = row
+    vehicle_buttons[player] = {}
+    var caption := UiTheme.label(UiTheme.SMALL, UiTheme.DIM_TEXT)
+    caption.text = "Add"
+    caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+    row.add_child(caption)
+    for vehicle: SeatSettings.TestVehicle in SeatSettings.TestVehicle.values():
+        var button := CheckBox.new()
+        button.text = SeatSettings.TEST_VEHICLE_NAMES[vehicle]
+        button.focus_mode = Control.FOCUS_NONE
+        button.set_pressed_no_signal(seats.has_test_vehicle(player, vehicle))
+        button.toggled.connect(func(on: bool) -> void:
+            seats.set_test_vehicle(player, vehicle, on)
+            _refresh_armies())
+        row.add_child(button)
+        vehicle_buttons[player][vehicle] = button
+    var gun := OptionButton.new()
+    gun.focus_mode = Control.FOCUS_NONE
+    gun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    gun.clip_text = true
+    gun.tooltip_text = "The speeder's gun"
+    for gun_name in SeatSettings.SPEEDER_GUN_NAMES:
+        gun.add_item(gun_name)
+    gun.select(seats.get_speeder_gun(player))
+    gun.item_selected.connect(func(index: int) -> void:
+        seats.set_speeder_gun(player, index)
+        _refresh_armies())
+    row.add_child(gun)
+    gun_options[player] = gun
 
 
 static func _option(to: Control, caption: String, choices: Array, chosen: int) -> OptionButton:
@@ -202,7 +249,11 @@ func _build_foot() -> void:
 
 # --- Armies ---
 
-## The faction `player`'s armies are chosen from.
+func _wants_test_army(player: int) -> bool:
+    return faction_options[player].selected == ArmyRules.FACTIONS.size()
+
+
+## The faction `player`'s armies are chosen from. Not for the test army.
 func faction_of(player: int) -> ForceData:
     return ArmyRules.FACTIONS[faction_options[player].selected]
 
@@ -222,6 +273,12 @@ func armies_for(player: int) -> Array[ArmyData]:
 ## they had, as it is saved now, unless it is gone or may no longer be fielded.
 func _refresh_choices(players := PLAYERS) -> void:
     for player in players:
+        var is_test := _wants_test_army(player)
+        army_options[player].get_parent().visible = not is_test
+        vehicle_rows[player].visible = is_test
+        seats.set_test_army(player, is_test)
+        if is_test:
+            continue
         var offered := armies_for(player)
         var before := seats.get_army(player)
         var option: OptionButton = army_options[player]
@@ -292,7 +349,8 @@ func _refresh_armies() -> void:
         for row in squad_lists[player].get_children():
             squad_lists[player].remove_child(row)
             row.queue_free()
-        points_labels[player].text = "%d of %d points" % [ArmyRules.cost(seats.get_army(player)), seats.match_size]
+        gun_options[player].visible = seats.has_test_vehicle(player, SeatSettings.TestVehicle.SPEEDER)
+        points_labels[player].text = "Test army, no points" if seats.has_test_army(player) else "%d of %d points" % [ArmyRules.cost(seats.get_army(player)), seats.match_size]
     if scenario == null:
         return
     for entry in Main.forces_for(scenario, seats):

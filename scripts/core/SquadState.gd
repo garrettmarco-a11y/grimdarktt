@@ -91,7 +91,14 @@ var rally_attempted_this_turn := false
 ## (ChargeRules.is_held_by_heavy_fire).
 var fired_heavy_this_turn := false
 ## True once the squad has made a successful charge this turn.
-var charged_this_turn := false
+var charged_this_turn := false:
+    set(value):
+        charged_this_turn = value
+        for model in _models:
+            model.has_charged = value
+## Vehicles that fire every gun only: the guns fired in this turn's Shooting
+## phase; set and reset by ShootingController.
+var fired_guns: Array[WeaponProfile] = []
 ## Which way the squad faces, in degrees clockwise on screen from +x (the
 ## direction its formation's front rank faces unrotated). Set from the
 ## formation rotation at deployment. Voluntary movement turns the formation
@@ -160,6 +167,7 @@ func _init(squad_data: SquadData, start_position := Vector2.ZERO) -> void:
             var model := ModelState.new(i, definition, wounds, start_position + definition.formation_offset - leader_slot)
             if _data.vehicle:
                 model.fallback_melee_weapon = _data.vehicle.fallback_melee_weapon
+                model.ram_weapon = _data.vehicle.ram_weapon
             _models.append(model)
 
 

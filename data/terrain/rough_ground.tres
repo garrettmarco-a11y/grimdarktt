@@ -9,3 +9,4 @@ kind = 6
 summary = "Slow to cross. No cover."
 footprint = PackedVector2Array(-3.5, -1.2, -1.5, -2, 1.5, -2, 3.5, -1.2, 3, 1.6, 0, 2, -3, 1.6)
 difficult = true
+can_be_skimmed = true

@@ -41,6 +41,10 @@ var destroyed_weapons: Array[WeaponProfile] = []
 ## vehicle's VehicleProfile.fallback_melee_weapon); null for other models. It
 ## is never destroyed and is not one of its intact weapons.
 var fallback_melee_weapon: WeaponProfile
+## A vehicle's ram (VehicleProfile.ram_weapon), which it strikes with while
+## `has_charged`: in the round in which its squad charged. Null for other models.
+var ram_weapon: WeaponProfile
+var has_charged := false
 
 var _model_id: int
 var _definition: SquadModel
@@ -103,16 +107,25 @@ func get_leadership_bonus() -> int:
     return _definition.leadership_bonus if _definition else 0
 
 
-## The melee weapon it strikes with: its own while intact, else its fallback
-## (see fallback_melee_weapon), else null.
+## The melee weapon it strikes with: its ram in the round it charged, else its own
+## while intact, else its fallback (see fallback_melee_weapon), else null.
 func get_melee_weapon() -> WeaponProfile:
+    if has_charged and ram_weapon:
+        return ram_weapon
     var own := _own_melee_weapon()
     return own if own else fallback_melee_weapon
 
 
-## True if it strikes with its fallback melee weapon (its own is gone).
+## The melee weapon it would strike with if it charged now.
+func get_charge_weapon() -> WeaponProfile:
+    return ram_weapon if ram_weapon else get_melee_weapon()
+
+
+## True if it strikes with its fallback melee weapon because its own is gone. One
+## that never had its own has lost nothing.
 func is_using_fallback_melee() -> bool:
-    return fallback_melee_weapon != null and _own_melee_weapon() == null
+    return fallback_melee_weapon != null and _definition != null and _definition.melee_weapon != null \
+        and _own_melee_weapon() == null
 
 
 ## Every weapon of its own the model can still use: its ranged weapons, then

@@ -58,7 +58,8 @@ class_name SquadMover
 ##   - Vehicles (VehicleRules): a vehicle first turns towards where it is going,
 ##     out of the same budget, then goes straight there. It never slides, as it
 ##     cannot move sideways, and does not move at all if it cannot finish the
-##     turn.
+##     turn. In reverse it turns its rear that way and pays more for the way
+##     (_Mover.cost_factor).
 
 ## Longest single step, in board units: well under a base radius, so nothing
 ## can pass through a base between checks (paths are also swept exactly).
@@ -125,6 +126,8 @@ class _Mover:
     var target: Vector2
     var budget: float
     var cost := 0.0
+    ## What each unit of its way costs (VehicleRules.REVERSE_FACTOR backward).
+    var cost_factor := 1.0
     var may_slide := true
     ## Fall-back leader only: may cross the board edge (its target is the exit).
     var may_leave_board := false
@@ -250,19 +253,20 @@ class Resolution:
 ## obstacles). The caller has validated the leader's own path.
 ## `observer`, if valid, is called after every single model advance with a
 ## Dictionary model_id -> current position (for tests).
+## `reverse`: a vehicle drives backward.
 static func plan_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
-        board_size: Vector2, observer := Callable()) -> Plan:
-    return begin_move(squad, destination, others, terrain, board_size, observer).run()
+        board_size: Vector2, observer := Callable(), reverse := false) -> Plan:
+    return begin_move(squad, destination, others, terrain, board_size, observer, reverse).run()
 
 
 ## plan_move, prepared but not yet worked out (as begin_charge).
 static func begin_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
-        board_size: Vector2, observer := Callable()) -> Resolution:
+        board_size: Vector2, observer := Callable(), reverse := false) -> Resolution:
     var leader := squad.get_leader()
     var targets := assign_slots(squad, destination) if leader else {}
     var direction := (destination - leader.position) if leader else Vector2.ZERO
     return _begin(squad, targets, direction, others, terrain, board_size, true, squad.movement_allowance, 0.0, observer,
-        false, null, false, true)
+        false, null, false, true, reverse)
 
 
 ## Voluntary moves: where each living model of `squad` heads when its leader
@@ -456,13 +460,13 @@ static func _resolve(squad: SquadState, targets: Dictionary, direction: Vector2,
 static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, others: Array,
         terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, allowance: float,
         fixed_budget: float, observer: Callable, leader_leaves := false, charge_target: SquadState = null,
-        all_slide := false, keep_cohesion := false) -> Resolution:
+        all_slide := false, keep_cohesion := false, reverse := false) -> Resolution:
     var leader := squad.get_leader()
     var movers: Array[_Mover] = []
     var turn: VehicleRules.Turn
     if squad.is_vehicle() and targets.has(leader.model_id):
         turn = VehicleRules.turn_towards(squad, targets[leader.model_id],
-            maxf(allowance - leader.movement_used, 0.0) if allowance >= 0.0 else fixed_budget)
+            maxf(allowance - leader.movement_used, 0.0) if allowance >= 0.0 else fixed_budget, reverse)
         if allowance >= 0.0 and VehicleRules.is_agile(squad):
             turn = VehicleRules.no_turn(squad)  # an ordinary move, sideways or backwards if need be
     var models := squad.get_living_models()
@@ -488,6 +492,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         if turn:
             mover.budget = mover.budget - turn.cost if turn.complete else 0.0
             mover.may_slide = false
+            mover.cost_factor = VehicleRules.REVERSE_FACTOR if reverse else 1.0
         mover.may_leave_board = leader_leaves and model == leader
         movers.append(mover)
     for other in others:
@@ -683,7 +688,7 @@ static func _blocked_only_by_mates(mover: _Mover, step: Vector2, mates: Array[_M
 static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Array[_Mover], obstacles: Array,
         terrain: TerrainMap, board_size: Vector2, pay_terrain: bool, cohesion = null, may_snap := true) -> void:
     var from := mover.position
-    var left := mover.budget - mover.cost
+    var left := (mover.budget - mover.cost) / mover.cost_factor
     var reach := 1.0
     if _cost(from, from + step, terrain, pay_terrain) > left:
         reach = _bisect(func(t: float) -> bool: return _cost(from, from + step * t, terrain, pay_terrain) <= left, 1.0)
@@ -704,7 +709,7 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Arr
         # Cohesion: never leave more deficit than the order began with, at any
         # point of the step, not only at its end (see cohesive_reach). Any
         # shorter part of a legal step is legal too, so cutting it back keeps
-        # it legal.
+        # it legal, but for rounding where it runs along a base.
         var fixed: Array = (cohesion["mates"] as Array).duplicate()
         for other in movers:
             if other != mover:
@@ -712,10 +717,14 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Arr
         var part := cohesive_reach(from, to, mover.radius, fixed, cohesion["allowed"])
         if part < 1.0:
             mover.cohesion_blocked = true
-            to = from.lerp(to, part)
+            var whole := to
+            to = from.lerp(whole, part)
+            if not _legal(mover, from, to, mates, obstacles, terrain, board_size, ModelPlacement.CONTACT_TOLERANCE):
+                to = from.lerp(whole, _bisect(func(t: float) -> bool:
+                    return _legal(mover, from, from.lerp(whole, t), mates, obstacles, terrain, board_size, 0.0), part))
             if from.distance_to(to) < MIN_PROGRESS:
                 return
-    mover.cost += _cost(from, to, terrain, pay_terrain)
+    mover.cost += _cost(from, to, terrain, pay_terrain) * mover.cost_factor
     mover.position = to
 
 

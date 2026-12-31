@@ -89,7 +89,8 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
         "activate":
             return _activation_score(game, option.squad)
         "move":
-            return position_score(game, decision.squad, option.to) + _vehicle_move_score(game, decision.squad, option.to)
+            return position_score(game, decision.squad, option.to) + _vehicle_move_score(game, decision.squad, option.to,
+                option.get("reverse", false))
         "turn":
             return position_score(game, decision.squad, decision.squad.board_position) + _facing_enemies(game,
                 decision.squad, decision.squad.board_position, decision.squad.facing_degrees + option.degrees)
@@ -169,12 +170,14 @@ func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target
     return minf(total, _wounds_left(target))
 
 
-## The same for melee, as if every model of `attacker` could strike.
-func melee_damage(game: Main, attacker: SquadState, target: SquadState) -> float:
+## The same for melee, as if every model of `attacker` could strike; with
+## `charging`, as it would strike after charging (a vehicle's ram).
+func melee_damage(_game: Main, attacker: SquadState, target: SquadState, charging := false) -> float:
     var total := 0.0
     for model in attacker.get_living_models():
-        if AssaultRules.is_melee_weapon(model.get_melee_weapon()):
-            total += _expected_wounds(attacker, model.get_melee_weapon(), target, model.position)
+        var weapon := model.get_charge_weapon() if charging else model.get_melee_weapon()
+        if AssaultRules.is_melee_weapon(weapon):
+            total += _expected_wounds(attacker, weapon, target, model.position)
     return minf(total, _wounds_left(target))
 
 
@@ -301,18 +304,20 @@ func _facing_score(option: Dictionary, game: Main) -> float:
 
 
 ## What moving a vehicle to `to` is worth besides the place itself: it ends
-## facing that way, and may walk out of a fight. 0 for any other squad.
-func _vehicle_move_score(game: Main, squad: SquadState, to: Vector2) -> float:
+## facing that way (away from it in `reverse`), and may walk out of a fight. One
+## that rams loses nothing by leaving: it fights well only when it charges. 0 for
+## any other squad.
+func _vehicle_move_score(game: Main, squad: SquadState, to: Vector2, reverse := false) -> float:
     if not squad.is_vehicle():
         return 0.0
-    var score := _facing_enemies(game, squad, to, VehicleRules.facing_towards(squad.board_position, to))
+    var score := _facing_enemies(game, squad, to, VehicleRules.facing_for(squad, to, reverse))
     if VehicleRules.is_agile(squad):
         # It keeps its facing, but may turn for nothing once it is there.
         score = _facing_enemies(game, squad, to, squad.facing_degrees)
         for degrees in MatchDecisions.TURNS:
             score = maxf(score, _facing_enemies(game, squad, to, squad.facing_degrees + degrees))
     if AssaultRules.is_melee_weapon(squad.get_leader().get_melee_weapon()) \
-            and not squad.data.vehicle.has_breakaway and ChargeRules.in_enemy_contact(squad, game.battle.get_squads()):
+            and not squad.data.vehicle.has_breakaway and squad.data.vehicle.ram_weapon == null and ChargeRules.in_enemy_contact(squad, game.battle.get_squads()):
         score -= FIGHT_VALUE
     return score
 

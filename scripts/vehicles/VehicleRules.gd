@@ -12,12 +12,17 @@ class_name VehicleRules
 ##   - An Agile vehicle (VehicleProfile.is_agile) turns for nothing and moves in
 ##     any direction, keeping its facing. It turns to face its target when it
 ##     charges or consolidates.
+##   - A vehicle that can reverse (VehicleProfile.can_reverse) may instead turn
+##     its rear towards where it is going and drive there backward, for
+##     REVERSE_FACTOR times the cost of the way. Never in a charge.
 ##   - Charges and consolidation moves pay for the turn out of their own
 ##     distance. If that is not enough to finish the turn, it turns as far as it
 ##     can and stays where it is.
 ##   - An attack comes from the zone (front or rear) in which the attacking
 ##     model's centre stands; exactly on the boundary is front.
-##   - It cannot shoot at models whose centre is in its blind arc.
+##   - It cannot shoot at models whose centre is in its blind arc, nor with a gun
+##     that covers only its front (WeaponProfile.front_arc_degrees) at models
+##     outside that arc.
 ##   - It may leave an engagement by moving in the Movement phase, but then may
 ##     not shoot or charge that round, unless it has Breakaway
 ##     (VehicleProfile.has_breakaway). Enemy models still block its way.
@@ -34,6 +39,8 @@ enum Zone { FRONT, REAR }
 ## boundary between zones is front.
 const ANGLE_EPSILON := 0.001
 const LEG_DAMAGE_FACTOR := 0.5
+## What each unit driven backward costs, in units driven forward.
+const REVERSE_FACTOR := 2.0
 
 
 ## A turn paid for out of a limited distance.
@@ -69,11 +76,22 @@ static func turn_cost(state: SquadState, degrees: float) -> float:
     return absf(degrees) / state.data.vehicle.degrees_per_unit if state.is_vehicle() and not is_agile(state) else 0.0
 
 
+## True if `state` may drive backward.
+static func can_reverse(state: SquadState) -> bool:
+    return state != null and state.is_vehicle() and state.data.vehicle.can_reverse
+
+
+## The facing with which `state` goes straight to `point`: looking there, or away
+## from it when it goes in `reverse`.
+static func facing_for(state: SquadState, point: Vector2, reverse := false) -> float:
+    return fposmod(facing_towards(state.board_position, point) + (180.0 if reverse else 0.0), 360.0)
+
+
 ## Movement `state` spends turning before it can go straight to `point`.
-static func turn_cost_to(state: SquadState, point: Vector2) -> float:
+static func turn_cost_to(state: SquadState, point: Vector2, reverse := false) -> float:
     if not state.is_vehicle() or point.is_equal_approx(state.board_position):
         return 0.0
-    return turn_cost(state, angle_between(state.facing_degrees, facing_towards(state.board_position, point)))
+    return turn_cost(state, angle_between(state.facing_degrees, facing_for(state, point, reverse)))
 
 
 ## No turn: vehicle `state` keeps its facing.
@@ -84,13 +102,14 @@ static func no_turn(state: SquadState) -> Turn:
     return turn
 
 
-## The turn of vehicle `state` towards `point`, paid for out of `distance`.
-static func turn_towards(state: SquadState, point: Vector2, distance: float) -> Turn:
+## The turn of vehicle `state` towards `point` (away from it to go there in
+## `reverse`), paid for out of `distance`.
+static func turn_towards(state: SquadState, point: Vector2, distance: float, reverse := false) -> Turn:
     var turn := Turn.new()
     turn.facing = state.facing_degrees
     if point.is_equal_approx(state.board_position):
         return turn
-    var wanted := facing_towards(state.board_position, point)
+    var wanted := facing_for(state, point, reverse)
     var angle := angle_between(state.facing_degrees, wanted)
     turn.cost = turn_cost(state, angle)
     turn.facing = wanted
@@ -108,9 +127,19 @@ static func zone_facing(state: SquadState, point: Vector2) -> Zone:
     return Zone.REAR if _is_behind(state, point, state.data.vehicle.rear_arc_degrees) else Zone.FRONT
 
 
-## True if `state` is a vehicle that cannot shoot at `point`.
-static func is_in_blind_arc(state: SquadState, point: Vector2) -> bool:
-    return state.is_vehicle() and _is_behind(state, point, state.data.vehicle.blind_arc_degrees)
+## True if `state` is a vehicle that cannot shoot at `point`, with `weapon` if
+## one is given.
+static func is_in_blind_arc(state: SquadState, point: Vector2, weapon: WeaponProfile = null) -> bool:
+    if not state.is_vehicle():
+        return false
+    return _is_behind(state, point, 360.0 - fire_arc(state, weapon))
+
+
+## The width of the arc vehicle `state` can shoot into, with `weapon` if one is
+## given: centred straight ahead, all but its blind arc.
+static func fire_arc(state: SquadState, weapon: WeaponProfile = null) -> float:
+    var arc := 360.0 - state.data.vehicle.blind_arc_degrees
+    return minf(arc, weapon.front_arc_degrees) if weapon and weapon.front_arc_degrees > 0.0 else arc
 
 
 ## The armor save of vehicle `state` against an attack on `zone`, its plating

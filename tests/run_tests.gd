@@ -4336,8 +4336,8 @@ func test_weapon_profile_resource() -> void:
     _check_eq(weapon.armor_piercing, 1, "armor_piercing")
     _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
-        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL, "is_heavy": TYPE_BOOL,
-        "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
+        "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL,
+        "front_arc_degrees": TYPE_FLOAT, "is_heavy": TYPE_BOOL, "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -14048,8 +14048,8 @@ func test_damage_values_of_weapons() -> void:
     _check_eq([_damage_blade(2).damage_text(), _damage_blade(0).damage_text()], ["Damage 2", "Damage 1 to 3"], "and how")
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
         var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-        _check_eq([weapon.damage, weapon.rolls_damage], [2 if weapon.weapon_name in ["Power fist", "Breaker hammer",
-            "Plasma gun", "Great hammer", "Leader's hammer"] else 1, weapon.weapon_name == "Alter cannon"], weapon.weapon_name)
+        _check_eq([weapon.damage, weapon.rolls_damage], [3 if weapon.weapon_name == "Battle cannon" else 2 if weapon.weapon_name in [
+            "Power fist", "Breaker hammer", "Plasma gun", "Great hammer", "Leader's hammer", "Lance", "Tank ram"] else 1, weapon.weapon_name == "Alter cannon"], weapon.weapon_name)
     var stomp: WeaponProfile = load("res://data/forces/weapons/stomp.tres")
     _check_eq([stomp.damage, stomp.rolls_damage, stomp.has_extra_damage()], [1, false, false], "the walker's Stomp has Damage 1")
 
@@ -16951,3 +16951,449 @@ func test_computer_gets_a_random_ready_made_army() -> void:
     main.queue_free()
     await process_frame
     store.delete("Mine")
+
+
+# --- Tank, speeder and the test army ---
+
+const TANK := preload("res://data/forces/tank.tres")
+const SPEEDER_HUNTER := preload("res://data/forces/speeder_hunter.tres")
+const SPEEDER_HARASSER := preload("res://data/forces/speeder_harasser.tres")
+
+
+## A new vehicle of `type` at `position`, facing `facing` degrees.
+func _vehicle(type: SquadData, squad_id: StringName, player: int, position: Vector2, facing := 0.0) -> SquadState:
+    var data: SquadData = type.duplicate()
+    data.squad_id = squad_id
+    data.player = player
+    var state := SquadState.new(data, position)
+    state.facing_degrees = facing
+    return state
+
+
+func test_tank_and_speeder_have_the_approved_numbers() -> void:
+    var numbers := func(type: SquadData) -> Array:
+        var p := type.profile
+        var v := type.vehicle
+        return [type.models[0].base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save,
+            v.blast_radius, v.degrees_per_unit, v.rear_arc_degrees, v.blind_arc_degrees]
+    _check_eq(numbers.call(TANK), [1.75, 5.0, 4, 7, 8, 2, 5, 4.0, 45.0, 120.0, 0.0], "tank")
+    for speeder in [SPEEDER_HUNTER, SPEEDER_HARASSER]:
+        _check_eq(numbers.call(speeder), [1.0, 12.0, 4, 5, 4, 4, 5, 2.0, 90.0, 120.0, 120.0], "speeder")
+    var guns := func(w: WeaponProfile) -> Array: return _weapon_stats(w) + [w.damage, w.front_arc_degrees]
+    _check_eq(guns.call(TANK.models[0].weapon), ["Battle cannon", 30.0, 2, 8, 3, 3, 0.0], "turret gun")
+    _check_eq(guns.call(TANK.models[0].alternate_weapons[0]), ["Hull gun", 18.0, 4, 4, 0, 1, 120.0], "hull gun")
+    _check_eq(guns.call(SPEEDER_HUNTER.models[0].weapon), ["Lance", 12.0, 2, 7, 3, 2, 0.0], "lance")
+    _check_eq(guns.call(SPEEDER_HARASSER.models[0].weapon), ["Twin repeater", 18.0, 6, 3, 0, 1, 0.0], "repeater")
+    _check_eq(guns.call(TANK.vehicle.ram_weapon), ["Tank ram", 0.0, 4, 8, 2, 2, 0.0], "tank ram")
+    _check_eq(guns.call(SPEEDER_HUNTER.vehicle.ram_weapon), ["Speeder ram", 0.0, 2, 5, 0, 1, 0.0], "speeder ram")
+    _check_eq(guns.call(TANK.vehicle.fallback_melee_weapon), ["Hull and crew", 0.0, 2, 4, 0, 1, 0.0], "otherwise")
+    for type: SquadData in [TANK, SPEEDER_HUNTER, SPEEDER_HARASSER]:
+        _check(type.vehicle.counts_as_wounds and type.vehicle.can_reverse, "counts as its wounds, and reverses")
+    _check(SPEEDER_HUNTER.vehicle.skims and SPEEDER_HARASSER.vehicle.skims and not TANK.vehicle.skims, "only speeders skim")
+    _check(not WALKER.vehicle.can_reverse and WALKER.vehicle.ram_weapon == null, "the walker is as it was")
+
+
+func test_vehicle_reverses_at_double_cost() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 10))
+    var walker := _walker(&"p1_w", P1, Vector2(20, 25))
+    var f := _walker_fixture([tank, walker, _squad(&"p2_i", P2, Vector2(40, 25), 1)])
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_move(tank, Vector2(17.4, 10), true), MovementRules.Result.OUT_OF_RANGE, "2.6 back is 5.2")
+    var preview = f.movement.preview_move(tank, Vector2(18, 10), true)
+    _near(preview.cost, 4.0, "2 back costs 4")
+    _near(preview.turn_cost, 0.0, "without a turn")
+    _check_eq(f.movement.order_move(tank, Vector2(18, 10), true), MovementRules.Result.OK, "it backs up")
+    _check_eq(tank.board_position, Vector2(18, 10), "it is there")
+    _near(tank.facing_degrees, 0.0, "still facing the way it did")
+    _near(tank.get_remaining_movement(), 1.0, "4 paid")
+    _free_battle_fixture(f)
+    # Not straight behind it: it turns its rear that way first.
+    tank = _vehicle(TANK, &"p1_t", P1, Vector2(20, 10))
+    _near(VehicleRules.turn_cost_to(tank, Vector2(20, 5), true), 2.0, "a quarter turn")
+    f = _walker_fixture([tank, walker, _squad(&"p2_i", P2, Vector2(40, 25), 1)])
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_move(tank, Vector2(20, 9), true), MovementRules.Result.OK, "1 back and 2 for the turn")
+    _near(tank.facing_degrees, 90.0, "its rear leads")
+    _near(tank.get_remaining_movement(), 1.0, "2 and 2 paid")
+    f.activation.end_activation()
+    _check_eq(MovementRules.validate(walker, Vector2(19, 25), Phase.MOVEMENT, Vector2(48, 32), true, null, [], true),
+        MovementRules.Result.CANNOT_REVERSE, "the walker cannot")
+    _free_battle_fixture(f)
+
+
+func test_reversing_in_difficult_ground_costs_four_times() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 10))
+    var ground: TerrainPiece = load("res://data/terrain/rough_ground.tres")
+    var f := _walker_fixture([tank, _squad(&"p2_i", P2, Vector2(40, 25), 1)])
+    f.movement.terrain = TerrainMap.new(_setups([ground], [Vector2(20, 10)]))
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_move(tank, Vector2(18.7, 10), true), MovementRules.Result.OUT_OF_RANGE, "1.3 back is 5.2")
+    _check_eq(f.movement.order_move(tank, Vector2(19, 10), true), MovementRules.Result.OK, "1 back")
+    _near(tank.get_remaining_movement(), 1.0, "4 paid")
+    _free_battle_fixture(f)
+
+
+func test_only_a_skimmer_ignores_rough_ground() -> void:
+    var speeder := _vehicle(SPEEDER_HUNTER, &"p1_s", P1, Vector2(20, 10))
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 10))
+    var cost := func(state: SquadState, piece: String) -> float:
+        var terrain := TerrainMap.new(_setups([load("res://data/terrain/%s.tres" % piece)], [Vector2(20, 10)]))
+        return MovementRules.leader_cost(state, Vector2(21, 10), TerrainRules.for_squad(state, terrain))
+    for piece in ["crater", "scrubland", "rough_ground"]:
+        _near(cost.call(speeder, piece), 1.0, "a speeder skims over %s" % piece)
+        _near(cost.call(tank, piece), 2.0, "a tank does not", 0.01)
+    _check(cost.call(speeder, "barricade") > 1.01, "a barricade slows it")
+    for piece in ["ruins", "solid_block_square"]:
+        var terrain := TerrainMap.new(_setups([load("res://data/terrain/%s.tres" % piece)], [Vector2(26, 10)]))
+        for state in [speeder, tank]:
+            _check_eq(MovementRules.validate(state, Vector2(24.5, 10), Phase.MOVEMENT, Vector2(48, 32), true, terrain),
+                MovementRules.Result.IMPASSABLE, "%s stops it" % piece)
+    # What it stands on still shelters it and others as before.
+    var crater := TerrainMap.new(_setups([load("res://data/terrain/crater.tres")], [Vector2(20, 10)]))
+    _check(crater.get_placed()[0].piece.difficult, "the ground itself is unchanged")
+
+
+func test_speeder_turns_at_half_the_cost() -> void:
+    _near(VehicleRules.turn_cost(_vehicle(SPEEDER_HUNTER, &"s", P1, Vector2(20, 10)), 90.0), 1.0, "speeder")
+    _near(VehicleRules.turn_cost(_vehicle(TANK, &"t", P1, Vector2(20, 10)), 90.0), 2.0, "tank")
+
+
+func test_vehicle_rams_only_in_the_round_it_charged() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(10, 10))
+    var foe := _formation(&"p2_a", P2, [Vector2(15, 10)])
+    var model := tank.get_leader()
+    _check_eq(model.get_melee_weapon().weapon_name, "Hull and crew", "weak when it did not charge")
+    _check(not model.is_using_fallback_melee(), "having lost nothing")
+    _check_eq(model.get_charge_weapon().weapon_name, "Tank ram", "what a charge would bring")
+    var f := _charge_fixture([tank, foe], [6])
+    f.activation.activate(tank)
+    f.charge.declare_charge(tank, foe)
+    _check(f.charge.last_result.succeeded, "it charges")
+    _check_eq(model.get_melee_weapon().weapon_name, "Tank ram", "and rams")
+    var result := AssaultRules.resolve_strike(tank, foe, AssaultRules.engagement_eligible(tank, [foe]), ScriptedDice.new([1, 1, 1, 1]))
+    _check_eq([result.model_results[0].weapon.weapon_name, result.model_results[0].rolls.size()], ["Tank ram", 4], "4 attacks")
+    tank.damage_system(System.WEAPONS, Severity.CATASTROPHIC)
+    _check_eq(model.get_melee_weapon().weapon_name, "Tank ram", "a ram is never lost")
+    _check(model.ram_weapon not in model.get_intact_weapons(), "or offered to destroy")
+    tank.charged_this_turn = false  # as the next round begins
+    _check_eq(model.get_melee_weapon().weapon_name, "Hull and crew", "weak again")
+    _free_charge_fixture(f)
+
+
+func test_failed_charge_does_not_ram() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(10, 10))
+    var foe := _formation(&"p2_a", P2, [Vector2(20, 10)])
+    var f := _charge_fixture([tank, foe], [1])
+    f.activation.activate(tank)
+    f.charge.declare_charge(tank, foe)
+    _check(not f.charge.last_result.succeeded, "too far")
+    _check_eq(tank.get_leader().get_melee_weapon().weapon_name, "Hull and crew", "no ram")
+    _free_charge_fixture(f)
+
+
+func test_ram_marks_only_the_charging_vehicle() -> void:
+    var walker := _walker(&"w", P1, Vector2(10, 10))
+    walker.charged_this_turn = true
+    _check_eq(walker.get_leader().get_melee_weapon().weapon_name, "Power fist", "a walker strikes as ever")
+
+
+func test_tank_guns_have_their_own_arcs() -> void:
+    var tank := _vehicle(TANK, &"t", P1, Vector2(20, 16))
+    var cannon: WeaponProfile = TANK.models[0].weapon
+    var hull: WeaponProfile = TANK.models[0].alternate_weapons[0]
+    for case in [[0.0, true], [60.0, true], [-60.0, true], [61.0, false], [-61.0, false], [180.0, false]]:
+        var point := tank.board_position + Vector2.from_angle(deg_to_rad(case[0])) * 7.0
+        _check_eq(not VehicleRules.is_in_blind_arc(tank, point, hull), case[1], "hull gun at %s" % case[0])
+        _check(not VehicleRules.is_in_blind_arc(tank, point, cannon), "the turret all round, at %s" % case[0])
+    var board := Vector2(48, 32)
+    _check_eq([VehicleRules.fire_arc(tank, hull), VehicleRules.fire_arc(tank, cannon),
+        VehicleRules.fire_arc(_walker(&"w", P1, Vector2.ZERO), _make_weapon(24.0, 1))], [120.0, 360.0, 240.0], "arcs")
+    var field := MovementOverlay.gun_field(tank, hull, board)
+    _check(Geometry2D.is_point_in_polygon(Vector2(38, 16), field) and not Geometry2D.is_point_in_polygon(Vector2(15, 16), field),
+        "the overlay draws the hull gun's front")
+    _check(Geometry2D.is_point_in_polygon(Vector2(15, 16), MovementOverlay.gun_field(tank, cannon, board)), "and all round the turret")
+
+
+## A tank facing right in the Shooting phase, player 1 to act, with one-model
+## squads at `foes`.
+func _tank_shooting(foes: Array[Vector2], rolls: Array[int]) -> Dictionary:
+    var squads: Array = [_vehicle(TANK, &"p1_t", P1, Vector2(20, 16))]
+    for i in foes.size():
+        squads.append(_formation(StringName("p2_%d" % i), P2, [foes[i], foes[i] + Vector2(0, 1.2)]))
+    var f := _battle_fixture(squads)
+    f["tank"] = squads[0]
+    f["shots"] = []
+    f.shooting.shot_resolved.connect(func(r: CombatResult) -> void: f.shots.append(r))
+    f.shooting.dice = ScriptedDice.new(rolls)
+    _to_shooting(f)
+    return f
+
+
+func test_tank_fires_both_guns_at_targets_of_their_own() -> void:
+    var f := _tank_shooting([Vector2(30, 16), Vector2(10, 16)], [1, 1, 1, 1, 1, 1])
+    var tank: SquadState = f.tank
+    var shooting: ShootingController = f.shooting
+    f.activation.activate(tank)
+    _check_eq(shooting.get_selected_weapon(tank).weapon_name, "Battle cannon", "the turret gun first")
+    _check_eq(shooting.order_shot(tank, f.battle.get_squad(&"p2_1")), ShootingRules.OrderResult.OK, "at the squad behind it")
+    _check(f.activation.is_active_squad(tank), "it has the hull gun left")
+    _check_eq(shooting.get_selected_weapon(tank).weapon_name, "Hull gun", "which is next")
+    _check_eq(shooting.weapon_options(tank).size(), 1, "and the only one left")
+    _check(not shooting.select_weapon(tank, TANK.models[0].weapon), "the turret gun cannot fire twice")
+    _check_eq(shooting.order_shot(tank, f.battle.get_squad(&"p2_1")), ShootingRules.OrderResult.BLIND_ARC, "not backwards")
+    _check_eq(shooting.valid_targets(tank), [f.battle.get_squad(&"p2_0")] as Array[SquadState], "only what is ahead is offered")
+    _check_eq(shooting.order_shot(tank, f.battle.get_squad(&"p2_0")), ShootingRules.OrderResult.OK, "ahead")
+    _check(f.activation.has_activated(tank) and f.activation.active_squad == null, "then it is done")
+    _check_eq(f.shots.map(func(r: CombatResult) -> Array: return [r.target_squad.squad_id, r.get_total_attacks()]),
+        [[&"p2_1", 2], [&"p2_0", 4]], "two attacks, each with its own target")
+    shooting._on_turn_started(2)
+    _check_eq(shooting.weapon_options(tank).size(), 2, "both guns again next round")
+    _free_battle_fixture(f)
+
+
+func test_tank_may_fire_its_hull_gun_first_and_stop_early() -> void:
+    var f := _tank_shooting([Vector2(30, 16)], [1, 1, 1, 1])
+    f.activation.activate(f.tank)
+    _check(f.shooting.has_weapon_choice(f.tank), "it may choose the order")
+    f.shooting.select_weapon(f.tank, TANK.models[0].alternate_weapons[0])
+    f.shooting.order_shot(f.tank, f.battle.get_squad(&"p2_0"))
+    _check_eq(f.shooting.get_selected_weapon(f.tank).weapon_name, "Battle cannon", "the turret gun is left")
+    f.activation.end_activation()
+    _check(f.activation.has_activated(f.tank), "it may hold it")
+    _free_battle_fixture(f)
+
+
+func test_tank_is_done_when_its_other_gun_has_no_target() -> void:
+    var f := _tank_shooting([Vector2(10, 16)], [1, 1])
+    _check(f.shooting.has_useful_target(f.tank), "the turret gun has a target")
+    f.activation.activate(f.tank)
+    f.shooting.order_shot(f.tank, f.battle.get_squad(&"p2_0"))
+    _check(f.activation.has_activated(f.tank), "nothing in front for the hull gun: its activation ends")
+    _free_battle_fixture(f)
+
+
+func test_tank_without_its_turret_gun_fires_the_hull_gun() -> void:
+    for case in [[1, "Battle cannon"], [3, "Battle cannon"], [4, "Hull gun"], [6, "Hull gun"]]:
+        var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+        # Severity 6, catastrophic; system 3, weapons; then which gun.
+        var roll := SystemDamageRules.resolve(tank, 1, ScriptedDice.new([6, 3, case[0]]))
+        _check_eq(roll.destroyed_weapon.weapon_name, case[1], "die %d" % case[0])
+    var f := _tank_shooting([Vector2(10, 16), Vector2(30, 16)], [1, 1, 1, 1])
+    f.tank.get_leader().destroy_weapon(TANK.models[0].weapon)
+    _check_eq(f.shooting.valid_targets(f.tank), [f.battle.get_squad(&"p2_1")] as Array[SquadState], "only ahead")
+    f.activation.activate(f.tank)
+    f.shooting.order_shot(f.tank, f.battle.get_squad(&"p2_1"))
+    _check(f.activation.has_activated(f.tank), "one gun, one shot")
+    _free_battle_fixture(f)
+
+
+## Each gun is an attack of its own, so each can damage a system.
+func test_each_tank_gun_rolls_its_own_system_damage() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    var walker := _walker(&"p2_w", P2, Vector2(30, 16), 180.0)
+    var f := _battle_fixture([tank, walker])
+    _to_shooting(f)
+    # Cannon: one hit, one wound, no save on a 1. Hull gun: one of four does the same.
+    f.shooting.dice = ScriptedDice.new([6, 1, 6, 1, 6, 1, 1, 1, 6, 1])
+    f.shooting.allocator.dice = ScriptedDice.new([1, 1, 1, 5])
+    f.activation.activate(tank)
+    f.shooting.order_shot(tank, walker)
+    f.shooting.order_shot(tank, walker)
+    _check_eq(walker.get_leader().wounds_remaining, 2, "3 and 1 wounds")
+    _check(walker.systems.is_damaged(System.LEGS) and walker.systems.is_damaged(System.PLATING), "a system each")
+    _free_battle_fixture(f)
+
+
+func test_vehicle_without_legs_has_a_drive() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    tank.damage_system(System.LEGS, Severity.MAJOR)
+    _check_eq(VehicleText.systems(tank), "Drive: major (half movement)", "the info panel")
+    var roll := SystemDamageRules.resolve(tank, 1, ScriptedDice.new([4, 1]))
+    _check(VehicleText.system_damage(roll).contains("drive, half movement"), "the report: %s" % VehicleText.system_damage(roll))
+    _check_eq([VehicleText.drive_is(tank), VehicleText.moved(tank)], ["drive is", "drove"], "a tank")
+    var walker := _walker(&"w", P1, Vector2.ZERO)
+    _check_eq([VehicleText.drive_is(walker), VehicleText.moved(walker)], ["legs are", "walked"], "a walker")
+
+
+func test_reverse_outline_is_half_as_far() -> void:
+    var tank := _vehicle(TANK, &"t", P1, Vector2(20, 16))
+    var outline := MovementOverlay.vehicle_reach(tank, 5.0, 0.0, true)
+    var back := 20.0
+    var ahead := 20.0
+    for point in outline:
+        back = minf(back, point.x)
+        ahead = maxf(ahead, point.x)
+    _near(back, 17.5, "2.5 straight back")
+    _check(ahead < 21.0, "hardly any way ahead: %s" % ahead)
+
+
+## A match with the test army on both sides, tank and hunting speeder, in round
+## 1's Movement phase with player 1 to act.
+func _test_army_match() -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    BotMatch.add_test_vehicles(main.seats, ["tank", "speeder_hunter"])
+    root.add_child(main)
+    await process_frame
+    for i in 100:
+        if not main.deployment.is_deploying():
+            break
+        var decision := main.computer.decisions.next_decision()
+        main.computer.decisions.apply(decision, decision.options[0])
+    _check_eq(main.turn_manager.turn_number, 1, "deployed, vehicles included")
+    return main
+
+
+func test_vehicle_reverses_on_screen() -> void:
+    var main := await _test_army_match()
+    var tank := main.battle.get_squad(&"p1_tank")
+    main.movement.terrain = null  # whatever it was placed beside
+    main.selection.select(tank)
+    var panel := main.hud.activation_panel
+    _check(panel.reverse_button.is_visible_in_tree(), "reversing is offered")
+    var key := InputEventKey.new()
+    key.keycode = KEY_R
+    key.pressed = true
+    root.push_input(key, true)
+    _check(main.move_drag.is_reversing(tank), "R turns it on")
+    _check(panel.reverse_button.button_pressed, "as the button shows")
+    panel.reverse_button.pressed.emit()
+    _check(not main.move_drag.is_reversing(tank), "the button turns it off")
+    panel.reverse_button.pressed.emit()
+    var forward := Vector2.from_angle(deg_to_rad(tank.facing_degrees))
+    var from := tank.board_position
+    var facing := tank.facing_degrees
+    main.move_drag.drag_started(tank, from)
+    main.move_drag.drag_moved(tank, from - forward * 0.5)
+    _check(main.move_drag.get_preview().reverse, "the preview goes backward")
+    _near(main.move_drag.get_preview().cost, 1.0, "at double cost")
+    _check_eq(main.move_drag.drag_released(tank, from - forward * 0.5), MovementDragInteraction.Outcome.MOVED, "it backs up")
+    _near(tank.facing_degrees, facing, "facing as before")
+    _near(tank.get_remaining_movement(), 4.0, "1 paid")
+    _check(not main.move_drag.is_reversing(tank), "forward again after one move")
+    panel.reverse_button.pressed.emit()
+    main.selection.clear_selection()
+    _check(not main.move_drag.is_reversing(tank), "and after another selection")
+    main.queue_free()
+    await process_frame
+
+
+func test_test_army_is_chosen_on_the_scenario_screen() -> void:
+    var selector := await _open_selector()
+    var pick := func(option: OptionButton, index: int) -> void:
+        option.select(index)
+        option.item_selected.emit(index)
+    var names := func(player: int) -> Array:
+        return selector.squad_lists[player].get_children().map(func(row: Node) -> String:
+            return (row.find_child("Name", true, false) as Label).text)
+    _check(not selector.vehicle_rows[P1].visible, "no vehicles for a faction")
+    var faction: OptionButton = selector.faction_options[P1]
+    _check_eq(faction.get_item_text(faction.item_count - 1), "Standard force (test army)", "marked as a test army")
+    pick.call(faction, faction.item_count - 1)
+    _check(selector.vehicle_rows[P1].visible and not selector.army_options[P1].is_visible_in_tree(), "vehicles in place of armies")
+    _check_eq(names.call(P1).size(), 3, "the Standard force alone at first")
+    _check_eq(selector.points_labels[P1].text, "Test army, no points", "it costs nothing")
+    _check(not selector.gun_options[P1].visible, "no gun to choose without a speeder")
+    for vehicle in SeatSettings.TestVehicle.values():
+        selector.vehicle_buttons[P1][vehicle].button_pressed = true
+    pick.call(selector.gun_options[P1], 1)
+    _check_eq(names.call(P1).slice(3), ["Tank", "Speeder", "Armored Walker"], "each added")
+    _check(selector.seats.get_army(P2) != null and names.call(P2).size() > 0, "the other player keeps an army")
+    pick.call(selector.size_option, 0)
+    _check_eq(names.call(P1).size(), 6, "whatever the match size")
+    var main: Main = selector.start_match()
+    await process_frame
+    var speeder: SquadState = main.deployment.get_pending(P1).filter(func(s: SquadState) -> bool: return s.squad_id == &"p1_speeder")[0]
+    _check_eq(speeder.get_leader().get_weapon().weapon_name, "Twin repeater", "with the gun chosen")
+    var again: ScenarioSelect = main.return_to_scenario_selection()
+    await process_frame
+    _check(again.seats.has_test_army(P1) and again.vehicle_rows[P1].visible and again.gun_options[P1].selected == 1
+        and again.vehicle_buttons[P1][SeatSettings.TestVehicle.TANK].button_pressed, "the choices are kept")
+    pick.call(again.seat_options[P1], SeatSettings.Seat.OBJECTIVE)
+    _check(again.seats.has_test_army(P1) and not again.seats.has_random_army(P1), "also for a computer player")
+    pick.call(again.faction_options[P1], 0)
+    _check(not again.seats.has_test_army(P1) and again.seats.get_army(P1) != null, "a faction ends it")
+    _check(not "Tank" in again.squad_lists[P1].get_children().map(func(row: Node) -> String:
+        return (row.find_child("Name", true, false) as Label).text), "and has no such vehicles")
+    again.queue_free()
+    await process_frame
+
+
+func test_playtest_bot_plays_with_the_test_army() -> void:
+    for case in [[FIXED_SCENARIO, "objective"], [OFFSET_FRONT, "aggressive"]]:
+        var scenario: ScenarioData = load(case[0]).duplicate()
+        scenario.round_limit = 2
+        var bot := BotMatch.new()
+        bot.test_vehicles = ["tank", "speeder_harasser", "walker"]
+        var record: Dictionary = await bot.play(self, scenario, "test", case[1], "random", 3)
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % case[0])
+        _check_eq(record.models_left.size(), 12, "%s: six squads each" % case[0])
+
+
+func test_computer_reverses_rams_and_fires_both_guns() -> void:
+    var main := await _test_army_match()
+    var tank := main.battle.get_squad(&"p1_tank")
+    main.activation.activate(tank)
+    var decisions := main.computer.decisions
+    var decision := decisions.next_decision()
+    var backward := decision.options.filter(func(o: Dictionary) -> bool: return o.get("reverse", false))
+    _check(not backward.is_empty(), "driving backward is offered")
+    _check_eq(decisions.apply(decision, backward[0]), "", "and accepted")
+    _near(tank.facing_degrees, VehicleRules.facing_towards(backward[0].to, tank.turn_start_position), "its front trails", 0.1)
+    var bot := ObjectiveBot.new()
+    var foe := main.battle.get_squad(&"p2_line")
+    if foe == null:
+        foe = main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() == P2 and not s.is_vehicle())[0]
+    _check(bot.melee_damage(main, tank, foe, true) > bot.melee_damage(main, tank, foe), "it counts on its ram for a charge")
+    main.queue_free()
+    await process_frame
+
+
+## A squad sliding along a tank while cohesion cut its step short once ended a
+## rounding error inside the tank's base: this match, offset map, seed 13.
+func test_step_cut_short_beside_a_tank_stays_clear_of_it() -> void:
+    var bot := BotMatch.new()
+    bot.test_vehicles = ["tank", "speeder_hunter"]
+    var scenario: ScenarioData = load(OFFSET_FRONT).duplicate()
+    var record: Dictionary = await bot.play(self, scenario, "offset", "objective", "objective", 13)
+    _check_eq(record.problem, "", "nothing overlaps")
+
+
+## On both maps a tank and a speeder can drive from their own zone to every
+## objective, ruins and solid blocks being closed to them.
+func test_tank_and_speeder_can_reach_every_objective() -> void:
+    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+        var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+        main.scenario = load(path)
+        root.add_child(main)
+        await process_frame
+        for type: SquadData in [TANK, SPEEDER_HUNTER]:
+            var radius := type.models[0].base_radius
+            var ground := main.terrain.vehicle_view(true, type.vehicle.skims)
+            for player in [P1, P2]:
+                var zone := main.deployment.zone_for(player)
+                var is_free := func(cell: Vector2i) -> bool:
+                    var at := Vector2(cell) * 0.5
+                    return ModelPlacement.base_on_board(at, radius, main.game_board.board_size) \
+                        and not ground.base_crosses_impassable(at, at, radius)
+                var seen := {}
+                var open: Array[Vector2i] = []
+                for x in 97:
+                    for y in 65:
+                        if zone.grow(-radius).has_point(Vector2(x, y) * 0.5) and is_free.call(Vector2i(x, y)):
+                            open.append(Vector2i(x, y))
+                            seen[Vector2i(x, y)] = true
+                _check(not open.is_empty(), "%s has room in the zone of player %d" % [type.display_name, player])
+                while not open.is_empty():
+                    var cell: Vector2i = open.pop_back()
+                    for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+                        var next: Vector2i = cell + step
+                        if not seen.has(next) and is_free.call(next) \
+                                and not ground.base_crosses_impassable(Vector2(cell) * 0.5, Vector2(next) * 0.5, radius):
+                            seen[next] = true
+                            open.append(next)
+                for objective in main.objectives:
+                    _check(seen.keys().any(func(cell: Vector2i) -> bool:
+                        return (Vector2(cell) * 0.5).distance_to(objective.position) <= 1.0),
+                        "%s: %s of player %d reaches %s" % [path.get_file(), type.display_name, player, objective.display_name])
+        main.queue_free()
+        await process_frame

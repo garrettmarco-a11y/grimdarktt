@@ -33,7 +33,7 @@ class_name MovementRules
 ##     charges and consolidation, which are how models reach close combat.
 
 enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
-    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE }
+    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -57,9 +57,11 @@ static func distance(from: Vector2, to: Vector2) -> float:
 ## Checks a move order for `state`'s leader to `destination` (board units)
 ## during `phase`, on a board of `board_size` units. `squad_is_activated` says
 ## whether `state` is the currently activated squad; `others` are the squads
-## whose models may block the leader. Changes nothing.
+## whose models may block the leader. `reverse`: a vehicle driving backward.
+## Changes nothing.
 static func validate(state: SquadState, destination: Vector2, phase: TurnManager.Phase,
-        board_size: Vector2, squad_is_activated := true, terrain: TerrainMap = null, others: Array = []) -> Result:
+        board_size: Vector2, squad_is_activated := true, terrain: TerrainMap = null, others: Array = [],
+        reverse := false) -> Result:
     if state == null:
         return Result.NO_SQUAD
     if phase != TurnManager.Phase.MOVEMENT:
@@ -73,6 +75,8 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         return Result.NO_SQUAD
     if VehicleRules.is_immobile(state):
         return Result.IMMOBILE
+    if reverse and not VehicleRules.can_reverse(state):
+        return Result.CANNOT_REVERSE
     terrain = TerrainRules.for_squad(state, terrain)
     var radius := leader.get_base_radius()
     if not ModelPlacement.base_on_board(destination, radius, board_size):
@@ -89,7 +93,7 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
                     return Result.ENDS_ON_FRIEND
             elif ModelPlacement.path_hits_base(leader.position, destination, radius, model.position, model.get_base_radius()):
                 return Result.BLOCKED_BY_MODEL
-    if leader_cost(state, destination, terrain) > state.get_remaining_movement() + EPSILON:
+    if leader_cost(state, destination, terrain, reverse) > state.get_remaining_movement() + EPSILON:
         return Result.OUT_OF_RANGE
     if near_enemy(state, destination, radius, others):
         return Result.TOO_CLOSE_TO_ENEMY
@@ -149,11 +153,13 @@ static func validate_turn(state: SquadState, degrees: float, phase: TurnManager.
 
 
 ## Allowance the leader would spend going straight from where it stands to
-## `destination` (difficult terrain doubled), a vehicle's turn included.
-static func leader_cost(state: SquadState, destination: Vector2, terrain: TerrainMap = null) -> float:
+## `destination` (difficult terrain doubled), a vehicle's turn included. `terrain`
+## is the squad's own view of it (TerrainRules.for_squad).
+static func leader_cost(state: SquadState, destination: Vector2, terrain: TerrainMap = null, reverse := false) -> float:
     var leader := state.get_leader()
     if leader == null:
         return 0.0
     var path := terrain.movement_cost(leader.position, destination) if terrain and not state.ignores_difficult_ground() \
         else distance(leader.position, destination)
-    return path + VehicleRules.turn_cost_to(state, destination)
+    return path * (VehicleRules.REVERSE_FACTOR if reverse else 1.0) \
+        + VehicleRules.turn_cost_to(state, destination, reverse)

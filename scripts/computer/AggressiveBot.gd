@@ -31,7 +31,7 @@ func position_score(game: Main, squad: SquadState, at: Vector2) -> float:
 
 
 func charge_score(game: Main, squad: SquadState, target: SquadState) -> float:
-    return 1.0 + melee_damage(game, squad, target) if has_fair_charge(game, squad, target) else 0.0
+    return 1.0 + melee_damage(game, squad, target, true) if has_fair_charge(game, squad, target) else 0.0
 
 
 func _wanted_distance(squad: SquadState) -> float:

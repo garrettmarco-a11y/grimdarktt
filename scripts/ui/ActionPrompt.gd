@@ -61,6 +61,8 @@ func bind(sources: Dictionary) -> void:
         _selection.selection_changed.connect(func(_s): refresh())
     if _activation:
         _activation.activation_changed.connect(refresh)
+    if _movement_drag:
+        _movement_drag.reversing_changed.connect(refresh)
     if _shooting:
         _shooting.weapon_selected.connect(func(_s, _w): refresh())
     if _shooting_input:
@@ -164,6 +166,8 @@ func gather() -> Dictionary:
                 _number(squad.movement_allowance)]
             facts["vehicle"] = squad.is_vehicle()
             facts["agile"] = VehicleRules.is_agile(squad)
+            facts["can_reverse"] = VehicleRules.can_reverse(squad)
+            facts["reversing"] = _movement_drag != null and _movement_drag.is_reversing(squad)
             if active == null and not facts.has("refusal") and _movement_drag \
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
@@ -175,6 +179,9 @@ func gather() -> Dictionary:
             if _shooting:
                 facts["needs_weapon"] = active == null and _shooting.has_weapon_choice(squad) \
                     and not _shooting.has_chosen_weapon(squad)
+                if squad.is_vehicle() and squad.data.vehicle.fires_every_gun and _shooting.get_selected_weapon(squad):
+                    facts["gun"] = _shooting.get_selected_weapon(squad).weapon_name
+                    facts["guns_left"] = _shooting.weapon_options(squad).size()
                 facts["no_target"] = not _shooting.has_useful_target(squad)
             if _shooting_input and _shooting_input.has_pending():
                 facts["pending_target"] = _owned_name(_shooting_input.get_pending_target())
@@ -280,8 +287,11 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
             var left: String = " %s movement left." % facts.movement_left if facts.has("movement_left") else ""
             if facts.get("agile", false):
                 return "Drag it to move it any way; Q/E turn it, free." + left
+            if facts.get("reversing", false):
+                return "Drag it to where it should back up to, at double cost; R for forward again." + left
             if facts.get("vehicle", false):
-                return "Drag it to turn and move it; Q/E turn it on the spot." + left
+                return "Drag it to turn and move it; Q/E turn it on the spot%s." % (
+                    ", R reverses" if facts.get("can_reverse", false) else "") + left
             return "Drag one of its models to move it." + left
         TurnManager.Phase.SHOOTING:
             if facts.has("pending_target"):
@@ -296,6 +306,10 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
             if facts.get("no_target", false):
                 return "It has no enemy squad it can %s. %s" % ["mark" if facts.get("marks", false) else "shoot", "End its activation." if active
                     else "Select another squad, or Activate then End to hold."]
+            if facts.has("gun"):
+                return "Right-click a ringed enemy squad to fire its %s%s." % [facts.gun.to_lower(),
+                    ", then its other gun" if facts.get("guns_left", 1) > 1
+                    else ", or End activation to hold" if active else ""]
             if facts.get("needs_weapon", false):
                 return "Choose its weapon below, then right-click a ringed enemy squad."
             if facts.get("marks", false):

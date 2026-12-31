@@ -40,7 +40,7 @@ static func describe(option: Dictionary) -> String:
         "activate":
             return "activate %s" % option.squad.squad_id
         "move":
-            return "move to (%.3f, %.3f)" % [option.to.x, option.to.y]
+            return "move to (%.3f, %.3f)%s" % [option.to.x, option.to.y, " in reverse" if option.get("reverse", false) else ""]
         "turn":
             return "turn %d degrees" % option.degrees
         "repair":

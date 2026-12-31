@@ -56,6 +56,8 @@ static func _failures(records: Array, command: String) -> PackedStringArray:
             record.scenario, record.p1, record.p2, int(record.seed)])
         if record.has("armored_walkers"):
             lines[-1] = lines[-1].trim_suffix("`") + " --walkers`"
+        if record.has("vehicles"):
+            lines[-1] = lines[-1].trim_suffix("`") + " --vehicles=%s`" % ",".join(record.vehicles)
         if record.has("forces"):
             lines[-1] = lines[-1].trim_suffix("`") + " --force1=%s --force2=%s`" % [record.forces[0], record.forces[1]]
         if record.has("size"):

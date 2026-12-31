@@ -43,6 +43,17 @@ static func effect(system: VehicleSystems.System, severity: VehicleSystems.Sever
     return "saves 2 worse" if catastrophic else "saves 1 worse"
 
 
+## "legs are" or "drive is", as in "its legs are beyond repair".
+static func drive_is(state: SquadState) -> String:
+    var drive := state.data.vehicle.drive_name.to_lower()
+    return "%s %s" % [drive, "are" if drive.ends_with("s") else "is"]
+
+
+## "walked", or "drove" for one without legs.
+static func moved(state: SquadState) -> String:
+    return "walked" if state.data.vehicle.drive_name == "Legs" else "drove"
+
+
 ## One line per damaged system of vehicle `state`: "Legs: major (half
 ## movement)"; destroyed weapons are named. "Systems: all working" if none.
 static func systems(state: SquadState) -> String:
@@ -61,7 +72,7 @@ static func systems(state: SquadState) -> String:
             var model := state.get_leader()
             if model and model.is_using_fallback_melee():
                 what += "; %s in close combat" % model.get_melee_weapon().weapon_name
-        lines.append("%s: %s (%s)" % [VehicleSystems.SYSTEM_NAMES[system], VehicleSystems.SEVERITY_NAMES[severity], what])
+        lines.append("%s: %s (%s)" % [VehicleSystems.name_of(state, system), VehicleSystems.SEVERITY_NAMES[severity], what])
     return "\n".join(lines) if not lines.is_empty() else "Systems: all working"
 
 
@@ -83,7 +94,7 @@ static func system_damage(roll: SystemDamageRules.Roll) -> String:
     var lasts: String = {VehicleSystems.Severity.MINOR: " to the end of next round",
         VehicleSystems.Severity.MAJOR: " until repaired"}.get(roll.severity, " for good")
     return "System damage: %s, %s. Die %d: %s, %s%s" % [_severity_dice(roll), VehicleSystems.SEVERITY_NAMES[roll.severity],
-        roll.system_die, VehicleSystems.SYSTEM_NAMES[roll.system].to_lower(), what, lasts]
+        roll.system_die, (roll.system_name if roll.system_name else VehicleSystems.SYSTEM_NAMES[roll.system]).to_lower(), what, lasts]
 
 
 ## The roll and what the blast did, one line each: "Destroyed: 4+2=6,

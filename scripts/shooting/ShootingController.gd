@@ -5,6 +5,10 @@ class_name ShootingController
 ## CasualtyAllocator, which runs the defender's allocation, applies casualties
 ## and ends the firing squad's activation. Has no input or drawing code.
 ##
+## A vehicle that fires every gun (VehicleProfile.fires_every_gun) keeps its
+## activation after a shot while a gun it has not fired has a target it can hit;
+## that gun is then the one selected. The player may end the activation instead.
+##
 ## Automatic passes (interface convenience, `auto_pass`; Main turns it on):
 ## whenever the Shooting phase waits for a player whose every waiting squad has
 ## no useful target (has_useful_target: none in range or visible but out of
@@ -64,6 +68,7 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
         allocator.bind(activation, battle)
     allocator.allocation_required.connect(_on_allocation_required)
     allocator.resolved.connect(_on_resolved)
+    allocator.may_shoot_again = _may_shoot_again
     turn_manager.phase_changed.connect(func(_phase, _turn): _weapon_choices.clear())
     turn_manager.turn_started.connect(_on_turn_started)
     activation.activation_changed.connect(_auto_pass_if_due)
@@ -71,6 +76,7 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
 
 ## The ranged weapons `firing`'s living models carry, main weapons first, in
 ## model order. More than one means the player chooses which the squad fires.
+## Of a vehicle that fires every gun, only those it has not fired this round.
 func weapon_options(firing: SquadState) -> Array[WeaponProfile]:
     var options: Array[WeaponProfile] = []
     if firing == null:
@@ -82,7 +88,27 @@ func weapon_options(firing: SquadState) -> Array[WeaponProfile]:
         for weapon in model.get_ranged_weapons():
             if weapon not in options:
                 options.append(weapon)
+    if _fires_every_gun(firing):
+        return options.filter(func(weapon: WeaponProfile) -> bool: return weapon not in firing.fired_guns)
     return options
+
+
+static func _fires_every_gun(firing: SquadState) -> bool:
+    return firing.is_vehicle() and firing.data.vehicle.fires_every_gun
+
+
+## True if `firing`, whose shot has just been resolved, has a gun left to fire at
+## something it can hit. Selects that gun.
+func _may_shoot_again(firing: SquadState) -> bool:
+    if not _fires_every_gun(firing) or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
+        return false
+    for weapon in weapon_options(firing):
+        select_weapon(firing, weapon)
+        for target in valid_targets(firing):
+            if target_feedback(firing, target) == TargetFeedback.IN_RANGE:
+                _activation.activation_changed.emit()
+                return true
+    return false
 
 
 ## True if some living model of `firing` carries more than one ranged weapon,
@@ -90,6 +116,8 @@ func weapon_options(firing: SquadState) -> Array[WeaponProfile]:
 func has_weapon_choice(firing: SquadState) -> bool:
     if firing == null:
         return false
+    if _fires_every_gun(firing):
+        return weapon_options(firing).size() > 1
     for model in firing.get_living_models():
         if model.get_ranged_weapons().size() > 1:
             return true
@@ -157,6 +185,8 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
         return result
     var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing))
     DamageRules.resolve_wounds_and_saves(outcome, dice)
+    if _fires_every_gun(firing):
+        firing.fired_guns.append(get_selected_weapon(firing))
     if outcome.used_heavy_weapon():
         firing.fired_heavy_this_turn = true
     shot_rolled.emit(outcome)
@@ -181,6 +211,15 @@ func report_rejection(firing: SquadState, target: SquadState, result: ShootingRu
 ## IN_RANGE or OUT_OF_RANGE. A target it cannot shoot for any other reason
 ## does not count.
 func has_useful_target(firing: SquadState) -> bool:
+    if firing != null and _fires_every_gun(firing) and _battle != null:
+        # Any gun with a target will do, not only the one selected.
+        for weapon in weapon_options(firing):
+            for target in _battle.get_squads():
+                if _check_target(firing, target, TurnManager.Phase.SHOOTING, true, weapon) == ShootingRules.OrderResult.OK \
+                        and ShootingRules.shot_outlook(firing, target, line_of_sight, weapon) \
+                        != ShootingRules.ShotOutlook.CANNOT_FIRE:
+                    return true
+        return false
     for target in valid_targets(firing):
         if target_feedback(firing, target) != TargetFeedback.NONE:
             return true
@@ -228,8 +267,11 @@ func zones_struck(firing: SquadState, target: SquadState) -> Dictionary:
 ## The one target check both order_shot and valid_targets use: the rules
 ## (always with the bound, authoritative battle), then visibility.
 func _check_target(firing: SquadState, target: SquadState, phase: TurnManager.Phase,
-        activated: bool) -> ShootingRules.OrderResult:
+        activated: bool, weapon: WeaponProfile = null) -> ShootingRules.OrderResult:
     var result := ShootingRules.validate_order(firing, target, phase, activated, _battle)
+    if result == ShootingRules.OrderResult.OK and firing.is_vehicle() \
+            and not ShootingRules.can_bear(firing, target, weapon if weapon else get_selected_weapon(firing)):
+        result = ShootingRules.OrderResult.BLIND_ARC
     if result == ShootingRules.OrderResult.OK and not ShootingRules.has_visible_target(firing, target, line_of_sight):
         result = ShootingRules.OrderResult.NO_VISIBLE_TARGET
     if result == ShootingRules.OrderResult.OK and AbilityRules.marks(firing) \
@@ -278,6 +320,7 @@ func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_squads():
         state.fired_heavy_this_turn = false
         state.charged_this_turn = false
+        state.fired_guns.clear()
         state.is_marked = false
         state.is_linked = false
 
