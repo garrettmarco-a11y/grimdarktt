@@ -58,8 +58,9 @@ still open a match directly with **Run Current Scene** (F6).
 A match starts with deployment:
 
 - Player 2 places first, then the players alternate, one squad at a time.
-- Right-click inside your highlighted zone to place the squad in hand, with its
-  sergeant at the point. The preview turns red where a placement isn't allowed.
+- Right-click inside your highlighted zone to place the squad in hand. It starts
+  facing the enemy; Q and E turn it. The preview turns red where a placement isn't
+  allowed.
 - "Your move", at the top right, says what to do and can switch which of your
   squads to place. So can a click on a squad in the strip under the battlefield.
 

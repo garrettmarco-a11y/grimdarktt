@@ -8506,7 +8506,7 @@ func test_deployment_starts_with_player_two() -> void:
     _check_eq([main.hud.phase_banner.round_label.text, main.hud.action_prompt.player], ["Deployment", P2], "the banner says so")
     _check(main.hud.deployment_panel.visible and not main.hud.activation_panel.visible, "the deployment panel replaces activation")
     _check_eq(main.hud.move_box.heading.text, "Player 2: place Line Squad", "it names the squad being placed")
-    _check_eq(main.hud.deployment_panel.facing_label.text, "Facing 0°. Zone: x 40-48", "and the legal zone")
+    _check_eq(main.hud.deployment_panel.facing_label.text, "Facing 180°. Zone: x 40-48", "and the facing and legal zone")
     _check(main.deployment_layer.zone_color(P2).a > main.deployment_layer.zone_color(P1).a, "the placing player's zone is highlighted")
     main.queue_free()
     await process_frame
@@ -8522,11 +8522,12 @@ func test_deployment_alternates_and_places_in_formation() -> void:
     _check_eq(order, [[P2, "p2_line_squad"], [P1, "p1_line_squad"], [P2, "p2_assault_squad"], [P1, "p1_assault_squad"],
         [P2, "p2_support_squad"], [P1, "p1_support_squad"]], "the players alternate, Player 2 first")
     var line: SquadState = main.battle.get_squad(&"p2_line_squad")
-    var expected_positions := [Vector2(45.3, 6), Vector2(45.3, 4.8), Vector2(45.3, 7.2), Vector2(45.3, 3.6), Vector2(45.3, 8.4),
-        Vector2(44.1, 6), Vector2(44.1, 4.8), Vector2(44.1, 7.2), Vector2(44.1, 3.6), Vector2(44.1, 8.4)]
+    # Facing Player 1's zone, so the sergeant's rank is the one nearer to it.
+    var expected_positions := [Vector2(44.1, 6), Vector2(44.1, 7.2), Vector2(44.1, 4.8), Vector2(44.1, 8.4), Vector2(44.1, 3.6),
+        Vector2(45.3, 6), Vector2(45.3, 7.2), Vector2(45.3, 4.8), Vector2(45.3, 8.4), Vector2(45.3, 3.6)]
     var positions: Array = line.get_living_models().map(func(m): return m.position)
     _check(positions.size() == 10 and range(10).all(func(i): return positions[i].is_equal_approx(expected_positions[i])),
-        "its ten models stand in two ranks of five around the sergeant, 1.2 apart: %s" % [positions])
+        "its ten models stand in two ranks of five, the sergeant's in front, 1.2 apart: %s" % [positions])
     _check(main.squad_layer.get_token(&"p2_line_squad") != null, "and are drawn")
     _check(ModelPlacement.layout_errors(main.battle.get_squads(), Vector2(48, 32), main.terrain).is_empty(), "a legal layout")
     main.queue_free()
@@ -8590,9 +8591,10 @@ func test_rotating_a_full_turn_returns_every_model_exactly() -> void:
     for squad in d.get_pending(P2):
         d.select_squad(squad)
         var start := _positions_by_id(d.preview_positions(point))
+        var steps := d.get_rotation_steps(P2)
         for i in DeploymentRules.STEPS_PER_TURN:
             d.rotate(1)
-        _check_eq(d.get_rotation_steps(P2), 0, "%s: 24 steps of 15° are a whole turn" % squad.squad_id)
+        _check_eq(d.get_rotation_steps(P2), steps, "%s: 24 steps of 15° are a whole turn" % squad.squad_id)
         _check_eq(_positions_by_id(d.preview_positions(point)), start, "%s: every model back exactly (15° steps)" % squad.squad_id)
         for i in 4:
             d.rotate(-6)
@@ -8639,8 +8641,8 @@ func test_rotation_out_of_the_zone_is_flagged_and_blocks_placement() -> void:
     var main: Node = await _fixed_main()
     var d: DeploymentController = main.deployment
     var point := Vector2(46.0, 11.0)
-    _check_eq([d.check(point), d.flagged_models(point).size()], [DeploymentRules.Result.OK, 0], "unrotated it fits")
-    _check(d.rotate(6), "rotating is allowed even though models will leave the zone")
+    _check_eq([d.check(point), d.flagged_models(point).size()], [DeploymentRules.Result.OK, 0], "facing the enemy it fits")
+    _check(d.rotate(-6), "rotating is allowed even though models will leave the zone")
     _check_eq(d.get_facing_degrees(), 90, "the formation faces 90°")
     # Turned 90° about its centre (x 45.4), the Line Squad spans x 42.5 to 48.3.
     var flagged := d.flagged_models(point)
@@ -8683,15 +8685,17 @@ func test_rotation_onto_impassable_terrain_is_flagged() -> void:
 func test_each_player_rotates_independently() -> void:
     var main: Node = await _fixed_main()
     var d: DeploymentController = main.deployment
-    d.rotate(12)
-    _check_eq(d.place(Vector2(45.3, 16.0)), DeploymentRules.Result.OK, "Player 2 places a squad turned 180°")
+    d.rotate(-6)
+    _check_eq(d.place(Vector2(44.0, 11.0)), DeploymentRules.Result.OK, "Player 2 places a squad turned 90°")
     _check_eq([d.current_player, d.get_rotation_steps(P1), d.get_facing_degrees()], [P1, 0, 0], "Player 1's formation is not turned")
     var p1_squad := d.get_current_squad()
-    _check_eq(d.place(Vector2(4.0, 16.0)), DeploymentRules.Result.OK, "Player 1 places unrotated")
+    _check_eq(d.place(Vector2(4.0, 16.0)), DeploymentRules.Result.OK, "Player 1 places as it starts")
     _check_eq(p1_squad.facing_degrees, 0, "facing 0")
     _check_eq(p1_squad.board_position, Vector2(4.0, 16.0), "with its sergeant at the point, as before")
-    _check_eq([d.current_player, d.get_facing_degrees()], [P2, 180], "Player 2's rotation carries over to their next squad")
+    _check_eq([d.current_player, d.get_facing_degrees()], [P2, 90], "Player 2's rotation carries over to their next squad")
     _check(not d.rotate(1) or d.get_rotation_steps(P1) == 0, "rotating on Player 2's turn leaves Player 1's alone")
+    d.rotate(5)
+    _check_eq(d.get_facing_degrees(), 180, "Player 2 turns theirs back to face the enemy")
     _deploy_all(main)
     _check(not d.rotate(1), "no rotation once deployment is over")
     main.queue_free()
@@ -8715,16 +8719,16 @@ func test_rotation_controls() -> void:
     _check_eq(Main.deployment_rotation_steps(released), 0, "a key release does nothing")
     Input.parse_input_event(key.call(KEY_E, true))
     await process_frame
-    _check_eq(d.get_facing_degrees(), 90, "Shift+E turns the formation 90° clockwise")
+    _check_eq(d.get_facing_degrees(), 270, "Shift+E turns the formation 90° clockwise")
     var panel: DeploymentPanel = main.hud.deployment_panel
-    _check_eq(panel.facing_label.text, "Facing 90°. Zone: x 40-48", "the move box shows the facing")
+    _check_eq(panel.facing_label.text, "Facing 270°. Zone: x 40-48", "the move box shows the facing")
     panel.rotate_buttons[1].pressed.emit()
-    _check_eq(d.get_facing_degrees(), 75, "the -15° button")
+    _check_eq(d.get_facing_degrees(), 255, "the -15° button")
     panel.rotate_buttons[3].pressed.emit()
-    _check_eq(d.get_facing_degrees(), 165, "the +90° button")
+    _check_eq(d.get_facing_degrees(), 345, "the +90° button")
     panel.rotate_buttons[0].pressed.emit()
     panel.rotate_buttons[2].pressed.emit()
-    _check_eq(d.get_facing_degrees(), 90, "the -90° and +15° buttons")
+    _check_eq(d.get_facing_degrees(), 270, "the -90° and +15° buttons")
     main.queue_free()
     await process_frame
 
@@ -9131,10 +9135,11 @@ func test_double_click_during_deployment_and_after_game_over() -> void:
     var main: Node = await _fixed_main()
     main.deployment.place(DEPLOY_POINTS[0])
     var placed: SquadState = main.battle.get_squad(&"p2_line_squad")
+    var stood := placed.board_position
     _double_click(main.squad_layer.get_token(&"p2_line_squad").global_position)
     _check_eq(main.activation.active_squad, null, "no activation during deployment")
     _check(main.deployment.is_deploying() and main.deployment.current_player == P1, "deployment carries on: Player 1 to place")
-    _check_eq(placed.board_position, DEPLOY_POINTS[0], "the placed squad is untouched")
+    _check_eq(placed.board_position, stood, "the placed squad is untouched")
     main.queue_free()
     await process_frame
     main = await _fixed_main(1)
@@ -13028,6 +13033,10 @@ class CountingBot extends "res://scripts/computer/AggressiveBot.gd":
 ## With large squads, working that out again at every step took most of a turn.
 func test_steps_of_a_charge_plan_do_not_judge_the_charge_again() -> void:
     var main := _computer_match(OFFSET_FRONT, Seat.AGGRESSIVE, Seat.AGGRESSIVE)
+    # Fixed dice: in about one match in twenty nobody comes near enough to plan
+    # a charge.
+    for controller in [main.shooting, main.charge, main.engagement, main.morale, main.turn_manager]:
+        controller.dice = DiceRoller.new(1)
     var steps := 0
     while steps == 0 and not main.turn_manager.is_game_over():
         var decision := main.computer.decisions.next_decision()
@@ -14491,10 +14500,10 @@ func test_walker_strikes_behind_itself_without_turning() -> void:
     _free_engagement_fixture(f)
 
 
-func test_vehicles_deploy_facing_the_enemy_zone() -> void:
-    _check_eq(DeploymentRules.default_vehicle_steps(Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32)), 0, "east")
-    _check_eq(DeploymentRules.default_vehicle_steps(Rect2(40, 0, 8, 32), Rect2(0, 0, 8, 32)), 12, "west")
-    _check_eq(DeploymentRules.default_vehicle_steps(Rect2(0, 0, 8, 8), Rect2(40, 24, 8, 8)), 2,
+func test_squads_and_vehicles_deploy_facing_the_enemy_zone() -> void:
+    _check_eq(DeploymentRules.default_steps(Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32)), 0, "east")
+    _check_eq(DeploymentRules.default_steps(Rect2(40, 0, 8, 32), Rect2(0, 0, 8, 32)), 12, "west")
+    _check_eq(DeploymentRules.default_steps(Rect2(0, 0, 8, 8), Rect2(40, 24, 8, 8)), 2,
         "about 31 degrees: the nearest step, 30")
     for path in [FIXED_SCENARIO, OFFSET_FRONT]:
         var main: Main = load("res://scenes/core/Main.tscn").instantiate()
@@ -14504,7 +14513,8 @@ func test_vehicles_deploy_facing_the_enemy_zone() -> void:
         await process_frame
         var deployment := main.deployment
         for at in DEPLOY_POINTS:
-            _check_eq(deployment.get_facing_degrees(), 0, "%s: a formation starts unrotated" % path)
+            _check_eq(deployment.get_facing_degrees(), 180 if deployment.current_player == P2 else 0,
+                "%s: a formation starts facing the other player's zone" % path)
             deployment.place(at)
         _check(deployment.get_current_squad().is_vehicle(), "%s: then player 2's walker" % path)
         _check_eq(deployment.get_facing_degrees(), 180, "%s: facing player 1's zone" % path)
@@ -14517,7 +14527,10 @@ func test_vehicles_deploy_facing_the_enemy_zone() -> void:
         _check_eq(main.battle.get_squad(&"p2_armored_walker").facing_degrees, 195.0, "%s: and keeps it" % path)
         _check_eq(deployment.get_facing_degrees(), 0, "%s: player 1's walker faces player 2's zone" % path)
         deployment.place(Vector2(4, 30.5))
-        _check_eq(main.battle.get_squad(&"p2_line_squad").facing_degrees, 0.0, "%s: formations are not turned" % path)
+        for state in main.battle.get_squads():
+            if not state.is_vehicle():
+                _check_eq(state.facing_degrees, 180.0 if state.get_player() == P2 else 0.0,
+                    "%s: %s faces the enemy, whichever way the vehicles were turned" % [path, state.squad_id])
         main.queue_free()
         await process_frame
 
@@ -16864,9 +16877,14 @@ func test_a_charge_gives_momentum_for_the_round() -> void:
     _go_to(main, Phase.SHOOTING)
     _go_to(main, Phase.CHARGE)
     main.charge.dice = ScriptedDice.new([6])
+    # Seen as the charge lands: with no casualties to choose, the fight that
+    # follows plays itself out and the next round, which ends it, begins.
+    var charged := []
+    main.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
+        charged.append([result.succeeded, band.charged_this_turn, born.charged_this_turn]))
     main.activation.activate(band)
     main.charge.declare_charge(band, born)
-    _check(main.charge.last_result.succeeded and band.charged_this_turn and not born.charged_this_turn, "the charger has it")
+    _check_eq(charged, [[true, true, false]], "the charger has it")
     main.shooting._on_turn_started(9)
     _check(not band.charged_this_turn, "until the next round")
     main.queue_free()
@@ -17889,6 +17907,7 @@ func test_squad_starts_the_match_inside() -> void:
     _check_eq(deployment.get_pending(player).size(), before - 2, "both are done")
     _check(deployment.current_player != player, "as one placement")
     _check(inside.transport == transport and main.squad_layer.get_token(inside.squad_id) == null, "it is inside, with no token")
+    _check_eq([player, inside.facing_degrees], [P2, 180.0], "and faces the enemy, as it would on foot")
     _check_eq(main.hud.army_strip.chip_of(inside).status, "Inside", "as the army strip says")
     main.queue_free()
     await process_frame
