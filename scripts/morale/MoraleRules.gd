@@ -49,10 +49,12 @@ static func effective_leadership(state: SquadState) -> int:
 
 ## Added to Leadership now for having a model within reach of a model of one of
 ## the squad's commanders, base to base (FactionRules.commander_range). Once,
-## however many reach it.
+## however many reach it. It reaches neither into a transport nor out of one.
 static func command_modifier(state: SquadState) -> int:
+    if state.transport:
+        return 0
     for commander in state.commanders:
-        if commander.get_model_count() > 0 and state.get_model_count() > 0 \
+        if commander.transport == null and commander.get_model_count() > 0 and state.get_model_count() > 0 \
                 and ChargeRules.closest_edge_distance(commander, state) <= state.data.rules.commander_range + EPSILON:
             return state.data.rules.commander_leadership
     return 0

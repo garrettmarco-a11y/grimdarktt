@@ -10,8 +10,8 @@ class_name ArmyData
 ## The match size it was built for, in points (ArmyRules.SIZES).
 @export var size := 500
 ## In the order they were added, each {"unit": UnitEntry's id, "models": int,
-## "options": UnitOption ids, one for each time it is taken}. "options" is left
-## out if it has none.
+## "options": UnitOption ids, one for each time it is taken, "transport": true if it
+## was bought with the faction's transport}. The last two are left out if it has none.
 @export var units: Array[Dictionary] = []
 
 
@@ -32,6 +32,22 @@ func set_options(index: int, taken: Array) -> void:
     var sorted := taken.duplicate()
     sorted.sort()
     units[index]["options"] = sorted
+
+
+func has_transport(index: int) -> bool:
+    return buys_transport(units[index])
+
+
+## Whether `unit`, one of an army's units, was bought with a transport.
+static func buys_transport(unit: Dictionary) -> bool:
+    return unit.get("transport") is bool and unit.transport
+
+
+func set_transport(index: int, bought: bool) -> void:
+    if bought:
+        units[index]["transport"] = true
+    else:
+        units[index].erase("transport")
 
 
 func copy() -> ArmyData:

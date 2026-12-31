@@ -11,6 +11,9 @@ class_name ForceData
 ## Units kept for later: complete, but not offered, and no army with one may be
 ## fielded.
 @export var set_aside: Array[UnitEntry] = []
+## The transport a squad may be bought with (ArmyData.has_transport), or null. It fills
+## no slot, whatever its type.
+@export var transport: UnitEntry
 ## The least and most slots of each UnitEntry.Type in an army: HQ, Troop,
 ## Elite, Support.
 @export var least_slots: Array[int] = [0, 0, 0, 0]
