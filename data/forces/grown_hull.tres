@@ -14,8 +14,8 @@
 script = ExtResource("2_profile")
 movement = 8.0
 quality = 4
-toughness = 6
-wounds = 6
+toughness = 5
+wounds = 4
 armor_save = 4
 
 [sub_resource type="Resource" id="Resource_vehicle"]

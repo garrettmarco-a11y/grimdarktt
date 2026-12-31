@@ -775,8 +775,10 @@ get in. Distances are measured from the transport's edge to the model's edge.
 
 #### The factions' transports
 
-**Status: Implemented.** Approved on December 31, 2026. Each is the transport above with one
-strength of its own. Names, numbers and costs are drafts.
+**Status: Implemented.** Approved on December 31, 2026. Each is the transport above, but with
+Toughness 5 and 4 wounds, and with one strength of its own. Names, numbers and costs are drafts.
+Garrett lowered both on December 31, 2026, because the computer's matches had destroyed only 7 of
+384 transports at Toughness 6 with 6 wounds. With the lower numbers it was 22 of 192.
 
 | Unit | Faction | M | Sv front | Sv rear | Strength of its own |
 |---|---|---|---|---|---|
@@ -2477,4 +2479,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
 | 0.50 | December 31, 2026 | The tank and the speeder (PR #75), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |
 | 0.51 | December 31, 2026 | The transport (PR #76), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |
-| 0.52 | December 31, 2026 | The factions' transports (in review): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
+| 0.52 | December 31, 2026 | The factions' transports (in review): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with Toughness 5, 4 wounds and one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |

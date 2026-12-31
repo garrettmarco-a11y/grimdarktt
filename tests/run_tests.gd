@@ -17967,7 +17967,7 @@ func test_faction_transports_match_the_approved_table() -> void:
         table[String(faction.faction_id)] = [String(squad.squad_id), faction.transport.base_cost, squad.profile.movement, squad.profile.armor_save,
             v.rear_armor_save, v.is_open_top, squad.adapts_to_wounds]
         _check_eq([squad.profile.quality, squad.profile.toughness, squad.profile.wounds, v.capacity, v.blast_radius, v.can_reverse, v.degrees_per_unit],
-            [4, 6, 6, 10, 3.0, true, 45.0], "%s: the rest as the basic transport" % squad.display_name)
+            [4, 5, 4, 10, 3.0, true, 45.0], "%s: Toughness 5 and 4 wounds, the rest as the basic transport" % squad.display_name)
         _check_eq([squad.models[0].weapon, v.ram_weapon, v.fallback_melee_weapon],
             [TRANSPORT.models[0].weapon, TRANSPORT.vehicle.ram_weapon, TRANSPORT.vehicle.fallback_melee_weapon], "and its weapons")
     _check_eq(table, {"tribes": ["war_wagon", 70, 8.0, 4, 5, true, false], "alchemists": ["grown_hull", 75, 8.0, 4, 5, false, true],
