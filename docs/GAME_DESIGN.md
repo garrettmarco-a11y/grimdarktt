@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 0.48 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 30, 2026 |
+| **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -2019,7 +2019,8 @@ rules outcomes.
 - **Breakaway:** the drag preview, and the report once it has moved, say that the
   Alter Frame can still shoot and charge.
 - **Casualties:** a squad of more than six models gets its buttons in three columns
-  instead of two, so that twelve fit without scrolling.
+  instead of two, and one of more than twelve in four, so that they fit without scrolling.
+  Names are never cut off: a long one takes a second line.
 
 ### Computer opponent
 
@@ -2328,5 +2329,6 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.43 | December 30, 2026 | The army builder, first step (PR #68). Players field armies built from points and slots instead of fixed forces: three match sizes, unit types, growing units, one ready-made army for each faction and size, and saved armies. A new army screen builds them. The Standard force and the walker setting remain for tests only. The computer judges moves by one point for each squad and works out the models only for the move it picks, with the same orders as before, and places its largest squads first, so that none is left without room. The army strip keeps the number of a squad whose name is cut, and the wound choices fit a squad of 16. No combat rule changes. PR #67 is recorded as merged. |
 | 0.44 | December 30, 2026 | The army builder, second step (PR #69). The Tribes get the Lone Hero and the Council of Elders, the Alchemists the Command Squad and the Perfected Body, and both now need 1 to 2 HQ units, so earlier saved armies of theirs need one added. Their other units can take special weapons and leader upgrades. New rules: abilities, shielding a lone hero, marks and Wards. New ready-made armies for both. The computer uses all of it. The fixed forces and the armies of HTO and the True Sons are unchanged. |
 | 0.45 | December 30, 2026 | The army builder, third step (PR #70). HTO gets the Kill-Team Officer, a second commander on foot, and the True Sons the Linked Cyborg, a lone hero who lets one Frame a round reroll its hit rolls of 1. Each gets an Elite Frame, weaker than its hero's, and the True Sons two Support Frames, for close combat and for long range. The Frame Crew, who repair Frames, is built but set aside. Their other units can take special weapons and leader upgrades: the targeting link and momentum. HTO's test for losing its commander now comes when its last commander falls. New ready-made armies for both. The fixed forces, the Tribes and the Alchemists are unchanged. |
-| 0.46 | December 30, 2026 | The army builder, fourth and last step (in review). A computer player gets one of its ready-made armies at random, named on the scenario-selection screen, unless a person chooses one for it. Each faction has two ready-made armies for each match size, 24 in all. A first round of cost tuning from computer matches makes the HTO Remnant cheaper, and the Killer, the Ward, the Perfected Body, the Blade Frame and the Elite Alter Frame dearer. Saved armies keep their units but may now cost more or less. No combat rule changes. PR #70 is recorded as merged. |
-| 0.48 | December 31, 2026 | Background music (in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. Version 0.47 is the display fixes of PR #72. |
+| 0.46 | December 30, 2026 | The army builder, fourth and last step (PR #71). A computer player gets one of its ready-made armies at random, named on the scenario-selection screen, unless a person chooses one for it. Each faction has two ready-made armies for each match size, 24 in all. A first round of cost tuning from computer matches makes the HTO Remnant cheaper, and the Killer, the Ward, the Perfected Body, the Blade Frame and the Elite Alter Frame dearer. Saved armies keep their units but may now cost more or less. No combat rule changes. PR #70 is recorded as merged. |
+| 0.47 | December 31, 2026 | Two display fixes (PR #72), with no rule changes: long model names are no longer cut off on the wound buttons, and the army builder stands in the middle of the window. |
+| 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |

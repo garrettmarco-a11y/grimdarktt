@@ -59,7 +59,8 @@ var _then := Callable()
 
 func _ready() -> void:
     name = "ArmyScreen"
-    set_anchors_preset(Control.PRESET_FULL_RECT)
+    # With its offsets too: the anchors alone would keep it at no size at all.
+    set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     frame.theme = UiTheme.theme()
     frame.size = UiTheme.DESIGN_SIZE
     add_child(frame)
