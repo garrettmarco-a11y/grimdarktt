@@ -4,7 +4,8 @@ class_name ScenarioSelect
 ## description, a summary and a small map, all read from its ScenarioData; one is
 ## selected. Each player has a box: who plays the seat, its faction, its army (one
 ## ready-made for the match size, or one saved) and the squads that army brings.
-## An army that is not legal at the match size cannot be chosen. The army builder
+## An army that is not legal at the match size cannot be chosen. A computer player
+## gets one of its ready-made armies at random, unless a person chooses. The army builder
 ## opens from here, and Start Match plays the selected scenario in the shared
 ## match scene.
 ##
@@ -17,6 +18,8 @@ signal selection_changed(index: int)
 
 ## The shared match scene every scenario is played in.
 const MAIN_SCENE := "res://scenes/core/Main.tscn"
+## The computer's first choice of army.
+const RANDOM_TEXT := "Random"
 const PLAYERS := [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]
 ## Where things stand on the 1600 x 900 screen, as on the match screen.
 const TITLE_RECT := Rect2(40, 22, 1520, 48)
@@ -50,6 +53,8 @@ var builder_button := UiTheme.button("Army builder")
 var start_button := UiTheme.button("Start Match")
 
 var store := ArmyStore.new()
+## Picks the computer's army.
+var random := RandomNumberGenerator.new()
 
 var _group := ButtonGroup.new()
 var _entries: Array[Button] = []
@@ -62,6 +67,7 @@ func _ready() -> void:
     add_child(frame)
     resized.connect(_layout)
     _layout()
+    random.randomize()
     _build_title()
     _place(entries_box, CARDS_RECT)
     entries_box.add_theme_constant_override("separation", 16)
@@ -115,21 +121,24 @@ func _build_player(player: int) -> void:
     choices.add_theme_constant_override("separation", 12)
     box.rows.add_child(choices)
     var seat := _option(choices, "Played by", SeatSettings.SEAT_NAMES, seats.get_seat(player))
-    seat.item_selected.connect(func(index: int) -> void: seats.set_seat(player, index as SeatSettings.Seat))
+    seat.item_selected.connect(func(index: int) -> void:
+        seats.set_seat(player, index as SeatSettings.Seat)
+        _refresh_choices([player]))
     seat_options[player] = seat
     var names := ArmyRules.FACTIONS.map(func(faction: ForceData) -> String: return faction.force_name)
     var army := seats.get_army(player)
     var chosen := ArmyRules.FACTIONS.find(ArmyRules.faction_of(army.faction)) if army else player - 1
     var faction := _option(choices, "Faction", names, chosen)
-    faction.item_selected.connect(func(_index: int) -> void: _refresh_choices())
+    faction.item_selected.connect(func(_index: int) -> void: _refresh_choices([player]))
     faction_options[player] = faction
     var option := _option(choices, "Army", [], -1)
     option.fit_to_longest_item = false
     option.clip_text = true
     option.get_parent().size_flags_stretch_ratio = 1.7
     option.item_selected.connect(func(index: int) -> void:
-        seats.set_army(player, armies_for(player)[index])
-        _refresh_armies())
+        _choose_army(player, index))
+    # Choosing the random pick again picks again.
+    option.allow_reselect = true
     army_options[player] = option
     var points := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
     points.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -206,30 +215,60 @@ func armies_for(player: int) -> Array[ArmyData]:
     return offered
 
 
-## Offers each player the armies for this match size. A player keeps the army
+## Offers each of `players` the armies for this match size, a computer player
+## also one picked at random, first in the list. A player keeps the army
 ## they had, as it is saved now, unless it is gone or may no longer be fielded.
-func _refresh_choices() -> void:
-    for player in PLAYERS:
+func _refresh_choices(players := PLAYERS) -> void:
+    for player in players:
         var offered := armies_for(player)
         var before := seats.get_army(player)
         var option: OptionButton = army_options[player]
         option.clear()
+        if seats.is_computer(player):
+            option.add_item(RANDOM_TEXT)
+        var first := option.item_count
         var kept := 0
         for i in offered.size():
             var army := offered[i]
             var is_saved := army in store.armies
             var problems := ArmyRules.problems(army, seats.match_size)
             option.add_item("%s (%d)%s" % [army.army_name, ArmyRules.cost(army), "" if is_saved else ", ready-made"])
-            option.set_item_disabled(i, not problems.is_empty())
-            option.set_item_tooltip(i, " ".join(problems))
+            option.set_item_disabled(first + i, not problems.is_empty())
+            option.set_item_tooltip(first + i, " ".join(problems))
             if not problems.is_empty():
-                option.set_item_text(i, "%s (%d), not legal here" % [army.army_name, ArmyRules.cost(army)])
+                option.set_item_text(first + i, "%s (%d), not legal here" % [army.army_name, ArmyRules.cost(army)])
             elif before and before.faction == army.faction and before.army_name == army.army_name \
                     and (before in _ready_made(army.faction)) != is_saved:
                 kept = i
-        option.select(kept)
-        seats.set_army(player, offered[kept])
+        if seats.has_random_army(player):
+            _pick_army(player)
+        else:
+            option.select(first + kept)
+            seats.set_army(player, offered[kept])
     _refresh_armies()
+
+
+## Gives `player` the army at `index` in its list. A person who chooses for the
+## computer turns the random pick off until they choose it again.
+func _choose_army(player: int, index: int) -> void:
+    if seats.is_computer(player):
+        seats.set_random_army(player, index == 0)
+    if seats.has_random_army(player):
+        _pick_army(player)
+    else:
+        seats.set_army(player, armies_for(player)[index - (1 if seats.is_computer(player) else 0)])
+    _refresh_armies()
+
+
+## Gives computer `player` one of its faction's ready-made armies for this
+## match size at random, and names it in the list.
+func _pick_army(player: int) -> void:
+    var ready := armies_for(player).filter(func(army: ArmyData) -> bool:
+        return army not in store.armies and ArmyRules.is_legal(army, seats.match_size))
+    var army: ArmyData = ready[random.randi() % ready.size()]
+    seats.set_army(player, army)
+    army_options[player].set_item_text(0, "%s: %s (%d)" % [RANDOM_TEXT, army.army_name, ArmyRules.cost(army)])
+    army_options[player].select(0)
 
 
 static func _ready_made(faction: StringName) -> Array[ArmyData]:

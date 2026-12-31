@@ -353,12 +353,14 @@ func _refresh_list() -> void:
         list_rows.add_child(button)
     list_rows.add_child(_heading("Ready-made"))
     for faction in ArmyRules.FACTIONS:
-        for ready_made in faction.ready_made:
-            var button := _army_button(ready_made)
-            button.pressed.connect(func() -> void:
-                button.set_pressed_no_signal(false)
-                _leave_army(open_ready_made.bind(ready_made)))
-            list_rows.add_child(button)
+        for size: int in ArmyRules.SIZES.values():
+            for ready_made in faction.ready_made:
+                if ready_made.size == size:
+                    var button := _army_button(ready_made)
+                    button.pressed.connect(func() -> void:
+                        button.set_pressed_no_signal(false)
+                        _leave_army(open_ready_made.bind(ready_made)))
+                    list_rows.add_child(button)
 
 
 static func _army_button(shown: ArmyData) -> Button:

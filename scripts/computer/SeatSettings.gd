@@ -41,6 +41,9 @@ var armored_walkers := false
 var match_size: int = ArmyRules.SIZES.Standard
 
 var _armies := {TurnManager.PLAYER_ONE: null, TurnManager.PLAYER_TWO: null}
+## Whether the scenario-selection screen picks the player's army at random while
+## the computer has the seat. False once a person has chosen it.
+var _random_armies := {TurnManager.PLAYER_ONE: true, TurnManager.PLAYER_TWO: true}
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
 var _forces := {TurnManager.PLAYER_ONE: Force.STANDARD, TurnManager.PLAYER_TWO: Force.STANDARD}
 
@@ -60,6 +63,15 @@ func set_army(player: int, army: ArmyData) -> void:
 
 func get_army(player: int) -> ArmyData:
     return _armies.get(player)
+
+
+func set_random_army(player: int, on: bool) -> void:
+    _random_armies[player] = on
+
+
+## True if `player` is the computer and gets an army picked at random.
+func has_random_army(player: int) -> bool:
+    return is_computer(player) and _random_armies[player]
 
 
 func set_force(player: int, force: Force) -> void:

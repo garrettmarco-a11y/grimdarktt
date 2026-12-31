@@ -15666,15 +15666,15 @@ func test_army_units_match_the_approved_table() -> void:
             _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame"] else 0, "%s: how many an army may have" % entry.id())
     _check_eq(table, {
         "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
-        "command_squad": [UnitType.HQ, 75, 0, 3, 3], "perfected_body": [UnitType.HQ, 120, 0, 1, 1],
-        "kill_team_officer": [UnitType.HQ, 110, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 100, 0, 1, 1],
-        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 120, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
-        "elite_alter_frame": [UnitType.ELITE, 135, 0, 1, 1],
+        "command_squad": [UnitType.HQ, 70, 0, 3, 3], "perfected_body": [UnitType.HQ, 130, 0, 1, 1],
+        "kill_team_officer": [UnitType.HQ, 90, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 100, 0, 1, 1],
+        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 130, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
+        "elite_alter_frame": [UnitType.ELITE, 140, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
-        "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 65, 22, 3, 5],
-        "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 150, 0, 1, 1],
-        "compliance_troopers": [UnitType.TROOP, 70, 22, 3, 5], "suppression_team": [UnitType.SUPPORT, 110, 35, 3, 4],
+        "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 60, 22, 3, 5],
+        "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
+        "compliance_troopers": [UnitType.TROOP, 65, 20, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
         "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 100, 12, 8, 12],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
     # HQ, Troop, Elite, Support.
@@ -15720,11 +15720,14 @@ func test_army_cost_and_problems() -> void:
 func test_ready_made_armies_are_legal() -> void:
     var names := {}
     for faction in ArmyRules.FACTIONS:
-        _check_eq(faction.ready_made.map(func(a: ArmyData) -> int: return a.size), ArmyRules.SIZES.values(), "%s: one of each size" % faction.force_name)
+        var sizes: Array = faction.ready_made.map(func(a: ArmyData) -> int: return a.size)
+        _check_eq(sizes.slice(0, 3), ArmyRules.SIZES.values(), "%s: one of each size first" % faction.force_name)
+        for size: int in ArmyRules.SIZES.values():
+            _check(sizes.count(size) > 1, "%s: a choice for the computer at %d" % [faction.force_name, size])
         for army in faction.ready_made:
             _check_eq([army.faction, ArmyRules.problems(army, army.size)], [faction.faction_id, PackedStringArray()], army.army_name)
             names[army.army_name] = true
-    _check_eq(names.size(), 12, "all named differently")
+    _check_eq(names.size(), 24, "all named differently")
 
 
 func test_army_entries_are_numbered() -> void:
@@ -15816,7 +15819,7 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     _press(screen.unit_rows.find_children("Add", "Button", true, false)[0])
     await process_frame
     _check_eq([screen.army.units[2], screen.points_label.text, screen.problems_label.text], [{"unit": "lone_hero", "models": 1, "options": ["killer"]},
-        "298 of 500 points", "Ready to field."], "a hero, with a role to begin with")
+        "308 of 500 points", "Ready to field."], "a hero, with a role to begin with")
     screen.name_edit.text = "Dust walkers"
     screen.name_edit.text_changed.emit("Dust walkers")
     _press(screen.save_button)
@@ -15844,7 +15847,7 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     selector = screen.close()
     await process_frame
     _check(selector is ScenarioSelect and selector.is_inside_tree(), "Back returns to the scenario screen")
-    _check("Dust walkers (298)" in range(selector.army_options[P1].item_count).map(func(i: int) -> String:
+    _check("Dust walkers (308)" in range(selector.army_options[P1].item_count).map(func(i: int) -> String:
         return selector.army_options[P1].get_item_text(i)), "where the army is offered")
     selector.queue_free()
     _empty_store()
@@ -15903,13 +15906,13 @@ func test_selection_screen_offers_armies() -> void:
             return ["Name", "Strength"].map(func(part: String) -> String: return row.find_child(part, true, false).text))
     _check_eq(selector.seats.match_size, 500, "Standard to begin with")
     _check_eq([selector.faction_of(P1).faction_id, selector.faction_of(P2).faction_id], [&"tribes", &"alchemists"], "two factions")
-    _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Mine"], "ready-made, then saved")
-    pick.call(selector.army_options[P1], 1)
+    _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Hunting pack", "Mine"], "ready-made, then saved")
+    pick.call(selector.army_options[P1], 2)
     _check_eq(listed.call(P1), [["Lone Hero", "1 model"], ["Tribal Levy 1", "16 models"], ["Tribal Levy 2", "12 models"], ["Hunters", "5 models"]], "its squads")
-    _check_eq(selector.points_labels[P1].text, "398 of 500 points", "its cost")
+    _check_eq(selector.points_labels[P1].text, "408 of 500 points", "its cost")
     pick.call(selector.size_option, 0)
-    _check(selector.army_options[P1].is_item_disabled(1), "too large for a Small match")
-    _check_eq(selector.army_options[P1].get_item_tooltip(1), "48 points over the limit of 350.", "and why")
+    _check(selector.army_options[P1].is_item_disabled(2), "too large for a Small match")
+    _check_eq(selector.army_options[P1].get_item_tooltip(2), "58 points over the limit of 350.", "and why")
     _check_eq(selector.seats.get_army(P1).army_name, "Raiding party", "so the ready-made one takes its place")
     for size in 3:
         pick.call(selector.size_option, size)
@@ -15922,7 +15925,7 @@ func test_selection_screen_offers_armies() -> void:
                 _check_eq(selector.player_boxes[player].overflow(), 0.0, "which fits its box")
     pick.call(selector.faction_options[P1], 0)
     pick.call(selector.faction_options[P2], 3)
-    pick.call(selector.army_options[P1], 1)
+    pick.call(selector.army_options[P1], 2)
     var names := [listed.call(P1).map(func(r: Array) -> String: return r[0]), listed.call(P2).map(func(r: Array) -> String: return r[0])]
     var main: Main = selector.start_match()
     await process_frame
@@ -16053,9 +16056,11 @@ func test_every_option_reaches_the_squad() -> void:
                 _check_eq([made.charge_bonus, made.adaptation_bonus, made.charge_strength, made.ignores_light_cover],
                     [option.charge_bonus, option.adaptation_bonus, option.charge_strength, option.ignores_light_cover], "and the squad's bonus")
                 _check(made != entry.squad and entry.squad.charge_bonus + entry.squad.adaptation_bonus == 0, "the unit itself is unchanged")
+    # What each costs, by its name; every other option costs 10.
+    var other_costs := {"killer": 20, "ward": 15, "aura": 5, "strategist": 5, "mark": 5, "war_drum": 15, "deeper_adaptation": 15,
+        "acid_mortars": 15, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
     for key: String in costs:
-        _check_eq(costs[key], 15 if key.get_slice(" ", 1) in ["war_drum", "deeper_adaptation", "acid_mortars", "targeting_link",
-            "momentum", "breach_cannons", "rider_carbines"] else 0 if key.begins_with("elite_iso_frame") else 10, key)
+        _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") else other_costs.get(key.get_slice(" ", 1), 10), key)
     _check_eq(costs.size(), 41, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
@@ -16519,7 +16524,7 @@ func test_army_screen_offers_options() -> void:
     _check_eq(list.item_count, 3, "nothing, a weapon or the squad's bonus")
     list.item_selected.emit(2)
     await process_frame
-    _check_eq([screen.army.options_of(0), screen.points_label.text], [["long_rifle", "war_drum"], "215 of 500 points"], "chosen and paid for")
+    _check_eq([screen.army.options_of(0), screen.points_label.text], [["long_rifle", "war_drum"], "225 of 500 points"], "chosen and paid for")
     screen.choose(1)
     await process_frame
     list = screen.options_rows.find_child("Role", true, false).get_node("List")
@@ -16775,3 +16780,51 @@ func test_computer_links_the_frame_in_the_fight() -> void:
     _check_eq(option.use.target.squad_id, &"p1_blade_frame", "to the Frame that will do most")
     main.queue_free()
     await process_frame
+
+
+# --- The computer's army ---
+
+func test_computer_gets_a_random_ready_made_army() -> void:
+    var store := _empty_store()
+    var mine := _army(&"alchemists", [["perfected_body", 1], ["pressure_born", 6]])
+    mine.army_name = "Mine"
+    store.save(mine)
+    var selector := await _open_selector()
+    var pick := func(option: OptionButton, index: int) -> void:
+        option.select(index)
+        option.item_selected.emit(index)
+    var army := func() -> ArmyData: return selector.seats.get_army(P2)
+    _check(not selector.army_options[P2].get_item_text(0).begins_with("Random"), "a person has no random pick")
+    var persons: ArmyData = selector.seats.get_army(P1)
+    pick.call(selector.seat_options[P2], SeatSettings.Seat.OBJECTIVE)
+    _check(selector.seats.has_random_army(P2) and not selector.seats.has_random_army(P1), "the computer has one")
+    for size in 3:
+        pick.call(selector.size_option, size)
+        for faction in 4:
+            pick.call(selector.faction_options[P2], faction)
+            var got := {}
+            for i in 40:
+                pick.call(selector.army_options[P2], 0)
+                got[army.call()] = true
+                _check(ArmyRules.is_legal(army.call(), selector.seats.match_size), "always legal")
+            var ready: Array = ArmyRules.FACTIONS[faction].ready_made.filter(func(a: ArmyData) -> bool: return a.size == selector.seats.match_size)
+            _check(ready.size() > 1 and got.size() == ready.size() and ready.all(func(a: ArmyData) -> bool: return a in got),
+                "each ready-made army of the size, and no saved one")
+            _check_eq(selector.army_options[P2].text, "Random: %s (%d)" % [army.call().army_name, ArmyRules.cost(army.call())], "the screen names it")
+    pick.call(selector.size_option, 1)
+    _check(selector.seats.get_army(P1) == persons, "the person's army is left alone")
+    # A person may choose for the computer.
+    pick.call(selector.faction_options[P2], 1)
+    var last: int = selector.army_options[P2].item_count - 1
+    pick.call(selector.army_options[P2], last)
+    _check_eq([army.call().army_name, selector.seats.has_random_army(P2)], ["Mine", false], "a saved one, say")
+    pick.call(selector.seat_options[P2], SeatSettings.Seat.AGGRESSIVE)
+    _check_eq([army.call().army_name, selector.army_options[P2].selected], ["Mine", last], "which it keeps")
+    pick.call(selector.army_options[P2], 0)
+    var given: ArmyData = army.call()
+    var main: Main = selector.start_match()
+    await process_frame
+    _check(main.seats.get_army(P2) == given, "the match fields the army shown")
+    main.queue_free()
+    await process_frame
+    store.delete("Mine")

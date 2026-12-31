@@ -15,7 +15,7 @@ class_name ForceData
 ## Elite, Support.
 @export var least_slots: Array[int] = [0, 0, 0, 0]
 @export var most_slots: Array[int] = [0, 0, 0, 0]
-## At least one legal army for every match size, smallest first.
+## One legal army for every match size, smallest first, then more, in any order.
 @export var ready_made: Array[ArmyData] = []
 ## The fixed force, in roster order. A squad listed more than once is fielded
 ## that many times.
