@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/resources/VehicleProfile.gd" id="4_vehicle"]
+[ext_resource type="Script" path="res://scripts/resources/WeaponProfile.gd" id="5_weapon"]
+[ext_resource type="Resource" path="res://data/forces/weapons/light_autogun.tres" id="w_light_autogun"]
+[ext_resource type="Resource" path="res://data/forces/weapons/transport_ram.tres" id="w_transport_ram"]
+[ext_resource type="Resource" path="res://data/forces/weapons/hull_and_crew.tres" id="w_hull_and_crew"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 10.0
+quality = 4
+toughness = 6
+wounds = 6
+armor_save = 5
+
+[sub_resource type="Resource" id="Resource_vehicle"]
+script = ExtResource("4_vehicle")
+degrees_per_unit = 45.0
+can_reverse = true
+capacity = 10
+is_open_top = true
+drive_name = "Drive"
+rear_arc_degrees = 120.0
+rear_armor_save = 5
+blind_arc_degrees = 120.0
+counts_as_wounds = true
+blast_radius = 3.0
+ram_weapon = ExtResource("w_transport_ram")
+fallback_melee_weapon = ExtResource("w_hull_and_crew")
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Raider Truck"
+weapon = ExtResource("w_light_autogun")
+base_radius = 1.5
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"raider_truck"
+display_name = "Raider Truck"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+vehicle = SubResource("Resource_vehicle")

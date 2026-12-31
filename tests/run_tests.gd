@@ -17235,6 +17235,7 @@ func _test_army_match() -> Main:
     BotMatch.add_test_vehicles(main.seats, ["tank", "speeder_hunter"])
     root.add_child(main)
     await process_frame
+    main.computer.decisions.sampler.seed = 1  # the same places every time
     for i in 100:
         if not main.deployment.is_deploying():
             break
@@ -17247,7 +17248,9 @@ func _test_army_match() -> Main:
 func test_vehicle_reverses_on_screen() -> void:
     var main := await _test_army_match()
     var tank := main.battle.get_squad(&"p1_tank")
-    main.movement.terrain = null  # whatever it was placed beside
+    # In the open, away from wherever chance placed it and the others.
+    main.movement.terrain = null
+    tank.board_position = Vector2(24, 16)
     main.selection.select(tank)
     var panel := main.hud.activation_panel
     _check(panel.reverse_button.is_visible_in_tree(), "reversing is offered")
@@ -17367,7 +17370,7 @@ func test_vehicles_can_reach_every_objective() -> void:
         main.scenario = load(path)
         root.add_child(main)
         await process_frame
-        for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER]:
+        for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER, WAR_WAGON, GROWN_HULL, ARMORED_CARRIER, RAIDER_TRUCK]:
             var radius := type.models[0].base_radius
             var ground := main.terrain.vehicle_view(true, type.vehicle.skims)
             for player in [P1, P2]:
@@ -17821,6 +17824,7 @@ func _transport_match() -> Main:
     BotMatch.add_test_vehicles(main.seats, ["transport"])
     root.add_child(main)
     await process_frame
+    main.computer.decisions.sampler.seed = 1  # the same places every time
     return main
 
 
@@ -17937,3 +17941,213 @@ func test_playtest_bot_plays_with_transports() -> void:
         _check_eq(record.problem, "", "%s: nothing goes wrong" % case[0])
         _check(record.stats.got_out > 0, "%s: squads get out" % case[0])
         _check_eq(record.models_left.size(), 8, "%s: those inside are counted" % case[0])
+
+
+# --- The factions' transports ---
+
+const WAR_WAGON := preload("res://data/forces/war_wagon.tres")
+const GROWN_HULL := preload("res://data/forces/grown_hull.tres")
+const ARMORED_CARRIER := preload("res://data/forces/armored_carrier.tres")
+const RAIDER_TRUCK := preload("res://data/forces/raider_truck.tres")
+
+
+## A new squad of one of the unit files in FORCES, its models round `position`.
+func _new_unit(file: String, squad_id: StringName, player: int, position: Vector2) -> SquadState:
+    var data: SquadData = load(FORCES + file + ".tres").duplicate()
+    data.squad_id = squad_id
+    data.player = player
+    return SquadState.new(data, position)
+
+
+func test_faction_transports_match_the_approved_table() -> void:
+    var table := {}
+    for faction in ArmyRules.FACTIONS:
+        var squad := faction.transport.squad
+        var v := squad.vehicle
+        table[String(faction.faction_id)] = [String(squad.squad_id), faction.transport.base_cost, squad.profile.movement, squad.profile.armor_save,
+            v.rear_armor_save, v.is_open_top, squad.adapts_to_wounds]
+        _check_eq([squad.profile.quality, squad.profile.toughness, squad.profile.wounds, v.capacity, v.blast_radius, v.can_reverse, v.degrees_per_unit],
+            [4, 6, 6, 10, 3.0, true, 45.0], "%s: the rest as the basic transport" % squad.display_name)
+        _check_eq([squad.models[0].weapon, v.ram_weapon, v.fallback_melee_weapon],
+            [TRANSPORT.models[0].weapon, TRANSPORT.vehicle.ram_weapon, TRANSPORT.vehicle.fallback_melee_weapon], "and its weapons")
+    _check_eq(table, {"tribes": ["war_wagon", 70, 8.0, 4, 5, true, false], "alchemists": ["grown_hull", 75, 8.0, 4, 5, false, true],
+        "hto": ["armored_carrier", 80, 7.0, 3, 5, false, false], "true_sons": ["raider_truck", 75, 10.0, 5, 5, true, false]}, "each one's own")
+
+
+func test_transport_is_bought_with_a_squad() -> void:
+    var army := _army(&"tribes", [["council_of_elders", 3, ["mark"]], ["tribal_levy", 12], ["tribal_levy", 12], ["hunters", 5], ["machine_breakers", 6]], 750)
+    var before := ArmyRules.cost(army)
+    var slots := ArmyRules.slots_filled(army)
+    army.set_transport(3, true)
+    _check_eq(ArmyRules.cost(army), before + 70, "it costs points")
+    _check_eq(ArmyRules.slots_filled(army), slots, "but no slot")
+    _check(ArmyRules.is_legal(army, 750), "legal")
+    var ids := func() -> Array: return ArmyRules.entries_for(army, P1).map(func(e: ForceEntry) -> String: return String(e.squad_id))
+    _check_eq(ids.call().slice(-1), ["p1_war_wagon"], "a unit of its own in the match")
+    army.set_transport(4, true)
+    _check(ArmyRules.is_legal(army, 750), "two are allowed")
+    _check_eq(ids.call().slice(-2), ["p1_war_wagon_1", "p1_war_wagon_2"], "numbered")
+    army.set_transport(0, true)
+    _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["3 transports: the most is 2."]), "a third is not")
+    army.set_transport(0, false)
+    _check(not army.units[0].has("transport"), "taken back without a trace")
+
+
+func test_only_squads_that_fit_buy_a_transport() -> void:
+    var expected := {"tribal_levy": [false, false], "enclave_warband": [true, false], "armored_walker": [false, false],
+        "elite_iso_frame": [false, false], "iso_frame": [false, false], "alter_frame": [false, false], "elite_alter_frame": [false, false],
+        "blade_frame": [false, false], "long_range_frame": [false, false]}
+    for faction in ArmyRules.FACTIONS:
+        for entry in faction.units:
+            _check_eq([entry.base_models(), entry.most_models()].map(func(n: int) -> bool: return ArmyRules.transport_problem(faction, entry, n) == ""),
+                expected.get(String(entry.id()), [true, true]), "%s at its smallest and largest" % entry.id())
+    var army := _army(&"true_sons", [["linked_cyborg", 1], ["enclave_warband", 11]])
+    army.set_transport(1, true)
+    _check_eq(ArmyRules.problems(army, 500), PackedStringArray(["Enclave Warband: too large for a Raider Truck, needs 11 of its 10 places."]), "said in words")
+    army.units[1].models = 10
+    _check(ArmyRules.is_legal(army, 500), "ten fit")
+
+
+func test_transport_is_saved_with_the_army() -> void:
+    var store := _empty_store()
+    var army := _army(&"hto", [["compliance_troopers", 3], ["compliance_troopers", 3]])
+    army.set_transport(1, true)
+    store.save(army)
+    var again := ArmyStore.new().armies[0]
+    _check(again.matches(army) and again.has_transport(1) and not again.has_transport(0), "as it was")
+    _empty_store()
+
+
+func test_army_screen_sells_transports() -> void:
+    _empty_store()
+    var screen := ArmyScreen.new()
+    root.add_child(screen)
+    await process_frame
+    screen.open_new(ArmyRules.FACTIONS[3])
+    for id in [&"enclave_warband", &"dust_riders", &"dust_riders"]:
+        screen.add_unit(_entry(3, id))
+    var switch := func() -> CheckBox: return screen.options_rows.find_child("Transport", true, false)
+    var words := func() -> String: return " ".join(screen.options_rows.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+    screen.choose(0)
+    await process_frame
+    _check_eq([switch.call().text, switch.call().button_pressed, switch.call().disabled], ["Raider Truck, 75 points", false, false], "offered")
+    _press(switch.call())
+    await process_frame
+    _check(screen.army.has_transport(0) and switch.call().button_pressed, "a click buys it")
+    _check_eq(screen.points_label.text, "365 of 500 points", "and it is paid for")
+    _check(words.call().contains("Open Top"), "what it is shows")
+    screen.set_models(0, 11)
+    await process_frame
+    _check(screen.problems_label.text.contains("too large for a Raider Truck"), "the squad outgrows it")
+    _check(not switch.call().disabled, "so it can be given back")
+    screen.set_models(0, 8)
+    screen.choose(1)
+    await process_frame
+    _press(switch.call())
+    screen.choose(2)
+    await process_frame
+    _check(switch.call().disabled and words.call().contains("2 transports at most"), "no third, and it says why")
+    screen.open_new(ArmyRules.FACTIONS[0])
+    screen.add_unit(_entry(0, &"tribal_levy"))
+    await process_frame
+    _check(switch.call().disabled and words.call().contains("needs 12 of its 10 places"), "nor for a Levy")
+    screen.open_new(ArmyRules.FACTIONS[1])
+    screen.add_unit(_entry(1, &"armored_walker"))
+    await process_frame
+    _check(switch.call() == null, "nor is it offered to a vehicle")
+    screen.queue_free()
+    await process_frame
+
+
+func test_grown_hull_adapts_when_it_loses_a_wound() -> void:
+    var hull := _vehicle(GROWN_HULL, &"p1_t", P1, Vector2(20, 16))
+    var saves := func() -> Array: return [VehicleRules.armor_save(hull, VehicleRules.Zone.FRONT), VehicleRules.armor_save(hull, VehicleRules.Zone.REAR)]
+    _check_eq(saves.call(), [4, 5], "at first")
+    _check(FactionText.rule_line(hull).begins_with("Bioadaptation"), "its rule is named")
+    hull.take_wound(0)
+    _check_eq(saves.call(), [3, 4], "both better by 1")
+    hull.take_wound(0)
+    _check_eq(saves.call(), [3, 4], "only once")
+    _check_eq(FactionText.adaptation(hull), "Grown Hull adapts: armor save now 3+ front, 4+ rear", "the report")
+    hull.damage_system(System.PLATING, Severity.MAJOR)
+    _check_eq(saves.call(), [4, 5], "plating damage counts on top")
+    var walker := _vehicle(load(FORCES + "armored_walker.tres"), &"p1_w", P1, Vector2(30, 16))
+    var front := VehicleRules.armor_save(walker, VehicleRules.Zone.FRONT)
+    walker.take_wound(0)
+    _check_eq(VehicleRules.armor_save(walker, VehicleRules.Zone.FRONT), front, "the walker does not adapt")
+    # The Alchemists' helpers still leave vehicles alone.
+    _check(not hull.can_adapt() and not AbilityRules.same_faction(hull, _new_unit("command_squad", &"p1_c", P1, Vector2(22, 16))), "no Catalyst or Surgeon for it")
+
+
+func test_command_net_stops_at_a_transport() -> void:
+    var carrier := _vehicle(ARMORED_CARRIER, &"p1_t", P1, Vector2(20, 16))
+    var officer := _new_unit("kill_team_officer", &"p1_o", P1, Vector2(20, 19))
+    var troopers := _new_unit("compliance_troopers", &"p1_s", P1, Vector2(20, 13))
+    var battle := BattleState.new()
+    for state in [carrier, officer, troopers]:
+        battle.add_squad(state)
+    _check_eq(MoraleRules.command_modifier(troopers), 1, "in reach on foot")
+    battle.embark(officer, carrier)
+    _check_eq(MoraleRules.command_modifier(troopers), 0, "not from inside")
+    _check(not officer.is_destroyed() and not troopers.lost_commander_since_morale, "though the officer is alive")
+    battle.disembark(officer, {0: Vector2(20, 19), 1: Vector2(21, 19), 2: Vector2(22, 19)})
+    battle.embark(troopers, carrier)
+    _check_eq(MoraleRules.command_modifier(troopers), 0, "nor to those inside")
+    # An officer lost inside is lost all the same.
+    battle.disembark(troopers, {0: Vector2(20, 13), 1: Vector2(21, 13), 2: Vector2(22, 13)})
+    battle.embark(officer, carrier)
+    officer.remove_all_models()
+    battle.remove_squad(&"p1_o")
+    _check(troopers.lost_commander_since_morale, "its squads test")
+
+
+func test_ward_does_not_protect_those_inside() -> void:
+    # The elders ride along: neither their own losses nor the wagon's are prevented.
+    var wagon := _vehicle(WAR_WAGON, &"p1_t", P1, Vector2(20, 16))
+    var ward := _entry(0, &"council_of_elders").squad_with(3, ["ward"])
+    var elders := _vehicle(ward, &"p1_e", P1, Vector2(20, 19))
+    var warding := _vehicle(ward, &"p1_w", P1, Vector2(20, 13))
+    var battle := BattleState.new()
+    for state in [wagon, elders, warding]:
+        battle.add_squad(state)
+    battle.embark(elders, wagon)
+    _check(AbilityRules.ward_over(warding, battle.get_squads()) != elders, "those inside ward nobody")
+    wagon.take_wound(0, false, 6)
+    var destruction := ExplosionRules.resolve(wagon, 1, battle.get_squads(), ScriptedDice.new([1, 1, 4, 4, 1]))
+    _check_eq([destruction.passengers.lost, elders.get_model_count(), warding.ward_used], [2, 1, false], "each 4 or more costs a model")
+
+
+func test_adapting_and_dust_born_with_transports() -> void:
+    var squad := _new_unit("pressure_born", &"p1_s", P1, Vector2(20, 19))
+    var hull := _vehicle(GROWN_HULL, &"p1_t", P1, Vector2(20, 16))
+    var battle := BattleState.new()
+    battle.add_squad(hull)
+    battle.add_squad(squad)
+    battle.embark(squad, hull)
+    hull.take_wound(0, false, 6)
+    ExplosionRules.resolve(hull, 1, battle.get_squads(), ScriptedDice.new([1, 1, 6, 1, 1, 1, 1, 1]))
+    _check(squad.adapted and squad.get_model_count() == 5, "a squad that loses a model in the wreck adapts")
+    var truck := _vehicle(RAIDER_TRUCK, &"p1_t", P1, Vector2(20, 16))
+    var riders := _new_unit("enclave_warband", &"p1_w", P1, Vector2(20, 19))
+    _check(riders.ignores_difficult_ground() and not truck.ignores_difficult_ground(), "Dust-Born helps the squad, not its truck")
+
+
+## Every faction with two squads in transports, whatever the points.
+func _riding_army(faction: ForceData) -> ArmyData:
+    var army := faction.ready_made[1].copy()
+    for i in army.units.size():
+        if ArmyRules.transports_in(army) < 2 and ArmyRules.transport_problem(faction, ArmyRules.entry_of(faction, army.units[i]), army.units[i].models) == "":
+            army.set_transport(i, true)
+    return army
+
+
+func test_playtest_bot_plays_with_faction_transports() -> void:
+    for pair in [[0, 3], [1, 2]]:
+        var scenario: ScenarioData = load(FIXED_SCENARIO).duplicate()
+        scenario.round_limit = 2
+        var bot := BotMatch.new()
+        bot.armies = {P1: _riding_army(ArmyRules.FACTIONS[pair[0]]), P2: _riding_army(ArmyRules.FACTIONS[pair[1]])}
+        var record: Dictionary = await bot.play(self, scenario, "test", "objective", "aggressive", 1, false,
+            [pair[0] + 1, pair[1] + 1], "Standard")
+        _check_eq(record.problem, "", "%s: nothing goes wrong" % str(pair))
+        _check(record.stats.got_out > 0, "%s: squads get out" % str(pair))

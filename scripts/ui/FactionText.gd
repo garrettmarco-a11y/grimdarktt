@@ -69,4 +69,8 @@ static func commander_lost(commander: SquadState) -> String:
 
 ## "Pressure-Born adapt: armor save now 5+", for a squad that just has.
 static func adaptation(state: SquadState) -> String:
+    if state.is_vehicle():
+        return "%s adapts: armor save now %s front, %s rear" % [state.data.display_name,
+            VehicleText.save_name(VehicleRules.armor_save(state, VehicleRules.Zone.FRONT)),
+            VehicleText.save_name(VehicleRules.armor_save(state, VehicleRules.Zone.REAR))]
     return "%s adapt: armor save now %d+" % [state.data.display_name, TerrainRules.majority_armor_save(state)]

@@ -143,13 +143,14 @@ static func fire_arc(state: SquadState, weapon: WeaponProfile = null) -> float:
 
 
 ## The armor save of vehicle `state` against an attack on `zone`, its plating
-## damage included (0: no save). A save made worse than 6+ needs cover to count.
+## damage and any adaptation (SquadState.adapted) included (0: no save). A save made worse than 6+ needs cover to count.
 static func armor_save(state: SquadState, zone: Zone) -> int:
     var save := state.data.profile.armor_save
     if zone == Zone.REAR and state.data.vehicle.rear_armor_save >= 0:
         save = state.data.vehicle.rear_armor_save
     if save <= 0:
         return 0
+    save = state.adapted_save(save)
     match state.systems.severity_of(VehicleSystems.System.PLATING):
         VehicleSystems.Severity.NONE:
             return save

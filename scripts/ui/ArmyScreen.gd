@@ -319,6 +319,11 @@ func change_option(index: int, removed: String, added: String) -> void:
     _changed()
 
 
+func set_transport(index: int, bought: bool) -> void:
+    army.set_transport(index, bought)
+    _changed()
+
+
 func choose(index: int) -> void:
     chosen = index
     _refresh()
@@ -393,6 +398,10 @@ func _refresh_units() -> void:
             add.pressed.connect(add_unit.bind(entry))
             row.get_child(0).add_child(add)
             unit_rows.add_child(row)
+    if faction.transport:
+        unit_rows.add_child(_dim("Transport: bought with a squad, up to %d, no slot" % ArmyRules.MOST_TRANSPORTS))
+        var squad := faction.transport.squad
+        unit_rows.add_child(_row(squad.display_name, "Vehicle, %d places, %d points" % [squad.vehicle.capacity, faction.transport.base_cost]))
 
 
 func _refresh_army() -> void:
@@ -415,9 +424,11 @@ func _refresh_army() -> void:
         button.add_child(parts)
         var title := UiTheme.label(17, UiTheme.TEXT, UiTheme.HEADING_FONT)
         title.text = entry.squad.display_name if entry else "Unknown unit"
+        if entry and faction.transport and army.has_transport(i):
+            title.text += " + " + faction.transport.squad.display_name
         title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         parts.add_child(title)
-        for text: String in [models_text(entry, unit.models), str(entry.cost(unit.models, army.options_of(i)))] if entry else []:
+        for text: String in [models_text(entry, unit.models), str(ArmyRules.unit_cost(faction, entry, unit))] if entry else []:
             var label := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
             label.autowrap_mode = TextServer.AUTOWRAP_OFF
             label.custom_minimum_size.x = 60.0
@@ -433,10 +444,11 @@ func _refresh_options() -> void:
         options_rows.add_child(_dim("Choose a unit of your army to change it."))
         return
     var unit := army.units[chosen]
-    var entry := ArmyRules.entry_of(ArmyRules.faction_of(army.faction), unit)
+    var faction := ArmyRules.faction_of(army.faction)
+    var entry := ArmyRules.entry_of(faction, unit)
     options_rows.add_child(_heading(entry.squad.display_name if entry else "Unknown unit"))
     if entry:
-        options_rows.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], entry.cost(unit.models, army.options_of(chosen))]))
+        options_rows.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], ArmyRules.unit_cost(faction, entry, unit)]))
         if entry.most_models() > entry.base_models():
             options_rows.add_child(_models_row(entry, unit.models))
             options_rows.add_child(_dim("%d to %d models, %d points for each extra one." % [entry.base_models(),
@@ -446,6 +458,8 @@ func _refresh_options() -> void:
             var label := UiTheme.label()
             label.text = line
             options_rows.add_child(label)
+        if faction.transport and (entry.squad.vehicle == null or army.has_transport(chosen)):
+            _add_transport_rows(faction, entry, unit.models)
     var remove := UiTheme.button("Remove from the army")
     remove.name = "Remove"
     remove.pressed.connect(remove_unit.bind(chosen))
@@ -485,6 +499,29 @@ func _add_option_rows(entry: UnitEntry, models: int) -> void:
     var given := taken.filter(func(id_text: String) -> bool: return roles.has(entry.option_of(id_text)))
     for i in entry.roles:
         _add_choice(entry.role_name.capitalize() if entry.roles == 1 else "Attendant %d" % (i + 1), roles, given[i] if i < given.size() else "", false)
+
+
+## A switch for the faction's transport and, while it is on, what that is; or why the
+## unit cannot have one.
+func _add_transport_rows(faction: ForceData, entry: UnitEntry, models: int) -> void:
+    var transport := faction.transport
+    var bought := army.has_transport(chosen)
+    var problem := ArmyRules.transport_problem(faction, entry, models)
+    if not problem and not bought and ArmyRules.transports_in(army) >= ArmyRules.MOST_TRANSPORTS:
+        problem = "An army has %d transports at most." % ArmyRules.MOST_TRANSPORTS
+    var switch := CheckBox.new()
+    switch.name = "Transport"
+    switch.text = "%s, %d points" % [transport.squad.display_name, transport.base_cost]
+    switch.focus_mode = Control.FOCUS_NONE
+    switch.button_pressed = bought
+    switch.disabled = problem != "" and not bought
+    switch.toggled.connect(func(on: bool) -> void: set_transport(chosen, on))
+    options_rows.add_child(switch)
+    if problem:
+        options_rows.add_child(_dim(problem))
+    if bought:
+        for line in unit_lines(transport.squad):
+            options_rows.add_child(_dim(line))
 
 
 ## A list of `offered`, the one with id `taken` chosen. The unit's lines below

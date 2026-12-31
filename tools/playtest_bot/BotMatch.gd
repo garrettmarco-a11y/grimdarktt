@@ -34,6 +34,8 @@ const STUCK_FRAMES := 10
 ## Far more decisions than any real match needs (about 100 a round at most).
 const MAX_DECISIONS := 5000
 const CONDITIONS := ["steady", "shaken", "broken"]
+## What a match with transports also counts.
+const TRANSPORT_STATS := {"got_in": 0, "got_out": 0, "got_out_late": 0, "passengers_lost": 0}
 
 
 ## Every error Godot logs while the match runs.
@@ -97,7 +99,7 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
             "walkers_destroyed": 0, "explosions": 0, "catastrophic_destructions": 0, "blast_removed": 0,
             "blast_wounds": 0})
     if "transport" in test_vehicles:
-        _record.stats.merge({"got_in": 0, "got_out": 0, "got_out_late": 0, "passengers_lost": 0})
+        _record.stats.merge(TRANSPORT_STATS)
     _players = {TurnManager.PLAYER_ONE: _new_player(p1, match_seed, "p1"),
         TurnManager.PLAYER_TWO: _new_player(p2, match_seed, "p2")}
     _game = load(MATCH_SCENE).instantiate()
@@ -115,6 +117,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
             _game.seats.set_army(player, army)
             if army:
                 _record.get_or_add("armies", {})["p%d" % player] = army.army_name
+                if ArmyRules.transports_in(army) > 0:
+                    _record.stats.merge(TRANSPORT_STATS)
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")

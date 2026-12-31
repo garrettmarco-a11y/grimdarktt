@@ -16,8 +16,12 @@ class_name ArmyRules
 ##     for a whole Support unit; and the roles an HQ unit must take.
 ##   - A unit may be limited to so many in an army (there is one Nilen).
 ##   - A unit that is set aside (ForceData.set_aside) may not be fielded.
+##   - A squad may be bought with its faction's transport (ForceData.transport) if it
+##     fits inside at its size. The transport costs points but fills no slot, and an army has at
+##     most MOST_TRANSPORTS. In the match it is a unit of its own.
 ##   - An army that breaks a rule can be saved, but not fielded.
 
+const MOST_TRANSPORTS := 2
 ## Points a side, by name.
 const SIZES := {"Small": 350, "Standard": 500, "Large": 750}
 ## Every faction whose armies can be built, in the order offered.
@@ -52,8 +56,31 @@ static func cost(army: ArmyData) -> int:
     for unit in army.units:
         var entry := entry_of(faction, unit)
         if entry:
-            total += entry.cost(unit.models, unit.get("options", []))
+            total += unit_cost(faction, entry, unit)
     return total
+
+
+## What `unit`, which is `entry`, costs with its options and its transport.
+static func unit_cost(faction: ForceData, entry: UnitEntry, unit: Dictionary) -> int:
+    var transport := faction.transport.base_cost if faction.transport and ArmyData.buys_transport(unit) else 0
+    return entry.cost(unit.models, unit.get("options", [])) + transport
+
+
+static func transports_in(army: ArmyData) -> int:
+    return army.units.filter(ArmyData.buys_transport).size()
+
+
+## Why a unit with `models` models may not be bought with its faction's
+## transport, in plain words; "" if it may.
+static func transport_problem(faction: ForceData, entry: UnitEntry, models: int) -> String:
+    var unit := entry.squad.display_name
+    if faction.transport == null or entry.squad.vehicle:
+        return "%s: can't have a transport." % unit
+    var places := TransportRules.places_of(entry.squad_with(models).models)
+    var capacity := faction.transport.squad.vehicle.capacity
+    if places > capacity:
+        return "%s: too large for a %s, needs %d of its %d places." % [unit, faction.transport.squad.display_name, places, capacity]
+    return ""
 
 
 ## How many slots of each UnitEntry.Type `army` fills.
@@ -105,6 +132,12 @@ static func problems(army: ArmyData, size: int) -> PackedStringArray:
                 entry.most_models(), unit.models])
         if entry:
             found.append_array(_option_problems(entry, unit.models, unit.get("options", [])))
+            if ArmyData.buys_transport(unit):
+                var problem := transport_problem(faction, entry, unit.models)
+                if problem:
+                    found.append(problem)
+    if transports_in(army) > MOST_TRANSPORTS:
+        found.append("%d transports: the most is %d." % [transports_in(army), MOST_TRANSPORTS])
     if unknown > 0:
         found.append("%d unit%s this version of the game does not know." % [unknown, "" if unknown == 1 else "s"])
     if army.units.is_empty():
@@ -156,7 +189,7 @@ static func is_legal(army: ArmyData, size: int) -> bool:
 
 
 ## The deployment entries that give `army` to `player` (as
-## ForceData.entries_for).
+## ForceData.entries_for): its units, then their transports.
 static func entries_for(army: ArmyData, player: int) -> Array[ForceEntry]:
     var faction := faction_of(army.faction)
     var squads: Array[SquadData] = []
@@ -164,6 +197,9 @@ static func entries_for(army: ArmyData, player: int) -> Array[ForceEntry]:
         var entry := entry_of(faction, unit)
         if entry:
             squads.append(entry.squad_with(unit.models, unit.get("options", [])))
+    if faction and faction.transport:
+        for i in transports_in(army):
+            squads.append(faction.transport.squad)
     return ForceData.entries(squads, player)
 
 

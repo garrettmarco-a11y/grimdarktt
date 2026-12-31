@@ -57,9 +57,14 @@ static func is_transport(state: SquadState) -> bool:
 
 ## The places `squad` takes up inside.
 static func places_for(squad: SquadState) -> int:
+    return places_of(squad.get_living_models().map(func(model: ModelState) -> SquadModel: return model.definition))
+
+
+## The places `models` (SquadModels) take up: one each, or two on a larger base.
+static func places_of(models: Array) -> int:
     var places := 0
-    for model in squad.get_living_models():
-        places += 1 if model.get_base_radius() <= SquadModel.DEFAULT_BASE_RADIUS + EPSILON else 2
+    for model: SquadModel in models:
+        places += 1 if model == null or model.base_radius <= SquadModel.DEFAULT_BASE_RADIUS + EPSILON else 2
     return places
 
 

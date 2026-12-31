@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.51 |
+| **Version** | 0.52 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -152,7 +152,7 @@ force as a baseline.
 
 **The test army.** Each player who picks it may add any of a transport, a tank, a speeder and an
 armored walker, one of each, and chooses the speeder's gun. It costs no points and
-ignores the match size. No faction can field the transport, the tank or the speeder yet.
+ignores the match size. The factions have transports of their own ([below](#the-factions-transports)); none can field the tank or the speeder yet.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -214,7 +214,7 @@ players may choose the same one. The tables give each unit at its base size;
 in the tables are the fixed forces of earlier versions, which only tests and the
 playtest bot still field. All numbers are starting values, not balance-tested.
 
-**Tribes of the Last Earth.** They have no vehicle.
+**Tribes of the Last Earth.** Their only vehicle is the War Wagon, a transport.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -240,7 +240,7 @@ playtest bot still field. All numbers are starting values, not balance-tested.
 *Last Tribe Standing:* a Tribes squad below half strength adds 1 to its
 Leadership instead of subtracting 1. Exactly half strength is not below it.
 
-**Venusian Alchemists.** They may bring an armored walker.
+**Venusian Alchemists.** They may bring an armored walker, and Grown Hulls as transports.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -266,9 +266,10 @@ Leadership instead of subtracting 1. Exactly half strength is not below it.
 *Bioadaptation:* when an Alchemist squad first loses a model, its armor save
 improves by 1 for the rest of the match, so a squad without one gets a 6+. It
 happens once, by itself, whatever removed the model, and counts from the next
-attack: hits already rolled are not saved again. The walker does not adapt.
+attack: hits already rolled are not saved again. The Grown Hull adapts when it first loses a
+wound, front and rear. The walker does not adapt.
 
-**HTO Remnant.** Both ISO Frames are vehicles.
+**HTO Remnant.** Both ISO Frames are vehicles, and so is their transport, the Armored Carrier.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -300,11 +301,13 @@ attack: hits already rolled are not saved again. The walker does not adapt.
 - When the last commander is destroyed, every HTO squad takes an ordinary morale test in
   the next Morale phase, even if it lost nobody. A squad that also lost models takes only
   one. A Broken squad skips it. Losing one while another is left changes nothing.
+- The bonus reaches neither into a transport nor out of one. An officer inside still counts
+  as alive.
 
 The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst. The Elite ISO
 Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 
-**True Sons of Aries.** All four of their Frames are vehicles. No weapon of theirs is Heavy.
+**True Sons of Aries.** All four of their Frames are vehicles, and so is their transport, the Raider Truck. No weapon of theirs is Heavy.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -394,6 +397,9 @@ people have played them.
 - **Elite ISO Frame:** has one gun, chosen when it is bought, at no extra cost.
 - **Units set aside:** a unit can be kept in the game without being offered. An army with one
   can't be fielded. The True Sons' Frame Crew is set aside ([below](#set-aside-the-frame-crew)).
+- **Transports:** a squad that fits inside at its size may be bought with its faction's
+  transport ([The factions' transports](#the-factions-transports)). It costs points but fills no
+  slot, and an army has at most two.
 - **Legality:** an army that breaks a rule can be saved, but not fielded.
 
 | Faction | HQ | Troop | Elite | Support |
@@ -428,6 +434,13 @@ people have played them.
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 100 | 12 |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
+
+| Transport, bought with a squad | Faction | Cost |
+|---|---|---|
+| War Wagon | Tribes of the Last Earth | 70 |
+| Grown Hull | Venusian Alchemists | 75 |
+| Armored Carrier | HTO Remnant | 80 |
+| Raider Truck | True Sons of Aries | 75 |
 
 | Option | Units | Cost |
 |---|---|---|
@@ -690,7 +703,8 @@ Stomp, no morale tests, and counting as its remaining wounds.
 
 #### The tank, the speeder and the transport
 
-**Status: Implemented, in the test army only.** Approved on December 31, 2026.
+**Status: Implemented.** Approved on December 31, 2026. These three are in the test army only;
+the factions have [transports of their own](#the-factions-transports), built on this one.
 The numbers are starting points.
 
 | Unit | Base radius | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
@@ -751,7 +765,7 @@ get in. Distances are measured from the transport's edge to the model's edge.
 - **Open Top** is a trait of a vehicle type: the whole squad inside may shoot, in any
   direction, with ranges measured from the transport's edge. It cannot while the transport
   is in close combat or has left it this round. The basic transport does not have the
-  trait, and no unit has it yet.
+  trait; the Tribes' War Wagon and the True Sons' Raider Truck do.
 - **When it is destroyed**, roll a D6 for each model inside: for every 4 or more its side
   loses one model, the leader last. The rest get out as above, on the side away from the
   nearest enemy, and a model without room is lost. The survivors cannot shoot or charge for
@@ -759,8 +773,29 @@ get in. Distances are measured from the transport's edge to the model's edge.
   explodes after an ordinary severity roll, the blast does not hit them. A catastrophic
   destruction kills everyone inside.
 
+#### The factions' transports
+
+**Status: Implemented.** Approved on December 31, 2026. Each is the transport above with one
+strength of its own. Names, numbers and costs are drafts.
+
+| Unit | Faction | M | Sv front | Sv rear | Strength of its own |
+|---|---|---|---|---|---|
+| War Wagon | Tribes of the Last Earth | 8 | 4+ | 5+ | Open Top |
+| Grown Hull | Venusian Alchemists | 8 | 4+ | 5+ | Both saves improve by 1 once it first loses a wound |
+| Armored Carrier | HTO Remnant | 7 | 3+ | 5+ | Its front armor |
+| Raider Truck | True Sons of Aries | 10 | 5+ | 5+ | Open Top, and its speed |
+
+- Any friendly squad that fits may ride in one, whoever bought it. Starting inside is a choice.
+- A Tribal Levy never fits, nor does an Enclave Warband of more than 10 models.
+- The Elders' Ward does not prevent losses inside a destroyed transport. A squad with
+  Bioadaptation that loses a model there adapts as usual. Dust-Born helps squads on foot, not
+  the truck they ride in.
+
 *Implementation notes:*
 
+- **The factions' transports:** `ForceData.transport` is what a squad may be bought with, and
+  `ArmyData` marks the unit that buys one (`"transport": true`). `ArmyRules.transport_problem`
+  says why a squad may not. In the match each is a unit of its own, listed after the squads.
 - **Transport:** `data/forces/transport.tres`, with `VehicleProfile.capacity` and
   `is_open_top`. `TransportRules` (`scripts/transport/`) holds the rules and arranges the
   models that get out; `TransportController` carries out the orders. `BattleState.embark`
@@ -1914,7 +1949,8 @@ rules outcomes.
     played is selected to begin with.
 - **Army builder** (`ArmyScreen`): opens from the scenario-selection screen.
   - Side by side: the saved and ready-made armies, the faction's units, the army so
-    far, and the chosen unit with its size, options, characteristics and weapons.
+    far, and the chosen unit with its size, options, characteristics and weapons. A squad on
+    foot has a switch for its faction's transport, or the reason why it cannot have one.
   - The points, the slots and every rule the army breaks always show at the bottom.
   - Armies can be named, saved, copied, changed and deleted. Deleting asks first, and
     so does leaving changes unsaved. Opening a ready-made army starts a new one from it.
@@ -2294,8 +2330,9 @@ merged into `main`:
 | Army builder, fourth step | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning (PR #71) |
 | Display fixes | Long model names fit the wound buttons; the army builder is centred in the window (PR #72) |
 | Background music | Music for the menus and for matches, with a Music button (PR #73) |
-| Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75, in review) |
-| Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (in review) |
+| Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75) |
+| Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (PR #76) |
+| The factions' transports | One transport for each faction, bought with a squad in the army builder (in review) |
 
 Sections 2–14 are implemented as described.
 
@@ -2304,7 +2341,8 @@ all four factions and the display fixes (PR #64) it is 599. With the new match a
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
 the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
 the fourth 665. With the tank and the speeder (PR #75) it is
-691, and with the transport **718 tests, 0 failed**.
+691, with the transport (PR #76) 718, and with
+the factions' transports **728 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2312,7 +2350,7 @@ the fourth 665. With the tank and the speeder (PR #75) it is
 about implemented features:
 
 - Point costs after people have played with them. The first tuning used computer matches only.
-- Versions of the tank, the speeder and the transport for the factions. Other large units, with the armored walker
+- The HTO Remnant's tank and the True Sons' speeder, approved and next to be built. Other large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
   the rear).
@@ -2437,5 +2475,6 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.47 | December 31, 2026 | Two display fixes (PR #72), with no rule changes: long model names are no longer cut off on the wound buttons, and the army builder stands in the middle of the window. |
 | 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |
 | 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
-| 0.50 | December 31, 2026 | The tank and the speeder (in review), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |
-| 0.51 | December 31, 2026 | The transport (in review), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |
+| 0.50 | December 31, 2026 | The tank and the speeder (PR #75), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |
+| 0.51 | December 31, 2026 | The transport (PR #76), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |
+| 0.52 | December 31, 2026 | The factions' transports (in review): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
