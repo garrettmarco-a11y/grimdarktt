@@ -160,7 +160,7 @@ func _deploy_options() -> Array[Dictionary]:
             if i % 2 == 0:
                 steps -= steps % QUARTER_TURN
                 if state.is_vehicle():
-                    steps = _game.deployment.default_vehicle_steps(player)
+                    steps = _game.deployment.default_steps(player)
             if _may_place(state, at, steps, zone):
                 options.append({"type": "place", "squad": state, "to": at, "steps": steps})
                 if options.size() == DEPLOY_SAMPLES:

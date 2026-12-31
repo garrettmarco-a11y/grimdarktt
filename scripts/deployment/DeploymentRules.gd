@@ -21,9 +21,9 @@ class_name DeploymentRules
 ##     (flagged_models) and the placement is refused until they are clear.
 ##     The squad's facing records the rotation. For a vehicle it is the way
 ##     it faces (VehicleRules); for other squads it is visual only.
-##   - A vehicle starts facing the opponent's deployment zone: from the centre
+##   - Every squad starts facing the opponent's deployment zone: from the centre
 ##     of its own zone towards the centre of theirs, to the nearest rotation
-##     step (default_vehicle_steps). Its player may rotate it as usual.
+##     step (default_steps). Its player may rotate it as usual.
 
 enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
 
@@ -42,7 +42,7 @@ static func normalize_steps(steps: int) -> int:
 ## The rotation, in steps, that faces from the centre of `own_zone` towards
 ## the centre of `enemy_zone`, to the nearest step (ties round up); 0 if the
 ## centres coincide.
-static func default_vehicle_steps(own_zone: Rect2, enemy_zone: Rect2) -> int:
+static func default_steps(own_zone: Rect2, enemy_zone: Rect2) -> int:
     var towards := enemy_zone.get_center() - own_zone.get_center()
     if towards.is_zero_approx():
         return 0
