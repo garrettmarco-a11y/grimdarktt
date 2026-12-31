@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.48 |
+| **Version** | 0.49 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -2132,7 +2132,7 @@ script errors and has an explicit list of expected errors.
 ## 15. Implementation Status
 
 Milestones in the order they were delivered. Every row is merged into `main`,
-through PR #66, except the last, which is in review:
+through PR #73:
 
 | Milestone | Scope |
 |---|---|
@@ -2191,7 +2191,9 @@ through PR #66, except the last, which is in review:
 | Army builder, first step | Points, slots and unit sizes with today's units, saved and ready-made armies, the army screen, faster computer moves, and room for every squad in deployment (PR #68) |
 | Army builder, second step | HQ units, special weapons, leader upgrades and abilities for the Tribes and the Alchemists (PR #69) |
 | Army builder, third step | The same for HTO and the True Sons, with an Elite Frame each and two Support Frames for the True Sons (PR #70) |
-| Army builder, fourth step (in review) | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning |
+| Army builder, fourth step | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning (PR #71) |
+| Display fixes | Long model names fit the wound buttons; the army builder is centred in the window (PR #72) |
+| Background music | Music for the menus and for matches, with a Music button (PR #73) |
 
 Sections 2–14 are implemented as described.
 
@@ -2249,35 +2251,32 @@ The areas listed at the top of this section also remain to be designed.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: Complete; next design phase chosen (vehicles).**
+**Status: Next design phase chosen (weapon types).**
 
-**The minimum playable milestone is delivered.** It was proposed here as the
-next planning milestone:
-- **Task 3.1:** a fixed roster, deployment, a standard scenario setup, a
-  complete match from setup to final result, and New match.
-- **Refinements 4.1–4.9:** brought the interface to the point where a match can
-  be played without developer intervention.
-- **Scenario 2 (Offset Front):** added a second playable scenario.
-- **Movement cohesion and the 5×N formation (PR #37):** voluntary moves keep
-  cohesion, and small-base squads deploy in ranks of five.
+**The planned milestones are delivered.** Since the minimum playable milestone, the
+project lead chose these phases in turn, and all are merged
+([section 15](#15-implementation-status)):
+- the computer opponent;
+- vehicles, starting with the armored walker;
+- the four factions;
+- the new match and scenario screens;
+- the terrain overhaul;
+- the army builder.
 
-**The computer opponent followed.** The project lead chose it as the next design
-phase on December 21, 2026, and it is merged (PR #52).
+**Playtests.** After the first matches the project lead found the infantry rules sound
+(December 28, 2026). Playtests with the factions, the new terrain and the army builder
+are under way. Point costs and the open questions in
+[section 16](#16-remaining-design-and-development-work) wait for their results.
 
-**In progress: the first playtest cycle.** Four matches between people, two on
-each scenario, all on `05bf033` ([PLAYTEST_PLAN.md](PLAYTEST_PLAN.md)). Rules,
-scenarios and code stay unchanged until they are played. Design work continues
-meanwhile. No results are in yet.
+**The next design phase is weapon types.** The project lead chose it on December 31,
+2026: rules for Assault, Pistol and Melee, and another look at Heavy, so that the
+weapon choices in the army builder feel different. It is design only for now.
+Building waits for the playtest results.
 
-**The next design phase is vehicles and other large units.** The project lead
-chose it on December 24, 2026, starting with the armored walker.
-
-**Candidates after that.** The project lead has not chosen one.
-These come from [section 16](#16-remaining-design-and-development-work):
-- weapon type rules for Assault, Pistol and Melee;
-- the later steps of the army builder (chosen December 30, 2026, and approved);
-- presentation and assets;
-- Web export and release.
+**Candidates after that.** The project lead has not chosen one:
+- more scenarios, with new objectives and deployment zones;
+- a Web version, which needs little design and could run alongside other work;
+- art and sound effects.
 
 ---
 
@@ -2332,3 +2331,4 @@ These come from [section 16](#16-remaining-design-and-development-work):
 | 0.46 | December 30, 2026 | The army builder, fourth and last step (PR #71). A computer player gets one of its ready-made armies at random, named on the scenario-selection screen, unless a person chooses one for it. Each faction has two ready-made armies for each match size, 24 in all. A first round of cost tuning from computer matches makes the HTO Remnant cheaper, and the Killer, the Ward, the Perfected Body, the Blade Frame and the Elite Alter Frame dearer. Saved armies keep their units but may now cost more or less. No combat rule changes. PR #70 is recorded as merged. |
 | 0.47 | December 31, 2026 | Two display fixes (PR #72), with no rule changes: long model names are no longer cut off on the wound buttons, and the army builder stands in the middle of the window. |
 | 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |
+| 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
