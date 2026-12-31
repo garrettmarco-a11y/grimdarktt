@@ -1,0 +1,48 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/resources/VehicleProfile.gd" id="4_vehicle"]
+[ext_resource type="Script" path="res://scripts/resources/WeaponProfile.gd" id="5_weapon"]
+[ext_resource type="Resource" path="res://data/forces/weapons/battle_cannon.tres" id="w_battle_cannon"]
+[ext_resource type="Resource" path="res://data/forces/weapons/hull_gun.tres" id="w_hull_gun"]
+[ext_resource type="Resource" path="res://data/forces/weapons/tank_ram.tres" id="w_tank_ram"]
+[ext_resource type="Resource" path="res://data/forces/weapons/hull_and_crew.tres" id="w_hull_and_crew"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 5.0
+quality = 4
+toughness = 7
+wounds = 8
+armor_save = 3
+
+[sub_resource type="Resource" id="Resource_vehicle"]
+script = ExtResource("4_vehicle")
+degrees_per_unit = 45.0
+can_reverse = true
+fires_every_gun = true
+drive_name = "Drive"
+rear_arc_degrees = 120.0
+rear_armor_save = 5
+blind_arc_degrees = 0.0
+counts_as_wounds = true
+blast_radius = 4.0
+ram_weapon = ExtResource("w_tank_ram")
+fallback_melee_weapon = ExtResource("w_hull_and_crew")
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Tank"
+weapon = ExtResource("w_battle_cannon")
+alternate_weapons = Array[ExtResource("5_weapon")]([ExtResource("w_hull_gun")])
+base_radius = 1.75
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"hto_tank"
+display_name = "Tank"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+vehicle = SubResource("Resource_vehicle")

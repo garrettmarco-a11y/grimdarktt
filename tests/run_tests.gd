@@ -15762,7 +15762,7 @@ func test_army_units_match_the_approved_table() -> void:
         slots[faction.faction_id] = [faction.least_slots, faction.most_slots]
         for entry in faction.units:
             table[String(entry.id())] = [entry.type, entry.base_cost, entry.extra_model_cost, entry.base_models(), entry.most_models()]
-            _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame"] else 0, "%s: how many an army may have" % entry.id())
+            _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame", &"hto_tank"] else 0, "%s: how many an army may have" % entry.id())
     _check_eq(table, {
         "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
         "command_squad": [UnitType.HQ, 70, 0, 3, 3], "perfected_body": [UnitType.HQ, 130, 0, 1, 1],
@@ -15775,6 +15775,7 @@ func test_army_units_match_the_approved_table() -> void:
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
         "compliance_troopers": [UnitType.TROOP, 65, 20, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
         "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 100, 12, 8, 12],
+        "hto_tank": [UnitType.SUPPORT, 175, 0, 1, 1], "speeder": [UnitType.SUPPORT, 80, 0, 1, 1],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
     # HQ, Troop, Elite, Support.
     _check_eq(slots, {&"tribes": [[1, 2, 0, 0], [2, 5, 3, 1]], &"alchemists": [[1, 1, 0, 0], [2, 3, 3, 2]],
@@ -15826,7 +15827,7 @@ func test_ready_made_armies_are_legal() -> void:
         for army in faction.ready_made:
             _check_eq([army.faction, ArmyRules.problems(army, army.size)], [faction.faction_id, PackedStringArray()], army.army_name)
             names[army.army_name] = true
-    _check_eq(names.size(), 24, "all named differently")
+    _check_eq(names.size(), 32, "all named differently")
 
 
 func test_army_entries_are_numbered() -> void:
@@ -16029,8 +16030,8 @@ func test_selection_screen_offers_armies() -> void:
             return ["Name", "Strength"].map(func(part: String) -> String: return row.find_child(part, true, false).text))
     _check_eq(selector.seats.match_size, 500, "Standard to begin with")
     _check_eq([selector.faction_of(P1).faction_id, selector.faction_of(P2).faction_id], [&"tribes", &"alchemists"], "two factions")
-    _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Hunting pack", "Mine"], "ready-made, then saved")
-    pick.call(selector.army_options[P1], 2)
+    _check_eq(selector.armies_for(P1).map(func(a: ArmyData) -> String: return a.army_name), ["Tribal host", "Hunting pack", "Hammers on wheels", "Mine"], "ready-made, then saved")
+    pick.call(selector.army_options[P1], 3)
     _check_eq(listed.call(P1), [["Lone Hero", "1 model"], ["Tribal Levy 1", "16 models"], ["Tribal Levy 2", "12 models"], ["Hunters", "5 models"]], "its squads")
     _check_eq(selector.points_labels[P1].text, "408 of 500 points", "its cost")
     pick.call(selector.size_option, 0)
@@ -16046,9 +16047,15 @@ func test_selection_screen_offers_armies() -> void:
             for player in [P1, P2]:
                 _check(ArmyRules.is_legal(selector.seats.get_army(player), selector.seats.match_size), "always a legal army")
                 _check_eq(selector.player_boxes[player].overflow(), 0.0, "which fits its box")
+            # The ready-made armies with vehicles list the most rows.
+            for i in selector.armies_for(P1).size():
+                if ArmyRules.is_legal(selector.armies_for(P1)[i], selector.seats.match_size):
+                    pick.call(selector.army_options[P1], i)
+                    await process_frame
+                    _check_eq(selector.player_boxes[P1].overflow(), 0.0, "%s fits as well" % selector.seats.get_army(P1).army_name)
     pick.call(selector.faction_options[P1], 0)
     pick.call(selector.faction_options[P2], 3)
-    pick.call(selector.army_options[P1], 2)
+    pick.call(selector.army_options[P1], 3)
     var names := [listed.call(P1).map(func(r: Array) -> String: return r[0]), listed.call(P2).map(func(r: Array) -> String: return r[0])]
     var main: Main = selector.start_match()
     await process_frame
@@ -16183,8 +16190,8 @@ func test_every_option_reaches_the_squad() -> void:
     var other_costs := {"killer": 20, "ward": 15, "aura": 5, "strategist": 5, "mark": 5, "war_drum": 15, "deeper_adaptation": 15,
         "acid_mortars": 15, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
     for key: String in costs:
-        _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") else other_costs.get(key.get_slice(" ", 1), 10), key)
-    _check_eq(costs.size(), 41, "all counted")
+        _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") or key.begins_with("speeder") else other_costs.get(key.get_slice(" ", 1), 10), key)
+    _check_eq(costs.size(), 43, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
     _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
@@ -17370,7 +17377,7 @@ func test_vehicles_can_reach_every_objective() -> void:
         main.scenario = load(path)
         root.add_child(main)
         await process_frame
-        for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER, WAR_WAGON, GROWN_HULL, ARMORED_CARRIER, RAIDER_TRUCK]:
+        for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER, WAR_WAGON, GROWN_HULL, ARMORED_CARRIER, RAIDER_TRUCK, HTO_TANK]:
             var radius := type.models[0].base_radius
             var ground := main.terrain.vehicle_view(true, type.vehicle.skims)
             for player in [P1, P2]:
@@ -17971,7 +17978,7 @@ func test_faction_transports_match_the_approved_table() -> void:
         _check_eq([squad.models[0].weapon, v.ram_weapon, v.fallback_melee_weapon],
             [TRANSPORT.models[0].weapon, TRANSPORT.vehicle.ram_weapon, TRANSPORT.vehicle.fallback_melee_weapon], "and its weapons")
     _check_eq(table, {"tribes": ["war_wagon", 70, 8.0, 4, 5, true, false], "alchemists": ["grown_hull", 75, 8.0, 4, 5, false, true],
-        "hto": ["armored_carrier", 80, 7.0, 3, 5, false, false], "true_sons": ["raider_truck", 75, 10.0, 5, 5, true, false]}, "each one's own")
+        "hto": ["armored_carrier", 80, 7.0, 3, 5, false, false], "true_sons": ["raider_truck", 65, 10.0, 5, 5, true, false]}, "each one's own")
 
 
 func test_transport_is_bought_with_a_squad() -> void:
@@ -17996,7 +18003,7 @@ func test_transport_is_bought_with_a_squad() -> void:
 func test_only_squads_that_fit_buy_a_transport() -> void:
     var expected := {"tribal_levy": [false, false], "enclave_warband": [true, false], "armored_walker": [false, false],
         "elite_iso_frame": [false, false], "iso_frame": [false, false], "alter_frame": [false, false], "elite_alter_frame": [false, false],
-        "blade_frame": [false, false], "long_range_frame": [false, false]}
+        "blade_frame": [false, false], "long_range_frame": [false, false], "hto_tank": [false, false], "speeder": [false, false]}
     for faction in ArmyRules.FACTIONS:
         for entry in faction.units:
             _check_eq([entry.base_models(), entry.most_models()].map(func(n: int) -> bool: return ArmyRules.transport_problem(faction, entry, n) == ""),
@@ -18030,11 +18037,11 @@ func test_army_screen_sells_transports() -> void:
     var words := func() -> String: return " ".join(screen.options_rows.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
     screen.choose(0)
     await process_frame
-    _check_eq([switch.call().text, switch.call().button_pressed, switch.call().disabled], ["Raider Truck, 75 points", false, false], "offered")
+    _check_eq([switch.call().text, switch.call().button_pressed, switch.call().disabled], ["Raider Truck, 65 points", false, false], "offered")
     _press(switch.call())
     await process_frame
     _check(screen.army.has_transport(0) and switch.call().button_pressed, "a click buys it")
-    _check_eq(screen.points_label.text, "365 of 500 points", "and it is paid for")
+    _check_eq(screen.points_label.text, "355 of 500 points", "and it is paid for")
     _check(words.call().contains("Open Top"), "what it is shows")
     screen.set_models(0, 11)
     await process_frame
@@ -18151,3 +18158,66 @@ func test_playtest_bot_plays_with_faction_transports() -> void:
             [pair[0] + 1, pair[1] + 1], "Standard")
         _check_eq(record.problem, "", "%s: nothing goes wrong" % str(pair))
         _check(record.stats.got_out > 0, "%s: squads get out" % str(pair))
+
+
+# --- HTO's tank and the True Sons' speeder ---
+
+const HTO_TANK := preload("res://data/forces/hto_tank.tres")
+
+
+func test_hto_tank_is_the_test_tank_with_a_softer_front() -> void:
+    var differing := HTO_TANK.profile.get_property_list().filter(func(p: Dictionary) -> bool:
+        return p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and HTO_TANK.profile.get(p.name) != TANK.profile.get(p.name)).map(func(p: Dictionary) -> String: return p.name)
+    _check_eq([differing, HTO_TANK.profile.armor_save, TANK.profile.armor_save, HTO_TANK.profile.wounds], [["armor_save"], 3, 2, 8], "only the front save")
+    for p in HTO_TANK.vehicle.get_property_list():
+        if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+            _check_eq(HTO_TANK.vehicle.get(p.name), TANK.vehicle.get(p.name), "the same %s" % p.name)
+    _check_eq([HTO_TANK.models[0].weapon, HTO_TANK.models[0].alternate_weapons], [TANK.models[0].weapon, TANK.models[0].alternate_weapons], "both guns")
+    # It is no part of the Command Net.
+    var tank := _vehicle(HTO_TANK, &"p1_tank", P1, Vector2(20, 16))
+    _check(not tank.is_commander() and tank.data.rules == null, "nor does it command")
+
+
+func test_one_tank_in_an_army() -> void:
+    var army := _army(&"hto", [["kill_team_officer", 3], ["compliance_troopers", 3], ["compliance_troopers", 3], ["hto_tank", 1]])
+    _check(ArmyRules.is_legal(army, 500), "one is legal: %s" % ArmyRules.problems(army, 500))
+    army.add_unit(_entry(2, &"hto_tank"))
+    _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["Only 1 Tank in an army."]), "two are not")
+
+
+func test_speeder_gun_is_chosen_in_the_army_builder() -> void:
+    var army := _army(&"true_sons", [["linked_cyborg", 1], ["enclave_warband", 8]])
+    for i in 3:
+        army.add_unit(_entry(3, &"speeder"))
+    _check_eq(army.options_of(2), ["lance"], "it starts with the Lance")
+    army.set_options(3, ["twin_repeater"])
+    _check(ArmyRules.is_legal(army, 750), "three fill the Support slots: %s" % ArmyRules.problems(army, 750))
+    var fielded := ArmyRules.entries_for(army, P1).slice(2).map(func(e: ForceEntry) -> SquadData: return e.create_squad_data())
+    _check_eq(fielded.map(func(d: SquadData) -> String: return d.models[0].weapon.weapon_name), ["Lance", "Twin repeater", "Lance"], "each with its own")
+    for data: SquadData in fielded:
+        _check_eq([data.profile.movement, data.profile.wounds, data.vehicle.skims, data.vehicle.can_reverse],
+            [12.0, 4, true, true], "otherwise as tested")
+    army.set_options(3, [])
+    _check_eq(ArmyRules.problems(army, 750), PackedStringArray(["Speeder: needs 1 gun, not 0."]), "it needs one")
+    army.set_options(3, ["lance"])
+    army.add_unit(_entry(3, &"speeder"))
+    _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["1 Support unit too many: the most is 3."]), "a fourth is too many")
+
+
+## The computer has a ready-made army with new vehicles for each faction at 500 and 750 points.
+func test_ready_made_armies_with_vehicles() -> void:
+    for faction in ArmyRules.FACTIONS:
+        for size in [500, 750]:
+            var with_vehicles := faction.ready_made.filter(func(a: ArmyData) -> bool: return a.size == size and (ArmyRules.transports_in(a) > 0
+                or a.units.any(func(u: Dictionary) -> bool: return u.unit in ["hto_tank", "speeder"])))
+            _check(not with_vehicles.is_empty(), "%s at %d" % [faction.force_name, size])
+
+
+func test_playtest_bot_plays_with_faction_tank_and_speeders() -> void:
+    var scenario: ScenarioData = load(OFFSET_FRONT).duplicate()
+    scenario.round_limit = 2
+    var bot := BotMatch.new()
+    bot.armies = {P1: ArmyRules.FACTIONS[2].ready_made[6], P2: ArmyRules.FACTIONS[3].ready_made[6]}
+    var record: Dictionary = await bot.play(self, scenario, "test", "objective", "aggressive", 1, false, [3, 4], "Standard")
+    _check_eq(record.problem, "", "nothing goes wrong")
+    _check(record.models_left.has("p1_hto_tank") and record.models_left.has("p2_speeder_2"), "all are fielded")

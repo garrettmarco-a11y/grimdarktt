@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.52 |
+| **Version** | 0.53 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -152,7 +152,7 @@ force as a baseline.
 
 **The test army.** Each player who picks it may add any of a transport, a tank, a speeder and an
 armored walker, one of each, and chooses the speeder's gun. It costs no points and
-ignores the match size. The factions have transports of their own ([below](#the-factions-transports)); none can field the tank or the speeder yet.
+ignores the match size. The factions have transports of their own ([below](#the-factions-transports)); HTO also has a tank and the True Sons a speeder.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -269,7 +269,7 @@ happens once, by itself, whatever removed the model, and counts from the next
 attack: hits already rolled are not saved again. The Grown Hull adapts when it first loses a
 wound, front and rear. The walker does not adapt.
 
-**HTO Remnant.** Both ISO Frames are vehicles, and so is their transport, the Armored Carrier.
+**HTO Remnant.** Both ISO Frames are vehicles, and so are their Tank and their transport, the Armored Carrier.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -307,7 +307,7 @@ wound, front and rear. The walker does not adapt.
 The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst. The Elite ISO
 Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 
-**True Sons of Aries.** All four of their Frames are vehicles, and so is their transport, the Raider Truck. No weapon of theirs is Heavy.
+**True Sons of Aries.** All four of their Frames are vehicles, and so are their Speeder and their transport, the Raider Truck. No weapon of theirs is Heavy.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -379,8 +379,10 @@ tests and the playtest bot use it; on screen, the test army has its own choice.
 
 ### Army building
 
-**Status: Implemented.** Costs were tuned once with computer matches, and stay drafts until
-people have played them.
+**Status: Implemented.** Costs were tuned with computer matches, again on December 31, 2026
+when the factions' vehicles joined, and stay drafts until people have played them. In 480 matches
+of random 500-point armies with the vehicles, the Tribes won 52%, the Alchemists 50%, HTO 49% and
+the True Sons 49%, a draw counting half. The Raider Truck cost 65 only in the second half of them.
 
 - **Match size:** both players share one: Small 350, Standard 500 or Large 750 points.
   An army may not cost more.
@@ -393,8 +395,8 @@ people have played them.
 - **Leader upgrade:** a leader may take a weapon or the faction's squad bonus, not both.
   The weapon is lost with the leader; the bonus stays with the squad. HQ units have none.
 - **Roles:** some HQ units must take a role, or one for each attendant.
-- **Only one Nilen** in an army, one Blade Frame and one Long-Range Frame.
-- **Elite ISO Frame:** has one gun, chosen when it is bought, at no extra cost.
+- **Only one Nilen** in an army, one Blade Frame, one Long-Range Frame and one Tank.
+- **Elite ISO Frame and Speeder:** each has one gun, chosen when it is bought, at no extra cost.
 - **Units set aside:** a unit can be kept in the game without being offered. An army with one
   can't be fielded. The True Sons' Frame Crew is set aside ([below](#set-aside-the-frame-crew)).
 - **Transports:** a squad that fits inside at its size may be bought with its faction's
@@ -426,6 +428,7 @@ people have played them.
 | Elite ISO Frame | Elite | 1 | 100 | |
 | ISO Frame | HQ | 1 | 140 | |
 | Compliance Troopers | Troop | 3 to 5 | 65 | 20 |
+| Tank | Support | 1 | 175 | |
 | Suppression Team | Support | 3 to 4 | 100 | 32 |
 | Linked Cyborg | HQ | 1 | 110 | |
 | Blade Frame | Support | 1 | 130 | |
@@ -433,6 +436,7 @@ people have played them.
 | Elite Alter Frame | Elite | 1 | 140 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 100 | 12 |
+| Speeder | Support | 1 | 80, with either gun | |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
 
 | Transport, bought with a squad | Faction | Cost |
@@ -440,7 +444,7 @@ people have played them.
 | War Wagon | Tribes of the Last Earth | 70 |
 | Grown Hull | Venusian Alchemists | 75 |
 | Armored Carrier | HTO Remnant | 80 |
-| Raider Truck | True Sons of Aries | 75 |
+| Raider Truck | True Sons of Aries | 65 |
 
 | Option | Units | Cost |
 |---|---|---|
@@ -703,8 +707,8 @@ Stomp, no morale tests, and counting as its remaining wounds.
 
 #### The tank, the speeder and the transport
 
-**Status: Implemented.** Approved on December 31, 2026. These three are in the test army only;
-the factions have [transports of their own](#the-factions-transports), built on this one.
+**Status: Implemented.** Approved on December 31, 2026. These three are the test army's;
+the factions' own [transports](#the-factions-transports), tank and speeder are built on them.
 The numbers are starting points.
 
 | Unit | Base radius | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
@@ -792,6 +796,10 @@ Garrett lowered both on December 31, 2026, because the computer's matches had de
 - The Elders' Ward does not prevent losses inside a destroyed transport. A squad with
   Bioadaptation that loses a model there adapts as usual. Dust-Born helps squads on foot, not
   the truck they ride in.
+
+**HTO's Tank** is the tank above with a front save of 3+ instead of 2+. An army has one at
+most. **The True Sons' Speeder** is the speeder above, its gun chosen in the army builder. Both
+are Support units.
 
 *Implementation notes:*
 
@@ -2334,7 +2342,8 @@ merged into `main`:
 | Background music | Music for the menus and for matches, with a Music button (PR #73) |
 | Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75) |
 | Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (PR #76) |
-| The factions' transports | One transport for each faction, bought with a squad in the army builder (in review) |
+| The factions' transports | One transport for each faction, bought with a squad in the army builder (PR #77) |
+| HTO's tank and the True Sons' speeder | Both in the army builder, eight ready-made armies with vehicles, and adjusted vehicle costs (in review) |
 
 Sections 2–14 are implemented as described.
 
@@ -2344,7 +2353,8 @@ screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617.
 the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
 the fourth 665. With the tank and the speeder (PR #75) it is
 691, with the transport (PR #76) 718, and with
-the factions' transports **728 tests, 0 failed**.
+the factions' transports (PR #77) 728. With HTO's tank and the True Sons' speeder it is
+**733 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2352,7 +2362,7 @@ the factions' transports **728 tests, 0 failed**.
 about implemented features:
 
 - Point costs after people have played with them. The first tuning used computer matches only.
-- The HTO Remnant's tank and the True Sons' speeder, approved and next to be built. Other large units, with the armored walker
+- Rules or weapons that make vehicles easier to destroy, if people find them too safe in play. Other large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
   the rear).
@@ -2479,4 +2489,5 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
 | 0.50 | December 31, 2026 | The tank and the speeder (PR #75), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |
 | 0.51 | December 31, 2026 | The transport (PR #76), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |
-| 0.52 | December 31, 2026 | The factions' transports (in review): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with Toughness 5, 4 wounds and one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
+| 0.52 | December 31, 2026 | The factions' transports (PR #77): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with Toughness 5, 4 wounds and one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
+| 0.53 | December 31, 2026 | HTO's Tank and the True Sons' Speeder (in review), as Support units. Eight new ready-made armies bring vehicles, so the computer fields them too. Costs after computer matches: the Tank 175 (planned 190), the Speeder 80 (90) and the Raider Truck 65 (75). |
