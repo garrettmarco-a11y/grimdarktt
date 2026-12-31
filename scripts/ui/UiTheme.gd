@@ -98,6 +98,9 @@ static func _build() -> Theme:
     _add_button(made, "Button", BUTTON, BUTTON_BORDER, TEXT)
     made.set_type_variation(&"PrimaryButton", "Button")
     _add_button(made, "PrimaryButton", BRASS, Color("d3ae66"), ON_BRASS)
+    # Little room beside the words, for many buttons in a row.
+    made.set_type_variation(&"SlimButton", "Button")
+    _add_button(made, "SlimButton", BUTTON, BUTTON_BORDER, TEXT, 3)
     # Text that can be pressed, without a button's box.
     made.set_type_variation(&"TextButton", "Button")
     for state in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -131,11 +134,11 @@ static func _build() -> Theme:
     return made
 
 
-static func _add_button(to: Theme, type: String, fill: Color, border: Color, text: Color) -> void:
-    to.set_stylebox("normal", type, _padded(style(fill, border), 9, 5))
-    to.set_stylebox("hover", type, _padded(style(fill.lightened(0.08), BRASS_LIGHT), 9, 5))
-    to.set_stylebox("pressed", type, _padded(style(fill.darkened(0.15), BRASS_LIGHT), 9, 5))
-    to.set_stylebox("disabled", type, _padded(style(Color(fill, 0.35), Color(border, 0.35)), 9, 5))
+static func _add_button(to: Theme, type: String, fill: Color, border: Color, text: Color, sides := 9.0) -> void:
+    to.set_stylebox("normal", type, _padded(style(fill, border), sides, 5))
+    to.set_stylebox("hover", type, _padded(style(fill.lightened(0.08), BRASS_LIGHT), sides, 5))
+    to.set_stylebox("pressed", type, _padded(style(fill.darkened(0.15), BRASS_LIGHT), sides, 5))
+    to.set_stylebox("disabled", type, _padded(style(Color(fill, 0.35), Color(border, 0.35)), sides, 5))
     to.set_stylebox("focus", type, StyleBoxEmpty.new())
     for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
         to.set_color(state, type, text)
