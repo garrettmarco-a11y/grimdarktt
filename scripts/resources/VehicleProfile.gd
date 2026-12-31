@@ -24,6 +24,10 @@ class_name VehicleProfile
 ## It fires each of its guns once in its Shooting activation, each at a target
 ## of its own (ShootingController).
 @export var fires_every_gun := false
+## The places it has for a squad to ride in (TransportRules); 0 if it carries none.
+@export var capacity := 0
+## Open Top: the squad it carries may shoot from inside.
+@export var is_open_top := false
 ## What it moves on, as the interface names it: "Legs" or "Drive".
 @export var drive_name := "Legs"
 ## True for a Frame, which a Frame crew can repair (AbilityRules).

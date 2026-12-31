@@ -98,6 +98,11 @@ var is_reversing := Callable()
 ## Callable(state: SquadState) -> WeaponProfile: the gun vehicle `state` would
 ## fire now, whose arc and range are shown; null for none. None if unset.
 var gun_ready := Callable()
+## Callable(state: SquadState) -> bool: whether `state`, inside a transport, may get
+## out now. Callable(state: SquadState, point: Vector2) -> TransportRules.Exit:
+## where it would then stand. None if unset.
+var may_get_out := Callable()
+var exit_preview := Callable()
 
 var _squad: SquadState
 ## The target of a shot awaiting confirmation (ShootingInteraction), or null.
@@ -360,9 +365,11 @@ func _draw() -> void:
             else:
                 draw_circle(current, radius, RANGE_COLOR)
                 draw_circle(current, radius, RANGE_EDGE_COLOR, false, 1.5)
-        if start != current:
+        if start != current and _squad.transport == null:
             draw_circle(start, 3.0, PATH_COLOR)
             draw_line(start, current, PATH_COLOR, 2.0)
+    if is_showing_exit():
+        _draw_exit(board)
     if command_radius() > 0.0:
         _draw_help_reach(board, _squad.get_living_models().map(func(model: ModelState) -> Vector3:
             return Vector3(model.position.x, model.position.y, command_radius())))
@@ -419,6 +426,41 @@ func _draw() -> void:
         color.a = _reject_time_left / REJECT_DURATION
         draw_line(p + Vector2(-8, -8), p + Vector2(8, 8), color, 3.0)
         draw_line(p + Vector2(-8, 8), p + Vector2(8, -8), color, 3.0)
+
+
+## True if the selected squad is inside a transport and could get out now.
+func is_showing_exit() -> bool:
+    return _squad != null and _squad.transport != null and phase == TurnManager.Phase.MOVEMENT \
+        and may_get_out.is_valid() and may_get_out.call(_squad)
+
+
+## Round the transport, how far from it the squad inside may stand; and where it
+## would, for the mouse: green, or red if there is not room for all of it.
+func _draw_exit(board: GameBoard) -> void:
+    var centre := board.units_to_pixels(_squad.transport.board_position)
+    var widest := 0.0
+    for model in _squad.get_living_models():
+        widest = maxf(widest, model.get_base_radius())
+    var hull := _squad.transport.get_leader().get_base_radius()
+    # Its models stand wholly inside this ring: within REACH, plus their own base.
+    var reach := (hull + TransportRules.REACH + 2.0 * widest) * board.pixels_per_unit
+    draw_circle(centre, reach, RANGE_COLOR)
+    draw_circle(centre, reach, RANGE_EDGE_COLOR, false, 1.5)
+    var mouse := get_local_mouse_position()
+    if not exit_preview.is_valid() or not board.get_board_rect().has_point(mouse):
+        return
+    var plan: TransportRules.Exit = exit_preview.call(_squad, board.pixels_to_units(mouse))
+    for model_id in plan.positions:
+        var at := board.units_to_pixels(plan.positions[model_id])
+        var radius := _squad.get_model(model_id).get_base_radius() * board.pixels_per_unit
+        var color := DeploymentLayer.VALID_COLOR if plan.is_complete else DeploymentLayer.INVALID_COLOR
+        draw_circle(at, radius, Color(color, 0.25))
+        draw_circle(at, radius, color, false, 1.5)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventMouseMotion and is_showing_exit():
+        queue_redraw()
 
 
 func _draw_reach(board: GameBoard, outline: PackedVector2Array, fill: Color, edge: Color) -> void:

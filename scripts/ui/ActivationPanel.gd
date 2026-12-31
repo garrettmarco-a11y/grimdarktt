@@ -27,7 +27,12 @@ var turn_buttons: Array[Button] = []
 var repair_buttons := {}
 ## Has the vehicle's next move be backward, for one that can reverse.
 var reverse_button: Button
+## Puts the active squad into a transport beside it.
+var get_in_button: Button
+## For a selected transport: selects the squad inside, which has no token.
+var passengers_button: Button
 
+var _transports: TransportController
 var _vehicle_orders: MovementDragInteraction
 var _vehicle_box: VBoxContainer
 
@@ -129,6 +134,23 @@ func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
     refresh()
 
 
+func bind_transports(transports: TransportController) -> void:
+    _transports = transports
+    get_in_button = UiTheme.button()
+    get_in_button.pressed.connect(func() -> void:
+        var choices := _transports.transports_for(_activation.active_squad)
+        if not choices.is_empty() and not _is_computers_turn():
+            _transports.get_in(_activation.active_squad, choices[0]))
+    passengers_button = UiTheme.button()
+    passengers_button.pressed.connect(func() -> void: _selection.select(_selection.selected_squad.passengers))
+    for button in [get_in_button, passengers_button]:
+        button.visible = false
+        add_child(button)
+        move_child(button, action_button.get_index() + 1)
+    transports.got_out.connect(func(_squad, _transport) -> void: refresh())
+    refresh()
+
+
 ## The vehicle the turn and repair buttons are for: the active squad, else the
 ## selected one if it could activate. Null if that is not a vehicle that can
 ## still be ordered in this Movement phase.
@@ -215,6 +237,17 @@ func refresh() -> void:
     action_button.visible = not action_button.disabled
     regroup_button.visible = may_act and _morale != null and active != null \
         and _morale.can_regroup(active) == MoraleController.RegroupResult.OK
+    if _transports:
+        var choices: Array[SquadState] = []
+        if may_act and active:
+            choices = _transports.transports_for(active)
+        get_in_button.visible = not choices.is_empty()
+        if not choices.is_empty():
+            get_in_button.text = "Get into the %s (ends activation)" % choices[0].data.display_name
+        var selected := _selection.selected_squad
+        passengers_button.visible = may_act and active == null and selected != null and selected.passengers != null
+        if passengers_button.visible:
+            passengers_button.text = "Select %s inside" % selected.passengers.data.display_name
     if weapon_button:
         var firing := _weapon_squad() if may_act else null
         weapon_button.visible = firing != null

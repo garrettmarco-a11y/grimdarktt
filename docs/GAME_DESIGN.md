@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.50 |
+| **Version** | 0.51 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -150,9 +150,9 @@ to try out new vehicles. Faction players field armies instead
 ([Army building](#army-building)). Automated tests and the playtest bot also keep this
 force as a baseline.
 
-**The test army.** Each player who picks it may add any of a tank, a speeder and an
+**The test army.** Each player who picks it may add any of a transport, a tank, a speeder and an
 armored walker, one of each, and chooses the speeder's gun. It costs no points and
-ignores the match size. No faction can field the tank or the speeder yet.
+ignores the match size. No faction can field the transport, the tank or the speeder yet.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -533,7 +533,7 @@ because Frames are seldom damaged. Its data, code and tests are kept.
 nothing, a vehicle follows the same rules as a squad. The Alchemists
 can field an armored walker as a Support unit ([Army building](#army-building)), and
 the test army ([Fixed forces](#fixed-forces)) can add one. The
-[tank and the speeder](#the-tank-and-the-speeder) follow these rules except where
+[tank, the speeder and the transport](#the-tank-the-speeder-and-the-transport) follow these rules except where
 their own section says otherwise.
 
 | Unit | Models | M | Q | T | W | Sv front | Sv rear | Ld | Weapons |
@@ -641,11 +641,8 @@ The explosion:
   is resolved (scored and its loss tests taken), alongside its system damage:
   the blast does not change the engagement's result.
 
-*For later: transports.* When the vehicle rules cover transports: if a
-transport is destroyed normally (not catastrophically), roll a D6 for each model
-inside; on a 4+ its controlling player removes a model. The rest get out under
-the transport rules, which are not written yet. In a catastrophic destruction
-everything inside is destroyed. Nothing of this is implemented.
+A squad inside a destroyed transport follows
+[its own rules](#the-tank-the-speeder-and-the-transport).
 
 **Repair.** In its Movement activation, a vehicle with major damage may repair
 one system instead of moving. It always works. That round it cannot move, turn
@@ -691,15 +688,16 @@ Every Frame is Agile:
 Everything else is as the armored walker: system damage, repair, the explosion, the
 Stomp, no morale tests, and counting as its remaining wounds.
 
-#### The tank and the speeder
+#### The tank, the speeder and the transport
 
-**Status: Implemented, in the test army only.** Approved on December 31, 2026. A
-transport is approved as well and comes next. The numbers are starting points.
+**Status: Implemented, in the test army only.** Approved on December 31, 2026.
+The numbers are starting points.
 
 | Unit | Base radius | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Tank | 1.75 | 5 | 4+ | 7 | 8 | 2+ | 5+ | 45° | 4 | Battle cannon and Hull gun; Tank ram |
 | Speeder | 1.0 | 12 | 4+ | 5 | 4 | 4+ | 5+ | 90° | 2 | Lance or Twin repeater; Speeder ram |
+| Transport | 1.5 | 8 | 4+ | 6 | 6 | 4+ | 5+ | 45° | 3 | Light autogun; Transport ram |
 
 | Weapon | Range | S | AP | Attacks | D | Fires |
 |---|---|---|---|---|---|---|
@@ -707,19 +705,21 @@ transport is approved as well and comes next. The numbers are starting points.
 | Hull gun (tank) | 18 | 4 | 0 | 4 | 1 | Front 120° only |
 | Lance (speeder, against vehicles) | 12 | 7 | -3 | 2 | 2 | All but the rear 120° |
 | Twin repeater (speeder, against infantry) | 18 | 3 | 0 | 6 | 1 | All but the rear 120° |
+| Light autogun (transport) | 24 | 4 | 0 | 3 | 1 | All but the rear 120° |
 | Tank ram | Melee | 8 | -2 | 4 | 2 | |
 | Speeder ram | Melee | 5 | 0 | 2 | 1 | |
-| Hull and crew (both) | Melee | 4 | 0 | 2 | 1 | |
+| Transport ram | Melee | 6 | -1 | 3 | 1 | |
+| Hull and crew (all three) | Melee | 4 | 0 | 2 | 1 | |
 
 - **Ramming.** Each strikes with its ram in the round in which it made a successful
   charge. In any other round it strikes with its Hull and crew. Neither can be
-  destroyed. Both may drive out of close combat, as the walker walks out.
-- **Reversing.** Both may drive straight backward at double cost: each unit costs 2, and
+  destroyed. All three may drive out of close combat, as the walker walks out.
+- **Reversing.** All three may drive straight backward at double cost: each unit costs 2, and
   4 in difficult terrain. To back up to a place that is not straight behind it, it first
   turns its rear that way, at the usual cost. A charge never goes backward. The armored
   walker and the Frames cannot reverse.
 - **Skimming (speeder).** Craters, scrubland and rough ground do not slow it.
-  Barricades do. Ruins and solid blocks stop it, as they stop the tank.
+  Barricades do. Ruins and solid blocks stop it, as they stop the tank and the transport.
 - **The speeder's gun** is chosen before the match.
 - **The tank's two guns** both fire in its Shooting activation, in either order, each at
   a target of its own. They are two separate attacks, so each can damage a vehicle's
@@ -727,10 +727,46 @@ transport is approved as well and comes next. The numbers are starting points.
   also end it sooner.
 - **System damage.** What the walker calls legs is their drive. A catastrophic weapons
   result on the tank destroys the turret gun on 1 to 3 and the hull gun on 4 to 6. The
-  speeder loses its only gun.
+  speeder and the transport lose their only gun.
+
+**The transport carries one squad** of up to 10 models. A model on a base larger than a
+line trooper's (radius 0.5) takes 2 places, so a Support Squad takes 6. Vehicles do not
+get in. Distances are measured from the transport's edge to the model's edge.
+
+- **Getting in.** In its Movement activation, before or after it moves, a squad gets in if
+  every model is within 3 of the transport. That ends its activation. It cannot get in
+  while it is Broken, while an enemy touches the transport, or in the round it got out.
+- **Starting inside.** A squad may start the match inside. The two are placed together, as
+  one placement.
+- **Getting out.** A squad gets out in its own Movement activation; choosing to stay inside
+  uses that activation up. The player points at a place, and the game puts every model
+  within 3 of the transport, in cohesion and more than 1 from every enemy model. If they do
+  not all fit, the squad stays inside.
+  - If the transport has not moved this round, the squad then acts normally: it may move,
+    shoot and charge.
+  - If it has moved, the squad may shoot, but not move further or charge. Turning and
+    repairing count as moving.
+- **Inside**, a squad cannot be shot, charged or hit by an explosion, does not count for
+  objectives, uses no abilities and does not shoot. It still takes its Morale tests.
+- **Open Top** is a trait of a vehicle type: the whole squad inside may shoot, in any
+  direction, with ranges measured from the transport's edge. It cannot while the transport
+  is in close combat or has left it this round. The basic transport does not have the
+  trait, and no unit has it yet.
+- **When it is destroyed**, roll a D6 for each model inside: for every 4 or more its side
+  loses one model, the leader last. The rest get out as above, on the side away from the
+  nearest enemy, and a model without room is lost. The survivors cannot shoot or charge for
+  the rest of the round, and the losses count for the next Morale test. If the wreck
+  explodes after an ordinary severity roll, the blast does not hit them. A catastrophic
+  destruction kills everyone inside.
 
 *Implementation notes:*
 
+- **Transport:** `data/forces/transport.tres`, with `VehicleProfile.capacity` and
+  `is_open_top`. `TransportRules` (`scripts/transport/`) holds the rules and arranges the
+  models that get out; `TransportController` carries out the orders. `BattleState.embark`
+  and `disembark` move a squad off and onto the battlefield: `get_squads` leaves out the
+  squads inside, `get_all_squads` includes them. `SquadState.exit` records how a squad got
+  out this round.
 - **Tank and speeder:** `data/forces/tank.tres`, `speeder_hunter.tres` and
   `speeder_harasser.tres`. Their traits are `VehicleProfile.can_reverse`, `skims`,
   `fires_every_gun`, `ram_weapon` and `drive_name`, and `WeaponProfile.front_arc_degrees`
@@ -2258,7 +2294,8 @@ merged into `main`:
 | Army builder, fourth step | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning (PR #71) |
 | Display fixes | Long model names fit the wound buttons; the army builder is centred in the window (PR #72) |
 | Background music | Music for the menus and for matches, with a Music button (PR #73) |
-| Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (in review) |
+| Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75, in review) |
+| Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (in review) |
 
 Sections 2–14 are implemented as described.
 
@@ -2266,7 +2303,8 @@ Sections 2–14 are implemented as described.
 all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
 screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
 the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
-the fourth 665. With the tank and the speeder it is **691 tests, 0 failed**.
+the fourth 665. With the tank and the speeder (PR #75) it is
+691, and with the transport **718 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2274,8 +2312,7 @@ the fourth 665. With the tank and the speeder it is **691 tests, 0 failed**.
 about implemented features:
 
 - Point costs after people have played with them. The first tuning used computer matches only.
-- The transport, approved and next to be built, and then versions of the tank, the
-  speeder and the transport for the factions. Other large units, with the armored walker
+- Versions of the tank, the speeder and the transport for the factions. Other large units, with the armored walker
   ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
   example a severity roll without the bonus for wounds, or a bonus for hits on
   the rear).
@@ -2401,3 +2438,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.48 | December 31, 2026 | Background music (PR #73, in review): one track on the scenario-selection screen and in the army builder, three in turn during a match, and a Music button with four volume steps that the game remembers. No rules change. PR #72 is recorded as merged. |
 | 0.49 | December 31, 2026 | Documentation only: section 17 names weapon types as the next design phase, chosen by the project lead, with a Web version alongside, and drops the finished vehicle phase. Section 15 records PRs #71 to #73 as merged. No rules change. |
 | 0.50 | December 31, 2026 | The tank and the speeder (in review), the first vehicles without legs. Both ram when they charge and can reverse at double cost; the speeder skims over rough ground and has one of two guns, chosen before the match; the tank fires a turret gun and a hull gun in the same round, each at its own target. The Standard force becomes a test army that players can pick on the scenario-selection screen, with these vehicles and the armored walker as extras. No faction gets them yet, and nothing changes for existing units. |
+| 0.51 | December 31, 2026 | The transport (in review), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |

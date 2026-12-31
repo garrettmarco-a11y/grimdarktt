@@ -108,9 +108,46 @@ static func destruction_lines(roll: ExplosionRules.Destruction) -> PackedStringA
     var lines := PackedStringArray([line])
     if roll.vehicle and roll.vehicle.is_last_commander():
         lines.append(FactionText.commander_lost(roll.vehicle))
+    if roll.passengers:
+        lines.append(passengers_lost(roll))
     if roll.exploded:
         lines.append_array(blast(roll))
     return lines
+
+
+## "Line Squad inside (10): 1 3 4 6 2 5 1 1 2 3, 3 lost; 7 get out, no shooting or
+## charging this round".
+static func passengers_lost(roll: ExplosionRules.Destruction) -> String:
+    var losses := roll.passengers
+    var line := "%s inside (%d): " % [losses.squad.data.display_name, losses.models]
+    if roll.is_catastrophic():
+        return line + "all lost"
+    line += "%s, %d lost" % [" ".join(losses.rolls.map(func(die: int) -> String: return str(die))), losses.lost]
+    if losses.without_room > 0:
+        line += ", %d more for lack of room" % losses.without_room
+    var left := losses.models - losses.removed()
+    return line + ("; %d get%s out, no shooting or charging this round" % [left, "s" if left == 1 else ""] if left > 0 else "")
+
+
+## Why a squad may not get into a transport, or out of it.
+static func transport_refusal(squad: SquadState, result: TransportRules.Result) -> String:
+    var squad_name := squad.data.display_name if squad else "A squad"
+    match result:
+        TransportRules.Result.OCCUPIED:
+            return "Another squad is inside"
+        TransportRules.Result.TOO_BIG:
+            return "%s is too big for it" % squad_name
+        TransportRules.Result.TOO_FAR:
+            return "Every model of %s must be within %d of it" % [squad_name, int(TransportRules.REACH)]
+        TransportRules.Result.BROKEN:
+            return "%s is Broken: it cannot get in" % squad_name
+        TransportRules.Result.TRANSPORT_ENGAGED:
+            return "Nobody can get in while an enemy touches it"
+        TransportRules.Result.SAME_ROUND:
+            return "%s got out this round: it cannot get in again" % squad_name
+        TransportRules.Result.NO_ROOM:
+            return "There is no room for all of %s to get out" % squad_name
+    return "%s cannot do that now" % squad_name
 
 
 ## One line per squad the blast reached: "Blast on Player 1's Line Squad: 3

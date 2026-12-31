@@ -71,6 +71,8 @@ var charge := ChargeController.new()
 var engagement := EngagementController.new()
 ## The automatic Consolidation-phase procedure.
 var consolidation := ConsolidationController.new()
+## Squads getting into and out of transports.
+var transports := TransportController.new()
 ## Tells the player what the mouse points at: terrain, or a target's cover.
 var pointer_info := PointerInfo.new()
 ## The abilities a player chooses to use, and the Wards of each phase.
@@ -151,6 +153,10 @@ func _ready() -> void:
     movement.bind(battle, turn_manager, game_board.board_size)
     movement.activation = activation
     movement.terrain = terrain
+    transports.bind(battle, turn_manager, activation, game_board.board_size)
+    transports.terrain = terrain
+    casualties.transports = transports
+    move_drag.may_still_act = func(state: SquadState) -> bool: return not transports.transports_for(state).is_empty()
     move_drag.name = "MovementDragInteraction"
     add_child(move_drag)
     move_drag.bind(turn_manager, activation, movement, selection, battle)
@@ -203,6 +209,7 @@ func _ready() -> void:
     hud.bind_move_drag(move_drag)
     hud.activation_panel.bind_vehicle_orders(move_drag)
     hud.bind_activation(activation, selection)
+    hud.bind_transports(transports)
     hud.bind_shooting(shooting)
     hud.bind_abilities(abilities, activation, selection, battle)
     hud.bind_shooting_input(shooting_input)
@@ -255,6 +262,10 @@ func _ready() -> void:
     movement_overlay.move_available = movement.can_order_move
     movement_overlay.is_reversing = move_drag.is_reversing
     movement_overlay.gun_ready = gun_ready
+    movement_overlay.may_get_out = func(state: SquadState) -> bool:
+        return not computer.is_choosing() and transports.may_get_out(state)
+    movement_overlay.exit_preview = transports.preview_exit
+    transports.got_out.connect(_on_got_out)
     move_drag.reversing_changed.connect(movement_overlay.queue_redraw)
     shooting.weapon_selected.connect(func(_firing, _weapon): movement_overlay.queue_redraw())
     shooting_input.pending_changed.connect(movement_overlay.show_pending_shot)
@@ -456,6 +467,9 @@ func _on_destination_clicked(board_point: Vector2) -> void:
         shooting_input.cancel()  # a right-click on open ground cancels a pending shot
         return
     var squad := selection.selected_squad
+    if squad and squad.transport:
+        transports.get_out(squad, board_point)
+        return
     if movement.order_move(squad, board_point, move_drag.is_reversing(squad)) == MovementRules.Result.OK:
         move_drag.set_reversing(squad, false)
 
@@ -484,6 +498,12 @@ func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
                     if declarer else [] as Array[SquadState])
         _:
             _on_destination_clicked(board_point)
+
+
+## The squad's new token shows what the old one did.
+func _on_got_out(_squad: SquadState, _transport: SquadState) -> void:
+    squad_layer.show_selection(selection.selected_squad)
+    _on_activation_changed()
 
 
 func _on_move_rejected(_state: SquadState, destination: Vector2, _result: MovementRules.Result) -> void:

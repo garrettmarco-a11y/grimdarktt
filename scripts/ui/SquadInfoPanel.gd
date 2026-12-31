@@ -127,6 +127,7 @@ func show_squad(state: SquadState, unplaced := false) -> void:
         _shown.models_changed.disconnect(_update_models)
         _shown.morale_changed.disconnect(_update_status)
         _shown.systems_changed.disconnect(_update_systems)
+        _shown.carrying_changed.disconnect(_update_carrying)
         for commander in _shown.commanders:
             if commander.position_changed.is_connected(_on_commander_changed):
                 commander.position_changed.disconnect(_on_commander_changed)
@@ -153,6 +154,7 @@ func show_squad(state: SquadState, unplaced := false) -> void:
     state.models_changed.connect(_update_models)
     state.morale_changed.connect(_update_status)
     state.systems_changed.connect(_update_systems)
+    state.carrying_changed.connect(_update_carrying)
     for commander in state.commanders:
         commander.position_changed.connect(_on_commander_changed)
         commander.models_changed.connect(_on_commander_changed)
@@ -179,7 +181,7 @@ func _update_cover(state: SquadState) -> void:
     var save := TerrainRules.majority_armor_save(state)
     cover_label.text = "Cover: %s, Sv %s" % [TerrainPiece.cover_name(TerrainRules.squad_cover(state, terrain)),
         VehicleText.saves(state) if state.is_vehicle() else "%d+" % save if save > 0 else "-"]
-    cover_label.visible = not _unplaced
+    cover_label.visible = not _unplaced and state.transport == null
 
 
 ## Cohesion of the living models, recalculated whenever they move or one is
@@ -187,7 +189,18 @@ func _update_cover(state: SquadState) -> void:
 func _update_cohesion(state: SquadState) -> void:
     cohesion_label.text = CohesionRules.describe(state)
     cohesion_label.modulate = Color.WHITE if CohesionRules.is_coherent(state) else UiTheme.WARNING
-    cohesion_label.visible = not state.is_vehicle() and not _unplaced
+    if state.transport:
+        cohesion_label.text = "Inside the %s" % state.transport.data.display_name
+        cohesion_label.modulate = Color.WHITE
+    elif state.passengers:
+        cohesion_label.text = "Carrying %s (%d models)" % [state.passengers.data.display_name,
+            state.passengers.get_model_count()]
+        cohesion_label.modulate = Color.WHITE
+    cohesion_label.visible = (not state.is_vehicle() or state.passengers != null) and not _unplaced
+
+
+func _update_carrying(state: SquadState) -> void:
+    _update_movement(state)
 
 
 ## A vehicle's system damage; its saves can change with it.
@@ -217,7 +230,7 @@ func _update_movement(state: SquadState) -> void:
         movement_label.text = "Moved %.1f / %s (done)" % [state.movement_used, String.num(state.movement_allowance)]
     else:
         movement_label.text = "Moved %.1f / %s" % [state.movement_used, String.num(state.movement_allowance)]
-    movement_label.visible = not _unplaced
+    movement_label.visible = not _unplaced and state.transport == null
     _update_cover(state)
     _update_cohesion(state)
     if not state.commanders.is_empty():

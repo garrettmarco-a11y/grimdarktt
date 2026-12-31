@@ -99,7 +99,7 @@ func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool, force
     game.seats.set_force(TurnManager.PLAYER_TWO, force2)
     if vehicles:
         # Both guns, by turns.
-        BotMatch.add_test_vehicles(game.seats, ["tank", ["speeder_hunter", "speeder_harasser"][match_seed % 2]])
+        BotMatch.add_test_vehicles(game.seats, ["transport", "tank", ["speeder_hunter", "speeder_harasser"][match_seed % 2]])
     game.seats.speed = SeatSettings.Speed.FAST
     root.add_child(game)
     game.computer.set_process(false)  # driven below, many frames of match time to each real one

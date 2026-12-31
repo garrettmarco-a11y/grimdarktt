@@ -33,6 +33,8 @@ class_name ActivationController
 ##   - A squad that was engaged when the Movement phase began and is freed
 ##     during it (e.g. the Broken enemy it was fighting fell back) gains an
 ##     activation of its own in that phase. It takes no other squad's.
+##   - A squad inside a transport may activate in Movement, to get out, and in
+##     Shooting if it may shoot from there (TransportRules); never in Charge.
 ##   With no eligible squads an activation phase passes straight away.
 
 signal activation_changed
@@ -100,6 +102,8 @@ func is_squad_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
         return false
     if is_engaged_restricted(state, phase) and not is_rally_only(state, phase):
         return false
+    if state.transport and phase != TurnManager.Phase.MOVEMENT:
+        return phase == TurnManager.Phase.SHOOTING and TransportRules.can_shoot_from_inside(state, _battle.get_squads())
     if phase == TurnManager.Phase.CHARGE:
         return charge_rule.is_valid() and charge_rule.call(state) and not _withdrawn.has(state.squad_id)
     return is_eligible(state, phase)
@@ -111,7 +115,7 @@ func is_squad_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
 func is_engaged_restricted(state: SquadState, phase: TurnManager.Phase) -> bool:
     if engagements == null or phase not in ENGAGED_RESTRICTED_PHASES:
         return false
-    if state.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
+    if state.transport or state.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
         return false
     if engagements.is_committed(state.squad_id):
         return true
@@ -182,7 +186,7 @@ func has_activated(state: SquadState) -> bool:
 
 func get_activated_squads() -> Array[SquadState]:
     var squads: Array[SquadState] = []
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if _activated.has(state.squad_id):
             squads.append(state)
     return squads
@@ -258,14 +262,14 @@ func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
         # activates in them.
         activation_changed.emit()
         return
-    if _battle.get_squads().is_empty() and _turn_manager.round_limit <= 0:
+    if _battle.get_all_squads().is_empty() and _turn_manager.round_limit <= 0:
         # Nothing can ever activate and no round limit ends the game: starting
         # phases would cycle forever. With a limit, the empty phases run on
         # (each ends at once) to the end of the last round.
         activation_changed.emit()
         return
     var counts := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if is_squad_eligible(state, phase) and counts.has(state.get_player()):
             counts[state.get_player()] += 1
             _counted[state.squad_id] = true
@@ -282,7 +286,7 @@ func _on_phase_changed(phase: TurnManager.Phase, _turn: int) -> void:
 func _add_freed_squads() -> void:
     if _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
         return
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if not _counted.has(state.squad_id) and is_squad_eligible(state, TurnManager.Phase.MOVEMENT) \
                 and _turn_manager.add_squad_activation(state.get_player()):
             _counted[state.squad_id] = true
@@ -299,7 +303,7 @@ func _withdraw_restricted() -> void:
         return
     if _turn_manager.current_phase not in ENGAGED_RESTRICTED_PHASES:
         return
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if _counted.has(state.squad_id) and is_engaged_restricted(state, _turn_manager.current_phase) \
                 and not is_rally_only(state, _turn_manager.current_phase):
             withdraw(state)
@@ -320,7 +324,7 @@ func _on_squad_removed(state: SquadState) -> void:
 ## a charge. A squad removed from the battlefield may have been the last enemy;
 ## the phase would otherwise wait for activations nobody can take.
 func _withdraw_unable_to_charge() -> void:
-    for state in _battle.get_squads():
+    for state in _battle.get_all_squads():
         if _turn_manager.current_phase != TurnManager.Phase.CHARGE:
             return  # withdrawing the last waiting squad may end the phase
         if _counted.has(state.squad_id) and not is_squad_eligible(state, TurnManager.Phase.CHARGE):

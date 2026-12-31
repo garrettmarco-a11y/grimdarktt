@@ -63,6 +63,8 @@ func is_dragging() -> bool:
 func bind_battle(battle: BattleState) -> void:
     battle.squad_added.connect(_add_token)
     battle.squad_removed.connect(_remove_token)
+    battle.squad_embarked.connect(_remove_token)
+    battle.squad_disembarked.connect(_add_token)
     for state in battle.get_squads():
         _add_token(state)
 
@@ -119,9 +121,11 @@ func _add_token(state: SquadState) -> void:
     state.position_changed.connect(_sync_token_position)
     state.models_changed.connect(_sync_token_models)
     state.morale_changed.connect(_sync_token_morale)
+    state.carrying_changed.connect(_sync_token_passengers)
     _sync_token_position(state)
     _sync_token_models(state)
     _sync_token_morale(state)
+    _sync_token_passengers(state)
 
 
 func _remove_token(state: SquadState) -> void:
@@ -136,6 +140,7 @@ func _remove_token(state: SquadState) -> void:
     state.position_changed.disconnect(_sync_token_position)
     state.models_changed.disconnect(_sync_token_models)
     state.morale_changed.disconnect(_sync_token_morale)
+    state.carrying_changed.disconnect(_sync_token_passengers)
     _tokens.erase(state.squad_id)
     remove_child(token)
     token.queue_free()
@@ -180,6 +185,12 @@ func _sync_token_morale(state: SquadState) -> void:
     var token: SquadToken = _tokens.get(state.squad_id)
     if token:
         token.morale_status = state.morale_status
+
+
+func _sync_token_passengers(state: SquadState) -> void:
+    var token: SquadToken = _tokens.get(state.squad_id)
+    if token:
+        token.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:

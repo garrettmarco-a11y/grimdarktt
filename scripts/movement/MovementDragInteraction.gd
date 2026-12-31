@@ -43,6 +43,11 @@ signal activation_refused(state: SquadState, result: ActivationController.Result
 signal rally_required(state: SquadState)
 signal reversing_changed
 
+## Callable(state: SquadState) -> bool: whether `state`, its movement all used, still
+## has something to do in its activation (getting into a transport), which then
+## stays open. Never if unset.
+var may_still_act := Callable()
+
 enum Refusal { NONE, CANNOT_ACTIVATE, RALLY_FIRST, CANNOT_MOVE, INVALID_DESTINATION }
 enum Outcome { MOVED, REFUSED, IGNORED }
 
@@ -195,7 +200,8 @@ func repair(state: SquadState, system: VehicleSystems.System) -> Outcome:
 
 
 func _end_if_complete(state: SquadState) -> void:
-    if state.movement_complete and _activation.is_active_squad(state):
+    if state.movement_complete and _activation.is_active_squad(state) \
+            and not (may_still_act.is_valid() and may_still_act.call(state)):
         _activation.end_activation()
 
 

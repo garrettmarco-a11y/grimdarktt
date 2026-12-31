@@ -28,8 +28,9 @@ const FORCE_DATA := {
 }
 ## The vehicles a test army may add, one of each. The speeder is one of
 ## SPEEDERS, by its gun.
-enum TestVehicle { TANK, SPEEDER, WALKER }
-const TEST_VEHICLE_NAMES := ["Tank", "Speeder", "Armored walker"]
+enum TestVehicle { TRANSPORT, TANK, SPEEDER, WALKER }
+const TEST_VEHICLE_NAMES := ["Transport", "Tank", "Speeder", "Armored walker"]
+const TRANSPORT := preload("res://data/forces/transport.tres")
 const TANK := preload("res://data/forces/tank.tres")
 const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
 const SPEEDERS := [preload("res://data/forces/speeder_hunter.tres"), preload("res://data/forces/speeder_harasser.tres")]
@@ -115,8 +116,8 @@ func test_vehicles(player: int) -> Array[SquadData]:
     if has_test_army(player):
         for vehicle in TestVehicle.values():
             if has_test_vehicle(player, vehicle):
-                vehicles.append({TestVehicle.TANK: TANK, TestVehicle.SPEEDER: SPEEDERS[_speeder_guns[player]],
-                    TestVehicle.WALKER: ARMORED_WALKER}[vehicle])
+                vehicles.append({TestVehicle.TRANSPORT: TRANSPORT, TestVehicle.TANK: TANK,
+                    TestVehicle.SPEEDER: SPEEDERS[_speeder_guns[player]], TestVehicle.WALKER: ARMORED_WALKER}[vehicle])
     return vehicles
 
 

@@ -21,6 +21,10 @@ class_name ExplosionRules
 ##     loses wounds to it and survives rolls system damage, and one it destroys
 ##     rolls to explode in turn. A model it removes counts for the squad's
 ##     Morale-phase test, as a shooting casualty does.
+##   - A squad inside a destroyed transport rolls for its models, or is lost whole in
+##     a catastrophic destruction (TransportRules). The blast does not reach it.
+##     Which models are lost is not asked: the last in the squad's order, its
+##     leader at the end. Placing the survivors is left to TransportController.
 
 ## The explosion die explodes the vehicle on this or more.
 const EXPLODES_ON := 6
@@ -41,6 +45,8 @@ class Destruction:
     ## The second die, rolled only when the destruction is not catastrophic.
     var explosion_die := 0
     var exploded := false
+    ## What became of the squad inside, or null.
+    var passengers: PassengerLosses
     ## One entry per squad with a model in the blast, in battle order.
     var hits: Array = []
 
@@ -60,6 +66,14 @@ class Destruction:
                 squads.append_array(hit.destruction.destroyed_squads())
         return squads
 
+    ## Models lost inside this transport and any its blast destroyed.
+    func passengers_removed() -> int:
+        var total_removed := passengers.removed() if passengers else 0
+        for hit in hits:
+            if hit.destruction:
+                total_removed += hit.destruction.passengers_removed()
+        return total_removed
+
     ## Models removed by this blast and any blast it set off.
     func models_removed() -> int:
         var total_removed := 0
@@ -68,6 +82,21 @@ class Destruction:
             if hit.destruction:
                 total_removed += hit.destruction.models_removed()
         return total_removed
+
+
+## What the destruction of a transport did to the squad inside.
+class PassengerLosses:
+    extends RefCounted
+    var squad: SquadState
+    var models := 0
+    ## A die for each model; none in a catastrophic destruction.
+    var rolls: Array[int] = []
+    var lost := 0
+    ## Survivors for whom there was no room outside.
+    var without_room := 0
+
+    func removed() -> int:
+        return lost + without_room
 
 
 ## What one blast did to one squad.
@@ -119,9 +148,27 @@ static func resolve(vehicle: SquadState, wounds_lost: int, squads: Array, dice: 
     else:
         destruction.explosion_die = dice.roll_d6()
         destruction.exploded = destruction.explosion_die >= EXPLODES_ON
+    if vehicle.passengers:
+        destruction.passengers = _lose_passengers(vehicle.passengers, destruction.is_catastrophic(), dice)
     if destruction.exploded:
         _blast(destruction, squads, dice)
     return destruction
+
+
+static func _lose_passengers(squad: SquadState, is_catastrophic: bool, dice: DiceRoller) -> PassengerLosses:
+    var losses := PassengerLosses.new()
+    losses.squad = squad
+    var models := squad.get_living_models()
+    losses.models = models.size()
+    losses.lost = losses.models
+    if not is_catastrophic:
+        for i in losses.models:
+            losses.rolls.append(dice.roll_d6())
+        losses.lost = losses.rolls.filter(func(roll: int) -> bool: return roll >= TransportRules.LOST_ON).size()
+    for i in losses.lost:
+        var model := models[models.size() - 1 - i]
+        squad.take_wound(model.model_id, true, model.wounds_remaining)
+    return losses
 
 
 ## Living models of `squad` whose bases are wholly or partly within `radius`

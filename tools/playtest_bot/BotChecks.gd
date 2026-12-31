@@ -13,6 +13,10 @@ static func battlefield(game: Main) -> PackedStringArray:
     for squad in squads:
         if squad.get_model_count() == 0:
             problems.append("%s has no models left but is still on the battlefield" % squad.squad_id)
+    for squad in game.battle.get_all_squads():
+        if game.battle.is_aboard(squad) and (squad.transport.is_destroyed() or squad.transport not in squads \
+                or squad.transport.passengers != squad or squad.board_position != squad.transport.board_position):
+            problems.append("%s is inside a transport that is not there" % squad.squad_id)
     return problems
 
 

@@ -8,6 +8,8 @@ class_name DeploymentPanel
 
 var switch_button: Button
 var facing_label: Label
+## For a transport in hand: who starts inside; pressing it offers the next.
+var load_button: Button
 ## Rotation buttons: -90, -15, +15 and +90 degrees.
 var rotate_buttons: Array[Button] = []
 
@@ -31,6 +33,10 @@ func _init() -> void:
         button.pressed.connect(func(): _deployment.rotate(steps))
         rotate_row.add_child(button)
         rotate_buttons.append(button)
+    load_button = UiTheme.button()
+    load_button.tooltip_text = "Choose a squad to start the match inside, placed together with the transport"
+    load_button.pressed.connect(_on_load_pressed)
+    add_child(load_button)
     switch_button = UiTheme.button("Place another squad first")
     switch_button.pressed.connect(func(): _deployment.select_next_squad())
     add_child(switch_button)
@@ -56,7 +62,16 @@ func refresh() -> void:
     var zone := _deployment.zone_for(player)
     facing_label.text = "Facing %d°. Zone: x %s-%s" % [_deployment.get_facing_degrees(), _number(zone.position.x),
         _number(zone.end.x)]
+    load_button.visible = not _deployment.get_loadable().is_empty()
+    var inside := _deployment.get_loaded()
+    load_button.text = "Starts inside: %s" % (inside.data.display_name if inside else "nobody")
     switch_button.visible = _deployment.get_pending(player).size() > 1
+
+
+func _on_load_pressed() -> void:
+    var choices: Array[SquadState] = [null]
+    choices.append_array(_deployment.get_loadable())
+    _deployment.load_squad(choices[(choices.find(_deployment.get_loaded()) + 1) % choices.size()])
 
 
 static func _number(value: float) -> String:
