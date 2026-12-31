@@ -50,6 +50,15 @@ class Turn:
     var cost := 0.0
     ## False if there was not enough distance to finish the turn.
     var complete := true
+    ## True if something in the hull's way stopped it (HullTurn).
+    var blocked := false
+
+    ## Cuts it short, for `vehicle`, which can turn only by `degrees`.
+    func stop_after(vehicle: SquadState, degrees: float) -> void:
+        facing = fposmod(vehicle.facing_degrees + degrees, 360.0)
+        cost = VehicleRules.turn_cost(vehicle, degrees)
+        complete = false
+        blocked = true
 
 
 # --- Facing and turning ---

@@ -182,13 +182,14 @@ func _first_free_place(state: SquadState, zone: Rect2) -> Array[Dictionary]:
     var formations := {}
     for steps in range(0, DeploymentRules.STEPS_PER_TURN, QUARTER_TURN):
         formations[steps] = PackedVector2Array(DeploymentRules.formation_positions(state, Vector2.ZERO, steps).values())
-    var radius := state.get_leader().get_base_radius()
+    # However it is turned, its base covers at least this much round its centre.
+    var radius := state.get_leader().get_footprint().inner_reach()
     # Most places are taken, and by the same base as the place before, so a
     # look at that one first saves checking them in full.
     var taken: Array[Vector3] = []
     for squad in _game.battle.get_squads():
         for model in squad.get_living_models():
-            taken.append(Vector3(model.position.x, model.position.y, model.get_base_radius() + radius - DEPLOY_GRID / 100.0))
+            taken.append(Vector3(model.position.x, model.position.y, model.get_footprint().inner_reach() + radius - DEPLOY_GRID / 100.0))
     for y in range(floori(zone.size.y / DEPLOY_GRID) + 1):
         for x in range(floori(zone.size.x / DEPLOY_GRID) + 1):
             var at := zone.position + Vector2(x, y) * DEPLOY_GRID
@@ -227,7 +228,7 @@ func _may_place(state: SquadState, at: Vector2, steps: int, zone: Rect2) -> bool
 static func _room_for(state: SquadState) -> float:
     var room := 0.0
     for model in state.get_living_models():
-        room += pow(FormationRules.spacing_for(model.get_base_radius()), 2.0)
+        room += FormationRules.room_for(model.get_footprint())
     return room
 
 
@@ -294,9 +295,9 @@ func _exit_options(state: SquadState, options: Array[Dictionary]) -> Array[Dicti
             directions.append(from.direction_to(other.board_position))
     for i in EXIT_DIRECTIONS:
         directions.append(Vector2.from_angle(TAU * i / EXIT_DIRECTIONS))
+    var hull := state.transport.get_leader().get_footprint()
     for direction in directions:
-        options.append({"type": "get_out",
-            "to": from + direction * (state.transport.get_leader().get_base_radius() + TransportRules.REACH)})
+        options.append({"type": "get_out", "to": from + direction * (hull.edge_towards(direction.angle()) + TransportRules.REACH)})
     return options
 
 
@@ -323,10 +324,10 @@ func _add_reverse_options(state: SquadState, options: Array[Dictionary], landmar
 
 
 ## `options` with the turns on the spot vehicle `state` may make.
-static func _turn_options(state: SquadState, options: Array[Dictionary]) -> Array[Dictionary]:
+func _turn_options(state: SquadState, options: Array[Dictionary]) -> Array[Dictionary]:
     for degrees in TURNS:
-        if MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) == MovementRules.Result.OK:
-            options.append({"type": "turn", "degrees": degrees})
+        if _game.movement.check_turn(state, degrees) == MovementRules.Result.OK:
+            options.append({"type": "turn", "degrees": _game.movement.possible_turn(state, degrees).degrees})
     return options
 
 

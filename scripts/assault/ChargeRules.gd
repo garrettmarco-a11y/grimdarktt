@@ -110,7 +110,7 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
     var engagement := tracker.engagement_of(target.squad_id) if tracker else null
     if target.get_model_count() == 0 or (engagement and engagement.resolved):
         return Result.TARGET_UNAVAILABLE
-    if closest_edge_distance(charger, target) + turn_cost_towards(charger, target) > max_charge_distance(charger) + MovementRules.EPSILON:
+    if gap_once_turned(charger, target) + turn_cost_towards(charger, target) > max_charge_distance(charger) + MovementRules.EPSILON:
         return Result.OUT_OF_RANGE
     return Result.OK
 
@@ -154,6 +154,19 @@ static func closest_edge_distance(a: SquadState, b: SquadState) -> float:
     return best
 
 
+## closest_edge_distance once `a`, if it has a hull, has turned towards the model
+## of `b` it would head for: its front reaches further than its sides.
+static func gap_once_turned(a: SquadState, b: SquadState) -> float:
+    var leader := a.get_leader()
+    if leader == null or leader.get_footprint().is_round() or b.get_leader() == null:
+        return closest_edge_distance(a, b)
+    var shape := leader.get_footprint_facing(VehicleRules.facing_towards(leader.position, nearest_target_model(leader, b).position))
+    var best := INF
+    for model in b.get_living_models():
+        best = minf(best, shape.gap(leader.position, model.get_footprint(), model.position))
+    return best
+
+
 ## The living model of `target` nearest `model`, edge to edge; ties go to the
 ## lower model_id. Null if the target has none.
 static func nearest_target_model(model: ModelState, target: SquadState) -> ModelState:
@@ -174,4 +187,4 @@ static func succeeded(charger: SquadState, target: SquadState) -> bool:
 
 
 static func _edge_distance(a: ModelState, b: ModelState) -> float:
-    return a.position.distance_to(b.position) - a.get_base_radius() - b.get_base_radius()
+    return ModelPlacement.model_gap(a, b)

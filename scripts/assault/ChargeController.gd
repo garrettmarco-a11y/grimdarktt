@@ -82,7 +82,8 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     for model in charger.get_living_models():
         outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
     if charger.is_vehicle():
-        outcome.turn_cost = minf(ChargeRules.turn_cost_towards(charger, target), outcome.distance)
+        outcome.turn_cost = plan.mover_plan.turn_cost
+        outcome.turn_blocked = plan.mover_plan.turn_blocked
         charger.facing_degrees = plan.mover_plan.facing
     charger.place_models(plan.positions)
     _check_layout()

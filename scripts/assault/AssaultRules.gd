@@ -103,7 +103,7 @@ static func _touches_enemy(model: ModelState, enemies: Array) -> bool:
 
 static func _supports(model: ModelState, in_contact: Array) -> bool:
     for mate in in_contact:
-        if mate != model and model.position.distance_to(mate.position) - model.get_base_radius() - mate.get_base_radius() \
+        if mate != model and ModelPlacement.model_gap(model, mate) \
                 <= SUPPORT_DISTANCE + EPSILON:
             return true
     return false

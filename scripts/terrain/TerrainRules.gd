@@ -74,7 +74,7 @@ static func _cover_from(target: SquadState, firing: SquadState, terrain: Terrain
         return squad_cover(target, terrain)
     var counts: Array[int] = [0, 0, 0]
     for model in target.get_living_models():
-        counts[terrain.cover_from(leader.position, model.position, leader.get_base_radius(), SHOOT_OVER)] += 1
+        counts[terrain.cover_from(leader.position, model.position, leader.get_footprint(), SHOOT_OVER)] += 1
     return _majority_cover(target, counts)
 
 

@@ -175,7 +175,7 @@ static func _lose_passengers(squad: SquadState, is_catastrophic: bool, dice: Dic
 ## of `centre`, in model order.
 static func models_within(squad: SquadState, centre: Vector2, radius: float) -> Array[ModelState]:
     return squad.get_living_models().filter(func(model: ModelState) -> bool:
-        return model.position.distance_to(centre) - model.get_base_radius() <= radius + EPSILON)
+        return model.get_footprint().gap_to_point(model.position, centre) <= radius + EPSILON)
 
 
 ## The save `model` of `squad` needs against a blast from `centre`: its armor

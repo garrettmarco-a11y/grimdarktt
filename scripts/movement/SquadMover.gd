@@ -58,10 +58,10 @@ class_name SquadMover
 ##   - Vehicles (VehicleRules): a vehicle first turns towards where it is going,
 ##     out of the same budget, then goes straight there. It never slides, as it
 ##     cannot move sideways, and does not move at all if it cannot finish the
-##     turn. In reverse it turns its rear that way and pays more for the way
+##     turn, or if its hull touches something before it has (HullTurn). In reverse it turns its rear that way and pays more for the way
 ##     (_Mover.cost_factor).
 
-## Longest single step, in board units: well under a base radius, so nothing
+## Longest single step, in board units: well under half a base, so nothing
 ## can pass through a base between checks (paths are also swept exactly).
 const STEP := 0.2
 ## Farther than a model can get in one step, with room for rounding and for
@@ -105,10 +105,15 @@ class Plan:
     var cohesion_limited := false
     ## Vehicles only: the facing the squad ends with; NAN for any other squad.
     var facing := NAN
+    ## Vehicles only: what the turn cost, and whether something stopped it.
+    var turn_cost := 0.0
+    var turn_blocked := false
 
     ## Records a vehicle's turn: its facing, and its cost as part of the path's.
     func add_turn(vehicle: SquadState, turn: VehicleRules.Turn) -> void:
         facing = turn.facing
+        turn_cost = turn.cost
+        turn_blocked = turn.blocked
         moves[vehicle.get_leader().model_id][1] += turn.cost
 
     func position_of(model: ModelState) -> Vector2:
@@ -122,7 +127,8 @@ class _Mover:
     extends RefCounted
     var model: ModelState
     var position: Vector2
-    var radius: float
+    ## A vehicle's faces the way it does after its turn.
+    var shape: Footprint
     var target: Vector2
     var budget: float
     var cost := 0.0
@@ -136,7 +142,7 @@ class _Mover:
     var cohesion_blocked := false
     var ever_cohesion_blocked := false
     ## Friendly models of other squads that this model may not pass through,
-    ## because it would end on them ([centre, radius] pairs).
+    ## because it would end on them ([centre, Footprint] pairs).
     var solid_friends := []
 
     ## Back to where it stood, to work the move out again.
@@ -164,7 +170,7 @@ class Resolution:
     ## The cohesion context (see _advance), or null if cohesion is not kept.
     var cohesion = null
     var observer := Callable()
-    ## Living models of the player's other squads ([centre, radius] pairs).
+    ## Living models of the player's other squads ([centre, Footprint] pairs).
     var friends := []
     var _iterations := 0
     ## Times the move has been worked out so far (see _make_friends_solid).
@@ -178,6 +184,15 @@ class Resolution:
     func advance() -> bool:
         if not _step():
             return false
+        if _is_stuck_on_friends():
+            # It cannot get off the friendly models its hull has swung over:
+            # it turns only as far as it can without ending on them.
+            var stopped := movers[0]
+            var asked := VehicleRules.angle_between(vehicle.facing_degrees, turn.facing)
+            turn.stop_after(vehicle, HullTurn.clear_of(stopped.model.get_footprint(), stopped.position, asked, friends))
+            stopped.shape = stopped.model.get_footprint_facing(turn.facing)
+            _observed.clear()
+            return true
         if not SquadMover._make_friends_solid(movers, friends):
             for positions in _observed:
                 observer.call(positions)
@@ -195,6 +210,13 @@ class Resolution:
         _iterations = 0
         _observed.clear()
         return false
+
+    ## True if a vehicle that has turned but not moved overlaps a friendly model.
+    func _is_stuck_on_friends() -> bool:
+        if turn == null or movers.is_empty() or movers[0].shape.is_round() or movers[0].position != movers[0].model.position:
+            return false
+        var mover := movers[0]
+        return friends.any(func(friend: Array) -> bool: return mover.shape.overlaps(mover.position, friend[1], friend[0]))
 
     ## One round of steps. Returns true when no model can make progress.
     func _step() -> bool:
@@ -479,13 +501,13 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     for model in models:
         if not targets.has(model.model_id):
             # A squad-mate that is not moving stands where it is, as an obstacle.
-            obstacles.append([model.position, model.get_base_radius()])
+            obstacles.append([model.position, model.get_footprint()])
             mates.append([model.position, model.get_base_radius()])
             continue
         var mover := _Mover.new()
         mover.model = model
         mover.position = model.position
-        mover.radius = model.get_base_radius()
+        mover.shape = model.get_footprint()
         mover.target = targets[model.model_id]
         mover.budget = maxf(allowance - model.movement_used, 0.0) if allowance >= 0.0 else fixed_budget
         mover.may_slide = model != leader or charge_target != null or all_slide
@@ -506,7 +528,18 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         # Friendly models of other squads may be passed through (see the header).
         var into := friends if other.get_player() == squad.get_player() else obstacles
         for model in other.get_living_models():
-            into.append([model.position, model.get_base_radius() + keep_out])
+            into.append([model.position, model.get_footprint().grown(keep_out)])
+    if turn and not movers.is_empty() and not movers[0].shape.is_round():
+        # A voluntary move's turn has been checked with the order.
+        var mover := movers[0]
+        if allowance < 0.0:
+            var asked := VehicleRules.angle_between(squad.facing_degrees, turn.facing)
+            var sweep := HullTurn.sweep(mover.shape, mover.position, asked, obstacles,
+                TerrainRules.for_squad(squad, terrain), board_size)
+            if not sweep.is_complete:
+                turn.stop_after(squad, sweep.degrees)
+                mover.budget = 0.0
+        mover.shape = mover.shape.facing(turn.facing)
     var heading := direction.normalized() if direction.length() > EPSILON else Vector2.ZERO
     # Cohesion context: the non-moving squad-mates, and the most deficit any
     # step may leave (the squad's deficit when the order began).
@@ -514,7 +547,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     if keep_cohesion:
         var start := mates.duplicate()
         for mover in movers:
-            start.append([mover.position, mover.radius])
+            start.append([mover.position, mover.shape.radius])
         var start_deficit := cohesion_deficit(start)
         cohesion = {"mates": mates, "allowed": start_deficit + (DEFICIT_TOLERANCE if start_deficit > 0.0 else 0.0)}
     var resolution := Resolution.new()
@@ -543,7 +576,7 @@ static func _make_friends_solid(movers: Array[_Mover], friends: Array) -> bool:
     for mover in movers:
         for friend in friends:
             if friend not in mover.solid_friends \
-                    and ModelPlacement.bases_overlap(mover.position, mover.radius, friend[0], friend[1]):
+                    and mover.shape.overlaps(mover.position, friend[1], friend[0]):
                 mover.solid_friends.append(friend)
                 found = true
     return found
@@ -605,17 +638,17 @@ static func _advance(mover: _Mover, movers: Array[_Mover], solid: Array, terrain
         mover.stopped = true
 
 
-## Those of `bases` ([centre, radius] pairs) that one step of `mover` could
+## Those of `bases` ([centre, Footprint] pairs) that one step of `mover` could
 ## touch.
 static func _bases_near(mover: _Mover, bases: Array) -> Array:
     return bases.filter(func(base: Array) -> bool:
-        return mover.position.distance_to(base[0]) <= mover.radius + base[1] + STEP_REACH)
+        return mover.position.distance_to(base[0]) <= mover.shape.reach() + base[1].reach() + STEP_REACH)
 
 
 ## The moving squad-mates that one step of `mover` could touch.
 static func _mates_near(mover: _Mover, movers: Array[_Mover]) -> Array[_Mover]:
     return movers.filter(func(other: _Mover) -> bool:
-        return other != mover and mover.position.distance_to(other.position) <= mover.radius + other.radius + STEP_REACH)
+        return other != mover and mover.position.distance_to(other.position) <= mover.shape.reach() + other.shape.reach() + STEP_REACH)
 
 
 ## A detour for a model whose straight step and slide are both blocked:
@@ -663,16 +696,16 @@ static func _blocked_only_by_mates(mover: _Mover, step: Vector2, mates: Array[_M
         terrain: TerrainMap, board_size: Vector2, still_moving: bool) -> bool:
     var from := mover.position
     var to := from + step
-    if not ModelPlacement.base_on_board(to, mover.radius, board_size, 0.0):
+    if not mover.shape.is_on_board(to, board_size, 0.0):
         return false
-    if terrain and terrain.base_crosses_impassable(from, to, mover.radius, 0.0):
+    if terrain and terrain.is_impassable_for(mover.shape, from, to, 0.0):
         return false
     for obstacle in obstacles:
-        if _path_hits(from, to, mover.radius, obstacle[0], obstacle[1], 0.0):
+        if _path_hits(from, to, mover.shape, obstacle[0], obstacle[1], 0.0):
             return false
     var blocked := false
     for other in mates:
-        if _path_hits(from, to, mover.radius, other.position, other.radius, 0.0):
+        if _path_hits(from, to, mover.shape, other.position, other.shape, 0.0):
             if still_moving and other.stopped:
                 return false
             blocked = true
@@ -713,8 +746,8 @@ static func _try(mover: _Mover, step: Vector2, movers: Array[_Mover], mates: Arr
         var fixed: Array = (cohesion["mates"] as Array).duplicate()
         for other in movers:
             if other != mover:
-                fixed.append([other.position, other.radius])
-        var part := cohesive_reach(from, to, mover.radius, fixed, cohesion["allowed"])
+                fixed.append([other.position, other.shape.radius])
+        var part := cohesive_reach(from, to, mover.shape.radius, fixed, cohesion["allowed"])
         if part < 1.0:
             mover.cohesion_blocked = true
             var whole := to
@@ -923,15 +956,15 @@ static func _cost(from: Vector2, to: Vector2, terrain: TerrainMap, pay_terrain: 
 ## overlap: movement and validation agree by construction.
 static func _legal(mover: _Mover, from: Vector2, to: Vector2, mates: Array[_Mover], obstacles: Array,
         terrain: TerrainMap, board_size: Vector2, tolerance: float) -> bool:
-    if not mover.may_leave_board and not ModelPlacement.base_on_board(to, mover.radius, board_size, tolerance):
+    if not mover.may_leave_board and not mover.shape.is_on_board(to, board_size, tolerance):
         return false
-    if terrain and terrain.base_crosses_impassable(from, to, mover.radius, tolerance):
+    if terrain and terrain.is_impassable_for(mover.shape, from, to, tolerance):
         return false
     for other in mates:
-        if _path_hits(from, to, mover.radius, other.position, other.radius, tolerance):
+        if _path_hits(from, to, mover.shape, other.position, other.shape, tolerance):
             return false
     for obstacle in obstacles:
-        if _path_hits(from, to, mover.radius, obstacle[0], obstacle[1], tolerance):
+        if _path_hits(from, to, mover.shape, obstacle[0], obstacle[1], tolerance):
             return false
     return true
 
@@ -940,8 +973,16 @@ static func _legal(mover: _Mover, from: Vector2, to: Vector2, mates: Array[_Move
 ## base at `other`. A base that starts closer than contact (rounding at
 ## contact, or an invalid layout) may move along or away from it, never
 ## closer, and never below the shared contact tolerance.
-static func _path_hits(from: Vector2, to: Vector2, radius: float, other: Vector2, other_radius: float,
+static func _path_hits(from: Vector2, to: Vector2, shape: Footprint, other: Vector2, other_shape: Footprint,
         tolerance: float) -> bool:
+    if not (shape.is_round() and other_shape.is_round()):
+        var before := shape.gap(from, other_shape, other)
+        if before < -tolerance:
+            var after := shape.gap(to, other_shape, other)
+            return after < before or after < -ModelPlacement.CONTACT_TOLERANCE
+        return shape.path_hits(from, to, other_shape, other, tolerance)
+    var radius := shape.radius
+    var other_radius := other_shape.radius
     var contact := radius + other_radius - tolerance
     if from.distance_to(other) < contact:
         return to.distance_to(other) < from.distance_to(other) \
@@ -958,12 +999,12 @@ static func _blocking_normal(mover: _Mover, step: Vector2, mates: Array[_Mover],
     var normal := Vector2.ZERO
     var bases := []
     for other in mates:
-        bases.append([other.position, other.radius])
+        bases.append([other.position, other.shape])
     bases.append_array(obstacles)
     var best_at := Vector2.ZERO
     for base in bases:
-        var gap: float = probe.distance_to(base[0]) - mover.radius - base[1]
-        if not _path_hits(mover.position, probe, mover.radius, base[0], base[1], 0.0):
+        var gap: float = mover.shape.gap(probe, base[1], base[0])
+        if not _path_hits(mover.position, probe, mover.shape, base[0], base[1], 0.0):
             continue
         # Nearest blocker wins; exact ties go to the lower x, then y, so the
         # choice never depends on the order bases are listed in.
@@ -971,19 +1012,20 @@ static func _blocking_normal(mover: _Mover, step: Vector2, mates: Array[_Mover],
         if gap < best or (gap == best and (at.x < best_at.x or (at.x == best_at.x and at.y < best_at.y))):
             best = gap
             best_at = at
-            normal = (mover.position - at).normalized()
+            normal = (base[1] as Footprint).normal_towards(at, mover.position)
     if normal != Vector2.ZERO:
         return normal
-    if terrain and terrain.base_crosses_impassable(mover.position, probe, mover.radius, 0.0):
+    if terrain and terrain.is_impassable_for(mover.shape, mover.position, probe, 0.0):
         var nearest = terrain.nearest_impassable_point(mover.position)
         if nearest != null:
             return (mover.position - nearest).normalized()
-    if not mover.may_leave_board and not ModelPlacement.base_on_board(probe, mover.radius, board_size, 0.0):
-        if probe.x < mover.radius:
+    if not mover.may_leave_board and not mover.shape.is_on_board(probe, board_size, 0.0):
+        var radius := mover.shape.radius  # only models on round bases slide
+        if probe.x < radius:
             return Vector2.RIGHT
-        if probe.y < mover.radius:
+        if probe.y < radius:
             return Vector2.DOWN
-        if probe.x > board_size.x - mover.radius:
+        if probe.x > board_size.x - radius:
             return Vector2.LEFT
         return Vector2.UP
     return Vector2.ZERO

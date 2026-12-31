@@ -86,13 +86,13 @@ func _draw() -> void:
         var model: ModelState = key
         var color := model_color(model, result, flagged)
         var center := board.units_to_pixels(positions[model])
-        var radius := model.get_base_radius() * board.pixels_per_unit
-        draw_circle(center, radius, Color(color, 0.25))
-        draw_circle(center, radius, color, false, 1.5)
+        var shape := model.get_footprint_facing(_deployment.get_facing_degrees())
+        SquadToken.draw_base(self, center, shape, board.pixels_per_unit, 0.0, Color(color, 0.25))
+        SquadToken.draw_ring(self, center, shape, board.pixels_per_unit, 0.0, color, 1.5)
         if squad.is_vehicle():
-            SquadToken.draw_vehicle_facing(self, center, radius, _deployment.get_facing_degrees(),
+            SquadToken.draw_vehicle_facing(self, center, shape, board.pixels_per_unit, _deployment.get_facing_degrees(),
                 squad.data.vehicle.rear_arc_degrees)
-        reach = maxf(reach, positions[model].distance_to(middle) + model.get_base_radius())
+        reach = maxf(reach, positions[model].distance_to(middle) + shape.front_reach())
     # Facing arrow from the formation's centre, just past its edge.
     var direction := Vector2.RIGHT.rotated(deg_to_rad(_deployment.get_facing_degrees()))
     var start := board.units_to_pixels(middle)

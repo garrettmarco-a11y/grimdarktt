@@ -33,6 +33,16 @@ enum Ability { NONE, AURA, STRATEGIST, WARD, SURGEON, CATALYST, REPAIR, LINK }
 ## Formation slot relative to the squad's anchor (the leader), in board units:
 ## where the model starts, and where it aims when the squad moves.
 @export var formation_offset := Vector2.ZERO
-## Radius of the model's circular base, in board units. Bases of living models
-## may touch but never overlap.
+## Radius of the model's circular base, in board units; for a model with a hull,
+## of the hull's corners. Bases of living models may touch but never overlap.
 @export var base_radius := DEFAULT_BASE_RADIUS
+## Length and width of the vehicle's hull, a box with rounded corners that it
+## stands on instead of a circular base; zero if it has none. The hull faces the
+## way the vehicle does (Footprint).
+@export var hull_size := Vector2.ZERO
+
+
+## The ground the model takes up, a hull facing `facing_degrees`.
+func get_footprint(facing_degrees := 0.0) -> Footprint:
+    return Footprint.circle(base_radius) if hull_size == Vector2.ZERO \
+        else Footprint.hull(hull_size, base_radius, facing_degrees)

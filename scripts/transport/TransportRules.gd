@@ -92,7 +92,7 @@ static func check_getting_in(squad: SquadState, transport: SquadState, squads: A
         return Result.TRANSPORT_ENGAGED
     var base := transport.get_leader()
     for model in squad.get_living_models():
-        if ShootingRules.edge_distance(model.position, model.get_base_radius(), base.position, base.get_base_radius()) \
+        if ModelPlacement.model_gap(model, base) \
                 > REACH + EPSILON:
             return Result.TOO_FAR
     return Result.OK
@@ -128,11 +128,12 @@ static func plan_exit_among(squad: SquadState, transport: SquadState, towards: V
     if best.is_complete:
         return best
     var centre := transport.board_position
-    var reach := transport.get_leader_or_last().get_base_radius() + REACH / 2.0
+    var shape := transport.get_leader_or_last().get_footprint()
     var first := (towards - centre).angle()
     for i in range(1, DIRECTIONS):
         # Nearest directions first: a little to one side, then to the other.
         var turned := TAU / DIRECTIONS * ceilf(i / 2.0) * (1.0 if i % 2 == 1 else -1.0)
+        var reach := shape.edge_towards(first + turned) + REACH / 2.0
         var tried := _fill(squad, centre + Vector2.from_angle(first + turned) * reach, places)
         if tried.positions.size() > best.positions.size():
             best = tried
@@ -148,31 +149,32 @@ static func free_places(squad: SquadState, transport: SquadState, squads: Array,
     var places := {}
     var ground := TerrainRules.for_squad(squad, terrain)
     var centre := transport.board_position
-    var hull := transport.get_leader_or_last().get_base_radius()
+    var hull := transport.get_leader_or_last().get_footprint()
     for model in squad.get_living_models():
         var radius := model.get_base_radius()
         if places.has(radius):
             continue
-        var furthest := hull + radius + REACH
-        # What may be in the way: centre, and the distance to keep from it.
-        var bases: Array[Vector3] = []
+        var furthest := hull.reach() + radius + REACH
+        # What may be in the way: centre, shape, and the distance to keep from it.
+        var bases := []
         for other: SquadState in squads:
             if other == squad or other == transport:
                 continue
             var gap := MovementRules.ENEMY_GAP + 2.0 * EPSILON if other.get_player() != squad.get_player() else 0.0
             for standing in other.get_living_models():
-                var keep := radius + standing.get_base_radius() + gap
-                if standing.position.distance_to(centre) < furthest + keep:
-                    bases.append(Vector3(standing.position.x, standing.position.y, keep))
+                var shape := standing.get_footprint()
+                var keep := radius + gap
+                if standing.position.distance_to(centre) < furthest + shape.reach() + keep:
+                    bases.append([standing.position, shape, keep])
         var free := PackedVector2Array()
         var steps := ceili(furthest / GRID)
         for x in range(-steps, steps + 1):
             for y in range(-steps, steps + 1):
                 var at := centre + Vector2(x, y) * GRID
-                var distance := at.distance_to(centre)
-                if distance < hull + radius or distance > furthest or not ModelPlacement.base_on_board(at, radius, board_size):
+                var distance := hull.gap_to_point(centre, at)
+                if distance < radius or distance > radius + REACH or not ModelPlacement.base_on_board(at, radius, board_size):
                     continue
-                if bases.any(func(base: Vector3) -> bool: return at.distance_to(Vector2(base.x, base.y)) < base.z):
+                if bases.any(func(base: Array) -> bool: return base[1].gap_to_point(base[0], at) < base[2]):
                     continue
                 if ground == null or not ground.base_crosses_impassable(at, at, radius):
                     free.append(at)

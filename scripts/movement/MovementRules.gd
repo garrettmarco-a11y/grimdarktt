@@ -33,7 +33,8 @@ class_name MovementRules
 ##     charges and consolidation, which are how models reach close combat.
 
 enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
-    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE, INSIDE_TRANSPORT }
+    BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE, INSIDE_TRANSPORT,
+    TURN_BLOCKED }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -79,11 +80,17 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         return Result.IMMOBILE
     if reverse and not VehicleRules.can_reverse(state):
         return Result.CANNOT_REVERSE
+    var ground := terrain
     terrain = TerrainRules.for_squad(state, terrain)
-    var radius := leader.get_base_radius()
-    if not ModelPlacement.base_on_board(destination, radius, board_size):
+    var shape := leader.get_footprint()
+    if state.is_vehicle() and not shape.is_round():
+        # It drives there facing that way, or away from it.
+        shape = shape.facing(VehicleRules.facing_for(state, destination, reverse))
+    if not shape.is_on_board(destination, board_size):
         return Result.OFF_BOARD
-    if terrain and terrain.base_crosses_impassable(leader.position, destination, radius):
+    if is_turn_blocked(state, destination, others, ground, board_size, reverse):
+        return Result.TURN_BLOCKED
+    if terrain and terrain.is_impassable_for(shape, leader.position, destination):
         return Result.IMPASSABLE
     for other in others:
         if other == state:
@@ -91,37 +98,57 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         var friendly: bool = other.get_player() == state.get_player()
         for model in other.get_living_models():
             if friendly:
-                if ModelPlacement.bases_overlap(destination, radius, model.position, model.get_base_radius()):
+                if shape.overlaps(destination, model.get_footprint(), model.position):
                     return Result.ENDS_ON_FRIEND
-            elif ModelPlacement.path_hits_base(leader.position, destination, radius, model.position, model.get_base_radius()):
+            elif shape.path_hits(leader.position, destination, model.get_footprint(), model.position):
                 return Result.BLOCKED_BY_MODEL
     if leader_cost(state, destination, terrain, reverse) > state.get_remaining_movement() + EPSILON:
         return Result.OUT_OF_RANGE
-    if near_enemy(state, destination, radius, others):
+    if near_enemy(state, destination, shape, others):
         return Result.TOO_CLOSE_TO_ENEMY
     return Result.OK
 
 
-## True if a base of `radius` at `center` is within ENEMY_GAP, edge to edge,
+## True if vehicle `state` cannot turn as far as it must before it drives to
+## `destination` (HullTurn).
+static func is_turn_blocked(state: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
+        board_size: Vector2, reverse := false) -> bool:
+    return not turn_before(state, destination, others, terrain, board_size, reverse).is_complete
+
+
+## The turn vehicle `state` makes before it drives to `destination`, as far as it
+## can go. Complete for any other squad and for a vehicle on a round base.
+static func turn_before(state: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
+        board_size: Vector2, reverse := false) -> HullTurn.Sweep:
+    if not state.is_vehicle() or state.get_leader().get_footprint().is_round() \
+            or destination.is_equal_approx(state.board_position):
+        return HullTurn.Sweep.new()
+    return HullTurn.towards(state, VehicleRules.angle_between(state.facing_degrees,
+        VehicleRules.facing_for(state, destination, reverse)), others, terrain, board_size)
+
+
+## True if a base of this `shape` at `center` is within ENEMY_GAP, edge to edge,
 ## of a living model of a squad in `others` that is an enemy of `state`.
-static func near_enemy(state: SquadState, center: Vector2, radius: float, others: Array) -> bool:
+static func near_enemy(state: SquadState, center: Vector2, shape: Footprint, others: Array) -> bool:
     for other in others:
         if other == state or other.get_player() == state.get_player():
             continue
         for model in other.get_living_models():
-            if center.distance_to(model.position) - radius - model.get_base_radius() <= ENEMY_GAP + EPSILON:
+            if shape.gap(center, model.get_footprint(), model.position) <= ENEMY_GAP + EPSILON:
                 return true
     return false
 
 
 ## The living models of `state` that would end within ENEMY_GAP of an enemy
 ## model in `others`, at the final positions in `moves` (model_id -> [position,
-## ...], as in SquadMover.Plan.moves; a model not listed stays where it is).
-static func ends_near_enemy(state: SquadState, moves: Dictionary, others: Array) -> Array[ModelState]:
+## ...], as in SquadMover.Plan.moves; a model not listed stays where it is). A
+## vehicle ends facing `facing`, or as it does now if NAN.
+static func ends_near_enemy(state: SquadState, moves: Dictionary, others: Array, facing := NAN) -> Array[ModelState]:
     var found: Array[ModelState] = []
     for model in state.get_living_models():
         var at: Vector2 = moves[model.model_id][0] if moves.has(model.model_id) else model.position
-        if near_enemy(state, at, model.get_base_radius(), others):
+        var shape := model.get_footprint() if is_nan(facing) else model.get_footprint_facing(facing)
+        if near_enemy(state, at, shape, others):
             found.append(model)
     return found
 
@@ -133,7 +160,8 @@ static func ends_near_enemy(state: SquadState, moves: Dictionary, others: Array)
 static func could_end_near_enemy(state: SquadState, others: Array) -> bool:
     for model in state.get_living_models():
         var reach := maxf(state.movement_allowance - model.movement_used, 0.0)
-        if near_enemy(state, model.position, model.get_base_radius() + reach, others):
+        # However a hull turns, it stays within the circle round it.
+        if near_enemy(state, model.position, Footprint.circle(model.get_footprint().reach() + reach), others):
             return true
     return false
 

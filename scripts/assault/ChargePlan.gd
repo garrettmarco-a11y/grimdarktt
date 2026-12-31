@@ -88,8 +88,9 @@ func advance() -> bool:
     for model in _charger.get_living_models():
         var end := mover_plan.position_of(model)
         positions[model.model_id] = end
+        var shape := model.get_footprint() if is_nan(mover_plan.facing) else model.get_footprint_facing(mover_plan.facing)
         for enemy in _target.get_living_models():
-            if ModelPlacement.in_base_contact(end, model.get_base_radius(), enemy.position, enemy.get_base_radius()):
+            if shape.touches(end, enemy.get_footprint(), enemy.position):
                 contacting[model.model_id] = true
                 if _target.is_vehicle():
                     var zone := VehicleRules.zone_facing(_target, end)

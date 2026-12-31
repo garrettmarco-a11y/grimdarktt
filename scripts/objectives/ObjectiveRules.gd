@@ -86,10 +86,10 @@ static func is_eligible(squad: SquadState) -> bool:
     return squad != null and squad.morale_status != SquadState.MoraleStatus.BROKEN
 
 
-## True if any part of a base of `base_radius` centred at `position` is within
+## True if any part of a base of this `shape` centred at `position` is within
 ## `objective`'s control radius (boundary inclusive).
-static func in_range(objective: ObjectiveSetup, position: Vector2, base_radius: float) -> bool:
-    return position.distance_to(objective.position) - base_radius \
+static func in_range(objective: ObjectiveSetup, position: Vector2, shape: Footprint) -> bool:
+    return shape.gap_to_point(position, objective.position) \
         <= objective.control_radius + ModelPlacement.CONTACT_TOLERANCE
 
 
@@ -101,7 +101,7 @@ static func presence(objective: ObjectiveSetup, battle: BattleState) -> Dictiona
         if not is_eligible(squad) or not counts.has(squad.get_player()):
             continue
         for model in squad.get_living_models():
-            if in_range(objective, model.position, model.get_base_radius()):
+            if in_range(objective, model.position, model.get_footprint()):
                 counts[squad.get_player()] += squad.get_counted_models_of(model)
     return counts
 

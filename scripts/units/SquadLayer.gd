@@ -169,7 +169,11 @@ func _sync_token_models(state: SquadState) -> void:
     for model in state.get_living_models():
         radii.append(model.get_base_radius() * board.pixels_per_unit)
     token.model_radii = radii
-    token.radius = radii[0] if not radii.is_empty() else token.radius
+    token.pixels_per_unit = board.pixels_per_unit
+    var leader := state.get_leader()
+    token.hull = leader.get_footprint() if leader and not leader.get_footprint().is_round() else null
+    if leader:
+        token.radius = leader.get_footprint().inner_reach() * board.pixels_per_unit
     token.snap_to_target()
 
 

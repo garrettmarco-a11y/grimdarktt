@@ -208,6 +208,7 @@ func _ready() -> void:
     hud.bind_movement(movement)
     hud.bind_move_drag(move_drag)
     hud.activation_panel.bind_vehicle_orders(move_drag)
+    hud.activation_panel.turn_previewed.connect(movement_overlay.show_turn)
     hud.bind_activation(activation, selection)
     hud.bind_transports(transports)
     hud.bind_shooting(shooting)

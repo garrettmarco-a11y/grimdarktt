@@ -1266,26 +1266,26 @@ func test_placeholder_weapons_differ() -> void:
     _check_eq(line.models[3].weapon, heavy, "models reference shared weapon profiles")
 
 
-## Target bases for ShootingRules.evaluate_model: [position, radius] per point.
+## Target bases for ShootingRules.evaluate_model: [position, Footprint] per point.
 func _bases(points: Array, radius := 0.5) -> Array:
-    return points.map(func(p: Vector2) -> Array: return [p, radius])
+    return points.map(func(p: Vector2) -> Array: return [p, Footprint.circle(radius)])
 
 
 func test_model_eligibility_reasons() -> void:
     var los := LineOfSight.new()
     var targets := _bases([Vector2(20.0, 10.0)])
     var gun := _make_weapon(12.0, 1)
-    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), 0.5, targets, los)
+    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "weapon, range and line of sight: can fire")
     _check_eq(r.distance, 9.0, "base-edge distance to target: 10 between centres less two 0.5 radii")
-    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.OUT_OF_RANGE, "14 edge to edge > 12: out of range")
-    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "no weapon")
-    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "range 0 is not a ranged weapon")
     los.add_blocker(Rect2(14.0, 8.0, 2.0, 4.0))
-    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_LINE_OF_SIGHT, "blocked: no line of sight")
 
 
@@ -1296,9 +1296,9 @@ func test_range_boundaries() -> void:
     _check(not ShootingRules.in_range(gun, 12.01), "beyond maximum range")
     var los := LineOfSight.new()
     # Base edge to base edge: centres 13 apart, two 0.5 bases, 12 between them.
-    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.0, 1.0)]), los).eligibility,
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), Footprint.circle(0.5), _bases([Vector2(14.0, 1.0)]), los).eligibility,
         CombatResult.Eligibility.ELIGIBLE, "bases exactly 12 apart: in range")
-    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.01, 1.0)]), los).eligibility,
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), Footprint.circle(0.5), _bases([Vector2(14.01, 1.0)]), los).eligibility,
         CombatResult.Eligibility.OUT_OF_RANGE, "bases 12.01 apart: out of range")
 
 
@@ -1317,7 +1317,7 @@ func test_line_of_sight_to_any_target_model() -> void:
     var los := LineOfSight.new()
     los.add_blocker(Rect2(14.0, 9.0, 2.0, 2.0))
     var targets := _bases([Vector2(20.0, 10.0), Vector2(20.0, 14.0)])
-    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
+    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "a visible target model in range is enough")
 
 
@@ -4717,11 +4717,12 @@ func test_move_must_end_more_than_1_from_the_enemy() -> void:
         "ending 1.0005 away is still within the rounding tolerance (EPSILON 0.001)")
     _check_eq(_gap_order(1.01), MovementRules.Result.OK, "ending 1.01 away is allowed")
     _check_eq(_gap_order(3.0), MovementRules.Result.OK, "ending further away is allowed")
-    _check(MovementRules.near_enemy(_formation(&"p1_x", P1, [Vector2.ZERO]), Vector2(10.0, 10.0), 0.5,
+    _check(MovementRules.near_enemy(_formation(&"p1_x", P1, [Vector2.ZERO]), Vector2(10.0, 10.0), Footprint.circle(0.5),
         [_formation(&"p2_y", P2, [Vector2(10.0, 12.0)])]), "near_enemy: 1 edge to edge is near")
     # The edge-to-edge distance counts, whatever the base sizes.
     var big := _formation(&"p2_big", P2, [Vector2(20.0, 10.0)])
     big.data.models[0].base_radius = 1.5
+    big = SquadState.new(big.data, Vector2(20.0, 10.0))
     var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
     var f := _terrain_move_fixture([mover, big], null, 12.0)
     _check_eq(f.movement.order_move(mover, Vector2(17.5, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
@@ -7414,14 +7415,14 @@ func test_objective_circles_overlap_rejected_tangent_accepted() -> void:
 
 func test_objective_range_uses_the_whole_base() -> void:
     var objective := _objective(&"a", Vector2(20.0, 20.0))
-    _check(ObjectiveRules.in_range(objective, Vector2(23.5, 20.0), 0.5), "base exactly touching the radius counts")
-    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 16.5), 0.5), "touching from another direction")
-    _check(ObjectiveRules.in_range(objective, Vector2(23.3, 20.0), 0.5), "centre outside, part of the base inside")
-    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 20.0), 0.5), "base on the centre")
-    _check(not ObjectiveRules.in_range(objective, Vector2(23.502, 20.0), 0.5), "base 0.002 beyond the radius: out")
-    _check(not ObjectiveRules.in_range(objective, Vector2(24.0, 20.0), 0.5), "base a half-unit beyond: out")
+    _check(ObjectiveRules.in_range(objective, Vector2(23.5, 20.0), Footprint.circle(0.5)), "base exactly touching the radius counts")
+    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 16.5), Footprint.circle(0.5)), "touching from another direction")
+    _check(ObjectiveRules.in_range(objective, Vector2(23.3, 20.0), Footprint.circle(0.5)), "centre outside, part of the base inside")
+    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 20.0), Footprint.circle(0.5)), "base on the centre")
+    _check(not ObjectiveRules.in_range(objective, Vector2(23.502, 20.0), Footprint.circle(0.5)), "base 0.002 beyond the radius: out")
+    _check(not ObjectiveRules.in_range(objective, Vector2(24.0, 20.0), Footprint.circle(0.5)), "base a half-unit beyond: out")
     var diagonal := Vector2(20.0, 20.0) + Vector2(1.0, 1.0).normalized() * 4.0
-    _check(ObjectiveRules.in_range(objective, diagonal, 1.0), "a larger base touching diagonally counts")
+    _check(ObjectiveRules.in_range(objective, diagonal, Footprint.circle(1.0)), "a larger base touching diagonally counts")
     # Through presence, with real models.
     var battle := _battle_of([_squad_at(&"p1_a", P1, [Vector2(23.5, 20.0), Vector2(20.0, 23.3), Vector2(23.6, 18.0)])])
     _check_eq(ObjectiveRules.presence(objective, battle), {P1: 2, P2: 0}, "touching and partly inside count; beyond does not")
@@ -7533,7 +7534,7 @@ func test_objectives_in_main_scene() -> void:
                 "%s clear of the %s footprint" % [objective.display_name, placed.piece.terrain_name])
         for squad in main.battle.get_squads():
             for model in squad.get_living_models():
-                _check(not ObjectiveRules.in_range(objective, model.position, model.get_base_radius()),
+                _check(not ObjectiveRules.in_range(objective, model.position, model.get_footprint()),
                     "%s clear of %s's starting bases" % [objective.display_name, squad.squad_id])
     # Drawn above the terrain, beneath the movement overlay and the squads.
     var layer: ObjectiveLayer = main.get_node("GameBoard/ObjectiveLayer")
@@ -12400,13 +12401,13 @@ func test_the_final_step_checks_the_jump_onto_its_target() -> void:
     var squad := _placed_squad(&"line", P1, [Vector2(1.0, 1.0), Vector2(2.1, 1.0)])
     var mover := SquadMover._Mover.new()
     mover.model = squad.get_leader()
-    mover.radius = 0.5
+    mover.shape = Footprint.circle(0.5)
     mover.position = Vector2(1.0, 1.0)
     mover.target = Vector2(1.1 + 1.6 * tolerance, 1.0)
     mover.budget = 5.0
     var mate := SquadMover._Mover.new()
     mate.model = squad.get_model(1)
-    mate.radius = 0.5
+    mate.shape = Footprint.circle(0.5)
     mate.position = Vector2(2.1, 1.0)
     var step := Vector2(0.1 + 0.8 * tolerance, 0.0)
     SquadMover._try(mover, step, [mover, mate], [mate], [], null, Vector2(48.0, 32.0), true)
@@ -13227,8 +13228,8 @@ func test_vehicle_cannot_shoot_behind_itself() -> void:
     var both := _make_shooter(&"p2_both", P2, Vector2(10, 16), [["B", null, Vector2.ZERO], ["A", null, Vector2(30, 0)]])
     battle.add_squad(both)
     _check_eq(verdict.call(both), ShootingRules.OrderResult.OK, "one model in its arc is enough")
-    var result := ShootingRules.evaluate_model("w", walker.get_leader().get_weapon(), walker.board_position, 1.25,
-        [[Vector2(10, 16), 0.5], [Vector2(46, 16), 0.5]], LineOfSight.new(), walker)
+    var result := ShootingRules.evaluate_model("w", walker.get_leader().get_weapon(), walker.board_position,
+        walker.get_leader().get_footprint(), _bases([Vector2(10, 16), Vector2(46, 16)]), LineOfSight.new(), walker)
     _check_eq(result.eligibility, CombatResult.Eligibility.OUT_OF_RANGE,
         "the near model behind it does not bring the far one into range")
 

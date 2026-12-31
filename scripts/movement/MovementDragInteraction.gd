@@ -171,12 +171,21 @@ func can_order_vehicle(state: SquadState) -> bool:
         and _turn_manager.current_phase == TurnManager.Phase.MOVEMENT and refusal(state) == Refusal.NONE
 
 
+## Whether vehicle `state` could turn on the spot by `degrees`, and how far.
+func check_turn(state: SquadState, degrees: float) -> MovementRules.Result:
+    return _movement.check_turn(state, degrees)
+
+
+func possible_turn(state: SquadState, degrees: float) -> HullTurn.Sweep:
+    return _movement.possible_turn(state, degrees)
+
+
 ## Turns vehicle `state` on the spot by `degrees` (clockwise positive).
 func turn(state: SquadState, degrees: float) -> Outcome:
     if not can_order_vehicle(state):
         return Outcome.REFUSED
     cancel()
-    var result := MovementRules.validate_turn(state, degrees, _turn_manager.current_phase)
+    var result := _movement.check_turn(state, degrees)
     if result != MovementRules.Result.OK:
         _movement.turn_rejected.emit(state, degrees, result)
         return Outcome.REFUSED
