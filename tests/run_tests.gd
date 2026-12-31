@@ -16120,6 +16120,38 @@ func test_a_move_plan_is_kept_only_while_it_holds() -> void:
     await process_frame
 
 
+## The computer has a move planned before it orders it, a piece at a time, even
+## far from any enemy: planned within the order, a large squad's would hold the
+## game up.
+func test_the_computer_plans_a_move_before_ordering_it() -> void:
+    var main: Node = await _main_with_raiders_ahead()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    main.battle.get_squad(&"p2_raider_squad").place_models(_shifted(main.battle.get_squad(&"p2_raider_squad"), Vector2(20.0, 0.0)))
+    main.activation.activate(line)
+    _check(not MovementRules.could_end_near_enemy(line, main.battle.get_squads()), "no enemy is within reach")
+    var decisions = main.computer.decisions
+    var decision = decisions.next_decision(false)
+    var option := {"type": "move", "to": line.board_position + Vector2(3.0, 0.0), "unconfirmed": true}
+    main.movement._keep_plan([], null)
+    _check(not decisions.advance_confirm(decision, option), "the plan takes more than one step")
+    while not decisions.advance_confirm(decision, option):
+        pass
+    _check(not decisions.confirm_failed(), "the move is confirmed")
+    var plan: SquadMover.Plan = main.movement._kept_plan
+    _check(plan != null, "and planned")
+    _check_eq(decisions.apply(decision, option), "", "the order is accepted")
+    _check(main.movement.last_plan == plan, "and takes that plan")
+    main.queue_free()
+    await process_frame
+
+
+func _shifted(state: SquadState, by: Vector2) -> Dictionary:
+    var to := {}
+    for model in state.get_living_models():
+        to[model.model_id] = model.position + by
+    return to
+
+
 # --- Unit options and abilities ---
 
 const Ability := SquadModel.Ability

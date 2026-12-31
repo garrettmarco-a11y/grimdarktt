@@ -43,7 +43,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-    # In a browser the default would unpack whole tracks into memory.
+    # In a browser the default would unpack whole tracks into memory. Streamed,
+    # the music falls silent whenever a frame takes longer than the sound
+    # prepared ahead, hence the long audio/driver/output_latency.web in
+    # project.godot (Godot's own is 50 ms).
     player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
     add_child(player)
     player.finished.connect(_next)

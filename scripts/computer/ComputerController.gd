@@ -7,7 +7,9 @@ class_name ComputerController
 ## has no other access to the game: no bonuses, and no sight of future dice.
 ##
 ##   - Thinking is spread over frames, at most THINKING_BUDGET_MSEC in each
-##     (one step of the work can overrun it). A move is judged by where it
+##     (one step of the work can overrun it), or LONG_THINKING_BUDGET_MSEC once
+##     a choice has taken LONG_THINKING_MSEC: a hard one is then made several
+##     times sooner, at a lower but steady frame rate. A move is judged by where it
 ##     would take the squad's leader, and only the best is checked in full,
 ##     which may mean planning every model's way (MatchDecisions.advance_confirm):
 ##     if it fails, it is dropped and the next best is checked.
@@ -29,6 +31,8 @@ const STYLES := {
     SeatSettings.Seat.AGGRESSIVE: preload("AggressiveBot.gd"),
 }
 const THINKING_BUDGET_MSEC := 6.0
+const LONG_THINKING_MSEC := 400.0
+const LONG_THINKING_BUDGET_MSEC := 25.0
 
 var seats: SeatSettings
 var decisions: MatchDecisions
@@ -48,6 +52,8 @@ var _delay := 0.0
 var _decision: BotDecision
 var _scores := PackedFloat64Array()
 var _best := 0
+## When thinking about the choice began, in ticks (msec).
+var _thinking_since := 0
 
 
 func bind(game: Main, seat_settings: SeatSettings) -> void:
@@ -77,10 +83,14 @@ func _process(delta: float) -> void:
         return
     _waited += delta
     var started := Time.get_ticks_usec()
+    if _decision == null:
+        _thinking_since = Time.get_ticks_msec()
+    var budget := THINKING_BUDGET_MSEC if Time.get_ticks_msec() - _thinking_since < LONG_THINKING_MSEC \
+        else LONG_THINKING_BUDGET_MSEC
     while not _is_decided():
         if not _think():
             return  # nothing to choose from now; look again next frame
-        if not instant and Time.get_ticks_usec() - started >= THINKING_BUDGET_MSEC * 1000.0:
+        if not instant and Time.get_ticks_usec() - started >= budget * 1000.0:
             return
     if instant or _waited >= _delay and not _is_animating():
         _give_order()

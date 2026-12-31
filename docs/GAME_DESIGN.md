@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.53 |
+| **Version** | 0.54 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -2257,8 +2257,13 @@ script errors and has an explicit list of expected errors.
     finds the legal options and gives orders through the game's controllers; the
     styles score those options. All are in `scripts/computer/`, and the playtest
     bot uses the same code. Thinking is spread over frames, the check of a move
-    included (`MovementController.begin_check`). The order that follows a check or a
-    preview takes the plan already made.
+    included (`MovementController.begin_check`), and a move is always planned
+    before it is ordered. The order that follows a check or a preview takes the
+    plan already made. A choice that takes long gets more of each frame
+    (`ComputerController.LONG_THINKING_BUDGET_MSEC`).
+  - **Web build:** single-threaded, so it needs no special server headers. Sound
+    is mixed on the same thread as the game, so the browser prepares 200 ms ahead
+    (`audio/driver/output_latency.web`); with Godot's 50 ms the music broke up.
   - **Development wrapper:** `scenes/core/OffsetFront.tscn` inherits `Main.tscn`
     and only sets `scenario`. It is kept for opening Offset Front directly; its
     Rematch reloads it, and Choose scenario works from it as from any match.
@@ -2491,3 +2496,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.51 | December 31, 2026 | The transport (PR #76), the third vehicle of the test army. It carries one squad of up to 10 models: getting in and out, starting the match inside, what happens to the squad when the transport is destroyed, and the Open Top trait, which lets a squad shoot from inside and which no unit has yet. No faction gets it yet, and nothing changes for existing units. The computer now places squads of equal size in a fixed order, so a match with the same seed always repeats. |
 | 0.52 | December 31, 2026 | The factions' transports (PR #77): the Tribes' War Wagon, the Alchemists' Grown Hull, HTO's Armored Carrier and the True Sons' Raider Truck, each with Toughness 5, 4 wounds and one strength of its own. A squad that fits may be bought with one in the army builder, for points but no slot, two in an army at most. Command Net does not reach into or out of a transport. Armies without one play as before. |
 | 0.53 | December 31, 2026 | HTO's Tank and the True Sons' Speeder (in review), as Support units. Eight new ready-made armies bring vehicles, so the computer fields them too. Costs after computer matches: the Tank 175 (planned 190), the Speeder 80 (90) and the Raider Truck 65 (75). |
+| 0.54 | December 31, 2026 | The Web build runs well enough for testers (PR #79, in review), with no rule changes: the computer's hard choices come several times sooner, large squads' moves no longer hold the game up, and the music no longer breaks up in a browser. |

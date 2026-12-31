@@ -343,11 +343,13 @@ func confirm(decision: BotDecision, option: Dictionary) -> bool:
 
 
 ## confirm in small pieces: call it until it returns true. `option` is then no
-## longer marked, and confirm_failed() says whether it was refused.
+## longer marked, and confirm_failed() says whether it was refused. The move is
+## always planned here, piece by piece, and the order takes that plan: planning
+## a large squad's move in one go would hold the game up.
 func advance_confirm(decision: BotDecision, option: Dictionary) -> bool:
     if not is_same(option, _checked_option):
         _checked_option = option
-        _check = _game.movement.begin_check(decision.squad, option.to, option.get("reverse", false))
+        _check = _game.movement.begin_check(decision.squad, option.to, option.get("reverse", false), true)
     if not _check.advance():
         return false
     option.erase("unconfirmed")
