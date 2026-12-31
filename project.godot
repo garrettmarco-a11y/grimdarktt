@@ -8,6 +8,9 @@ config/name="Grimdark Tactical Tactics"
 run/main_scene="res://scenes/core/ScenarioSelect.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 
+[audio]
+driver/output_latency.web=200
+
 [autoload]
 Music="*res://scripts/core/MusicPlayer.gd"
 

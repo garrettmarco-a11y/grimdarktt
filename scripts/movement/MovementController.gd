@@ -197,13 +197,15 @@ func check_move(state: SquadState, destination: Vector2, reverse := false) -> Mo
     return check.result
 
 
-## check_move, prepared but not yet worked out (MoveCheck).
-func begin_check(state: SquadState, destination: Vector2, reverse := false) -> MoveCheck:
+## check_move, prepared but not yet worked out (MoveCheck). With `plan_always`
+## the move is planned even where the result does not depend on it, so that the
+## order that follows finds its plan ready.
+func begin_check(state: SquadState, destination: Vector2, reverse := false, plan_always := false) -> MoveCheck:
     var check := MoveCheck.new()
     var squads := _battle.get_squads()
     check.result = MovementRules.validate(state, destination, _turn_manager.current_phase, board_size,
         activation == null or activation.is_active_squad(state), terrain, squads, reverse)
-    if check.result != MovementRules.Result.OK or not MovementRules.could_end_near_enemy(state, squads):
+    if check.result != MovementRules.Result.OK or not (plan_always or MovementRules.could_end_near_enemy(state, squads)):
         return check
     check._movement = self
     check._state = state
