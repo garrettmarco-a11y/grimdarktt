@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.64 |
+| **Version** | 0.65 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2293,8 +2293,8 @@ rules outcomes.
   Music button on the selection screen and in a match's top strip steps through Off,
   Low, Medium and High; the choice is kept in `user://settings.cfg`. Sources and
   license: `assets/music/README.md`.
-- **Sound effects:** heavy and grim, for fighting, match events and buttons. They change
-  no rule, and nothing waits for them.
+- **Sound effects:** heavy and grim, for fighting, movement, match events and buttons. They
+  change no rule, and nothing waits for them.
   - **Weapons:** every weapon has one of 14 kinds of sound (`WeaponProfile.sound`), shared
     by all factions. A volley sounds small, medium or large by its number of shots. One
     attack or fight plays at most three kinds, those with the most attacks.
@@ -2303,7 +2303,13 @@ rules outcomes.
   - **Events:** a bell for each round, a horn at round end if an objective has a new
     holder, and sounds for a tactics card, a squad that breaks, a destroyed or exploding
     vehicle and the end of the match.
-  - **Limits:** at most eight sounds play at once; a louder one replaces the quietest.
+  - **Movement:** a squad is heard while it glides across the board, for at least half a
+    second, then fades. `SquadData.move_sound` names its kind: marching boots for most
+    squads, a gallop for the Dust Riders, many legs for the Chrysalids, heavy steps for
+    walkers and Frames, a whine for speeders and an engine for other vehicles. Boots run at
+    a charge. Deployment and turning on the spot are silent.
+  - **Limits:** at most eight sounds play at once, besides movement; a louder one replaces
+    the quietest.
   - **Volume:** a Sound button beside the Music button, with the same four steps, kept
     separately.
   - `MatchSounds` chooses the sounds and `SoundPlayer` plays them. Sources:
@@ -2754,11 +2760,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #88, `6e
 | Dead Signal | A scenario where two of five relays score each round, known one round ahead (PR #86) |
 | Tactics cards, first step | Secret picks before deployment, ten base cards of five types, and a computer that picks and plays them (PR #87) |
 | Tactics cards, second step | A card for each of the five scenarios and two for each faction (PR #88) |
-| Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (in review) |
+| Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89, in review) |
+| Sound effects, second step | Sounds for squads on the move (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 817 tests, 0 failed, with the first step of the sound effects.
+**Test suite:** 819 tests, 0 failed, with both steps of the sound effects.
 
 ## 16. Remaining Design and Development Work
 
@@ -2769,8 +2776,7 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 - **More scenarios.** Salvage Run is designed but set aside ([section 12](#salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
   and first deployer, and scoring in pairs, are already data. Any other way to score needs new rules.
-- **Art and sound:** units are simple shapes drawn by the game. Movement has no sound yet;
-  it is the approved second step of the sound effects.
+- **Art:** units are simple shapes drawn by the game.
 - **Campaigns:** nothing carries over from one match to the next.
 - **Further factions.**
 - **Saving a match.** Armies and settings are saved; a match in progress is not.
@@ -2892,7 +2898,7 @@ Requirements for the sound effects approved on January 1, 2027, in two steps.
 | Step | Sounds | State |
 |---|---|---|
 | 1 | Weapons, fighting, match events and buttons | Built (in review) |
-| 2 | Movement: marching boots and other ways to move, walkers and engines | Approved, not built |
+| 2 | Movement: marching boots and other ways to move, walkers and engines | Built (in review) |
 
 Unit art is designed separately: a shape for each unit that can be recognized from above in
 both players' colors. Open: whether units are drawn by the game, as the terrain is, or painted; and who approves each faction's look.
@@ -3003,3 +3009,4 @@ so whether to build it is asked again after the first three.
 | 0.62 | January 1, 2027 | Tactics cards (in review), first step: each player secretly picks up to three cards before deployment, at most one of each of five types, and plays each once at its own moment. Ten base cards, a setting that turns tactics off for both players, and a computer that picks and plays them. Records the scenario and faction cards as designed, Salvage Run as set aside, and PR #86 as merged. With tactics off, matches play as before. |
 | 0.63 | January 1, 2027 | Tactics cards (in review), second step: a card for each of the five scenarios and two for each faction, so that each player picks from 13. The computer picks and plays all of them, and the page for picking has room for four cards of a type. Records PR #87 as merged. With tactics off, matches play as before. |
 | 0.64 | January 1, 2027 | Sound effects (in review), first step: 14 kinds of weapon sound, dice, armor, losses, destroyed vehicles, match events and buttons, and a Sound button with four volume steps. Attacks are heard as their dice settle. Records PR #88 as merged. No rules change, and matches play as before. |
+| 0.65 | January 1, 2027 | Sound effects (in review), second step: squads are heard as they move, with seven sounds: marching, charging, galloping, many legs, heavy steps, engines and speeders. No rules change. |

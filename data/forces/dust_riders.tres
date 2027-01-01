@@ -48,3 +48,4 @@ display_name = "Dust Riders"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
 rules = ExtResource("r_dust_born")
+move_sound = "gallop"

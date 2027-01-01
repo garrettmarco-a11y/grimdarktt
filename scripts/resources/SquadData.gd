@@ -16,6 +16,8 @@ class_name SquadData
 @export var models: Array[SquadModel] = []
 ## Set only for a vehicle: a squad of one model that follows the vehicle rules.
 @export var vehicle: VehicleProfile
+## How it sounds on the move, one of SoundPlayer.MOVES: boots unless set.
+@export var move_sound := "march"
 ## Its faction's special rule; null if it has none.
 @export var rules: FactionRules
 ## Speed Burst: a charge roll too low to reach the target is rolled once more,
