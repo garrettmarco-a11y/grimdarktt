@@ -5,7 +5,7 @@
 | **Cycle** | 1 (first structured playtest and balance pass) |
 | **Scenarios** | Fixed Scenario, Offset Front |
 | **Build** | `main` through PR #54 (friendly squads can be moved through), merge commit `05bf033` |
-| **Status** | Ready to run (refreshed 24 December 2026 for PRs #47–#54) |
+| **Status** | Closed. The project lead found the infantry rules sound on 28 December 2026. The plan describes the build above, before factions and army building; it is kept for its method and record template |
 
 This plan sets up a first, practical cycle of manual playtests. It changes no
 rules, profiles, scenarios or code. The rules are in the

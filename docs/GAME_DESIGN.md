@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.58 |
+| **Version** | 0.59 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -21,7 +21,7 @@ approved rules and decisions, and how far each is implemented. See the
 - **Implementation notes** record details the code defines more precisely than the
   design text, such as tie-breaks and tolerances. They describe current behaviour
   and do not change the approved rules.
-- Open design questions that are not yet decided are listed in
+- Open design questions, ideas kept for later and ideas decided against are listed in
   [section 16](#16-remaining-design-and-development-work).
 - [Revision history](#revision-history) is at the end.
 
@@ -43,7 +43,7 @@ Contents:
 14. [Technical Architecture and Testing](#14-technical-architecture-and-testing)
 15. [Implementation Status](#15-implementation-status)
 16. [Remaining Design and Development Work](#16-remaining-design-and-development-work)
-17. [Recommended Next Planning Milestone](#17-recommended-next-planning-milestone)
+17. [Roadmap](#17-roadmap)
 
 ---
 
@@ -53,11 +53,14 @@ Grimdark TT is a 2D, top-down tactical miniatures wargame. It uses a continuous
 battlefield and squad-based alternating activation. Individual models keep
 their own positions and take part in movement and combat individually.
 
-The game is being developed in Godot. The rules and gameplay foundation is
-implemented, and two fixed scenarios are playable from deployment to the final
-result: the baseline fixed scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions)).
-The game opens on a scenario-selection screen offering both. Players field armies
-they build from points and slots, or ready-made ones. Final presentation and other player-facing systems come later.
+The game is being developed in Godot and is playable from deployment to the final
+result, by two people at one computer or against the computer:
+
+- two scenarios, the Fixed Scenario and Offset Front ([section 12](#12-objectives-and-victory-conditions));
+- four factions, each with infantry, heroes and vehicles ([section 3](#faction-forces));
+- armies built from points and slots, or ready-made ones ([Army building](#army-building)).
+
+What is not built yet is in [section 16](#16-remaining-design-and-development-work).
 
 Core design priorities:
 
@@ -66,6 +69,30 @@ Core design priorities:
 - A continuous battlefield rather than a movement grid.
 - Separation of authoritative game state from visual presentation.
 - Testable rules and predictable phase progression.
+
+### Setting
+
+The game takes place in the Wyrd Star setting, which comes from the project's lore
+master. It is the Sol system, roughly a century after the Shattering:
+
+- A human and AGI government, the Hegemony, woke the sun into a mind. A Probe from a
+  distant star broke that mind, destroyed the ruling AGI and shattered itself.
+- Its electromagnetic wave crippled electronics across the inner system. Populations fell
+  to the millions, and trade between the worlds collapsed.
+- Warlords, surviving AGI and isolated communities now fight over what still works.
+
+The tone is salvage, isolation and broken machines. The exact year is left open.
+
+| Faction | Who they are | How they play |
+|---|---|---|
+| Tribes of the Last Earth | Luddites who were right about the machines | Numbers, hammers and heroes |
+| Venusian Alchemists | Bodies remade for a ruined world | Tough and short-ranged; they adapt when hurt |
+| HTO Remnant | The Hegemony's security arm, without a Hegemony | Few and well armored; they rely on their commander |
+| True Sons of Aries | Martian clans learning to be a nation | Fast raiders and hero machines |
+
+"HTO Remnant", "Tribes of the Last Earth" and most unit names were invented for this game.
+The factions' names, units and rules here are approved; other proposals in the lore
+master's handoff are not.
 
 ## 2. Battlefield and Spatial Model
 
@@ -213,7 +240,7 @@ force-profile reconciliation, not a balance pass.
 
 ### Weapon types
 
-**Status: Implemented (in review).** Approved on December 31, 2026 and January 1, 2027.
+**Status: Implemented.** Approved on December 31, 2026 and January 1, 2027.
 
 Every gun of the factions has one of four types, and each type has one rule. The type and
 the range belong to the weapon. A type has a standard range for new weapons to start from,
@@ -831,7 +858,7 @@ get in. Distances are measured from the transport's edge to the model's edge.
 
 #### Hulls of the driven vehicles
 
-**Status: In review.** Approved on December 31, 2026. Walkers, Frames and infantry keep their
+**Status: Implemented.** Approved on December 31, 2026. Walkers, Frames and infantry keep their
 round bases.
 
 | Vehicle | Length × width | Corner radius |
@@ -1316,8 +1343,9 @@ weapons, rolls it:
   the defender allocates anything. The hits are allocated in the order rolled.
 - Damage beyond the model's remaining wounds is lost. One hit never harms two
   models.
-- The power fist, the Breaker hammer and the Plasma gun have Damage 2. The Alter
-  cannon rolls its Damage.
+- The Tribes' three hammers, the Plasma gun, the Lance, the Power fist and the Tank ram
+  have Damage 2, and the Battle cannon 3. The Alter cannon rolls its Damage. Every other
+  weapon has 1.
 
 The defender allocates unsaved wounds to living models in the target squad. The
 model receiving a wound does not have to be the model that was hit, and does
@@ -1386,7 +1414,7 @@ Non-assault casualties can trigger an ordinary morale test.
   - **At least one hit:** the report gives the hit target, how many models
     fired (with the reasons any could not, as above), the attack and wound
     totals, the casualties and the target's state. It does not list each
-    model; an Assault report still does, since its dice are not shown.
+    model; the full report of a close combat does.
 - **Shooting interaction (interface behaviour, not a rule):**
   - **Implicit activation:** with one of their squads selected, the player
     right-clicks an enemy squad. If that squad has not yet activated, the click
@@ -1766,19 +1794,19 @@ removals are applied.
 
 The assault score is calculated for each side across the whole engagement:
 
-- Enemy models lost. Each wound an enemy walker loses counts as one model lost.
+- Enemy models lost. Each wound an enemy vehicle loses counts as one model lost.
 - Plus an outnumbering bonus based on surviving model counts:
   - +1 for having more surviving models.
   - +2 for having at least twice as many surviving models.
   - These bonuses are mutually exclusive.
-  - A walker counts as as many models as it has wounds left.
+  - A vehicle counts as as many models as it has wounds left.
 
 The higher score wins, and a tie is a draw. A side that is wiped out loses
 automatically; if both sides are wiped out, the result is a draw.
 
 Every surviving squad on the losing side tests morale and becomes Broken on
 failure. This includes squads that were not individually targeted or did not
-suffer casualties. Destroyed squads do not test morale, and a walker never
+suffer casualties. Destroyed squads do not test morale, and a vehicle never
 does. Squads that are already
 Broken do not test again: they stay Broken and fall back at Consolidation. A
 squad that rallied to Steady by passing its charged-while-Broken test is not
@@ -1797,7 +1825,7 @@ followed by ongoing engagements in player-priority and squad-ID order.
   modifier, with no automatic natural-1 miss. Neither line of sight nor cover
   applies to melee.
 - **Resolution:** an engagement is marked resolved only after scoring and every
-  loss test, and after the explosion of any walker it destroyed
+  loss test, and after the explosion of any vehicle it destroyed
   ([section 3](#vehicles-the-armored-walker)). Then the next engagement begins.
 - **Declaration feedback (interface behaviour, not a rule):**
   - **What is shown:** while a squad must declare its target, the battlefield
@@ -1876,7 +1904,7 @@ has a radius of 3.0 game units.
 - Steady and Shaken models count.
 - Broken models do not count.
 - Engaged models still count.
-- Every model counts as one, except a walker, which counts as as many models as
+- Every model counts as one, except a vehicle, which counts as as many models as
   it has wounds left.
 
 Control is determined by presence:
@@ -2213,7 +2241,7 @@ rules outcomes.
   Selection, hover and target outlines follow it, and a click anywhere on it selects it.
 - **Moving:** the outline shows where it can get to with turning paid for.
   Dragging previews the turn, the path, and the movement each uses.
-- **Reversing:** a Reverse button, or R, has the next move of a tank or a speeder go
+- **Reversing:** a Reverse button, or R, has the next move of a tank, a speeder or a transport go
   backward. The outline shrinks to where it can back up to, and the preview gives the
   cost of the turn and of reversing. After that move it drives forward again.
 - **Gun arcs:** in Shooting, the selected vehicle's gun shows the area it can fire into,
@@ -2303,9 +2331,12 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   If that move turns out not to be allowed, it takes the next best. The orders are
   the same as when every move was worked out in full.
 - **Vehicles:** both styles deploy, move, turn, repair, shoot and
-  charge with an armored walker, and fight against one. With the test army they
+  charge with every vehicle, and fight against them. They
   also reverse where that is the better place or facing, fire both of the tank's guns, and count
   on the ram when they consider a charge.
+- **Transports:** both styles start a match with a squad inside. It gets out near an objective
+  or an enemy, or when the transport is nearly destroyed or cannot move. They never get back
+  into one.
 - **Damage:** both styles count a weapon's Damage when they choose
   targets and charges, leaving out what would be lost on models with few wounds.
 - **Factions:** both styles play every force, and count Rending when they choose
@@ -2395,8 +2426,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered. Every row but those marked in review is
-merged into `main`:
+Milestones in the order they were delivered, all merged into `main` (PR #83, `f7d70ce`):
 
 | Milestone | Scope |
 |---|---|
@@ -2447,8 +2477,9 @@ merged into `main`:
 | Keeping clear of the enemy | Ordinary moves end more than 1.0 from every enemy model (PR #59) |
 | Heavy weapons | An infantry squad that fires one cannot charge that round (PR #60) |
 | Roll for who acts first | A D6 each at the start of every round; the higher acts first (PR #61) |
-| First two factions | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending |
-| Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born |
+| First two factions | A choice of force for each player: Standard, Tribes of the Last Earth or Venusian Alchemists; Rending (PR #62) |
+| Second two factions | HTO Remnant and True Sons of Aries; Agile vehicles, Command Net, Speed Burst, Breakaway, Dust-Born (PR #63) |
+| Report and weapon panel fixes | Long reports stay on the screen, and the weapon panel stays off the battlefield (PR #64) |
 | Match screen | Fixed boxes around a battlefield of the same size, one place for orders, results with dice for shooting and close combat and a history, and a strip of both armies (PR #65) |
 | Scenario screen | A map of each scenario, and a box for each player with the squads the chosen force brings (PR #66) |
 | Terrain overhaul | Cover that depends on the shot, six terrain pieces, Ruin Walker, new layouts for both maps and a new look (PR #67) |
@@ -2461,50 +2492,43 @@ merged into `main`:
 | Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75) |
 | Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (PR #76) |
 | The factions' transports | One transport for each faction, bought with a squad in the army builder (PR #77) |
-| Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (in review) |
-| HTO's tank and the True Sons' speeder | Both in the army builder, eight ready-made armies with vehicles, and adjusted vehicle costs (in review) |
+| HTO's tank and the True Sons' speeder | Both in the army builder, eight ready-made armies with vehicles, and adjusted vehicle costs (PR #78) |
+| Browser version | Faster computer turns and unbroken music in a browser (PR #79) |
+| Deployment facing | Every squad starts facing the opponent's zone (PR #80) |
+| Vehicle hulls | Box-shaped hulls for the tanks, transports and speeders (PR #81) |
+| Vehicle hints | Clearer instructions for the tank's guns and for a wrecked drive (PR #82) |
+| Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (PR #83) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** the `main` baseline through PR #61 (`d66509e`) is 572 tests; with
-all four factions and the display fixes (PR #64) it is 599. With the new match and scenario
-screens (PRs #65 and #66) it is 606, and with the terrain overhaul (PR #67) 617. With the first step of
-the army builder (PR #68) it is 628, with the second (PR #69) 650, with the third (PR #70) 664, and with
-the fourth 665. With the tank and the speeder (PR #75) it is
-691, with the transport (PR #76) 718, and with
-the factions' transports (PR #77) 728. With HTO's tank and the True Sons' speeder it is
-**733 tests, 0 failed**, and with the weapon types **761 tests, 0 failed**.
+**Test suite:** 761 tests, 0 failed, on `main` with PR #83.
 
 ## 16. Remaining Design and Development Work
 
-**Status: Undecided unless noted.** These are areas of future work, not claims
-about implemented features:
+**Status: Undecided.** Nothing in this section is approved for building. The order in which
+the larger areas are taken up is in [section 17](#17-roadmap).
 
-- Point costs after people have played with them. The first tuning used computer matches only.
-- Rules or weapons that make vehicles easier to destroy, if people find them too safe in play. Other large units, with the armored walker
-  ([section 3](#vehicles-the-armored-walker)) as their base, and special weapons or abilities that change system damage (for
-  example a severity roll without the bonus for wounds, or a bonus for hits on
-  the rear).
-- Scenario design and configuration beyond the two fixed scenarios (the fixed
-  scenario and Offset Front). Choosing between those two is implemented.
-- Deployment variations: alternative zones and deployment rules. Whole-formation
-  rotation is implemented (section 4), and every squad starts facing the
-  opponent's zone; automatic mirroring for Player 2 was decided against.
-- Player experience direction: beyond hot-seat and the computer opponent
-  (section 13), network play is not designed. The computer has two playing
-  styles rather than difficulty levels, and no pause or step, by decision.
-- Additional rules and balance iteration.
-- Art, animation, audio and presentation. Everything on screen is currently drawn
-  procedurally except for the lettering, and the only sound is the background music
-  (section 13); the other files in `assets/` are not yet used.
-- Web export and release workflow.
-- Save/load.
-- Accessibility and usability.
+### Areas not designed yet
 
-### Known cleanup items
+- **Scenarios:** objectives, deployment zones and match lengths beyond the two fixed
+  scenarios. A scenario's board size, round limit, objectives, terrain, rectangular zones
+  and first deployer are already data. Any other way to score needs new rules.
+- **Art and sound:** units are simple shapes drawn by the game, and the only sound is the
+  music. The other sound files in `assets/` are not used yet.
+- **Campaigns:** nothing carries over from one match to the next.
+- **Further factions.**
+- **Saving a match.** Armies and settings are saved; a match in progress is not.
+- **Online play.** A match needs two people at one computer, or the computer opponent.
+- **Accessibility.**
+- **Releasing the game,** beyond the packages made for testers.
 
-- **Rematch timing:** the Rematch button appears only after a game ends. Leave
-  match returns to scenario selection at any time during a match.
+### Balance, waiting for people's matches
+
+- Point costs were tuned with computer matches only.
+- Tanks were almost never destroyed in computer matches, and few transports were. HTO's
+  ready-made 500-point tank army was weak before the latest costs. The project lead left
+  this for later, and infantry get no stronger anti-tank weapons.
+- No person has yet reported seeing a vehicle explode.
 
 ### Open design questions
 
@@ -2512,40 +2536,125 @@ about implemented features:
   melee, or be unable to. The project lead raised this without deciding it, and
   the rules in [section 7](#7-morale) stand meanwhile.
 - **Cohesion after forced moves:** charges and fall-backs can leave a squad
-  scattered ([section 5](#5-movement)). Whether to change that waits for the
-  playtest.
+  scattered ([section 5](#5-movement)). Whether to change that waits for playtests.
 
-The areas listed at the top of this section also remain to be designed.
+### Ideas kept for later
 
-## 17. Recommended Next Planning Milestone
+- **Special weapons, abilities or tactics that change system damage:** a severity roll
+  without the bonus for wounds, or a bonus for hits on the rear.
+- **Free strikes** at a clumsy vehicle that leaves close combat.
+- **A beast for the Tribes,** in place of a fighting vehicle.
+- **Split fire:** a squad's special or heavy weapons firing at a target of their own. Set
+  aside on December 31, 2026.
+- **The Frame Crew,** built but not offered ([section 3](#set-aside-the-frame-crew)).
 
-**Status: Weapon types built; the next phase waits for the playtests.**
+### Decided against
 
-**The planned milestones are delivered.** Since the minimum playable milestone, the
-project lead chose these phases in turn, and all are merged
-([section 15](#15-implementation-status)):
-- the computer opponent;
-- vehicles, starting with the armored walker;
-- the four factions;
-- the new match and scenario screens;
-- the terrain overhaul;
-- the army builder.
+- Mirroring Player 2's formation at deployment.
+- Difficulty levels for the computer: it has styles instead. It also has no pause or step.
+- Moving a squad on one shared base: models keep their own positions.
+- Stronger anti-tank weapons for infantry.
 
-**Playtests.** After the first matches the project lead found the infantry rules sound
-(December 28, 2026). Playtests with the factions, the new terrain and the army builder
-are under way. Point costs and the open questions in
-[section 16](#16-remaining-design-and-development-work) wait for their results.
+### Known limits
 
-**Weapon types** ([section 3](#weapon-types)) were the next phase. The project lead chose it
-on December 31, 2026, so that the weapon choices in the army builder feel different. It is
-built, and is merged once the testers of the version before it have reported back.
+- **Rematch timing:** the Rematch button appears only after a game ends. Leave
+  match returns to scenario selection at any time during a match.
+- **Deployment:** a person can leave no room for their last large squad, and a placed squad
+  cannot be taken back.
+- **Browser:** closing the page within a moment of saving an army can lose it.
 
-**Alongside it, a Web version**, so that testers can play in a browser with nothing to
-install. It changes no rules. Where it will be hosted is not chosen.
+## 17. Roadmap
 
-**Candidates after that.** The project lead has not chosen one:
-- more scenarios, with new objectives and deployment zones;
-- art and sound effects.
+**Status: Phases and order approved on January 1, 2027. Their contents are not designed.**
+
+Every phase the project lead chose before this is built and merged
+([section 15](#15-implementation-status)). After the first matches the project lead found
+the infantry rules sound (December 28, 2026). Testers have a Windows and a browser version
+from before the weapon types.
+
+| Phase | What it adds | What it needs first |
+|---|---|---|
+| 1. Scenarios | New ways to score, deploy and win | Nothing; in design |
+| 2. Rules and balance | Answers to what playtests show | Matches played by people |
+| 3. Sound and unit art | Sounds for combat and events, and recognizable units | The look of each faction |
+| 4. Tactics | A few one-use tricks for each side | Best after scenarios |
+| 5. Campaign | Linked matches, veterans and salvage | Scenarios, and saving between matches |
+| 6. New factions | Four more, each with one new system | The lore master; one needs tactics |
+| 7. Saving, replays and online play | Resume, watch again, play apart | Nothing for saving |
+
+**How the phases run.** One phase is built while the next has approved requirements and the
+one after is being designed. Phase 2 starts whenever playtest reports arrive. Each phase gets
+its own design, requirements and approval before it is built.
+
+**The ideas below are starting points for that design, not decisions.**
+
+### Phase 1: Scenarios
+
+Both maps play the same mission today: hold three objectives for five rounds. Working ideas:
+
+| Scenario | The idea | What it takes |
+|---|---|---|
+| The Long Front | Armies deploy along the long edges, about 20 apart instead of 32 | New data only |
+| Opposite Corners | Zones in two corners, objectives on the other diagonal | New data only |
+| Dead Signal | Five relays; each round a roll shows which two score next round | Objectives that change during a match |
+| Salvage Run | Squads carry crates to their own edge to score | Carrying, dropping and delivering |
+| Breakthrough | One side tries to leave by the far edge, the other to stop it | Unequal sides |
+
+The computer has to learn each new way to score. Open: whether missions and maps are fixed
+pairs, whether vehicles carry crates, and whether scenarios differ in length.
+
+### Phase 2: Rules and balance
+
+First answers to try, each only if people's matches show the problem:
+
+| If playtests show | First answer to try |
+|---|---|
+| Tanks are too safe | Raise the cost, then lower wounds or the front save |
+| Hits on a vehicle's rear feel pointless | Add 1 to the system damage roll for them |
+| Broken squads leave close combat too easily | Each enemy model touching them strikes once as they go |
+| Squads stay scattered after a charge | They must close up in their next move first |
+| One faction wins too often | Change costs first, rules last |
+| Explosions are too common | Drop the bonus for extra wounds, a flat 31% |
+
+### Phase 3: Sound and unit art
+
+Sound comes first: gun types, close combat, dice, losses, explosions and objectives. Then a
+shape for each unit that can be recognized from above in both players' colors. Open: whether
+units are drawn by the game, as the terrain is, or painted; and who approves each faction's look.
+
+### Phase 4: Tactics
+
+Each player picks a few tactics before a match and uses each once. They could hold the
+system damage ideas kept in [section 16](#ideas-kept-for-later), some shared tricks such as
+smoke, and one or more for each faction. Open: whether they cost points, when they may be
+used, and whether the picks are secret.
+
+### Phase 5: Campaign
+
+About five linked matches against the computer. Squads gain experience, losses carry over,
+salvage repairs vehicles and buys units, and each result offers a choice of the next site. The
+story thread suggested is a hunt for pieces of the Probe, for the lore master to check. Open: a
+branching story or an open map, one campaign or one for each faction, and how harsh losses are.
+
+### Phase 6: New factions
+
+The lore master's handoff names four more, each needing one system the game lacks:
+
+| Order | Faction | New system |
+|---|---|---|
+| 1 | RHI, holders of Earth's orbital platforms | Strikes booked a round ahead |
+| 2 | The Turning Wheel, the returning dead | Models that come back |
+| 3 | Jovian Wreck-Kin, a mind in the wreckage | Terrain that moves |
+| 4 | Lunar Vaultholders, archivists with stolen tricks | Hidden choices, built on tactics |
+
+This order follows building effort and may change. The setting rules out, for this era: Ego
+Lenses, living metal, servitors, Ancillian weapons and nanites, and Siris as a named power.
+
+### Phase 7: Saving, replays and online play
+
+Recording every order and the dice seed could serve all three. Steps: save and resume, then
+replays, then sharing an army as text, then online play. Online play needs a server and upkeep,
+so whether to build it is asked again after the first three.
 
 ---
 
@@ -2610,3 +2719,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.56 | December 31, 2026 | Boxier vehicles (in review): the tanks, transports and speeders stand on a box with rounded corners, drawn at its true size, instead of a round base. Distances run from the hull's nearest edge, and a turn stops at whatever the hull touches. Walkers, Frames and infantry are unchanged, and matches without driven vehicles play exactly as before. |
 | 0.57 | January 1, 2027 | Two hints in "Your move" (in review), with no rule changes: a tank says to choose its first gun before a target is clicked, and a vehicle whose drive is beyond repair is no longer told to drag it. |
 | 0.58 | January 1, 2027 | Weapon types (in review): every gun of the factions is a Pistol, Assault weapon, Rifle or Heavy weapon, and each type has one rule. Pistols add a close combat attack in a round when squads clash, Assault weapons add 1 to the charge at the squad they shot, Rifles may fire double shots within half range and give up the charge, and Heavy weapons hit better standing still. Vehicles follow the same rules without the charge bans. No other number of a weapon changes. The screens name the types and what they added, the computer uses them, and several costs of the Alchemists, HTO and the True Sons fall. Ten ready-made armies spend the points that frees. Also fixed: a vehicle turning beside a friendly one could end a hair inside it. |
+| 0.59 | January 1, 2027 | Documentation only: the document is checked against the game through PR #83. Every unit, weapon, cost, option and slot in the tables matches the game's data. Corrected: the list of weapons above Damage 1, the places that said "walker" where the rule covers every vehicle, and what the computer does with vehicles and transports. Adds the setting to section 1, records PRs #62 to #64 and #78 to #83 as merged, and sorts section 16 into undesigned areas, balance, open questions, kept ideas, ideas decided against and known limits. Section 17 becomes the roadmap: seven phases in an order the project lead approved. No rules change. |
