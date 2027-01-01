@@ -265,7 +265,8 @@ func _end_queue() -> void:
 
 
 func _roll_system_damage(result: CombatResult) -> void:
-    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.get_wounds_lost(), dice)
+    result.system_damage = SystemDamageRules.resolve(result.target_squad, result.get_wounds_lost(), dice,
+        result.weak_spot)
 
 
 func _finish_strike(outcome: CombatResult) -> void:

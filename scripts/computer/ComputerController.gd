@@ -64,6 +64,7 @@ func bind(game: Main, seat_settings: SeatSettings) -> void:
     for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         if seats.is_computer(player):
             _players[player] = STYLES[seats.get_seat(player)].new()
+            _players[player].rng.randomize()
     set_process(not _players.is_empty())
 
 
@@ -92,7 +93,8 @@ func _process(delta: float) -> void:
             return  # nothing to choose from now; look again next frame
         if not instant and Time.get_ticks_usec() - started >= budget * 1000.0:
             return
-    if instant or _waited >= _delay and not _is_animating():
+    # Nobody is to notice that it could have played a card and kept it.
+    if instant or _decision.options[_best].type == "keep" or _waited >= _delay and not _is_animating():
         _give_order()
 
 

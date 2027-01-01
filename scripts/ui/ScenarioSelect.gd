@@ -63,6 +63,8 @@ var size_option := OptionButton.new()
 var builder_button := UiTheme.button("Army builder")
 var start_button := UiTheme.button("Start Match")
 var music_button := MusicPlayer.make_button()
+## Whether both players pick tactics cards.
+var tactics_button := CheckBox.new()
 
 var store := ArmyStore.new()
 ## Picks the computer's army.
@@ -98,6 +100,11 @@ func _ready() -> void:
     _refresh_choices()
     select(maxi(index_of(initial_scenario), 0))
     MusicPlayer.play(MusicPlayer.MENU)
+
+
+## A new game starts with tactics on. A match hands its own choices back.
+func _init() -> void:
+    seats.tactics = true
 
 
 func _layout() -> void:
@@ -237,7 +244,12 @@ func _build_foot() -> void:
         seats.match_size = ArmyRules.SIZES.values()[index]
         _refresh_choices())
     builder_button.pressed.connect(open_army_builder)
-    for part: Control in [caption, size_option, builder_button, music_button]:
+    tactics_button.text = "Tactics cards"
+    tactics_button.focus_mode = Control.FOCUS_NONE
+    tactics_button.tooltip_text = "Each player secretly picks up to %d cards before the match and plays each once" % Tactics.MAX_PICKS
+    tactics_button.set_pressed_no_signal(seats.tactics)
+    tactics_button.toggled.connect(func(on: bool) -> void: seats.tactics = on)
+    for part: Control in [caption, size_option, tactics_button, builder_button, music_button]:
         part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(part)
     var gap := Control.new()

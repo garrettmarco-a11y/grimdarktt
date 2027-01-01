@@ -15,6 +15,8 @@ var short_distance := 0.0
 var aura: SquadState
 ## Added to the roll because the squad shot the target with an Assault weapon.
 var assault_bonus := 0
+## The All-Out Charge card added to the roll.
+var is_all_out := false
 ## Movement + roll: the most each model could move.
 var distance := 0.0
 ## How much of `distance` a vehicle spent on turning.

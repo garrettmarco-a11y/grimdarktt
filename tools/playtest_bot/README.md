@@ -31,6 +31,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 | `--vehicles` | Both players field the test army with these vehicles, separated by commas: `transport`, `tank`, `speeder_hunter` or `speeder_harasser`, `walker` | none |
 | `--force1`, `--force2` | Each player's force: `standard`, `tribes`, `alchemists`, `hto` or `true_sons` | `standard` |
 | `--size` | Each player fields one of its faction's ready-made armies of this match size, picked by the seed, `small`, `standard` or `large`, instead of its fixed force | none |
+| `--tactics` | Both players pick and play tactics cards | off |
 | `--trace` | Also print every order | off |
 
 A match takes a few seconds on one processor core. To go faster, run several
@@ -59,6 +60,7 @@ It plays that many matches of every scenario with every mix of the two styles.
 Add `--people` to include seats played by random orders in place of a person, and
 `--walkers` to give each player with the Standard force an armored walker, or
 `--vehicles` to give both the test army with a transport, a tank and a speeder.
+`--tactics` turns tactics cards on, and
 `--forces` plays that many matches of every pairing of forces.
 
 ## The players

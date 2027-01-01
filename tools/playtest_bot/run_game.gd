@@ -47,6 +47,7 @@ func _main() -> void:
     var people := false
     var walkers := false
     var vehicles := false
+    var tactics := false
     var forces := [SeatSettings.Force.STANDARD]
     for argument in OS.get_cmdline_user_args():
         if argument == "--people":
@@ -55,6 +56,8 @@ func _main() -> void:
             walkers = true
         elif argument == "--vehicles":
             vehicles = true
+        elif argument == "--tactics":
+            tactics = true
         elif argument == "--forces":
             forces = SeatSettings.Force.values()
         elif argument.begins_with("--matches=") and argument.get_slice("=", 1).is_valid_int():
@@ -62,7 +65,7 @@ func _main() -> void:
         elif argument.begins_with("--seed=") and argument.get_slice("=", 1).is_valid_int():
             first_seed = int(argument.get_slice("=", 1))
         else:
-            printerr("Options: --matches=N --seed=N --people --walkers --vehicles --forces")
+            printerr("Options: --matches=N --seed=N --people --walkers --vehicles --tactics --forces")
             quit(2)
             return
     OS.add_logger(_errors)
@@ -79,7 +82,7 @@ func _main() -> void:
                             var what := "%s, %s against %s, %s against %s, seed %d" % [path.get_file(),
                                 SeatSettings.SEAT_NAMES[p1], SeatSettings.SEAT_NAMES[p2], SeatSettings.force_name(force1),
                                 SeatSettings.force_name(force2), first_seed + i]
-                            var problem: String = await _play(path, p1, p2, first_seed + i, walkers, force1, force2, vehicles)
+                            var problem: String = await _play(path, p1, p2, first_seed + i, walkers, force1, force2, vehicles, tactics)
                             played += 1
                             if problem:
                                 bad += 1
@@ -90,7 +93,7 @@ func _main() -> void:
 
 ## Returns what went wrong, or "".
 func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool, force1: int, force2: int,
-        vehicles := false) -> String:
+        vehicles := false, tactics := false) -> String:
     var errors := _errors.count
     var game: Main = load("res://scenes/core/Main.tscn").instantiate()
     game.scenario = load(path)
@@ -102,6 +105,7 @@ func _play(path: String, p1: int, p2: int, match_seed: int, walkers: bool, force
     if vehicles:
         # Both guns, by turns.
         BotMatch.add_test_vehicles(game.seats, ["transport", "tank", ["speeder_hunter", "speeder_harasser"][match_seed % 2]])
+    game.seats.tactics = tactics
     game.seats.speed = SeatSettings.Speed.FAST
     root.add_child(game)
     game.computer.set_process(false)  # driven below, many frames of match time to each real one

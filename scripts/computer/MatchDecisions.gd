@@ -48,6 +48,10 @@ func _init(game: Main) -> void:
 ## The player whose choice the match is waiting for, or NO_PLAYER if it is
 ## waiting for none (or is not under way). Cheap, unlike next_decision.
 func choosing_player() -> int:
+    if _game.tactics.picking_player() != TurnManager.NO_PLAYER:
+        return _game.tactics.picking_player()
+    if _game.tactics.question:
+        return _game.tactics.question.player
     if _game.deployment.is_deploying():
         return _game.deployment.current_player
     if _game.casualties.is_pending():
@@ -73,6 +77,19 @@ func next_decision(check_moves := true) -> BotDecision:
     var decision := BotDecision.new()
     decision.game = _game
     var squads := _game.battle.get_squads()
+    if _game.tactics.picking_player() != TurnManager.NO_PLAYER:
+        decision.kind = BotDecision.Kind.PICK
+        decision.player = _game.tactics.picking_player()
+        for cards in Tactics.full_picks(_game.tactics.available(decision.player)):
+            decision.options.append({"type": "pick", "cards": cards})
+        return decision
+    if _game.tactics.question:
+        decision.kind = BotDecision.Kind.TACTIC
+        decision.player = _game.tactics.question.player
+        decision.options.append({"type": "keep"})
+        for use in _game.tactics.question.uses:
+            decision.options.append({"type": "tactic", "use": use})
+        return decision
     if _game.deployment.is_deploying():
         decision.kind = BotDecision.Kind.DEPLOY
         decision.player = _game.deployment.current_player
@@ -109,6 +126,9 @@ func next_decision(check_moves := true) -> BotDecision:
                 decision.kind = BotDecision.Kind.CHARGE
                 for target in ChargeRules.valid_targets(decision.squad, squads, _game.engagements):
                     decision.options.append({"type": "charge", "target": target})
+        # Last, so that what the squad could do without them is judged first.
+        for use in _game.tactics.uses_for(decision.squad):
+            decision.options.append({"type": "tactic", "use": use})
         return decision
     if _game.turn_manager.state == TurnManager.State.IN_PHASE:
         decision.kind = BotDecision.Kind.ACTIVATE
@@ -415,6 +435,15 @@ func _shoot_options(state: SquadState) -> Array[Dictionary]:
 func apply(decision: BotDecision, option: Dictionary) -> String:
     var state := decision.squad
     match option.type:
+        "pick":
+            var cards: Array[Tactics.Card] = []
+            cards.assign(option.cards)
+            return _game.tactics.pick(decision.player, cards)
+        "keep":
+            return "" if _game.tactics.answer(null) else "the card could not be kept"
+        "tactic":
+            return "" if (_game.tactics.answer(option.use) if _game.tactics.question else _game.tactics.play(option.use)) \
+                else "the card could not be played"
         "place":
             var deployment := _game.deployment
             deployment.select_squad(option.squad)

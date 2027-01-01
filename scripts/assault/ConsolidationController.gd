@@ -54,6 +54,13 @@ var board_size := Vector2.ZERO
 ## in contact) and "paths" (model_id -> [start, end]).
 var last_report: Array = []
 
+## Lets players play tactics cards before the phase runs; none if null.
+var tactics: TacticsController
+## The squads that press their advantage in this phase (the card): each moves up to
+## Tactics.PRESS_DISTANCE, and only its models still in contact once Broken squads
+## have fallen back stay where they are.
+var pressing: Array[SquadState] = []
+
 var _turn_manager: TurnManager
 var _battle: BattleState
 var _tracker: EngagementTracker
@@ -92,6 +99,10 @@ func consolidate(outcomes: Array) -> Array:
                 fell_back[squad] = true
                 fallbacks.append(morale.fall_back(squad))
     last_fallbacks = fallbacks
+    for squad in pressing:
+        for model in squad.get_living_models():
+            if not EngagementRules.model_in_enemy_contact(squad, model, _battle.get_squads()):
+                held_at_start.erase(model)
     # 3. The non-Broken participants consolidate, using the snapshot.
     for outcome in outcomes:
         var enemies_of := func(squad: SquadState) -> Array:
@@ -113,7 +124,8 @@ func consolidate(outcomes: Array) -> Array:
                     moving.append(model)
             var entry := {"squad": squad, "target": target, "moved": 0, "held": held, "paths": {}}
             if not moving.is_empty():
-                var plan := SquadMover.plan_consolidate(squad, moving, target, DISTANCE, _battle.get_squads(),
+                var plan := SquadMover.plan_consolidate(squad, moving, target,
+                    Tactics.PRESS_DISTANCE if squad in pressing else DISTANCE, _battle.get_squads(),
                     terrain, board_size)
                 var positions := {}
                 for model in moving:
@@ -126,6 +138,7 @@ func consolidate(outcomes: Array) -> Array:
                     squad.facing_degrees = plan.facing
                 squad.place_models(positions)
             report.append(entry)
+    pressing.clear()
     _check_layout()
     last_report = report
     return report
@@ -133,6 +146,27 @@ func consolidate(outcomes: Array) -> Array:
 
 func _run() -> void:
     var outcomes: Array = _engagements.outcomes if _engagements else []
+    if tactics:
+        tactics.before_consolidation(outcomes, _finish_phase.bind(outcomes))
+    else:
+        _finish_phase(outcomes)
+
+
+## Whether `squad`, which fought in `outcome`, would have a model to move with the
+## card Press the Advantage: one that touches no enemy but Broken ones, which fall
+## back first.
+func can_press(squad: SquadState, outcome: EngagementOutcome) -> bool:
+    if not _on_battlefield(squad) or squad.morale_status == SquadState.MoraleStatus.BROKEN or VehicleRules.is_immobile(squad):
+        return false
+    if not outcome.squads.any(func(s: SquadState) -> bool: return s.get_player() != squad.get_player() and _on_battlefield(s)):
+        return false
+    var standing := _battle.get_squads().filter(func(s: SquadState) -> bool:
+        return s == squad or s.morale_status != SquadState.MoraleStatus.BROKEN)
+    return squad.get_living_models().any(func(model: ModelState) -> bool:
+        return not EngagementRules.model_in_enemy_contact(squad, model, standing))
+
+
+func _finish_phase(outcomes: Array) -> void:
     consolidated.emit(consolidate(outcomes))
     _turn_manager.complete_procedure_phase(TurnManager.Phase.CONSOLIDATION)
 

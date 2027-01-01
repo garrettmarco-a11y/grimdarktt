@@ -59,7 +59,8 @@ class ModelResult:
     var wound_success: Array[bool] = []
     var save_success: Array[bool] = []
 
-    ## How many hit rolls of 1 were rolled again. `rolls` holds the second rolls.
+    ## How many hit rolls were rolled again: 1s, for a linked attacker, and every
+    ## miss with Concentrated Fire. `rolls` holds the second rolls.
     var rerolled := 0
 
     func is_eligible() -> bool:
@@ -98,6 +99,14 @@ var hit_target := 0
 var target_marked := false
 ## True if the attacker was linked, so it rerolled its hit rolls of 1 (AbilityRules).
 var attacker_linked := false
+## True if the attacker rolled its misses again (Concentrated Fire).
+var rerolls_misses := false
+## True if the target's Smoke made it harder to hit.
+var target_smoked := false
+## True if the attacker needed more to hit because of Brace.
+var attacker_braced := false
+## What Weak Spot adds to the target's system damage roll.
+var weak_spot := 0
 ## The squad whose Ward prevented the first unsaved hit; null if none did.
 var warded_by: SquadState
 var model_results: Array[ModelResult] = []
@@ -140,7 +149,7 @@ func get_eligible_count() -> int:
     return model_results.filter(func(r): return r.is_eligible() and not r.is_pistol_attack).size()
 
 
-## Hit rolls of 1 that were rolled again.
+## Hit rolls that were rolled again.
 func get_rerolled() -> int:
     return model_results.reduce(func(total: int, r: ModelResult) -> int: return total + r.rerolled, 0)
 

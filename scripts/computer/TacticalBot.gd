@@ -4,6 +4,7 @@ extends "BotPlayer.gd"
 ## most; subclasses decide where to stand and when to charge or regroup.
 
 const MatchDecisions := preload("MatchDecisions.gd")
+const TacticsJudge := preload("TacticsJudge.gd")
 
 ## A charge has a fair chance if it arrives on this roll or better (4+: half).
 const FAIR_CHARGE_ROLL := 4
@@ -31,12 +32,15 @@ const STILL_SHARE := 0.25
 ## More than any move or shot is worth.
 const LINK_VALUE := 10000.0
 
-## Charge plans prepared for `_prepared_for`: [squad, target] -> ChargePlan.
+## Charge plans prepared for `_prepared_for`: [squad, target, the card ready for the
+## squad] -> ChargePlan.
 var _charge_plans := {}
 var _prepared_for: BotDecision
 ## The option last prepared, and those of its plans still to be worked out.
 var _option_planned := {}
 var _plans_to_finish: Array[ChargePlan] = []
+## Judges tactics cards.
+var _tactics := TacticsJudge.new(self)
 
 
 func choose(decision: BotDecision) -> int:
@@ -75,15 +79,23 @@ func _plans_for(decision: BotDecision, option: Dictionary) -> Array[ChargePlan]:
     var targets: Array[SquadState] = []
     if option.type == "charge":
         squad = decision.squad
-        targets = [option.target]
+        if option.target:
+            targets = [option.target]
+        else:
+            targets = ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements)
     elif option.type == "activate" and game.turn_manager.current_phase == TurnManager.Phase.CHARGE:
         squad = option.squad
         targets = ChargeRules.valid_targets(squad, game.battle.get_squads(), game.engagements)
+    elif option.type == "tactic" and option.use.card == Tactics.Card.ALL_OUT_CHARGE:
+        var found: Array[ChargePlan] = []
+        found.assign(with_card(option.use.squad, option.use.card, func() -> Array[ChargePlan]:
+            return _plans_for(decision, {"type": "charge", "target": null})))
+        return found
     var plans: Array[ChargePlan] = []
     for target in targets:
         if not wants_charge(game, squad, target) or not _in_fair_reach(game, squad, target):
             continue
-        var key := [squad, target]
+        var key := [squad, target, squad.readied]
         if not _charge_plans.has(key):
             _charge_plans[key] = _begin_fair_charge(game, squad, target)
         plans.append(_charge_plans[key])
@@ -114,6 +126,12 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
             return INF if wants_regroup(game, decision.squad) else -INF
         "ability":
             return link_value(game, option.use.target) if option.use.ability == SquadModel.Ability.LINK else INF  # it costs nothing
+        "pick":
+            return _tactics.pick_score(decision, option.cards)
+        "tactic":
+            return _tactics.use_score(game, option.use)
+        "keep":
+            return 0.0
         "strategist":
             # Two shots before the enemy's next do more than two moves.
             return INF if game.turn_manager.current_phase == TurnManager.Phase.SHOOTING else -INF
@@ -124,6 +142,8 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
             var hope := charge_hope(game, decision.squad)
             var damage := ranged_damage(game, decision.squad, option.weapon, option.target, option.get("double", true)) \
                 * target_weight(game, option.target)
+            if decision.squad.readied == Tactics.Card.WEAK_SPOT and option.target.is_vehicle():
+                damage *= TacticsJudge.WEAK_SPOT_WEIGHT
             if option.has("double"):
                 return damage + (0.0 if option.double else hope.value)
             return damage + (hope.value / 6.0 if option.in_range and option.weapon.type == WeaponProfile.Type.ASSAULT \
@@ -226,7 +246,7 @@ func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target
     var cover := TerrainRules.shot_cover(target, firing, game.terrain)
     var total := 0.0
     for model in firing.get_living_models():
-        var fired := model.get_weapon_for(weapon)
+        var fired := ShootingRules.weapon_fired(firing, model, weapon)
         var shot := ShootingRules.evaluate_model("", fired, model.position, model.get_footprint(), bases,
             game.shooting.line_of_sight, firing)
         if shot.is_eligible():
@@ -247,6 +267,16 @@ func melee_damage(_game: Main, attacker: SquadState, target: SquadState, chargin
             if (charging or charged or attacker.clashed_this_turn()) and model.get_pistol():
                 total += _expected_wounds(attacker, model.get_pistol(), target, model.position, TerrainPiece.Cover.NONE, true)
     return minf(total, _wounds_left(target))
+
+
+## What `judge` returns while `card` is ready for `squad`: what playing it would be
+## worth. The squad is left as it was.
+func with_card(squad: SquadState, card: Tactics.Card, judge: Callable) -> Variant:
+    var before := squad.readied
+    squad.readied = card
+    var judged: Variant = judge.call()
+    squad.readied = before
+    return judged
 
 
 ## The most `squad` can expect to cause with one shot now.
@@ -308,7 +338,7 @@ func _fair_roll(game: Main, squad: SquadState) -> int:
 func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
     if not _in_fair_reach(game, squad, target):
         return false
-    var plan: ChargePlan = _charge_plans.get([squad, target])
+    var plan: ChargePlan = _charge_plans.get([squad, target, squad.readied])
     if plan == null:
         plan = _begin_fair_charge(game, squad, target)
     while not plan.advance():
@@ -339,6 +369,8 @@ func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: Squad
         toughness = VehicleRules.toughness(target, zone)
         armor_save = VehicleRules.armor_save(target, zone)
     var hit := _chance(CombatModifiers.hit_target(attacker, cover, target, weapon)) * (7.0 / 6.0 if attacker.is_linked else 1.0)
+    if attacker.readied == Tactics.Card.CONCENTRATED_FIRE and weapon.range > 0.0:
+        hit += (1.0 - hit) * hit
     var wound := _chance(DamageRules.wound_target(CombatModifiers.strength(attacker, weapon, weapon.range <= 0.0 or as_pistol), toughness))
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))

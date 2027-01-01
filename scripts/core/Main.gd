@@ -80,6 +80,9 @@ var pointer_info := PointerInfo.new()
 ## The abilities a player chooses to use, and the Wards of each phase.
 var abilities := AbilityController.new()
 
+## The tactics cards: picked before deployment if SeatSettings.tactics is on.
+var tactics := TacticsController.new()
+
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
 @onready var objective_layer: ObjectiveLayer = $GameBoard/ObjectiveLayer
@@ -160,7 +163,8 @@ func _ready() -> void:
     transports.bind(battle, turn_manager, activation, game_board.board_size)
     transports.terrain = terrain
     casualties.transports = transports
-    move_drag.may_still_act = func(state: SquadState) -> bool: return not transports.transports_for(state).is_empty()
+    move_drag.may_still_act = func(state: SquadState) -> bool:
+        return not transports.transports_for(state).is_empty() or tactics.may_carry_on(state)
     move_drag.name = "MovementDragInteraction"
     add_child(move_drag)
     move_drag.bind(turn_manager, activation, movement, selection, battle)
@@ -206,6 +210,15 @@ func _ready() -> void:
     turn_manager.round_limit = round_limit
     relays.bind(turn_manager)
     objective_scoring.bind(turn_manager, battle, objectives, relays)
+    tactics.name = "TacticsController"
+    add_child(tactics)
+    tactics.seats = seats
+    tactics.shooting = shooting
+    tactics.consolidation = consolidation
+    tactics.bind(turn_manager, activation, battle, engagements)
+    if seats.tactics:
+        for controller in [shooting, charge, morale, consolidation]:
+            controller.tactics = tactics
     hud.bind_turn_manager(turn_manager)
     hud.bind_terrain(terrain)
     hud.bind_selection(selection)
@@ -229,6 +242,9 @@ func _ready() -> void:
     hud.bind_objective_scoring(objective_scoring, round_limit)
     hud.bind_relays(relays)
     hud.bind_deployment(deployment)
+    hud.bind_tactics(tactics, activation, selection, battle)
+    tactics.readied_changed.connect(charge_input.cancel)
+    tactics.readied_changed.connect(movement_overlay.queue_redraw)
     computer.name = "ComputerController"
     add_child(computer)
     computer.bind(self, seats)
@@ -240,7 +256,7 @@ func _ready() -> void:
     hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
         "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
         "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment,
-        "computer": computer, "movement": movement, "scoring": objective_scoring})
+        "computer": computer, "movement": movement, "scoring": objective_scoring, "tactics": tactics})
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
     pointer_info.name = "PointerInfo"
@@ -299,7 +315,12 @@ func _ready() -> void:
     else:
         # Round 1 begins once every squad is placed (at once if none are to be).
         deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
-        deployment.start()
+        if seats.tactics:
+            # The cards are picked before anything is placed.
+            tactics.picks_completed.connect(deployment.start, CONNECT_ONE_SHOT)
+            tactics.start_picking()
+        else:
+            deployment.start()
 
 
 ## The squads both players deploy in `scenario` with the choices in `seats`: for
@@ -380,11 +401,17 @@ static func required_procedure_errors(tm: TurnManager) -> PackedStringArray:
     return errors
 
 
+## True while orders from the mouse and the keyboard count for nothing: the choice is
+## the computer's, or a player must pick or answer with tactics cards.
+func _ignores_orders() -> bool:
+    return computer.is_choosing() or tactics.is_waiting()
+
+
 ## A double-click on a squad activates it through the ordinary activation path,
 ## so every existing check applies (phase, player, eligibility, deployment,
 ## game over); a refused activation changes nothing.
 func _on_squad_double_clicked(state: SquadState) -> void:
-    if computer.is_choosing():
+    if _ignores_orders():
         return
     activation.activate(state)
 
@@ -425,7 +452,7 @@ static func board_origin_for(design_origin: Vector2, design: Vector2, visible: V
 ## time.
 func _unhandled_input(event: InputEvent) -> void:
     var steps := deployment_rotation_steps(event)
-    if computer.is_choosing():
+    if _ignores_orders():
         return
     var key := event as InputEventKey
     if key and key.pressed and not key.echo and key.keycode == KEY_R \
@@ -455,12 +482,12 @@ static func deployment_rotation_steps(event: InputEvent) -> int:
 
 
 func _on_drag_started(state: SquadState, press_point: Vector2) -> void:
-    if not computer.is_choosing():
+    if not _ignores_orders():
         move_drag.drag_started(state, press_point)
 
 
 func _on_destination_clicked(board_point: Vector2) -> void:
-    if computer.is_choosing():
+    if _ignores_orders():
         return
     if deployment.is_deploying():
         deployment.place(board_point)
@@ -484,7 +511,7 @@ func _on_destination_clicked(board_point: Vector2) -> void:
 ## A right-click on a squad targets it in the Shooting and Assault phases;
 ## otherwise it is a move destination, as before.
 func _on_squad_right_clicked(target: SquadState, board_point: Vector2) -> void:
-    if computer.is_choosing():
+    if _ignores_orders():
         return
     if deployment.is_deploying():
         deployment.place(board_point)  # refused: a squad already stands there
