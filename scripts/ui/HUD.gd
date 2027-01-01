@@ -78,6 +78,7 @@ var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
 var _seats := SeatSettings.new()
 var _relays: RelaySchedule
+var _is_campaign := false
 ## This round's close combat results, a line each, for the end of the round.
 var _round_combats := PackedStringArray()
 
@@ -214,7 +215,16 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
         move_box.clear_notice()
         activation_panel.show_game_over()
         new_match_button.visible = true
-        choose_scenario_button.visible = true)
+        choose_scenario_button.visible = not _is_campaign)
+
+
+## The match belongs to a campaign: it ends, or is left, for the campaign screen.
+## Call it after bind_seats.
+func show_campaign() -> void:
+    _is_campaign = true
+    action_prompt.is_campaign = true
+    new_match_button.text = "Continue the campaign"
+    leave_match_dialog.dialog_text = "Leave this match? It starts again from the beginning when you come back to your campaign."
 
 
 ## The roll for who acts first goes with the finished round's scoring; before

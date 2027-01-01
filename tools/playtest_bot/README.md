@@ -63,6 +63,18 @@ Add `--people` to include seats played by random orders in place of a person, an
 `--tactics` turns tactics cards on, and
 `--forces` plays that many matches of every pairing of forces.
 
+## Playing campaigns
+
+`run_campaign.gd` plays whole campaigns, with the objective player in both seats and random
+choices of road and squads, and prints win rates, company strength and salvage by match:
+
+```bash
+godot --headless --path . -s res://tools/playtest_bot/run_campaign.gd -- --faction=hto --campaigns=12 --seed=1 --tactics --out=FILE
+```
+
+A campaign takes one to two minutes. `--faction` is `tribes`, `alchemists`, `hto` or
+`true_sons`; `--summarize=FILE,FILE` combines finished batches. It keeps its own save file.
+
 ## The players
 
 - **random** picks any legal order. It reaches odd positions, but rarely charges.

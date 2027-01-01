@@ -135,6 +135,8 @@ func _initialize() -> void:
     # Never the armies of whoever runs the tests.
     ArmyStore.path = "user://test_armies.json"
     DirAccess.remove_absolute(ArmyStore.path)
+    CampaignStore.path = "user://test_campaign.json"
+    DirAccess.remove_absolute(CampaignStore.path)
     MusicPlayer.path = "user://test_settings.cfg"
     DirAccess.remove_absolute(MusicPlayer.path)
     # Every match a test opens starts with Player 1 acting first (see
@@ -11651,13 +11653,14 @@ func _open_selector() -> ScenarioSelect:
     return selector
 
 
-## The one node of `type_name` ("Main" or "ScenarioSelect") among the root's children, or null.
+## The one node of `type_name` ("Main", "ScenarioSelect" or "CampaignScreen") among the root's children, or null.
 func _root_child(type_name: String) -> Node:
     var found: Node = null
     for child in root.get_children():
         if child.is_queued_for_deletion():
             continue
-        if (type_name == "Main" and child is Main) or (type_name == "ScenarioSelect" and child is ScenarioSelect):
+        if (type_name == "Main" and child is Main) or (type_name == "ScenarioSelect" and child is ScenarioSelect) \
+                or (type_name == "CampaignScreen" and child is CampaignScreen):
             _check(found == null, "only one %s" % type_name)
             found = child
     return found
@@ -20952,3 +20955,317 @@ func test_army_screen_shows_pictures() -> void:
         screen.queue_free()
         await process_frame
     DirAccess.remove_absolute(MusicPlayer.path)
+
+
+# --- The campaign ---
+
+func _campaign(faction: StringName, rival: StringName = &"", rolls: Array[int] = []) -> Campaign:
+    var random := RandomNumberGenerator.new()
+    random.seed = 5
+    var campaign := Campaign.begin(faction, rival, random)
+    if rolls:
+        campaign.dice = ScriptedDice.new(rolls)
+    return campaign
+
+
+## Every model of the company alive, by squad id.
+func _all_alive(campaign: Campaign) -> Dictionary:
+    var left := {}
+    for entry in campaign.own_force():
+        left[entry.squad_id] = range(entry.squad.models.size())
+    return left
+
+
+func _finish(campaign: Campaign, winner: int, survivors: Dictionary) -> void:
+    _check(campaign.stage == Campaign.Stage.FIGHT or campaign.choose_site(0), "a match to fight")
+    _check(campaign.finish_match(winner, {P1: 4, P2: 2}, survivors), "it ends")
+
+
+func test_campaign_begins_with_a_rival_and_two_others() -> void:
+    for faction in ArmyRules.FACTIONS:
+        var campaign := Campaign.begin(faction.faction_id)
+        var all: Array = [campaign.faction, campaign.rival] + campaign.others
+        for other in ArmyRules.FACTIONS:
+            _check_eq(all.count(other.faction_id), 1, "each faction has one part")
+        _check_eq([campaign.stage, campaign.number, campaign.salvage], [Campaign.Stage.CHOOSE, 1, 0], "before match 1")
+    _check_eq(_campaign(&"hto", &"tribes").rival, &"tribes", "the rival asked for")
+    _check(_campaign(&"hto", &"hto").rival != &"hto", "never one's own faction")
+
+
+func test_campaign_squads_are_whole_units_of_their_faction() -> void:
+    for faction in ArmyRules.FACTIONS:
+        var id := faction.faction_id
+        var listed: Array = CampaignRules.STARTING[id] + [{"unit": CampaignRules.BASIC[id]}]
+        for offer in CampaignRules.OFFERS[id]:
+            _check_eq(offer.size(), 2, "two on offer")
+            listed += offer
+        for unit: Dictionary in listed:
+            var entry := CampaignRules.entry_of(id, unit)
+            _check(entry in faction.units, "%s is offered" % unit.unit)
+            _check_eq(ArmyRules._option_problems(entry, entry.base_models(), unit.get("options", [])), PackedStringArray(), "%s: its options are legal" % unit.unit)
+
+
+func test_campaign_enemies_by_match() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    _check_eq([campaign.enemy_at(0), campaign.enemy_force(0).size()], [&"hto", 4], "the rival's first squads")
+    campaign.number = 2
+    _check_eq([campaign.enemy_at(0), campaign.enemy_at(1)], [campaign.others[0], campaign.others[1]], "another at each site")
+    for met in 2:
+        campaign.number = 4
+        campaign.route = [0, met, 0]
+        _check_eq([campaign.enemy_at(0), campaign.enemy_at(1)], [campaign.others[1 - met], campaign.others[1 - met]], "the one not met yet")
+    for number in [3, 5]:
+        campaign.number = number
+        _check_eq(campaign.enemy_at(0), &"hto", "the rival again")
+    _check_eq(CampaignRules.enemy_units(&"hto", 5, 7, &"tribes").size(), 8, "it grows as the company does")
+    _check_eq(CampaignRules.enemy_units(&"hto", 5, 6, &"tribes").size(), 7, "and leaves one at home if the company is short")
+    _check_eq(CampaignRules.enemy_units(&"hto", 1, 1, &"tribes").size(), 4, "but not its first squads")
+
+
+func test_campaign_losses_return_or_are_gone() -> void:
+    # Three of Levy 1 fall, its leader too, and the hero; Levy 2 is wiped out.
+    var rolls: Array[int] = [3, 4, 1]
+    for i in 12:
+        rolls.append(6 if i == 7 else 2)
+    var campaign := _campaign(&"tribes", &"hto", rolls)
+    var left := _all_alive(campaign)
+    left.erase(&"p1_lone_hero_1")
+    left[&"p1_tribal_levy_1"] = range(2, 11)
+    left.erase(&"p1_tribal_levy_2")
+    _finish(campaign, P1, left)
+    _check_eq(campaign.strength(0), 1, "a lone hero returns without a roll")
+    _check_eq(campaign.missing(1), [0, 11], "a 4 returns, a 3 and a 1 do not")
+    _check_eq([campaign.strength(2), campaign.missing(2).has(7)], [1, false], "one roll for each")
+    _check_eq(campaign.report.losses, [{"unit": 0, "fallen": 1, "returned": 1}, {"unit": 1, "fallen": 3, "returned": 1},
+        {"unit": 2, "fallen": 12, "returned": 1}], "reported")
+    _check_eq([campaign.salvage, campaign.pieces, campaign.stage], [CampaignRules.SALVAGE_WIN, 1, Campaign.Stage.OFFER], "salvage and the piece")
+    _check(not campaign.finish_match(P1, {P1: 1, P2: 0}, {}), "a match ends once")
+    _check((campaign.dice as ScriptedDice).rolls.is_empty(), "no other rolls")
+
+
+func test_campaign_hq_squad_keeps_one_model() -> void:
+    var campaign := _campaign(&"hto", &"tribes", [1, 1, 1, 5, 1, 1])
+    var left := _all_alive(campaign)
+    left.erase(&"p1_kill_team_officer_1")
+    left.erase(&"p1_compliance_troopers_2")
+    _finish(campaign, P2, left)
+    _check_eq([campaign.strength(0), campaign.missing(0)], [1, [1, 2]], "its leader comes back")
+    _check_eq(campaign.strength(2), 1, "other squads get no such help")
+    _check_eq([campaign.salvage, campaign.pieces], [CampaignRules.SALVAGE_LOSS, 0], "a defeat still pays, but wins no piece")
+
+
+func test_campaign_fields_what_is_left() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    campaign.units[1]["options"] = ["firebombs"]
+    campaign.units[1]["missing"] = [0, 3]
+    campaign.units[2]["missing"] = range(12)
+    var force := campaign.own_force()
+    _check_eq(force.map(func(entry: ForceEntry) -> StringName: return entry.squad_id), [&"p1_lone_hero_1", &"p1_tribal_levy_1"], "the empty squad stays out")
+    var levy := SquadState.new(force[1].create_squad_data())
+    _check_eq([levy.get_model_count(), levy.get_starting_model_count(), levy.data.display_name], [10, 10, "Tribal Levy 1"], "its strength counts as full")
+    _check_eq(levy.data.models.map(func(m: SquadModel) -> int: return m.leadership_bonus).count(1), 0, "the leader's bonus is gone")
+    _check_eq(levy.data.models[-1].special_weapons, [&"firebombs"], "the firebombs are not")
+    var whole := campaign.entry(1).squad
+    for i in 10:
+        _check_eq(levy.data.models[i].formation_offset, whole.models[i].formation_offset, "no holes in the ranks")
+    _check_eq([whole.models.size(), whole.models[0].leadership_bonus], [12, 1], "the shared data is untouched")
+
+
+func test_campaign_model_ids_follow_an_earlier_loss() -> void:
+    var campaign := _campaign(&"hto", &"tribes", [1])
+    campaign.units[1]["missing"] = [0]
+    var left := _all_alive(campaign)
+    left[&"p1_compliance_troopers_1"] = [1]
+    _finish(campaign, P1, left)
+    _check_eq(campaign.missing(1), [0, 1], "the first of those fielded was the second of the squad")
+
+
+func test_campaign_refit() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    _check(not campaign.replace_model(1) and not campaign.buy_upgrade(1, "war_drum") and not campaign.move_on(), "only in the refit")
+    _finish(campaign, P2, _all_alive(campaign))
+    _check(not campaign.take_offer(2) and campaign.take_offer(1), "one of two")
+    _check_eq([campaign.units.size(), campaign.units[3].unit, campaign.stage], [4, "hunters", Campaign.Stage.REFIT], "it joins")
+    campaign.units[1]["missing"] = [0, 5]
+    campaign.salvage = 23
+    _check(campaign.replace_model(1), "a Levy model")
+    _check_eq([campaign.missing(1), campaign.salvage], [[5], 19], "the leader first, for 4")
+    _check(campaign.buy_upgrade(1, "war_drum"), "an upgrade")
+    _check_eq([campaign.units[1].options, campaign.salvage], [["war_drum"], 4], "for 15")
+    campaign.salvage = 100
+    _check(not campaign.buy_upgrade(1, "chain_axe"), "a leader has one")
+    _check(campaign.buy_upgrade(1, "firebombs") and not campaign.buy_upgrade(1, "firebombs"), "and a Troop squad one special weapon")
+    _check(not campaign.buy_upgrade(0, "aura"), "roles are not for sale")
+    campaign.salvage = 3
+    _check(not campaign.replace_model(1), "not without the salvage")
+    _check(not campaign.sell_piece(), "no piece to sell")
+    campaign.pieces = 1
+    _check(campaign.sell_piece() and campaign.salvage == 33 and campaign.pieces == 0, "sold")
+    _check(campaign.move_on(), "on")
+    _check_eq([campaign.number, campaign.stage, campaign.joined_free], [2, Campaign.Stage.CHOOSE, 0], "to match 2")
+
+
+func test_campaign_model_prices() -> void:
+    var price := func(faction: StringName, unit: String) -> int:
+        return CampaignRules.model_price(CampaignRules.entry_of(faction, {"unit": unit}))
+    _check_eq([price.call(&"tribes", "tribal_levy"), price.call(&"hto", "compliance_troopers")], [4, 10], "as agreed")
+
+
+func test_campaign_offers_the_frame_passed_over() -> void:
+    for first in 2:
+        var campaign := _campaign(&"true_sons", &"hto")
+        _finish(campaign, P1, _all_alive(campaign))
+        campaign.take_offer(first)
+        campaign.number = 4
+        _check_eq(campaign.offers()[1].unit, ["long_range_frame", "blade_frame"][first], "the other one")
+
+
+func test_campaign_site_rewards() -> void:
+    for site in 2:
+        var campaign := _campaign(&"hto", &"tribes")
+        campaign.number = 2
+        campaign.route = [0]
+        campaign.results = [1]
+        campaign.piece_sites[1] = 0
+        campaign.choose_site(site)
+        _check(not campaign.choose_site(1 - site), "no turning back")
+        _finish(campaign, P1, _all_alive(campaign))
+        _check_eq([campaign.pieces, campaign.salvage], [[1, 90], [0, 120]][site], "a piece, or more salvage")
+
+
+func test_campaign_lost_five_times_still_ends() -> void:
+    for faction in ArmyRules.FACTIONS:
+        var campaign := Campaign.begin(faction.faction_id)
+        for number in range(1, 6):
+            _check(campaign.own_force().size() >= CampaignRules.LEAST_UNITS, "at least three squads in match %d" % number)
+            campaign.choose_site(campaign.sites().size() - 1)
+            _check(campaign.finish_match(P2, {P1: 0, P2: 9}, {}), "wiped out")
+            if number < 5:
+                campaign.take_offer(0)
+                campaign.move_on()
+        _check_eq([campaign.stage, campaign.results], [Campaign.Stage.ENDED, [-1, -1, -1, -1, -1]], "the end")
+
+
+func test_campaign_is_saved_and_read_back() -> void:
+    var store := CampaignStore.new()
+    _check(store.load_campaign() == null and store.problem == "", "none to begin with")
+    var campaign := Campaign.begin(&"alchemists")
+    for number in range(1, 6):
+        for step in [func() -> void: campaign.choose_site(0), func() -> void: campaign.finish_match(number % 3, {P1: 1, P2: 1}, {}),
+                func() -> void: campaign.take_offer(0), func() -> void: campaign.replace_model(1), func() -> void: campaign.move_on()]:
+            step.call()
+            _check(store.save(campaign), "saved")
+            var back := store.load_campaign()
+            _check(back != null, "read back in match %d, %s" % [number, Campaign.Stage.keys()[campaign.stage]])
+            if back:
+                _check_eq(back.to_dictionary(), campaign.to_dictionary(), "the same")
+    DirAccess.remove_absolute(CampaignStore.path)
+
+
+func test_damaged_campaign_is_set_aside() -> void:
+    var store := CampaignStore.new()
+    var good := Campaign.begin(&"hto").to_dictionary()
+    var broken := [null, {}, {"faction": "nobody"}, {"stage": "LOST"}, {"number": 9}, {"results": [1]}, {"units": []},
+        {"units": [{"unit": "hto_tank", "missing": [4]}]}, {"units": [{"unit": "dreadnought"}]}, {"stage": "OFFER"}, {"piece_sites": [0]}]
+    for change in broken:
+        var content = null
+        if change is Dictionary and not change.is_empty():
+            content = good.duplicate(true)
+            content.merge(change, true)
+        var file := FileAccess.open(CampaignStore.path, FileAccess.WRITE)
+        file.store_string(JSON.stringify({"version": 1, "campaign": content}))
+        file.close()
+        _check(store.load_campaign() == null and store.problem != "", "refused: %s" % [change])
+        _check(FileAccess.file_exists(CampaignStore.path + ".damaged"), "a copy is kept")
+        DirAccess.remove_absolute(CampaignStore.path + ".damaged")
+    DirAccess.remove_absolute(CampaignStore.path)
+
+
+func _campaign_screen() -> CampaignScreen:
+    var selector := await _open_selector()
+    selector.campaign_button.pressed.emit()
+    await process_frame
+    return _root_child("CampaignScreen")
+
+
+func _press_on(screen: CampaignScreen, button_name: String) -> void:
+    var button: Button = screen.page.find_child(button_name, true, false)
+    _check(button != null and not button.disabled, "%s can be pressed" % button_name)
+    if button:
+        button.pressed.emit()
+    await process_frame
+
+
+func test_campaign_screen_starts_one_and_keeps_it() -> void:
+    DirAccess.remove_absolute(CampaignStore.path)
+    var screen := await _campaign_screen()
+    _check(screen != null and screen.campaign == null and not screen.new_button.visible, "offers a new one")
+    screen.rival_option.select(1)
+    screen.rival_option.item_selected.emit(1)
+    _check((screen.page.find_child("Muster_tribes", true, false).find_child("Begin", true, false) as Button).disabled, "not one's own rival")
+    screen.page.find_child("Muster_hto", true, false).find_child("Begin", true, false).pressed.emit()
+    await process_frame
+    _check_eq([screen.campaign.faction, screen.campaign.rival, screen.notice_label.text], [&"hto", &"tribes", CampaignScreen.SAVED_TEXT], "begun and saved")
+    _check_eq(screen.company_rows.get_child_count(), 4, "its four squads")
+    screen.close()
+    await process_frame
+    var selector: ScenarioSelect = _root_child("ScenarioSelect")
+    _check(selector.start_match() != null, "an ordinary match still starts")
+    await process_frame
+    var main: Main = _root_child("Main")
+    _check(main.campaign == null and not main.seats.has_company(P1), "without the campaign's squads")
+    await _free_match(main)
+    screen = await _campaign_screen()
+    _check(screen.campaign != null and screen.campaign.faction == &"hto", "the campaign is still there")
+    screen.new_button.pressed.emit()
+    _check(screen.new_dialog.visible and screen.campaign != null, "a new one asks first")
+    screen.new_dialog.hide()
+    screen.queue_free()
+    await process_frame
+    DirAccess.remove_absolute(CampaignStore.path)
+
+
+func test_campaign_match_from_start_to_refit() -> void:
+    DirAccess.remove_absolute(CampaignStore.path)
+    var screen := await _campaign_screen()
+    screen.begin(&"true_sons")
+    await _press_on(screen, "March0")
+    await _press_on(screen, "Fight")
+    var main: Main = _root_child("Main")
+    _check(main != null and _root_child("CampaignScreen") == null, "the match takes the screen's place")
+    _check(main.seats.is_computer(P2) and not main.seats.is_computer(P1), "a person against the computer")
+    _check_eq(Main.forces_for(main.scenario, main.seats).map(func(entry: ForceEntry) -> int: return entry.player).count(P1), 3, "the company's squads")
+    main.hud.leave_match_requested.emit()
+    await process_frame
+    screen = _root_child("CampaignScreen")
+    _check_eq([screen.campaign.stage, CampaignStore.new().load_campaign().stage], [Campaign.Stage.FIGHT, Campaign.Stage.FIGHT], "left early, it waits")
+    await _press_on(screen, "Fight")
+    main = _root_child("Main")
+    main.seats.set_seat(P1, Seat.OBJECTIVE)
+    main.computer.bind(main, main.seats)
+    main.round_limit = 1
+    main.turn_manager.round_limit = 1
+    main.computer.set_process(false)
+    main.computer.instant = true
+    for i in 3000:
+        if main.turn_manager.is_game_over():
+            break
+        main.computer._process(1.0)
+        if i % 20 == 0:
+            await process_frame
+    _check(main.turn_manager.is_game_over(), "played to the end")
+    _check_eq(CampaignStore.new().load_campaign().stage, Campaign.Stage.OFFER, "saved at once")
+    _check_eq([main.hud.new_match_button.text, main.hud.choose_scenario_button.visible], ["Continue the campaign", false], "no rematch")
+    _check_eq(_prompt(main), "See what it cost your company, then go on.", "the prompt says so")
+    main.hud.new_match_button.pressed.emit()
+    await process_frame
+    screen = _root_child("CampaignScreen")
+    await _press_on(screen, "Take0")
+    _check_eq(screen.company_rows.get_child_count(), 4, "one more squad")
+    await _press_on(screen, "MoveOn")
+    _check(screen.page.find_child("March1", true, false) != null, "the road branches")
+    await _press_on(screen, "March1")
+    _check_eq(CampaignStore.new().load_campaign().route, [0, 1], "every step is saved")
+    screen.queue_free()
+    await process_frame
+    DirAccess.remove_absolute(CampaignStore.path)
