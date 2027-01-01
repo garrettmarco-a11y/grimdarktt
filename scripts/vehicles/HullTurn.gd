@@ -4,9 +4,10 @@ class_name HullTurn
 ## pure functions. A round base always turns freely.
 ##
 ## Rules (approved by the project lead):
-##   - A turn stops at whatever the hull touches: an enemy, impassable terrain or
-##     the edge of the battlefield. It may swing through friendly models, but not
-##     end on them.
+##   - A turn stops at whatever the hull touches: an enemy, a friendly vehicle,
+##     impassable terrain or the edge of the battlefield. It may swing through
+##     friendly models on foot, but not end on them. With Hover it swings over
+##     every model and vehicle, and may end on none.
 ##   - Outside a charge or a consolidation move, it stops just short of an enemy
 ##     it does not touch yet, so that turning alone never starts close combat.
 
@@ -110,38 +111,42 @@ static func clear_of(shape: Footprint, at: Vector2, degrees: float, friends: Arr
 
 
 ## The models of `others` in the way of a turn of vehicle `state` in the Movement
-## phase, as `solids` for sweep: every enemy, those it does not touch kept
-## at a distance.
-static func enemies_of(state: SquadState, others: Array) -> Array:
+## phase, as `solids` for sweep: those it may not pass (MovementRules.may_pass).
+static func solids_for(state: SquadState, others: Array) -> Array:
     var solids := []
     var leader := state.get_leader()
     for other: SquadState in others:
-        if other == state or other.get_player() == state.get_player():
-            continue
-        for model in other.get_living_models():
-            var gap := ModelPlacement.model_gap(leader, model)
-            var keep := 0.0 if ModelPlacement.models_in_contact(leader, model) \
-                else minf(SquadMover.CHARGE_KEEP_OUT, gap)
-            solids.append([model.position, model.get_footprint().grown(keep)])
+        if other != state and not MovementRules.may_pass(state, other):
+            for model in other.get_living_models():
+                solids.append([model.position, _kept_clear(leader, model, other.get_player() != state.get_player())])
     return solids
 
 
-## The living models of the other squads of `state`'s player.
-static func friends_of(state: SquadState, others: Array) -> Array:
-    var friends := []
+## The models of `others` that vehicle `state` may turn over, but not end on.
+static func passed_by(state: SquadState, others: Array) -> Array:
+    var passed := []
+    var leader := state.get_leader()
     for other: SquadState in others:
-        if other != state and other.get_player() == state.get_player():
+        if other != state and MovementRules.may_pass(state, other):
             for model in other.get_living_models():
-                friends.append([model.position, model.get_footprint()])
-    return friends
+                passed.append([model.position, _kept_clear(leader, model, other.get_player() != state.get_player())])
+    return passed
+
+
+## The ground of `model` that `leader`'s hull must keep off: a little more than its
+## own if it is an enemy not touched yet.
+static func _kept_clear(leader: ModelState, model: ModelState, is_enemy: bool) -> Footprint:
+    if not is_enemy or ModelPlacement.models_in_contact(leader, model):
+        return model.get_footprint()
+    return model.get_footprint().grown(minf(SquadMover.CHARGE_KEEP_OUT, ModelPlacement.model_gap(leader, model)))
 
 
 ## How far vehicle `state` can turn on the spot by `degrees` in the Movement
-## phase, where it also has to end clear of its friends.
+## phase, where it also has to end clear of whatever it swings over.
 static func on_the_spot(state: SquadState, degrees: float, others: Array, terrain: TerrainMap, board_size: Vector2) -> Sweep:
     var leader := state.get_leader()
     var result := towards(state, degrees, others, terrain, board_size)
-    var clear := clear_of(leader.get_footprint(), leader.position, result.degrees, friends_of(state, others))
+    var clear := clear_of(leader.get_footprint(), leader.position, result.degrees, passed_by(state, others))
     if clear != result.degrees:
         result.degrees = clear
         result.is_complete = false
@@ -153,5 +158,5 @@ static func on_the_spot(state: SquadState, degrees: float, others: Array, terrai
 static func towards(state: SquadState, degrees: float, others: Array, terrain: TerrainMap, board_size: Vector2) -> Sweep:
     var leader := state.get_leader()
     return sweep(leader.get_footprint(), leader.position, degrees,
-        [] if leader.get_footprint().is_round() else enemies_of(state, others),
+        [] if leader.get_footprint().is_round() else solids_for(state, others),
         TerrainRules.for_squad(state, terrain), board_size)

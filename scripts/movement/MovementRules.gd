@@ -16,10 +16,13 @@ class_name MovementRules
 ##     measured along the model's centre path. Each model has its own budget.
 ##   - An order is valid if the leader's whole base stays on the battlefield,
 ##     its base never overlaps impassable terrain or an enemy model on the
-##     straight path to the destination, it does not end overlapping a friendly
-##     model of another squad (it may pass through one), and the path's cost
+##     straight path to the destination, nor a friendly vehicle, it does not end
+##     overlapping a friendly model of another squad (it may pass through one on
+##     foot), and the path's cost
 ##     fits the leader's remaining allowance. The leader's own followers are not
 ##     checked here: they move at the same time (see SquadMover).
+##   - A vehicle with Hover passes over every model and vehicle, of either side,
+##     and may end on none (may_pass).
 ##   - Once the leader has no allowance left the squad's movement is complete.
 ##   - A vehicle also pays for turning to face its destination, and cannot move
 ##     at all with catastrophic leg damage (VehicleRules).
@@ -34,7 +37,7 @@ class_name MovementRules
 
 enum Result { OK, NO_SQUAD, WRONG_PHASE, NOT_ACTIVATED, MOVEMENT_COMPLETE, OFF_BOARD, OUT_OF_RANGE, IMPASSABLE,
     BLOCKED_BY_MODEL, ENDS_ON_FRIEND, TOO_CLOSE_TO_ENEMY, IMMOBILE, CANNOT_REVERSE, INSIDE_TRANSPORT,
-    TURN_BLOCKED }
+    TURN_BLOCKED, BLOCKED_BY_FRIENDLY_VEHICLE }
 
 ## Tolerance for float comparisons, in board units.
 const EPSILON := 0.001
@@ -55,6 +58,12 @@ static func allowance_for(squad: SquadData) -> float:
 ## Hit and Run, the Shooting phase.
 static func moves_in(state: SquadState, phase: TurnManager.Phase) -> bool:
     return phase == TurnManager.Phase.MOVEMENT or phase == TurnManager.Phase.SHOOTING and state != null and state.has_run
+
+
+## True if the models of `mover` may go through those of `other`, another squad, on
+## their way: its player's squads on foot and, with Hover, anyone.
+static func may_pass(mover: SquadState, other: SquadState) -> bool:
+    return VehicleRules.hovers(mover) or other.get_player() == mover.get_player() and not other.is_vehicle()
 
 
 static func distance(from: Vector2, to: Vector2) -> float:
@@ -102,12 +111,12 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         if other == state:
             continue
         var friendly: bool = other.get_player() == state.get_player()
+        var passes := may_pass(state, other)
         for model in other.get_living_models():
-            if friendly:
-                if shape.overlaps(destination, model.get_footprint(), model.position):
-                    return Result.ENDS_ON_FRIEND
-            elif shape.path_hits(leader.position, destination, model.get_footprint(), model.position):
-                return Result.BLOCKED_BY_MODEL
+            if friendly and shape.overlaps(destination, model.get_footprint(), model.position):
+                return Result.ENDS_ON_FRIEND
+            if not passes and shape.path_hits(leader.position, destination, model.get_footprint(), model.position):
+                return Result.BLOCKED_BY_FRIENDLY_VEHICLE if friendly else Result.BLOCKED_BY_MODEL
     if leader_cost(state, destination, terrain, reverse) > state.get_remaining_movement() + EPSILON:
         return Result.OUT_OF_RANGE
     if near_enemy(state, destination, shape, others):

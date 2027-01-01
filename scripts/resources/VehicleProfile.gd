@@ -16,9 +16,10 @@ class_name VehicleProfile
 @export var has_breakaway := false
 ## Ruin Walker: it may enter terrain that bars vehicles, such as ruins.
 @export var is_ruin_walker := false
-## Skims: craters, scrubland and rough ground cost it nothing extra
-## (TerrainPiece.can_be_skimmed). Barricades still do.
-@export var skims := false
+## Hover: low terrain (TerrainPiece.is_low) costs it nothing extra, and it passes
+## over models and vehicles of either side, but may not end on one
+## (MovementRules.may_pass).
+@export var hovers := false
 ## It may drive straight backward, at VehicleRules.REVERSE_FACTOR times the cost.
 @export var can_reverse := false
 ## It fires each of its guns once in its Shooting activation, each at a target

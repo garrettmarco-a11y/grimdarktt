@@ -16,8 +16,8 @@ class_name TerrainPiece
 ##     footprint on its way to them (TerrainRules.shot_cover).
 ##   - bars_vehicles: a vehicle may not enter the footprint unless it has the
 ##     Ruin Walker trait (VehicleProfile.is_ruin_walker).
-##   - can_be_skimmed: a vehicle that skims (VehicleProfile.skims) does not pay
-##     for its difficult ground.
+##   - is_low: a vehicle with Hover (VehicleProfile.hovers) goes over it without
+##     paying for its difficult ground.
 ##   - kind and summary: how it is drawn (TerrainLayer) and described to the
 ##     player. They decide nothing.
 ## Polygons are in local board units around the placement point.
@@ -37,7 +37,7 @@ enum Kind { PLAIN, BARRICADE, RUINS, SOLID_BLOCK, CRATER, SCRUBLAND, ROUGH_GROUN
 @export var cover := Cover.NONE
 @export var covers_behind := false
 @export var bars_vehicles := false
-@export var can_be_skimmed := false
+@export var is_low := false
 
 
 static func cover_name(value: Cover) -> String:

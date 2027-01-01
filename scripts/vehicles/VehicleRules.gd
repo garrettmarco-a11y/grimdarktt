@@ -85,6 +85,11 @@ static func turn_cost(state: SquadState, degrees: float) -> float:
     return absf(degrees) / state.data.vehicle.degrees_per_unit if state.is_vehicle() and not is_agile(state) else 0.0
 
 
+## True if `state` is a vehicle with Hover.
+static func hovers(state: SquadState) -> bool:
+    return state != null and state.is_vehicle() and state.data.vehicle.hovers
+
+
 ## True if `state` may drive backward.
 static func can_reverse(state: SquadState) -> bool:
     return state != null and state.is_vehicle() and state.data.vehicle.can_reverse

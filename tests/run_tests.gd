@@ -4528,13 +4528,13 @@ func test_friendly_models_cannot_overlap() -> void:
     _check_eq(f.movement.order_move(mover, Vector2(14.0, 10.0)), MovementRules.Result.OK,
         "the leader's own path is clear")
     var follower := mover.get_model(1)
-    _check(follower.position.distance_to(Vector2(13.0, 12.0)) < 0.001,
-        "the follower's slot is occupied by a friend: it stops in base contact: %s" % follower.position)
+    _check(follower.position.distance_to(Vector2(14.0, 12.0)) < 1.3,
+        "the follower's slot is occupied by a friend: it stands beside it: %s" % follower.position)
     _check(_no_overlaps([mover, friend]), "no bases overlap")
     _check_eq(friend.board_position, Vector2(14.0, 12.0), "the friendly model is not pushed")
     _check(CohesionRules.is_coherent(mover), "the squad ends in cohesion")
-    _check(mover.get_leader().position.x < 14.0, "so the leader stops short of its destination: %s" % mover.get_leader().position)
-    _check_eq(f.movement.last_plan.fell_short, [mover.get_leader(), follower], "both are reported short")
+    _check_eq(mover.get_leader().position, Vector2(14.0, 10.0), "and the leader arrives")
+    _check(f.movement.last_plan.fell_short.is_empty(), "nobody is reported short")
     _free_fixture(f)
 
 
@@ -12871,6 +12871,106 @@ func test_random_moves_among_friends_stay_legal() -> void:
     _check(passed > 100, "with plenty of models passing through friends: %d" % passed)
 
 
+## Its rear rank would land on the friends: it finds room beside them instead of
+## holding the whole squad back.
+func test_a_large_squad_gets_through_friends_it_would_land_on() -> void:
+    for distance in [4.0, 4.5, 5.0]:
+        var ranks := func(x: float) -> Array:
+            var points := []
+            for i in 10:
+                points.append(Vector2(x - 1.3 * (i / 5), 10.0 + 1.3 * (i % 5)))
+            return points
+        var squad := _formation(&"p1_a", P1, ranks.call(10.0))
+        var friend := _formation(&"p1_b", P1, ranks.call(13.0))
+        var f := _terrain_move_fixture([squad, friend])
+        var to := Vector2(10.0 + distance, 10.0)
+        _check_eq(f.movement.order_move(squad, to), MovementRules.Result.OK, "%s: ordered" % distance)
+        _check(squad.board_position.distance_to(to) < 0.001, "%s: the leader arrives: %s" % [distance, squad.board_position])
+        _check(f.movement.last_plan.fell_short.is_empty(), "%s: and everyone with it" % distance)
+        _near(squad.get_leader().movement_used, distance, "%s: at no extra cost" % distance)
+        _check(squad.get_living_models().all(func(m: ModelState) -> bool: return m.movement_used <= 6.001), "within their Movement")
+        _check(CohesionRules.is_coherent(squad) and _no_overlaps([squad, friend]), "in cohesion, overlapping nobody")
+        _free_fixture(f)
+
+
+func test_own_vehicles_block_movement_and_own_infantry_does_not() -> void:
+    var squad := _formation(&"p1_a", P1, [Vector2(10, 10)])
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(14, 10), 90.0)
+    var f := _battle_fixture([squad, tank, _formation(&"p2_a", P2, [Vector2(40, 25)])])
+    squad.begin_turn_movement(12.0)
+    f.activation.activate(squad)
+    _check_eq(f.movement.order_move(squad, Vector2(18, 10)), MovementRules.Result.BLOCKED_BY_FRIENDLY_VEHICLE, "not through the tank")
+    _check_eq(f.movement.order_move(squad, Vector2(14, 10)), MovementRules.Result.ENDS_ON_FRIEND, "nor onto it")
+    _check_eq(f.movement.order_move(squad, Vector2(12, 10)), MovementRules.Result.OK, "but up to it")
+    _free_battle_fixture(f)
+    # A charge and a fall-back stop at it too.
+    for plan in [SquadMover.plan_shift(squad, Vector2.RIGHT, 6.0, [squad, tank], null, BOARD),
+            SquadMover.plan_charge(squad, _formation(&"p2_b", P2, [Vector2(18, 10)]), 12.0, [squad, tank], null, BOARD)]:
+        _check(plan.position_of(squad.get_leader()).x < 14.0, "stopped: %s" % plan.position_of(squad.get_leader()))
+    # The tank drives through troops of its own, not through another vehicle.
+    tank = _vehicle(TANK, &"p1_t", P1, Vector2(10, 20))
+    tank.begin_turn_movement(12.0)
+    var troops := _formation(&"p1_b", P1, [Vector2(14, 20)])
+    _check_eq(MovementRules.validate(tank, Vector2(20, 20), Phase.MOVEMENT, BOARD, true, null, [tank, troops]), MovementRules.Result.OK, "through troops")
+    var walker := _vehicle(WALKER, &"p1_w", P1, Vector2(14, 22))
+    _check_eq(MovementRules.validate(tank, Vector2(20, 20), Phase.MOVEMENT, BOARD, true, null, [tank, walker]),
+        MovementRules.Result.BLOCKED_BY_FRIENDLY_VEHICLE, "not past a walker that close")
+
+
+func test_hover_passes_over_everyone_but_ends_clear() -> void:
+    var speeder := _vehicle(SPEEDER_HUNTER, &"p1_s", P1, Vector2(10, 10))
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(13.5, 10))
+    var foe := _formation(&"p2_a", P2, [Vector2(17, 10), Vector2(17, 11.2)])
+    var others := [speeder, tank, foe]
+    var verdict := func(x: float) -> MovementRules.Result:
+        return MovementRules.validate(speeder, Vector2(x, 10), Phase.MOVEMENT, BOARD, true, null, others)
+    speeder.begin_turn_movement(12.0)
+    _check_eq(verdict.call(20.5), MovementRules.Result.OK, "over its tank and the enemy")
+    _check_eq(verdict.call(13.5), MovementRules.Result.ENDS_ON_FRIEND, "not onto its tank")
+    _check_eq(verdict.call(17.0), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "nor onto the enemy")
+    _check_eq(verdict.call(19.0), MovementRules.Result.TOO_CLOSE_TO_ENEMY, "nor within 1 of it")
+    var plan := SquadMover.plan_move(speeder, Vector2(20.5, 10), others, null, BOARD)
+    _check(plan.leader_reached, "it arrives")
+    _near(plan.cost_of(speeder.get_leader()), 10.5, "at no extra cost")
+    # A charge: over a screen, to its target, where it stops.
+    var target := _formation(&"p2_b", P2, [Vector2(22, 10)])
+    var charge := ChargePlan.compute(speeder, target, 12.0, [speeder, tank, foe, target], null, BOARD)
+    _check(charge.succeeds(), "it reaches the squad behind")
+    _check(charge.positions[0].x < 22.0, "and stops against it")
+    # A target right behind the screen leaves it nowhere to stand.
+    target = _formation(&"p2_b", P2, [Vector2(18.3, 10)])
+    charge = ChargePlan.compute(speeder, target, 12.0, [speeder, foe, target], null, BOARD)
+    _check(not charge.succeeds() and charge.positions[0].x < 16.0, "no room: it stops short of the screen: %s" % charge.positions[0])
+    # Enemies beside it do not hold it, as they hold a tank.
+    foe = _formation(&"p2_a", P2, [Vector2(10, 11.15)])
+    var turn := HullTurn.on_the_spot(speeder, 180.0, [speeder, foe], null, BOARD)
+    _check(turn.is_complete, "it swings over them")
+    turn = HullTurn.on_the_spot(speeder, 90.0, [speeder, foe], null, BOARD)
+    _check(not turn.is_complete and turn.degrees < 89.0, "but not to end on them")
+
+
+func test_own_vehicles_block_sight_and_nothing_else_on_bases_does() -> void:
+    for case in [["own tank", TANK, P1, true], ["own speeder", SPEEDER_HUNTER, P1, true], ["enemy tank", TANK, P2, false], ["own troops", null, P1, false]]:
+        var shooter := _squad_at(&"p1_s", P1, [Vector2(10, 10)])
+        var foe := _squad_at(&"p2_f", P2, [Vector2(24, 10)])
+        var between: SquadState = _vehicle(case[1], &"between", case[2], Vector2(17, 10), 90.0) if case[1] \
+            else _squad_at(&"between", P1, [Vector2(17, 10)])
+        var battle := _battle_of([shooter, foe, between])
+        var los := LineOfSight.new(null, battle)
+        _check_eq(ShootingRules.has_visible_target(shooter, foe, los), not case[3], "%s between" % case[0])
+        _check_eq(ShootingRules.shot_outlook(shooter, foe, los, _make_weapon(24.0, 1)) == ShootingRules.ShotOutlook.CANNOT_FIRE, case[3], "%s: shot" % case[0])
+        between.board_position = Vector2(17, 20)
+        _check(ShootingRules.has_visible_target(shooter, foe, los), "%s aside" % case[0])
+    # It never blocks its own guns or those of the squad it carries.
+    var carrier := _vehicle(TRANSPORT, &"p1_t", P1, Vector2(17, 10))
+    var riders := _squad_at(&"p1_r", P1, [Vector2(17, 13)])
+    var battle := _battle_of([carrier, riders, _squad_at(&"p2_f", P2, [Vector2(24, 10)])])
+    battle.embark(riders, carrier)
+    var los := LineOfSight.new(null, battle)
+    for state in [carrier, riders]:
+        _check(los.can_see(state, Vector2(17, 10), Vector2(24, 10)), "%s sees out" % state.squad_id)
+
+
 # --- Playtest bot (tools/playtest_bot) ---
 
 const BotMatch := preload("res://tools/playtest_bot/BotMatch.gd")
@@ -15634,7 +15734,7 @@ func test_every_squad_has_a_sound_on_the_move() -> void:
         _check(SoundPlayer.MOVES.has(squad.move_sound) and squad.move_sound != "charge", "%s: '%s'" % [file, squad.move_sound])
         _check_eq(squad.move_sound in ["walker", "engine", "speeder"], squad.vehicle != null, "%s sounds like what it is" % file)
         if squad.vehicle:
-            _check_eq(squad.move_sound == "speeder", squad.vehicle.skims, "%s: only speeders whine" % file)
+            _check_eq(squad.move_sound == "speeder", squad.vehicle.hovers, "%s: only speeders whine" % file)
             _check_eq(squad.move_sound == "walker", squad.models[0].hull_size == Vector2.ZERO, "%s: only walkers step" % file)
     _check_eq([sounds[&"dust_riders"], sounds[&"chrysalids"]], ["gallop", "skitter"], "two kinds of their own")
 
@@ -17653,7 +17753,7 @@ func test_tank_and_speeder_have_the_approved_numbers() -> void:
     _check_eq(guns.call(TANK.vehicle.fallback_melee_weapon), ["Hull and crew", 0.0, 2, 4, 0, 1, 0.0], "otherwise")
     for type: SquadData in [TANK, SPEEDER_HUNTER, SPEEDER_HARASSER]:
         _check(type.vehicle.counts_as_wounds and type.vehicle.can_reverse, "counts as its wounds, and reverses")
-    _check(SPEEDER_HUNTER.vehicle.skims and SPEEDER_HARASSER.vehicle.skims and not TANK.vehicle.skims, "only speeders skim")
+    _check(SPEEDER_HUNTER.vehicle.hovers and SPEEDER_HARASSER.vehicle.hovers and not TANK.vehicle.hovers, "only speeders have Hover")
     _check(not WALKER.vehicle.can_reverse and WALKER.vehicle.ram_weapon == null, "the walker is as it was")
 
 
@@ -17697,16 +17797,15 @@ func test_reversing_in_difficult_ground_costs_four_times() -> void:
     _free_battle_fixture(f)
 
 
-func test_only_a_skimmer_ignores_rough_ground() -> void:
+func test_only_hover_ignores_low_terrain() -> void:
     var speeder := _vehicle(SPEEDER_HUNTER, &"p1_s", P1, Vector2(20, 10))
     var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 10))
     var cost := func(state: SquadState, piece: String) -> float:
         var terrain := TerrainMap.new(_setups([load("res://data/terrain/%s.tres" % piece)], [Vector2(20, 10)]))
         return MovementRules.leader_cost(state, Vector2(21, 10), TerrainRules.for_squad(state, terrain))
-    for piece in ["crater", "scrubland", "rough_ground"]:
-        _near(cost.call(speeder, piece), 1.0, "a speeder skims over %s" % piece)
-        _near(cost.call(tank, piece), 2.0, "a tank does not", 0.01)
-    _check(cost.call(speeder, "barricade") > 1.01, "a barricade slows it")
+    for piece in ["crater", "scrubland", "rough_ground", "barricade", "barricade_short"]:
+        _near(cost.call(speeder, piece), 1.0, "a speeder hovers over %s" % piece)
+        _check(cost.call(tank, piece) > 1.01, "a tank does not hover over %s" % piece)
     for piece in ["ruins", "solid_block_square"]:
         var terrain := TerrainMap.new(_setups([load("res://data/terrain/%s.tres" % piece)], [Vector2(26, 10)]))
         for state in [speeder, tank]:
@@ -18070,7 +18169,7 @@ func test_vehicles_can_reach_every_objective() -> void:
         await process_frame
         for type: SquadData in [TRANSPORT, TANK, SPEEDER_HUNTER, WAR_WAGON, GROWN_HULL, ARMORED_CARRIER, RAIDER_TRUCK, HTO_TANK]:
             var radius := type.models[0].base_radius
-            var ground := main.terrain.vehicle_view(true, type.vehicle.skims)
+            var ground := main.terrain.vehicle_view(true, type.vehicle.hovers)
             for player in [P1, P2]:
                 var zone := main.deployment.zone_for(player)
                 var is_free := func(cell: Vector2i) -> bool:
@@ -18154,7 +18253,7 @@ func test_transport_numbers() -> void:
     var model := TRANSPORT.models[0]
     _check_eq([model.hull_size, model.base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save, v.blast_radius],
         [Vector2(3.5, 2.1), 0.4, 8.0, 4, 6, 6, 4, 5, 3.0], "body")
-    _check_eq([v.degrees_per_unit, v.can_reverse, v.skims, v.is_ruin_walker, v.drive_name, v.counts_as_wounds],
+    _check_eq([v.degrees_per_unit, v.can_reverse, v.hovers, v.is_ruin_walker, v.drive_name, v.counts_as_wounds],
         [45.0, true, false, false, "Drive", true], "drive")
     _check_eq([v.capacity, v.is_open_top, v.rear_arc_degrees, v.blind_arc_degrees], [10, false, 120.0, 120.0], "carrying and arcs")
     for case in [[model.weapon, 24.0, 4, 0, 3], [v.ram_weapon, 0.0, 6, 1, 3], [v.fallback_melee_weapon, 0.0, 4, 0, 2]]:
@@ -18888,7 +18987,7 @@ func test_speeder_gun_is_chosen_in_the_army_builder() -> void:
     var fielded := ArmyRules.entries_for(army, P1).slice(2).map(func(e: ForceEntry) -> SquadData: return e.create_squad_data())
     _check_eq(fielded.map(func(d: SquadData) -> String: return d.models[0].weapon.weapon_name), ["Lance", "Twin repeater", "Lance"], "each with its own")
     for data: SquadData in fielded:
-        _check_eq([data.profile.movement, data.profile.wounds, data.vehicle.skims, data.vehicle.can_reverse],
+        _check_eq([data.profile.movement, data.profile.wounds, data.vehicle.hovers, data.vehicle.can_reverse],
             [12.0, 4, true, true], "otherwise as tested")
     army.set_options(3, [])
     _check_eq(ArmyRules.problems(army, 750), PackedStringArray(["Speeder: needs 1 gun, not 0."]), "it needs one")

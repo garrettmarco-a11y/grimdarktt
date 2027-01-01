@@ -9,6 +9,6 @@ kind = 5
 summary = "Light cover from shots, in it or behind it. Slow to cross."
 footprint = PackedVector2Array(-2, -1.5, 2, -1.5, 2, 1.5, -2, 1.5)
 difficult = true
-can_be_skimmed = true
+is_low = true
 cover = 1
 covers_behind = true
