@@ -12,6 +12,15 @@ const GREEN := Color(0.43, 0.53, 0.3)
 const BRASS := Color(0.80, 0.62, 0.28)
 const SKIN := [Color(0.78, 0.6, 0.44), Color(0.36, 0.24, 0.16), Color(0.56, 0.39, 0.28)]
 const TEAL := Color(0.1, 0.78, 0.78)
+const ACID := Color(0.65, 0.95, 0.45)
+const WOOD := Color(0.6, 0.47, 0.3)
+const BLADE := Color(0.8, 0.83, 0.86)
+const IVORY := Color(0.93, 0.9, 0.78)
+
+## The special weapons of the model being drawn (SquadModel.special_weapons).
+var weapons: Array[StringName] = []
+
+var _drawn: Array[StringName] = []
 
 
 func visor(x, c, h := 0.14) -> void:
@@ -23,7 +32,121 @@ func cockpit(x, y, c) -> void:  # a human pilot under glass
     ball(x - 0.02, y, 0.1, SKIN[0])
 
 
+## Draws the special gun the model holds in place of its usual one. Returns false
+## if it has none, so that the usual one is drawn.
+func special_gun() -> bool:
+    for weapon in weapons:
+        match weapon:
+            &"plasma_carbine":
+                bar(0.05, 0.38, 0.95, 0.26, 0.27, PALE.darkened(0.25))
+                bar(0.25, 0.35, 0.9, 0.265, 0.11, TEAL, false)
+                ball(1.05, 0.25, 0.13, TEAL)
+            &"breach_cannons":
+                bar(-0.1, 0.32, 0.85, 0.24, 0.46, GUN)
+                bar(0.68, 0.255, 0.95, 0.235, 0.54, STEEL)
+                bar(0.1, 0.3, 0.5, 0.27, 0.12, Color(0.9, 0.7, 0.25), false)
+            &"rail_rifle":
+                bar(0.0, 0.36, 1.33, 0.2, 0.22, STEEL)
+                bar(0.45, 0.306, 1.36, 0.197, 0.07, INK, false)
+                block(0.1, 0.2, 0.42, 0.5, Color(0.5, 0.75, 0.85))
+            &"rider_carbines":
+                bar(-0.15, -0.46, 0.95, -0.36, 0.17, GUN)
+                bar(0.3, -0.42, 0.55, -0.4, 0.17, WOOD, false)
+            &"harpoon_gun":
+                bar(0.0, 0.42, 0.8, 0.34, 0.27, GUN)
+                bar(0.7, 0.35, 1.1, 0.31, 0.09, BLADE)
+                poly([1.36, 0.285, 1.0, 0.5, 1.08, 0.31, 0.98, 0.14], BLADE)
+                ball(0.25, 0.4, 0.14, BRASS)
+            &"acid_mortars":
+                bar(-0.1, 0.4, 0.8, 0.3, 0.42, BRASS)
+                ball(0.88, 0.29, 0.27, BRASS.darkened(0.25))
+                disc(0.88, 0.29, 0.17, ACID)
+            &"sprayer":
+                bar(0, 0.42, 0.8, 0.3, 0.14, BRASS)
+                poly([0.7, 0.16, 1.08, -0.02, 1.12, 0.56, 0.74, 0.46], BRASS)
+                disc(0.95, 0.27, 0.13, ACID)
+            &"firebombs":
+                bar(-0.05, 0.45, 0.5, 0.45, 0.17, Color(0.52, 0.52, 0.48))
+                ball(0.68, 0.43, 0.2, Color(0.35, 0.42, 0.25))
+                poly([0.84, 0.26, 1.3, 0.38, 0.98, 0.45, 1.22, 0.62, 0.84, 0.6], Color(1.0, 0.6, 0.15), 0.04)
+            &"long_rifle":
+                bar(-0.3, 0.32, 1.33, 0.14, 0.17, WOOD)
+                bar(0.3, 0.255, 1.35, 0.138, 0.1, STEEL, false)
+                bar(0.1, 0.17, 0.5, 0.125, 0.1, BRASS)
+                bar(0.75, 0.2, 0.9, 0.0, 0.05, STEEL)
+                bar(0.75, 0.2, 0.95, 0.38, 0.05, STEEL)
+            _:
+                continue
+        _drawn.append(weapon)
+        return true
+    return false
+
+
+## The same for its weapon for close combat.
+func special_blade() -> bool:
+    for weapon in weapons:
+        match weapon:
+            &"power_baton":
+                bar(-0.05, -0.5, 0.3, -0.54, 0.16, GUN)
+                bar(0.35, -0.55, 1.0, -0.63, 0.15, TEAL)
+            &"saber":
+                bar(0.0, -0.5, 0.3, -0.55, 0.12, WOOD)
+                poly([0.3, -0.64, 0.8, -0.74, 1.25, -0.6, 0.85, -0.57, 0.3, -0.48], BLADE)
+                bar(0.3, -0.7, 0.3, -0.42, 0.09, BRASS)
+            &"chain_axe":
+                bar(0.0, -0.5, 0.75, -0.62, 0.12, WOOD)
+                poly([0.55, -0.95, 1.0, -0.9, 1.06, -0.42, 0.62, -0.38], STEEL)
+                for k in 4:
+                    disc(1.05, -0.84 + k * 0.13, 0.055, INK)
+            &"leaders_hammer":
+                bar(-0.3, -0.7, 0.72, 0.45, 0.13, WOOD)
+                poly([0.3, 0.62, 0.84, 0.06, 1.22, 0.44, 0.68, 1.0], STEEL)
+                bar(0.5, 0.79, 1.02, 0.25, 0.1, BRASS, false)
+            &"killer":  # the great hammer, in both hands
+                bar(-0.5, -0.75, 0.85, -0.3, 0.14, WOOD)
+                poly([0.7, -0.84, 1.24, -0.66, 0.98, 0.16, 0.44, -0.02], STEEL)
+                bar(0.68, -0.44, 1.14, -0.28, 0.12, INK, false)
+            &"hooked_talons":
+                for s in [-1, 1]:
+                    for k in 2:
+                        var y: float = (0.34 + k * 0.24) * s
+                        poly(
+                            [
+                                0.35, y - 0.07 * s, 0.9, y - 0.03 * s, 1.2, y - 0.2 * s, 1.05, y + 0.11 * s,
+                                0.35, y + 0.07 * s
+                            ],
+                            IVORY,
+                            0.04
+                        )
+            &"warden":
+                for s in [-1, 1]:
+                    bar(0.0, 0.56 * s, 0.5, 0.6 * s, 0.28, GREEN)
+                    for k in 3:
+                        var y: float = (0.44 + k * 0.15) * s
+                        poly([0.5, y - 0.07, 1.15, y, 0.5, y + 0.07], IVORY, 0.04)
+            _:
+                continue
+        _drawn.append(weapon)
+        return true
+    return false
+
+
+## True if the model has `weapon`, which its own figure draws.
+func has(weapon: StringName) -> bool:
+    if weapon in weapons and weapon not in _drawn:
+        _drawn.append(weapon)
+    return weapon in weapons
+
+
 func figure(u: String, pc: Color, i: int) -> void:
+    _drawn.clear()
+    _figure(u, pc, i)
+    for weapon in weapons:
+        if weapon not in _drawn:
+            push_error("UnitFigures: %s does not show its %s" % [u, weapon])
+
+
+func _figure(u: String, pc: Color, i: int) -> void:
     match u:
         "compliance_troopers", "kill_team_officer", "line_squad", "assault_squad":
             var w := PALE if u in ["compliance_troopers", "kill_team_officer"] else Color(0.5, 0.53, 0.52)
@@ -34,8 +157,9 @@ func figure(u: String, pc: Color, i: int) -> void:
                 bar(0.1, 0.45, 0.6, 0.38, 0.14, GUN)
             elif u == "kill_team_officer":
                 bar(0.05, 0.4, 1.0, 0.3, 0.2 if i == 0 else 0.15, GUN)
-            else:
+            elif not special_gun():
                 bar(0.1, 0.34, 1.0, 0.24, 0.15, GUN)
+            special_blade()
             if u == "kill_team_officer":
                 bar(0.05, -0.5, 0.8, -0.58, 0.09, TEAL if i == 0 else STEEL)
             poly([-0.52, -0.3, -0.52, 0.3, -0.22, 0.3, -0.22, -0.3], w.darkened(0.4))
@@ -52,10 +176,12 @@ func figure(u: String, pc: Color, i: int) -> void:
             visor(0.2, TEAL if u in ["compliance_troopers", "kill_team_officer"] else Color(0.9, 0.7, 0.25))
         "suppression_team", "support_squad":
             var w := PALE if u == "suppression_team" else Color(0.5, 0.53, 0.52)
-            bar(-0.1, 0.3, 1.0, 0.2, 0.24, GUN)
-            bar(0.5, 0.24, 1.05, 0.19, 0.1, STEEL, false)
-            bar(0.55, 0.2, 0.75, -0.1, 0.06, STEEL)
-            bar(0.55, 0.2, 0.75, 0.5, 0.06, STEEL)
+            special_blade()
+            if not special_gun():
+                bar(-0.1, 0.3, 1.0, 0.2, 0.24, GUN)
+                bar(0.5, 0.24, 1.05, 0.19, 0.1, STEEL, false)
+                bar(0.55, 0.2, 0.75, -0.1, 0.06, STEEL)
+                bar(0.55, 0.2, 0.75, 0.5, 0.06, STEEL)
             poly([-0.72, -0.42, -0.72, 0.42, -0.3, 0.48, -0.3, -0.48], w.darkened(0.4))
             poly([-0.38, -0.72, 0.18, -0.74, 0.34, -0.4, 0.34, 0.34, 0.18, 0.74, -0.38, 0.72], w)
             block(-0.34, -0.78, 0.14, -0.45, pc)
@@ -65,8 +191,14 @@ func figure(u: String, pc: Color, i: int) -> void:
             ball(0.02, 0, 0.24, w.lightened(0.3))
             visor(0.17, TEAL if u == "suppression_team" else Color(0.9, 0.7, 0.25), 0.12)
         "iso_frame", "elite_iso_frame":
-            bar(0, 0.72, 1.0, 0.66, 0.2, GUN)
-            bar(0, 0.62, 0.9, 0.57, 0.08, STEEL)
+            if has(&"plasma_gun"):
+                bar(0, 0.7, 0.8, 0.65, 0.34, PALE.darkened(0.3))
+                bar(0.15, 0.69, 0.75, 0.653, 0.13, TEAL, false)
+                ball(0.95, 0.64, 0.17, TEAL)
+            else:
+                has(&"rotary_cannon")
+                bar(0, 0.72, 1.0, 0.66, 0.2, GUN)
+                bar(0, 0.62, 0.9, 0.57, 0.08, STEEL)
             bar(0, -0.68, 0.6, -0.62, 0.28, PALE.darkened(0.3))
             poly([0.5, -0.82, 0.85, -0.78, 0.85, -0.48, 0.5, -0.44], STEEL)
             poly([-0.72, -0.3, -0.72, 0.3, -0.4, 0.38, -0.4, -0.38], PALE.darkened(0.45))
@@ -84,7 +216,9 @@ func figure(u: String, pc: Color, i: int) -> void:
             visor(0.3, TEAL, 0.13)
         "enclave_warband":
             var c: Color = [RUST, RUST.lightened(0.18), Color(0.66, 0.25, 0.12)][i % 3]
-            bar(0.05, 0.36, 1.0, 0.24, 0.11, Color(0.4, 0.28, 0.17))
+            special_blade()
+            if not special_gun():
+                bar(0.05, 0.36, 1.0, 0.24, 0.11, Color(0.4, 0.28, 0.17))
             match i % 3:  # every enclave cuts its cloak differently
                 0:
                     poly([-0.05, -0.5, -0.62, -0.42, -0.72, 0, -0.62, 0.42, -0.05, 0.5], c)
@@ -106,7 +240,9 @@ func figure(u: String, pc: Color, i: int) -> void:
             if i % 3 == 1:
                 block(-0.68, -0.44, -0.34, -0.24, Color(0.55, 0.46, 0.33))
             bar(0.3, -0.5, 0.3, 0.5, 0.08, STEEL)
-            bar(-0.55, 0.48, 1.1, 0.42, 0.07, Color(0.82, 0.77, 0.6))
+            special_gun()
+            if not special_blade():
+                bar(-0.55, 0.48, 1.1, 0.42, 0.07, Color(0.82, 0.77, 0.6))
             oval(-0.12, 0, 0.22, 0.44, c.darkened(0.3))
             ball(-0.06, 0, 0.2, [Color(0.93, 0.8, 0.58), SKIN[1], Color(0.72, 0.62, 0.5)][i % 3])
         "linked_cyborg":
@@ -167,10 +303,12 @@ func figure(u: String, pc: Color, i: int) -> void:
         "pressure_born", "command_squad":
             if u == "command_squad" and i == 0:
                 poly([0, -0.6, -0.7, -0.5, -0.8, 0, -0.7, 0.5, 0, 0.6], Color(0.84, 0.78, 0.6))
-            bar(0.1, 0.42, 0.9, 0.35, 0.15, GUN)
-            bar(0.1, -0.5, 0.55, -0.5, 0.14, GREEN)
-            for k in 3:
-                bar(0.58, -0.6 + k * 0.1, 0.78, -0.64 + k * 0.12, 0.04, Color(0.9, 0.87, 0.75), false)
+            if not special_gun():
+                bar(0.1, 0.42, 0.9, 0.35, 0.15, GUN)
+            if not special_blade():
+                bar(0.1, -0.5, 0.55, -0.5, 0.14, GREEN)
+                for k in 3:
+                    bar(0.58, -0.6 + k * 0.1, 0.78, -0.64 + k * 0.12, 0.04, Color(0.9, 0.87, 0.75), false)
             if u == "pressure_born" or i > 0:
                 ball(-0.48, -0.24, 0.19, BRASS)
                 ball(-0.48, 0.24, 0.19, BRASS)
@@ -189,10 +327,12 @@ func figure(u: String, pc: Color, i: int) -> void:
                 ball(0.08, 0, 0.31, BRASS)
                 disc(0.14, 0, 0.2, Color(0.65, 0.95, 0.55))
         "acid_gardeners":  # a crop sprayer: watering head, tank and hose
-            bar(0, 0.42, 0.8, 0.3, 0.1, BRASS)
-            poly([0.74, 0.18, 1.05, 0.02, 1.08, 0.5, 0.78, 0.42], BRASS)
-            for k in 3:
-                disc(1.0, 0.12 + k * 0.13, 0.035, INK)
+            special_blade()
+            if not special_gun():
+                bar(0, 0.42, 0.8, 0.3, 0.1, BRASS)
+                poly([0.74, 0.18, 1.05, 0.02, 1.08, 0.5, 0.78, 0.42], BRASS)
+                for k in 3:
+                    disc(1.0, 0.12 + k * 0.13, 0.035, INK)
             oval(-0.52, 0, 0.3, 0.44, BRASS)
             disc(-0.52, 0, 0.17, Color(0.65, 0.95, 0.45))
             canvas.draw_arc(Vector2(-0.15, 0.3), 0.4, PI * 0.1, PI * 0.8, 14, Color(0.3, 0.4, 0.2), 0.08)
@@ -212,9 +352,14 @@ func figure(u: String, pc: Color, i: int) -> void:
                     var f := Vector2.from_angle(a - 0.34 * s) * 1.0
                     bar(0, 0, e.x, e.y, 0.13, g.darkened(0.25))
                     bar(e.x, e.y, f.x, f.y, 0.08, g.darkened(0.25))
+            special_blade()
             oval(-0.36, 0, 0.44, 0.34, g.darkened(0.1))
             oval(-0.36, 0, 0.26, 0.18, pc)
             oval(0.14, 0, 0.3, 0.3, g)
+            if has(&"acid_spitter"):
+                ball(-0.4, 0, 0.27, ACID)
+                bar(-0.1, 0, 0.9, 0, 0.17, BRASS)
+                ball(0.98, 0, 0.15, ACID)
             for y in [-0.17, -0.06, 0.06, 0.17]:
                 disc(0.36 - absf(y) * 0.3, y, 0.045, Color(1, 0.75, 0.2))
             match i % 3:  # something each has chosen to wear
@@ -265,8 +410,10 @@ func figure(u: String, pc: Color, i: int) -> void:
                 block(0.05, -0.2, 0.34, 0.2, Color(0.9, 0.7, 0.25))
         "tribal_levy":
             var c: Color = [Color(0.52, 0.52, 0.48), Color(0.38, 0.4, 0.38), Color(0.64, 0.62, 0.55)][i % 3]
-            bar(0, 0.36, 0.85, 0.3, 0.13, Color(0.45, 0.44, 0.42))
-            bar(0.35, 0.33, 0.5, 0.32, 0.18, Color(0.4, 0.33, 0.25), false)
+            special_blade()
+            if not special_gun():
+                bar(0, 0.36, 0.85, 0.3, 0.13, Color(0.45, 0.44, 0.42))
+                bar(0.35, 0.33, 0.5, 0.32, 0.18, Color(0.4, 0.33, 0.25), false)
             oval(-0.08, 0, 0.34, 0.62, c)
             match i % 3:
                 0:
@@ -280,16 +427,27 @@ func figure(u: String, pc: Color, i: int) -> void:
             ball(0.02, 0, 0.24, SKIN[i % 3])
         "machine_breakers":
             var c: Color = [Color(0.42, 0.42, 0.4), Color(0.55, 0.54, 0.49), Color(0.36, 0.37, 0.35)][i % 3]
-            bar(-0.3, -0.66, 0.72, 0.5, 0.1, Color(0.6, 0.47, 0.3))
+            var has_own_hammer := not special_blade()
+            if has_own_hammer:
+                bar(-0.3, -0.66, 0.72, 0.5, 0.1, WOOD)
             oval(-0.1, 0, 0.36, 0.66, c)
             poly([-0.05, -0.3, 0.2, -0.24, 0.2, 0.24, -0.05, 0.3], Color(0.48, 0.38, 0.27))  # leather apron
             oval(-0.1, -0.56, 0.2, 0.18, pc)
-            poly([0.42, 0.56, 0.78, 0.24, 1.02, 0.5, 0.66, 0.82], STEEL)
+            if has_own_hammer:
+                poly([0.42, 0.56, 0.78, 0.24, 1.02, 0.5, 0.66, 0.82], STEEL)
+            if has(&"wrecking_charge"):  # bundled sticks with a lit fuse
+                for k in 3:
+                    bar(0.3, -0.72 + k * 0.17, 0.85, -0.72 + k * 0.17, 0.14, Color(0.62, 0.25, 0.16))
+                bar(0.57, -0.8, 0.57, -0.3, 0.12, INK, false)
+                bar(0.9, -0.55, 1.1, -0.62, 0.05, WOOD)
+                disc(1.14, -0.63, 0.1, Color(1.0, 0.7, 0.2))
             ball(0.0, 0, 0.25, SKIN[(i + 1) % 3])
         "hunters":
             var c: Color = [Color(0.44, 0.46, 0.38), Color(0.52, 0.52, 0.45), Color(0.37, 0.39, 0.34)][i % 3]
-            bar(-0.2, 0.3, 1.3, 0.14, 0.1, Color(0.4, 0.33, 0.25))
-            bar(0.5, 0.225, 1.3, 0.14, 0.07, STEEL, false)
+            special_blade()
+            if not special_gun():
+                bar(-0.2, 0.3, 1.3, 0.14, 0.1, Color(0.4, 0.33, 0.25))
+                bar(0.5, 0.225, 1.3, 0.14, 0.07, STEEL, false)
             poly([0.28, -0.34, 0.34, 0.1, 0.14, 0.46, -0.22, 0.64, -0.66, 0.5, -0.8, 0.1, -0.7, -0.4, -0.3, -0.64, 0.1, -0.56], c)
             for k in 4:
                 oval([-0.5, -0.3, -0.45, -0.1][k], [-0.28, 0.3, 0.08, -0.42][k], 0.12, 0.07, c.darkened(0.25), k * 0.9)
@@ -297,10 +455,11 @@ func figure(u: String, pc: Color, i: int) -> void:
             ball(0.06, 0, 0.22, c.darkened(0.3))
             disc(0.13, 0, 0.12, SKIN[i % 3])
         "lone_hero":
-            bar(0.0, -0.5, 0.7, -0.62, 0.1, Color(0.5, 0.4, 0.28))
-            poly([0.55, -0.9, 0.95, -0.84, 1.0, -0.45, 0.6, -0.42], STEEL)
-            for k in 4:
-                disc(0.62 + k * 0.11, -0.9 + k * 0.02, 0.04, INK)
+            if not special_blade():
+                bar(0.0, -0.5, 0.7, -0.62, 0.1, Color(0.5, 0.4, 0.28))
+                poly([0.55, -0.9, 0.95, -0.84, 1.0, -0.45, 0.6, -0.42], STEEL)
+                for k in 4:
+                    disc(0.62 + k * 0.11, -0.9 + k * 0.02, 0.04, INK)
             bar(0, 0.44, 0.75, 0.4, 0.14, GUN)
             poly([-0.1, -0.6, -0.7, -0.55, -0.85, -0.1, -0.75, 0.5, -0.1, 0.6], pc)
             oval(-0.04, 0, 0.36, 0.68, Color(0.45, 0.45, 0.42))

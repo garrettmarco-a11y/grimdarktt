@@ -282,6 +282,8 @@ func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
     speed_button.tooltip_text = "How fast the computer plays; applies from its next order"
     speed_button.pressed.connect(seats.next_speed)
     view_button = ViewButton.new()
+    squad_info_panel.is_tactical = view_button.is_tactical
+    view_button.view_changed.connect(func(is_tactical: bool) -> void: squad_info_panel.is_tactical = is_tactical)
     for button in [speed_button, view_button, MusicPlayer.make_button(), SoundPlayer.make_button(), leave_match_button]:
         button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         phase_banner.right_side.add_child(button)

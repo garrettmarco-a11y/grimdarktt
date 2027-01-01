@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.66 |
+| **Version** | 0.67 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2433,7 +2433,7 @@ rules outcomes.
   selected squad's charge reach in the Charge phase, and rings on valid shooting
   targets in the Shooting phase: full where the shot would reach, faint and dashed
   where the target is visible but out of range ([section 6](#6-shooting)).
-- **Unit art (display only, in review):** every unit has two looks, which the View button and
+- **Unit art (display only):** every unit has two looks, which the View button and
   the V key switch between at any moment for the whole battlefield. The art view, used at
   first, shows figures seen from above; the tactical view shows white symbols on the players'
   colors. The choice is kept in the settings file.
@@ -2445,12 +2445,22 @@ rules outcomes.
     True Sons wear bright rust cloaks that vary within a squad; the Alchemists have green skin
     and brass tanks, and Chrysalids are people who chose a spider's body; the Tribes wear undyed
     canvas, hides and work clothes, with no electronics.
+  - A model with a special weapon shows it: a weapon bought as an option in the army builder,
+    for one model, the leader or the whole squad. In the tactical view the model has a white
+    dot instead. Vehicles show their chosen gun in the art view and get no dot, since each has one.
+  - The squad box shows the squad's leader, and the army builder every unit, in the view last
+    used (`UnitPicture`). The chosen unit shows its leader, an ordinary model and each model
+    armed differently. The army builder draws everyone in Player 1's blue.
   - `SquadData.art` names the drawing. `UnitFigures` and `UnitSymbols` hold them, and `UnitAtlas`
     draws each once, at twice its size on the screen, into one picture the tokens copy from.
 
   ![The art view, with every marker shown](images/units-art-view.png)
 
   ![The tactical view of the same moment](images/units-tactical-view.png)
+
+  ![Each unit as it comes and with its special weapons, in both views](images/units-special-weapons.png)
+
+  ![The army builder](images/units-army-builder.png)
 
 - **Squad tokens (display only):**
   - The selected squad has a thin gold ring around every living model, whatever
@@ -2704,7 +2714,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered, all merged into `main` (PR #90, `110b931`) except the last:
+Milestones in the order they were delivered, all merged into `main` (PR #91, `e6b267b`) except the last:
 
 | Milestone | Scope |
 |---|---|
@@ -2782,11 +2792,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #90, `11
 | Tactics cards, second step | A card for each of the five scenarios and two for each faction (PR #88) |
 | Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89) |
 | Sound effects, second step | Sounds for squads on the move (PR #90) |
-| Unit art, first step | Every unit drawn from above or as a symbol, with a View button (in review) |
+| Unit art, first step | Every unit drawn from above or as a symbol, with a View button (PR #91) |
+| Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 825 tests, 0 failed, with the first step of the unit art.
+**Test suite:** 829 tests, 0 failed, with both steps of the unit art.
 
 ## 16. Remaining Design and Development Work
 
@@ -2926,8 +2937,8 @@ Requirements for the unit art approved on January 1, 2027, in two steps
 
 | Step | Unit art | State |
 |---|---|---|
-| 1 | Every unit on the battlefield in both views, the View button, figures that turn | Built (in review) |
-| 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Approved, next |
+| 1 | Every unit on the battlefield in both views, the View button, figures that turn | Built (PR #91) |
+| 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Built (in review) |
 
 ### Phase 4: Tactics
 
@@ -3036,4 +3047,5 @@ so whether to build it is asked again after the first three.
 | 0.63 | January 1, 2027 | Tactics cards (in review), second step: a card for each of the five scenarios and two for each faction, so that each player picks from 13. The computer picks and plays all of them, and the page for picking has room for four cards of a type. Records PR #87 as merged. With tactics off, matches play as before. |
 | 0.64 | January 1, 2027 | Sound effects (in review), first step: 14 kinds of weapon sound, dice, armor, losses, destroyed vehicles, match events and buttons, and a Sound button with four volume steps. Attacks are heard as their dice settle. Records PR #88 as merged. No rules change, and matches play as before. |
 | 0.65 | January 1, 2027 | Sound effects (in review), second step: squads are heard as they move, with seven sounds: marching, charging, galloping, many legs, heavy steps, engines and speeders. No rules change. |
-| 0.66 | January 1, 2027 | Unit art (in review), first step: every unit is drawn as a figure seen from above or as a white symbol, and a View button and the V key switch between the two. Figures on foot turn to what they do, for looks only. Records PRs #89 and #90 as merged. No rules change, and matches play as before. |
+| 0.66 | January 1, 2027 | Unit art, first step: every unit is drawn as a figure seen from above or as a white symbol, and a View button and the V key switch between the two. Figures on foot turn to what they do, for looks only. Records PRs #89 and #90 as merged. No rules change, and matches play as before. |
+| 0.67 | January 1, 2027 | Unit art (in review), second step: models show the special weapons they carry, with a white dot in the tactical view, and the squad box and the army builder show pictures of units. Records PR #91 as merged. No rules change. |

@@ -28,3 +28,8 @@ enum Kind { SPECIAL, LEADER, SWAP, ROLE }
 @export var adaptation_bonus := 0
 @export var charge_strength := 0
 @export var ignores_light_cover := false
+
+
+## True if it arms the models that have it. A mark is no weapon.
+func gives_weapon() -> bool:
+    return melee_weapon != null or weapon != null and not weapon.is_mark

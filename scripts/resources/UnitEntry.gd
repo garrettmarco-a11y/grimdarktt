@@ -133,3 +133,7 @@ static func _give(option: UnitOption, model: SquadModel) -> void:
         model.model_name = option.model_name
     if option.ability != SquadModel.Ability.NONE:
         model.ability = option.ability
+    if option.gives_weapon():
+        var carried := model.special_weapons.duplicate()
+        carried.append(option.option_id)
+        model.special_weapons = carried
