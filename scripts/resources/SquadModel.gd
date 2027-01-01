@@ -27,6 +27,8 @@ enum Ability { NONE, AURA, STRATEGIST, WARD, SURGEON, CATALYST, REPAIR, LINK }
 ## though another model takes over as the squad's leader (movement anchor).
 @export var leadership_bonus := 0
 @export var ability := Ability.NONE
+## The options that gave it a weapon (UnitOption.option_id), which its drawing shows. Display only.
+@export var special_weapons: Array[StringName] = []
 ## Armour save for this model alone (e.g. different equipment); -1 uses the
 ## squad profile's armor_save.
 @export var armor_save_override := -1

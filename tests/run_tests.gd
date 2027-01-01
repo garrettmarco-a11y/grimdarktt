@@ -20697,3 +20697,91 @@ func test_top_strip_holds_its_longest_texts() -> void:
             button.visible = true
     _check(banner.get_child(0).get_combined_minimum_size().x <= HUD.TOP_STRIP.size.x, "nothing runs off the strip")
     await _free_match(main)
+
+
+func test_special_weapons_are_drawn() -> void:
+    # A figure that does not show one of its special weapons logs an error.
+    var canvas := Node2D.new()
+    var looks: Array[UnitArt.Look] = []
+    for faction in ArmyRules.FACTIONS:
+        for entry in faction.units:
+            for option in entry.options:
+                var squad := SquadState.new(entry.squad_with(entry.base_models(), [String(option.option_id)]))
+                var armed := squad.get_living_models().filter(func(model: ModelState) -> bool:
+                    return option.option_id in model.definition.special_weapons)
+                _check_eq(armed.is_empty(), not option.gives_weapon(), "%s: %s" % [entry.squad.display_name, option.option_name])
+                if armed:
+                    for is_tactical in [false, true]:
+                        looks.append(UnitArt.look_of(squad, armed[0], is_tactical))
+                    _check_eq(looks[-1].weapons.is_empty(), squad.is_vehicle(), "a dot in the tactical view, but not on a vehicle")
+    canvas.draw.connect(func() -> void:
+        for look in looks:
+            UnitArt.draw(canvas, look, Vector2.ZERO, 20.0))
+    root.add_child(canvas)
+    await process_frame
+    await process_frame
+    _check(looks.size() > 40, "every faction sells some")
+    canvas.queue_free()
+    await process_frame
+
+
+func test_a_special_weapon_stays_with_its_model() -> void:
+    var levy := ArmyRules.entry_of(ArmyRules.faction_of(&"tribes"), {"unit": "tribal_levy"})
+    var plain := levy.squad_with(levy.base_models())
+    var armed := levy.squad_with(levy.base_models(), ["firebombs", "chain_axe"])
+    _check_eq(armed.models.map(func(model: SquadModel) -> int: return model.special_weapons.size()).count(1), 2, "two models have one")
+    _check_eq([armed.models[0].special_weapons, armed.models[-1].special_weapons], [[&"chain_axe"], [&"firebombs"]], "the leader and the last")
+    _check(plain.models.all(func(model: SquadModel) -> bool: return model.special_weapons.is_empty()), "the unit itself is unchanged")
+    var squad := SquadState.new(armed)
+    var bomber := squad.get_living_models()[-1]
+    _check(UnitArt.look_of(squad, bomber, false).key() != UnitArt.look_of(SquadState.new(plain), SquadState.new(plain).get_living_models()[-1], false).key(),
+        "drawn apart from the others")
+
+
+func test_squad_panel_shows_a_picture() -> void:
+    DirAccess.remove_absolute(MusicPlayer.path)
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.PERSON)
+    await process_frame
+    while main.deployment.is_deploying():
+        var decision := main.computer.decisions.next_decision()
+        main.computer.decisions.apply(decision, decision.options[0])
+    var panel := main.hud.squad_info_panel
+    main.selection.select(null)
+    await process_frame
+    _check(not panel.picture.visible, "none without a squad")
+    var squad: SquadState = main.squad_layer.get_tokens()[0].state
+    main.selection.select(squad)
+    await process_frame
+    _check_eq([panel.picture.visible, panel.picture.look.unit, panel.picture.look.is_tactical], [true, squad.data.art, false], "the squad's figure")
+    main.hud.view_button.pressed.emit()
+    _check(panel.picture.look.is_tactical, "its symbol in the tactical view")
+    main.hud.view_button.pressed.emit()
+    _check_eq(panel.overflow(), 0.0, "the panel still fits")
+    await _free_match(main)
+    DirAccess.remove_absolute(MusicPlayer.path)
+
+
+func test_army_screen_shows_pictures() -> void:
+    for is_tactical in [false, true]:
+        var settings := ConfigFile.new()
+        settings.set_value("view", "tactical", is_tactical)
+        settings.save(MusicPlayer.path)
+        var screen := ArmyScreen.new()
+        root.add_child(screen)
+        await process_frame
+        screen.open_ready_made(ArmyRules.faction_of(&"tribes").ready_made[0])
+        await process_frame
+        var pictures := screen.find_children("*", "UnitPicture", true, false)
+        _check(pictures.size() > screen.army.units.size() + 5, "one for each unit in both lists")
+        _check(pictures.all(func(picture: UnitPicture) -> bool: return picture.look != null and picture.look.is_tactical == is_tactical),
+            "all in the view last used")
+        var levy := ArmyRules.entry_of(ArmyRules.faction_of(screen.army.faction), {"unit": "tribal_levy"})
+        screen.add_unit(levy)
+        var lineup := screen.options_rows.get_node("Head/Lineup")
+        _check_eq(lineup.get_child_count(), 2, "the leader and another")
+        screen.change_option(screen.chosen, "", "firebombs")
+        lineup = screen.options_rows.get_node("Head/Lineup")
+        _check_eq(lineup.get_child_count(), 3, "and the one with firebombs")
+        screen.queue_free()
+        await process_frame
+    DirAccess.remove_absolute(MusicPlayer.path)

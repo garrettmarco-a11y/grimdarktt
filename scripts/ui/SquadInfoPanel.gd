@@ -14,6 +14,12 @@ const STAT_NAMES := ["M", "Q", "T", "W", "Ld", "Sv"]
 const STAT_TIPS := ["Movement", "Quality: rolls this or more to hit", "Toughness", "Wounds for each model", "Leadership",
     "Armor save"]
 
+## The squad's leader, in the view the battlefield shows.
+var picture := UnitPicture.new()
+var is_tactical := false:
+    set(value):
+        is_tactical = value
+        _update_picture()
 var name_label: Label
 var player_label: Label
 var stats_grid: GridContainer
@@ -59,7 +65,13 @@ func _init() -> void:
     var well := PanelContainer.new()
     well.mouse_filter = Control.MOUSE_FILTER_IGNORE
     well.add_theme_stylebox_override("panel", UiTheme.style(UiTheme.WELL, UiTheme.WELL))
-    rows.add_child(well)
+    well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var numbers_row := HBoxContainer.new()
+    numbers_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    numbers_row.add_theme_constant_override("separation", 8)
+    rows.add_child(numbers_row)
+    numbers_row.add_child(picture)
+    numbers_row.add_child(well)
     stats_grid = GridContainer.new()
     stats_grid.columns = STAT_NAMES.size()
     stats_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -138,6 +150,7 @@ func show_squad(state: SquadState, unplaced := false) -> void:
     rule_label.visible = false
     var squad := state.data if state else null
     if squad == null or squad.profile == null:
+        _update_picture()
         name_label.text = EMPTY_TEXT
         name_label.add_theme_color_override("font_color", UiTheme.DIM_TEXT)
         player_label.visible = false
@@ -243,7 +256,12 @@ func _on_commander_changed(_commander: SquadState) -> void:
         _update_models(_shown)
 
 
+func _update_picture() -> void:
+    picture.show_look(UnitPicture.look_in(_shown, is_tactical) if _shown else null)
+
+
 func _update_models(state: SquadState) -> void:
+    _update_picture()  # another model may lead it now
     leadership_value.text = _leadership_text(state)  # a sergeant's bonus may be lost
     save_value.text = _save_text(state)
     var rule := PackedStringArray([FactionText.rule_line(state), FactionText.traits_line(state)])

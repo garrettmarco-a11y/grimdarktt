@@ -51,6 +51,8 @@ var back_button := UiTheme.button("Back")
 var delete_dialog := ConfirmationDialog.new()
 var unsaved_dialog := ConfirmationDialog.new()
 
+## Units are pictured as symbols instead of figures, as they last were in a match.
+var _is_tactical := ViewButton.saved_view()
 ## The army as it was opened or last saved.
 var _clean: ArmyData
 ## What to do once unsaved changes are dealt with.
@@ -397,11 +399,14 @@ func _refresh_units() -> void:
             add.size_flags_vertical = Control.SIZE_SHRINK_CENTER
             add.pressed.connect(add_unit.bind(entry))
             row.get_child(0).add_child(add)
+            _add_picture(row.get_child(0), entry.squad, 46.0)
             unit_rows.add_child(row)
     if faction.transport:
         unit_rows.add_child(_dim("Transport: bought with a squad, up to %d, no slot" % ArmyRules.MOST_TRANSPORTS))
         var squad := faction.transport.squad
-        unit_rows.add_child(_row(squad.display_name, "Vehicle, %d places, %d points" % [squad.vehicle.capacity, faction.transport.base_cost]))
+        var row := _row(squad.display_name, "Vehicle, %d places, %d points" % [squad.vehicle.capacity, faction.transport.base_cost])
+        _add_picture(row.get_child(0), squad, 46.0)
+        unit_rows.add_child(row)
 
 
 func _refresh_army() -> void:
@@ -421,6 +426,8 @@ func _refresh_army() -> void:
         var parts := HBoxContainer.new()
         parts.mouse_filter = Control.MOUSE_FILTER_IGNORE
         parts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_KEEP_SIZE, 10)
+        parts.offset_top = 2.0
+        parts.offset_bottom = -2.0
         button.add_child(parts)
         var title := UiTheme.label(17, UiTheme.TEXT, UiTheme.HEADING_FONT)
         title.text = entry.squad.display_name if entry else "Unknown unit"
@@ -428,6 +435,8 @@ func _refresh_army() -> void:
             title.text += " + " + faction.transport.squad.display_name
         title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         parts.add_child(title)
+        if entry:
+            _add_picture(parts, entry.squad_with(unit.models, army.options_of(i)), 38.0)
         for text: String in [models_text(entry, unit.models), str(ArmyRules.unit_cost(faction, entry, unit))] if entry else []:
             var label := UiTheme.label(UiTheme.BODY, UiTheme.DIM_TEXT)
             label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -446,9 +455,16 @@ func _refresh_options() -> void:
     var unit := army.units[chosen]
     var faction := ArmyRules.faction_of(army.faction)
     var entry := ArmyRules.entry_of(faction, unit)
-    options_rows.add_child(_heading(entry.squad.display_name if entry else "Unknown unit"))
+    var head := HBoxContainer.new()
+    head.name = "Head"
+    options_rows.add_child(head)
+    var words := VBoxContainer.new()
+    words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    words.add_child(_heading(entry.squad.display_name if entry else "Unknown unit"))
+    head.add_child(words)
     if entry:
-        options_rows.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], ArmyRules.unit_cost(faction, entry, unit)]))
+        words.add_child(_dim("%s, %d points" % [UnitEntry.TYPE_NAMES[entry.type], ArmyRules.unit_cost(faction, entry, unit)]))
+        head.add_child(_lineup(entry.squad_with(unit.models, army.options_of(chosen))))
         if entry.most_models() > entry.base_models():
             options_rows.add_child(_models_row(entry, unit.models))
             options_rows.add_child(_dim("%d to %d models, %d points for each extra one." % [entry.base_models(),
@@ -688,6 +704,38 @@ static func _row(title_text: String, detail: String) -> PanelContainer:
     details.text = detail
     words.add_child(details)
     return row
+
+
+## Puts a picture of `squad`'s leader first in `row`.
+func _add_picture(row: Control, squad: SquadData, side: float) -> void:
+    var picture := UnitPicture.new(side)
+    picture.name = "Picture"
+    picture.show_look(UnitPicture.look_in(_blue(squad), _is_tactical))
+    row.add_child(picture)
+    row.move_child(picture, 0)
+
+
+## A picture of the leader and of one model for each other set of special weapons in `squad`.
+func _lineup(squad: SquadData) -> HBoxContainer:
+    var row := HBoxContainer.new()
+    row.name = "Lineup"
+    var state := _blue(squad)
+    var seen := []
+    for model in state.get_living_models():
+        var kind := [model == state.get_leader(), model.definition.special_weapons]
+        if kind not in seen:
+            seen.append(kind)
+            var picture := UnitPicture.new(50.0)
+            picture.show_look(UnitPicture.look_in(state, _is_tactical, model))
+            row.add_child(picture)
+    return row
+
+
+## `squad` in player 1's color.
+static func _blue(squad: SquadData) -> SquadState:
+    var shown: SquadData = squad.duplicate()
+    shown.player = TurnManager.PLAYER_ONE
+    return SquadState.new(shown)
 
 
 static func _clear(rows: Node) -> void:

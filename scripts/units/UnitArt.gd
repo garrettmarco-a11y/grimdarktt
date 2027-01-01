@@ -34,6 +34,8 @@ class Look extends RefCounted:
     ## Ringed as its squad's leader.
     var is_leader := false
     var is_tactical := false
+    ## The special weapons it carries (SquadModel.special_weapons).
+    var weapons: Array[StringName] = []
     var shape: Footprint
     ## The worse armor behind a vehicle, in degrees; 0 for none.
     var rear_arc := 0.0
@@ -41,7 +43,7 @@ class Look extends RefCounted:
     var region := Rect2()
 
     func key() -> String:
-        return "%s %d %d %s %s" % [unit, player, variant, is_leader, is_tactical]
+        return "%s %d %d %s %s %s" % [unit, player, variant, is_leader, is_tactical, ",".join(weapons)]
 
     ## Half the size of the drawing, in board units.
     func reach() -> Vector2:
@@ -63,6 +65,11 @@ static func look_of(squad: SquadState, model: ModelState, is_tactical: bool) -> 
     look.is_leader = squad.data.models.size() > 1 and model == squad.get_leader()
     look.is_tactical = is_tactical
     look.shape = model.get_footprint_facing(0.0)
+    if look.unit == &"speeder_hunter" and &"twin_repeater" in model.definition.special_weapons:
+        look.unit = &"speeder_harasser"
+    # Every vehicle has a gun chosen for it, so a symbol does not single it out.
+    if not (is_tactical and squad.is_vehicle()):
+        look.weapons = model.definition.special_weapons
     look.rear_arc = squad.data.vehicle.rear_arc_degrees if squad.is_vehicle() else 0.0
     return look
 
@@ -91,9 +98,12 @@ static func _draw_round(canvas: CanvasItem, look: Look, centre: Vector2, radius:
         if look.is_leader:
             canvas.draw_arc(Vector2.ZERO, 0.78, 0.0, TAU, 40, color.lightened(0.5), 0.09)
         symbols.symbol(look.unit)
+        if look.weapons:
+            symbols.ball(0.64, -0.64, 0.24, Color.WHITE)
         return
     var figures := UnitFigures.new()
     figures.canvas = canvas
+    figures.weapons = look.weapons
     figures.disc(0.0, 0.0, 1.0, UnitPen.INK)
     figures.disc(0.0, 0.0, 0.96, color)
     figures.disc(0.0, 0.0, 0.78, INNER)
