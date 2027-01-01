@@ -9,7 +9,7 @@ python3 tools/sounds/make_sounds.py . assets/sfx NAME
 ```
 
 `NAME` is the start of a file's name; without one, every sound is made again. It needs Python 3
-with numpy, and ffmpeg. The movement sounds (`move_...`) it can also make are not in the game yet.
+with numpy, and ffmpeg. The movement sounds (`move_...`) repeat without a gap.
 
 A file is named for its sound and variation: `rifle_m2.ogg` is the second variation of a
 medium volley of rifles. `scripts/core/SoundPlayer.gd` plays them and

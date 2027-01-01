@@ -3,7 +3,8 @@ class_name MatchSounds
 ## Which sounds a match makes, and when: it listens to the controllers and asks
 ## SoundPlayer. It changes nothing, and nothing waits for it. An attack follows
 ## its dice as DiceView shows them: the weapons with the Hits dice, a rattle for
-## each row, and armor and losses once the Saves dice have settled.
+## each row, and armor and losses once the Saves dice have settled. A move is
+## heard while the squad glides across the board.
 
 ## Shots up to which a volley of each kind of gun sounds small, and medium.
 const VOLLEYS := {"rifle": [3, 7], "carbine": [4, 9], "auto": [4, 8], "cannon": [1, 2], "scatter": [3, 9],
@@ -22,9 +23,20 @@ const AFTER_HORN := 1.8
 var _settling := 0.0
 ## Who last held each objective, by ObjectiveSetup.
 var _holders := {}
+var _layer: SquadLayer
+## The sound of each squad on the move, by SquadState.
+var _moving := {}
 
 
 func bind(game: Main) -> void:
+    _layer = game.squad_layer
+    var follow := func(squad: SquadState) -> void:
+        squad.position_changed.connect(func(_state) -> void:
+            if not game.deployment.is_deploying():
+                _moving[squad] = squad.data.move_sound)
+    game.battle.get_squads().map(follow)
+    game.battle.squad_added.connect(follow)
+    game.charge.charge_resolved.connect(_on_charge_resolved)
     game.shooting.shot_rolled.connect(func(result: CombatResult) -> void: attack([result]))
     game.shooting.target_marked.connect(func(_firing, _target) -> void: SoundPlayer.play("mark"))
     game.engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: attack(results))
@@ -47,6 +59,12 @@ func bind(game: Main) -> void:
 
 func _process(delta: float) -> void:
     _settling = maxf(_settling - delta, 0.0)
+    for squad: SquadState in _moving.keys():
+        var token := _layer.get_token(squad.squad_id)
+        if token and token.is_moving():
+            SoundPlayer.keep_moving(_moving[squad])
+        else:
+            _moving.erase(squad)
 
 
 func _exit_tree() -> void:
@@ -93,6 +111,12 @@ static func weapon_sounds(results: Array) -> Array[String]:
 static func volley_size(kind: String, shots: int) -> String:
     var limits: Array = VOLLEYS[kind]
     return "_s" if shots <= limits[0] else "_m" if shots <= limits[1] else "_l"
+
+
+## Marching boots run at a charge; the squad has just been moved.
+func _on_charge_resolved(result: ChargeResult) -> void:
+    if _moving.get(result.charger) == "march":
+        _moving[result.charger] = "charge"
 
 
 func _on_allocated(result: CombatResult) -> void:

@@ -49,3 +49,4 @@ vehicle = SubResource("Resource_vehicle")
 rules = ExtResource("r_command_net")
 has_speed_burst = true
 is_commander = true
+move_sound = "walker"

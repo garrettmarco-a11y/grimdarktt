@@ -15489,6 +15489,10 @@ func test_every_weapon_has_a_sound_and_every_sound_its_files() -> void:
             var path := SoundPlayer.path_of(sound, i + 1)
             files[path] = true
             _check(ResourceLoader.exists(path), "%s exists" % path)
+    for sound: String in SoundPlayer.MOVES:
+        for i in SoundPlayer.MOVES[sound]:
+            files[SoundPlayer.move_path_of(sound, i + 1)] = true
+            _check(ResourceLoader.exists(SoundPlayer.move_path_of(sound, i + 1)), "%s exists" % sound)
     for file in DirAccess.get_files_at(SoundPlayer.FOLDER):
         if file.ends_with(".ogg"):
             _check(files.has(SoundPlayer.FOLDER + file), "%s is used" % file)
@@ -15550,6 +15554,61 @@ func test_attack_sounds_follow_the_dice() -> void:
     _check_eq(MatchSounds.weapon_sounds(fight), ["chain", "hammer", "blade"] as Array[String], "a fight's three busiest weapons")
     _check_eq([1, 2, 3].map(func(n: int) -> String: return MatchSounds.volley_size("cannon", n)), ["_s", "_m", "_l"], "cannons by the shot")
     sounds.free()
+
+
+func test_every_squad_has_a_sound_on_the_move() -> void:
+    var sounds := {}
+    for file in DirAccess.get_files_at("res://data/forces"):
+        var squad := load("res://data/forces".path_join(file)) as SquadData
+        if squad == null:
+            continue
+        sounds[squad.squad_id] = squad.move_sound
+        _check(SoundPlayer.MOVES.has(squad.move_sound) and squad.move_sound != "charge", "%s: '%s'" % [file, squad.move_sound])
+        _check_eq(squad.move_sound in ["walker", "engine", "speeder"], squad.vehicle != null, "%s sounds like what it is" % file)
+        if squad.vehicle:
+            _check_eq(squad.move_sound == "speeder", squad.vehicle.skims, "%s: only speeders whine" % file)
+            _check_eq(squad.move_sound == "walker", squad.models[0].hull_size == Vector2.ZERO, "%s: only walkers step" % file)
+    _check_eq([sounds[&"dust_riders"], sounds[&"chrysalids"]], ["gallop", "skitter"], "two kinds of their own")
+
+
+func test_a_move_is_heard_while_the_squad_glides() -> void:
+    var player := SoundPlayer.instance
+    player.advance(5.0)
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.PERSON)
+    _deploy_all(main)
+    _check(main.deployment.is_complete(), "every squad is deployed")
+    _check(main.sounds._moving.is_empty() and player._moves.is_empty(), "deploying makes no sound of moving")
+    var squad: SquadState = main.battle.get_squads()[0]
+    var token := main.squad_layer.get_token(squad.squad_id)
+    token.set_process(false)
+    main.sounds.set_process(false)
+    token.snap_to_target()
+    squad.board_position += Vector2(8, 0)
+    main.sounds._process(0.0)
+    _check_eq(player._moves.keys(), [squad.data.move_sound], "its own sound starts with the move")
+    var voice: AudioStreamPlayer = player._moves[squad.data.move_sound]
+    _check(voice.stream.loop, "and repeats")
+    for i in 5:
+        token.advance(0.1)
+        main.sounds._process(0.1)
+        player.advance(0.1)
+    _check(token.is_moving() and player._moves.size() == 1, "it lasts as long as the glide")
+    token.snap_to_target()
+    main.sounds._process(0.0)
+    _check(main.sounds._moving.is_empty(), "the move is over")
+    player.advance(0.1)
+    _check(player._moves.size() == 1, "it is heard for a moment more")
+    player.advance(SoundPlayer.MOVE_SECONDS - 0.35)
+    _check(voice.volume_linear < SoundPlayer.LEVEL_VOLUMES[player.level], "then it fades")
+    player.advance(SoundPlayer.MOVE_FADE)
+    _check(player._moves.is_empty(), "and ends")
+    squad.board_position += Vector2(1, 0)
+    var charge := ChargeResult.new()
+    charge.charger = squad
+    main.sounds._on_charge_resolved(charge)
+    _check_eq(main.sounds._moving[squad], "charge", "boots run at a charge")
+    main.queue_free()
+    await process_frame
 
 
 func test_sounds_give_way_to_louder_ones() -> void:

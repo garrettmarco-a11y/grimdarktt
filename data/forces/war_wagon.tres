@@ -46,3 +46,4 @@ display_name = "War Wagon"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")
+move_sound = "engine"

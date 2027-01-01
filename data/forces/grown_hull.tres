@@ -48,3 +48,4 @@ models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")
 rules = ExtResource("r_bioadaptation")
 adapts_to_wounds = true
+move_sound = "engine"

@@ -20,6 +20,13 @@ const MAX_PLAYING := 8
 const LOUDNESS := {"explosion": 0.25, "cannon": 0.25, "blast": 0.2, "auto": 0.19, "rail": 0.19, "wreck": 0.19,
     "scatter": 0.18, "plasma": 0.17, "match_end": 0.16, "armor": 0.1, "dice": 0.08, "refuse": 0.04, "mark": 0.03, "button": 0.02}
 const DEFAULT_LOUDNESS := 0.15
+## The sounds of squads on the move (assets/sfx/move_<name>_<variation>.ogg) and
+## how many variations each has. They repeat for as long as `keep_moving` asks,
+## beside the others: at most one of each, and none gives way.
+const MOVES := {"march": 2, "charge": 2, "gallop": 2, "skitter": 2, "walker": 1, "engine": 1, "speeder": 1}
+## A move is heard for at least this long, then fades.
+const MOVE_SECONDS := 0.5
+const MOVE_FADE := 0.4
 ## The same sound again within this many seconds is heard once.
 const REPEAT_SECONDS := 0.08
 ## Each playing is up to this much higher or lower than the file.
@@ -43,6 +50,9 @@ var _voices: Array[AudioStreamPlayer] = []
 var _voice_loudness: Array[float] = []
 ## Sounds still to come: [seconds left, name].
 var _waiting: Array[Array] = []
+## The moves being heard, by name: each one's voice, and the seconds until it has faded.
+var _moves := {}
+var _move_left := {}
 var _clock := 0.0
 ## When each sound last started, by `_clock`.
 var _started := {}
@@ -79,6 +89,17 @@ static func cancel(sound := "") -> void:
         instance._waiting = instance._waiting.filter(func(entry: Array) -> bool: return sound != "" and entry[1] != sound)
 
 
+## Keeps the sound of a move going, or starts it. Call it in every frame of the
+## move; without that it fades.
+static func keep_moving(sound: String) -> void:
+    if instance:
+        instance._keep_moving(sound)
+
+
+static func move_path_of(sound: String, variation: int) -> String:
+    return "%smove_%s_%d.ogg" % [FOLDER, sound, variation]
+
+
 static func variations(sound: String) -> int:
     return 1 if sound in SINGLE else VARIATIONS.get(sound, DEFAULT_VARIATIONS)
 
@@ -100,6 +121,7 @@ func _process(delta: float) -> void:
 
 func advance(delta: float) -> void:
     _clock += delta
+    _fade_moves(delta)
     var due: Array[String] = []
     for entry in _waiting:
         entry[0] -= delta
@@ -127,6 +149,36 @@ func _start(sound: String) -> void:
     _voices[voice].stream = load(path_of(sound, _random.randi_range(1, variations(sound))))
     _voices[voice].pitch_scale = _random.randf_range(1.0 - PITCH_SPREAD, 1.0 + PITCH_SPREAD)
     _voices[voice].play()
+
+
+func _keep_moving(sound: String) -> void:
+    if _moves.has(sound):
+        _move_left[sound] = maxf(_move_left[sound], MOVE_FADE)
+        return
+    var stream: AudioStreamOggVorbis = load(move_path_of(sound, _random.randi_range(1, MOVES[sound])))
+    stream.loop = true
+    var voice := AudioStreamPlayer.new()
+    voice.stream = stream
+    add_child(voice)
+    _moves[sound] = voice
+    _move_left[sound] = MOVE_SECONDS + MOVE_FADE
+    voice.volume_linear = LEVEL_VOLUMES[level]
+    played.emit("move_" + sound)
+    if level > 0:
+        voice.play()
+
+
+func _fade_moves(delta: float) -> void:
+    for sound: String in _moves.keys():
+        _move_left[sound] -= delta
+        var voice: AudioStreamPlayer = _moves[sound]
+        if _move_left[sound] <= 0.0:
+            voice.stop()
+            voice.queue_free()
+            _moves.erase(sound)
+            _move_left.erase(sound)
+        else:
+            voice.volume_linear = LEVEL_VOLUMES[level] * minf(_move_left[sound] / MOVE_FADE, 1.0)
 
 
 ## "rifle_m" and "dice_few" are as loud as "rifle" and "dice".
