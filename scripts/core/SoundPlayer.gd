@@ -23,7 +23,7 @@ const DEFAULT_LOUDNESS := 0.15
 ## The sounds of squads on the move (assets/sfx/move_<name>_<variation>.ogg) and
 ## how many variations each has. They repeat for as long as `keep_moving` asks,
 ## beside the others: at most one of each, and none gives way.
-const MOVES := {"march": 2, "charge": 2, "gallop": 2, "skitter": 2, "walker": 1, "engine": 1, "speeder": 1}
+const MOVES := {"march": 2, "charge": 2, "bike": 2, "skitter": 2, "walker": 1, "engine": 1, "speeder": 1}
 ## A move is heard for at least this long, then fades.
 const MOVE_SECONDS := 0.5
 const MOVE_FADE := 0.4
