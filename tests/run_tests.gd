@@ -15736,7 +15736,7 @@ func test_every_squad_has_a_sound_on_the_move() -> void:
         if squad.vehicle:
             _check_eq(squad.move_sound == "speeder", squad.vehicle.hovers, "%s: only speeders whine" % file)
             _check_eq(squad.move_sound == "walker", squad.models[0].hull_size == Vector2.ZERO, "%s: only walkers step" % file)
-    _check_eq([sounds[&"dust_riders"], sounds[&"chrysalids"]], ["gallop", "skitter"], "two kinds of their own")
+    _check_eq([sounds[&"dust_riders"], sounds[&"chrysalids"]], ["bike", "skitter"], "two kinds of their own")
 
 
 func test_a_move_is_heard_while_the_squad_glides() -> void:

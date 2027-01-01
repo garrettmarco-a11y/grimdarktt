@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.69 |
+| **Version** | 0.70 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2320,7 +2320,7 @@ rules outcomes.
     vehicle and the end of the match.
   - **Movement:** a squad is heard while it glides across the board, for at least half a
     second, then fades. `SquadData.move_sound` names its kind: marching boots for most
-    squads, a gallop for the Dust Riders, many legs for the Chrysalids, heavy steps for
+    squads, bike engines for the Dust Riders, many legs for the Chrysalids, heavy steps for
     walkers and Frames, a whine for speeders and an engine for other vehicles. Boots run at
     a charge. Deployment and turning on the spot are silent.
   - **Limits:** at most eight sounds play at once, besides movement; a louder one replaces
@@ -3088,3 +3088,4 @@ so whether to build it is asked again after the first three.
 | 0.67 | January 1, 2027 | Unit art (in review), second step: models show the special weapons they carry, with a white dot in the tactical view, and the squad box and the army builder show pictures of units. Records PR #91 as merged. No rules change. |
 | 0.68 | January 1, 2027 | Hover and friendly movement (in review), from Garrett's playtest notes. The speeders' skimming becomes Hover: they pass over models and vehicles of either side and over low terrain, barricades now included. Among a player's own units only vehicles block, and they now block both movement and line of sight; before, they could be moved and shot through. A squad whose rear would land on friends finds room beside them instead of stopping on the near side. Records PR #92 as merged. |
 | 0.69 | January 1, 2027 | Attack animations (in review): a shot for each attack die, figures that step in to strike, marks for saves, wounds and fallen models, explosions at their real size, and the result in words over the target. They keep time with the dice and the sounds. Records PR #93 as merged. No rules change, and matches play as before. |
+| 0.70 | January 1, 2027 | The Dust Riders ride bikes, so bike engines replace their gallop (in review). Records PR #94 as merged. No rules change. |

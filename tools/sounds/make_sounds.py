@@ -277,13 +277,6 @@ def march(rate, hard):
         [mix((0, hit("footstep_concrete", .7) * R.uniform(.5, 1)), (0, slam(.12, .8) * .28 * hard), (.01, hit("footstep_grass", .8)[:int(.14 * SR)] * .3))]], 6 / rate)
 
 
-def gallop():
-    """Three beats and a gap, for a few riders not quite together."""
-    beat = .42
-    hoof = lambda g: mix((0, hit("impactWood_heavy", .85) * .9 * g), (0, slam(.12, 1.) * .5 * g), (.005, hit("footstep_grass", .9)[:int(.16 * SR)] * .9 * g))
-    return loop([(i * beat + o + rider * .05 + R.normal(0, .006) + .01, hoof(g)) for i in range(4) for rider in range(3) for o, g in ((0, .7), (.1, .8), (.2, 1))], 4 * beat)
-
-
 def skitter(rate):
     """Many hard, light legs."""
     return loop([((i + R.uniform(-.35, .35)) / rate % 1.5, filt(hit("impactWood_light", R.uniform(1.3, 2.1)), 500, 9000)[:int(.06 * SR)] * R.uniform(.35, 1)) for i in range(int(1.5 * rate))], 1.5)
@@ -302,6 +295,17 @@ def engine(d):
     return np.tanh(1.5 * (filt(fire - fire.mean(), 60, 700) * 1.6 + filt(noise(d), 180, 1300) * fire * 1.1 + filt(noise(d), 1500, 4000) * (ph * 6 % 1 < .25) * .12))
 
 
+def bikes(d):
+    """Three rough bike engines at full throttle, not quite at the same speed."""
+    t, x = T(d), 0
+    for rate in (46, 52, 59):
+        speed = rate * jit(.02) * (1 + .05 * np.sin(2 * np.pi * (.6 * t + R.uniform())))
+        ph = np.cumsum(speed) / SR
+        fire = np.exp(-(ph % 1) * 6) * (1 + .35 * (ph / 2 % 1 < .5))
+        x = x + filt(fire - fire.mean(), 70, 1600) * 1.3 + filt(noise(d), 250, 3200) * fire * .9
+    return np.tanh(1.1 * x)
+
+
 def whine(d):
     t = T(d)
     f = 210 * (1 + .02 * np.sin(2 * np.pi * .5 * t))
@@ -315,7 +319,7 @@ OTHER = {  # name: (makers, loudness)
     "round": (round_bell, 1, .14), "objective": (objective, 1, .15), "tactic": (tactic, 1, .14), "broken": (broken, 1, .14),
     "match_end": (match_end, 1, .16), "mark": (mark, 1, .03), "button": (button, 1, .018), "refuse": (refuse, 1, .04),
     "move_march": (lambda: march(3.4, .7), 2, .06), "move_charge": (lambda: march(5.6, 1.), 2, .08),
-    "move_gallop": (gallop, 2, .07), "move_skitter": (lambda: skitter(26), 2, .05), "move_walker": (walker, 1, .1),
+    "move_bike": (lambda: hum(3., bikes), 2, .07), "move_skitter": (lambda: skitter(26), 2, .05), "move_walker": (walker, 1, .1),
     "move_engine": (lambda: hum(3., engine), 1, .06), "move_speeder": (lambda: hum(3., whine), 1, .05),
 }
 
