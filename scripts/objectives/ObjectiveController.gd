@@ -18,9 +18,13 @@ var result: VictoryRules.GameResult
 
 var _battle: BattleState
 var _objectives: Array[ObjectiveSetup] = []
+var _relays: RelaySchedule
 
 
-func bind(turn_manager: TurnManager, battle: BattleState, objectives: Array[ObjectiveSetup]) -> void:
+## With `relays`, only the objectives live in a round score at its end.
+func bind(turn_manager: TurnManager, battle: BattleState, objectives: Array[ObjectiveSetup],
+        relays: RelaySchedule = null) -> void:
+    _relays = relays
     _battle = battle
     _objectives = objectives
     turn_manager.phase_ended.connect(_on_phase_ended)
@@ -32,13 +36,17 @@ func last_score() -> VictoryRules.RoundScore:
     return history.back() if not history.is_empty() else null
 
 
+func _scoring_in(turn: int) -> Array[ObjectiveSetup]:
+    return _relays.live_in(turn) if _relays and _relays.is_active() else _objectives
+
+
 func _on_phase_ended(phase: TurnManager.Phase, turn: int) -> void:
     if phase != TurnManager.Phase.CONSOLIDATION:
         return
     if last_score() and last_score().round >= turn:
         push_error("ObjectiveController: round %d was already scored" % turn)
         return
-    var score := VictoryRules.score_checkpoint(_objectives, _battle, turn, scores)
+    var score := VictoryRules.score_checkpoint(_scoring_in(turn), _battle, turn, scores)
     scores = score.totals.duplicate()
     history.append(score)
     round_scored.emit(score)

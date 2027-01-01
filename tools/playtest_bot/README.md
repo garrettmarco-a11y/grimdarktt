@@ -22,7 +22,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--scenario` | `fixed`, `offset`, `long` (Long Front), `corners` (Opposite Corners), `both` (the first two) or `all` | `both` |
+| `--scenario` | `fixed`, `offset`, `long` (Long Front), `corners` (Opposite Corners), `signal` (Dead Signal), `both` (the first two) or `all` | `both` |
 | `--p1`, `--p2` | The player in each seat: `random`, `objective` or `aggressive` | `objective` |
 | `--matches` | Matches per scenario | `10` |
 | `--seed` | The first match's seed; each further match adds 1 | `1` |

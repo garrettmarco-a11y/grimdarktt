@@ -7,7 +7,8 @@ class_name VictoryRules
 ##   - Objectives are scored once per round, at the end of the Consolidation
 ##     phase: each objective a player controls then gives that player 1 VP.
 ##     Contested and uncontrolled objectives give nothing, and an objective
-##     scores at most once per checkpoint.
+##     scores at most once per checkpoint. Where objectives score in pairs, only
+##     the round's live pair is scored (RelaySchedule).
 ##   - Scores accumulate across rounds; a checkpoint never changes an earlier
 ##     one.
 ##   - The scenario sets the round limit, a positive integer. After the last

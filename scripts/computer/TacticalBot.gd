@@ -122,7 +122,8 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
                 return mark_value(game, decision.squad, option.target)
             # Double shots give up the charge, and Assault weapons help it along.
             var hope := charge_hope(game, decision.squad)
-            var damage := ranged_damage(game, decision.squad, option.weapon, option.target, option.get("double", true))
+            var damage := ranged_damage(game, decision.squad, option.weapon, option.target, option.get("double", true)) \
+                * target_weight(game, option.target)
             if option.has("double"):
                 return damage + (0.0 if option.double else hope.value)
             return damage + (hope.value / 6.0 if option.in_range and option.weapon.type == WeaponProfile.Type.ASSAULT \
@@ -171,6 +172,11 @@ func charge_score(_game: Main, _squad: SquadState, _target: SquadState) -> float
     return 0.0
 
 
+## How much more than its wounds alone hurting `target` is worth.
+func target_weight(_game: Main, _target: SquadState) -> float:
+    return 1.0
+
+
 # --- Judging the battlefield ---
 
 ## Whether `squad` should get out of its transport now.
@@ -180,7 +186,7 @@ func wants_out(game: Main, squad: SquadState) -> bool:
     var near := transport.get_leader().get_footprint().front_reach() + TransportRules.REACH \
         + MovementRules.allowance_for(squad.data) * EXIT_MOVES
     return VehicleRules.is_immobile(transport) or transport.get_leader().wounds_remaining <= EXIT_WOUNDS \
-        or game.objectives.any(func(o: ObjectiveSetup) -> bool: return from.distance_to(o.position) <= near) \
+        or game.relays.wanted().any(func(o: ObjectiveSetup) -> bool: return from.distance_to(o.position) <= near) \
         or enemies_of(game, squad).any(func(e: SquadState) -> bool:
             return ChargeRules.closest_edge_distance(transport, e) <= near)
 

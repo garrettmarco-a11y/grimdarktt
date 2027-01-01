@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.60 |
+| **Version** | 0.61 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -56,7 +56,7 @@ their own positions and take part in movement and combat individually.
 The game is being developed in Godot and is playable from deployment to the final
 result, by two people at one computer or against the computer:
 
-- four scenarios: the Fixed Scenario, Offset Front, Long Front and Opposite Corners ([section 12](#12-objectives-and-victory-conditions));
+- five scenarios: the Fixed Scenario, Offset Front, Long Front, Opposite Corners and Dead Signal ([section 12](#12-objectives-and-victory-conditions));
 - four factions, each with infantry, heroes and vehicles ([section 3](#faction-forces));
 - armies built from points and slots, or ready-made ones ([Army building](#army-building)).
 
@@ -1916,7 +1916,8 @@ Control is determined by presence:
 - Otherwise, the side with more eligible models controls the objective.
 
 At the end of each round, after Consolidation, each controlled objective awards
-1 victory point.
+1 victory point. On Dead Signal only two of the five objectives score in each
+round ([below](#dead-signal-fifth-scenario)).
 
 The initial scenario has a five-round limit. There is no score-limit victory
 condition. Eliminating the opposing army does not end the game early.
@@ -2096,20 +2097,67 @@ packs both from the back. In 192 more large matches on each map, Player 1 then w
 Opposite Corners, and the two were even on Long Front (84 to 85). HTO won least on both maps, about 38% with a draw
 counting half. People have not played either map yet.
 
-### Dead Signal and Salvage Run
+### Dead Signal (fifth scenario)
 
-**Status: Designed, not implemented.** Approved on January 1, 2027. The names are working
-names, and each is one fixed map with one mission, on the same battlefield for five rounds.
+**Status: Implemented** (`data/scenarios/dead_signal.tres`).
 
-**Dead Signal.** Five relays of radius 3, held as objectives are. Two are live each round and
-score 1 point for the side holding them.
+Five old Hegemony relays still transmit, but only two score in any round. Players choose
+between holding the live pair and moving early to the next one.
 
-- The first round's pair is rolled before deployment. Each later pair is rolled at the start
-  of the round before, and shown at once.
-- Every pair is equally likely, except that two relays on the same player's side are never
-  live together, and the same pair is never live twice running.
+- **Unchanged from the fixed scenario:** the battlefield's size, five rounds, the choice of
+  armies, the deployment zones at the two short ends, Player 2 deploying first, and every rule
+  except which objectives score.
+- **Relays:** five objectives of radius 3, held as any other: A (15, 7), B (33, 7), C (24, 16),
+  D (15, 25) and E (33, 25). A and D are nearer Player 1, and B and E nearer Player 2.
+- **Scoring:** at the end of each round, each of the round's two live relays gives 1 point to
+  the side holding it. The other three give nothing.
+- **Which are live:** the first round's pair is rolled before deployment. Each later pair is
+  rolled at the start of the round before, and shown at once. The last round shows no next pair.
+- **Allowed pairs:** A and D are never live together, nor B and E, because both would be on one
+  player's side. That leaves eight pairs, all equally likely, except that the same pair is never
+  live twice running. One relay of a pair may stay live.
+- **Terrain:** 28 pieces on gray ash, mirrored across x = 24 as on the fixed scenario.
 
-**Salvage Run.** Three crates lie across the middle of the map.
+![Dead Signal in round 2: B and D are live, D and E are next](images/dead-signal-relays.png)
+
+| Terrain | Positions, each with its mirror image | Size |
+|---|---|---|
+| Barricade | (18.6, 7.5), (18.6, 24.5), (29.4, 7.5) and (29.4, 24.5) turned 90°; (6.8, 26) and (41.2, 26) turned 90° | 4 × 0.5 |
+| Barricade (short) | (21.6, 16) and (26.4, 16) turned 90° | 3.5 × 0.5 |
+| Ruins | (15, 2.6), (15, 29.4), (33, 2.6) and (33, 29.4) | 5 × 4 |
+| Crater | (11.5, 16.2) and (36.5, 16.2) | Radius 1.5, as an octagon |
+| Scrubland | (12, 11.6), (12, 20.4), (36, 11.6) and (36, 20.4); (4, 7) and (44, 7) | 4 × 3 |
+| Rough ground | (24, 8.6) and (24, 23.4), both on the centre line | Irregular, 7 × 4 |
+| Solid block (narrow) | (6, 16) and (42, 16) | 2 × 4 |
+| Solid block (wide) | (17.5, 16) and (30.5, 16) | 3.5 × 3 |
+| Solid block (long) | (24, 4.2) and (24, 27.8), both on the centre line | 5 × 2.5 |
+
+*Implementation notes:*
+
+- **Scenario data:** `ScenarioData.scores_in_pairs` turns the rule on, and `never_paired` lists
+  the pairs that never score together. `RelaySchedule` rolls the pairs and says which are live.
+  Everywhere else every objective is live in every round.
+- **Display:** a live relay has a second, bright ring, a filled marker and the tag "LIVE". The
+  next pair is tagged "NEXT", and a relay in both pairs "LIVE + NEXT". The rest are gray without
+  a tag, whoever stands there. Each round's report names both pairs, and the scoring report
+  lists only the relays that were live.
+- **Computer, Objective style:** it weighs what a squad could score this round and the next
+  against the distance, so a squad that cannot reach a live relay in time goes for the next.
+- **Computer, Aggressive style:** it still goes for the enemy, and prefers enemies at a live relay.
+
+**Balance.** In 440 matches between computers with ready-made armies of every size, Player 1 won
+179, Player 2 won 153 and 108 were drawn: 54% of the decided matches to Player 1. Each
+faction won 48 to 54% with a draw counting half. Both sides scored in 396 of them.
+A quarter were drawn, more than on Long Front (9%) and Opposite Corners (10%): the computer
+seldom takes a relay on the other player's side, so C, in the middle, mostly decides. People have not
+played the map yet.
+
+### Salvage Run
+
+**Status: Designed, not implemented.** Approved on January 1, 2027. The name is a working name.
+It is one fixed map with one mission, on the same battlefield for five rounds.
+
+Three crates lie across the middle of the map.
 
 - **Picking up:** in its Movement activation, before or after it moves, a squad with a model
   within 1 of a crate may pick it up. It must be on foot, not Broken and not in close combat.
@@ -2155,7 +2203,7 @@ rules outcomes.
     it scores, a summary (objectives, terrain pieces, rounds) and a small map. The map shows the
     scenario's own terrain, objectives and deployment zones, drawn from its data by
     the same code as the battlefield. The selected card has a brass border and name;
-    clicking a card selects it. The cards stand two in a row.
+    clicking a card selects it. The cards stand three in a row.
   - **Player boxes:** for each player, who plays the seat, the faction, the army and
     what it costs, and the squads it brings, with their models (wounds, for a
     vehicle). The armies offered are the ready-made ones for the match size and
@@ -2171,8 +2219,8 @@ rules outcomes.
   - **Match size** and **Army builder** are at the bottom left.
   - **Start Match** starts a match of the selected scenario, which begins with
     deployment as usual.
-  - **Offered scenarios:** the Fixed Scenario, Offset Front, Long Front and Opposite
-    Corners, listed explicitly in the scene. There is no file discovery.
+  - **Offered scenarios:** the Fixed Scenario, Offset Front, Long Front, Opposite
+    Corners and Dead Signal, listed explicitly in the scene. There is no file discovery.
   - **Returning to it:** through **Choose scenario** after a game ends, or
     **Leave match** during one (see Computer opponent below). The scenario just
     played is selected to begin with.
@@ -2588,11 +2636,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #83, `f7
 | Vehicle hulls | Box-shaped hulls for the tanks, transports and speeders (PR #81) |
 | Vehicle hints | Clearer instructions for the tank's guns and for a wrecked drive (PR #82) |
 | Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (PR #83) |
-| Long Front and Opposite Corners | Two more scenarios that differ in where armies deploy and where objectives lie (in review) |
+| Long Front and Opposite Corners | Two more scenarios that differ in where armies deploy and where objectives lie (PR #85) |
+| Dead Signal | A scenario where two of five relays score each round, known one round ahead (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 764 tests, 0 failed, with Long Front and Opposite Corners.
+**Test suite:** 771 tests, 0 failed, with Dead Signal.
 
 ## 16. Remaining Design and Development Work
 
@@ -2601,9 +2650,9 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 ### Areas not designed yet
 
-- **Scenarios** after Dead Signal and Salvage Run, which are designed
-  ([section 12](#dead-signal-and-salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
-  and first deployer are already data. Any other way to score needs new rules.
+- **Scenarios** after Salvage Run, which is designed
+  ([section 12](#salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
+  and first deployer, and scoring in pairs, are already data. Any other way to score needs new rules.
 - **Art and sound:** units are simple shapes drawn by the game, and the only sound is the
   music. The other sound files in `assets/` are not used yet.
 - **Campaigns:** nothing carries over from one match to the next.
@@ -2687,8 +2736,8 @@ own mission, and lasts five rounds ([section 12](#12-objectives-and-victory-cond
 
 | Step | Scenarios | State |
 |---|---|---|
-| 1 | Long Front and Opposite Corners | Built (in review) |
-| 2 | Dead Signal, with the computer playing it | Designed |
+| 1 | Long Front and Opposite Corners | Built (PR #85) |
+| 2 | Dead Signal, with the computer playing it | Built (in review) |
 | 3 | Salvage Run, with the computer playing it | Designed |
 
 Breakthrough, in which one side tries to leave by the far edge and the other to stop it, is
@@ -2811,4 +2860,5 @@ so whether to build it is asked again after the first three.
 | 0.57 | January 1, 2027 | Two hints in "Your move" (in review), with no rule changes: a tank says to choose its first gun before a target is clicked, and a vehicle whose drive is beyond repair is no longer told to drag it. |
 | 0.58 | January 1, 2027 | Weapon types (in review): every gun of the factions is a Pistol, Assault weapon, Rifle or Heavy weapon, and each type has one rule. Pistols add a close combat attack in a round when squads clash, Assault weapons add 1 to the charge at the squad they shot, Rifles may fire double shots within half range and give up the charge, and Heavy weapons hit better standing still. Vehicles follow the same rules without the charge bans. No other number of a weapon changes. The screens name the types and what they added, the computer uses them, and several costs of the Alchemists, HTO and the True Sons fall. Ten ready-made armies spend the points that frees. Also fixed: a vehicle turning beside a friendly one could end a hair inside it. |
 | 0.59 | January 1, 2027 | Documentation only: the document is checked against the game through PR #83. Every unit, weapon, cost, option and slot in the tables matches the game's data. Corrected: the list of weapons above Damage 1, the places that said "walker" where the rule covers every vehicle, and what the computer does with vehicles and transports. Adds the setting to section 1, records PRs #62 to #64 and #78 to #83 as merged, and sorts section 16 into undesigned areas, balance, open questions, kept ideas, ideas decided against and known limits. Section 17 becomes the roadmap: seven phases in an order the project lead approved. No rules change. |
-| 0.60 | January 1, 2027 | Two more scenarios (in review), Long Front and Opposite Corners, with the same rules as the first two: armies deploy along the long edges around four objectives, or in two corners. The scenario screen shows four cards, each saying how the scenario scores, and deployment names the whole zone. On the new maps the computer packs an army that nearly fills its zone from the back on either side. Records the approved design of Dead Signal and Salvage Run, not built yet. No rules change. |
+| 0.60 | January 1, 2027 | Two more scenarios (PR #85), Long Front and Opposite Corners, with the same rules as the first two: armies deploy along the long edges around four objectives, or in two corners. The scenario screen shows four cards, each saying how the scenario scores, and deployment names the whole zone. On the new maps the computer packs an army that nearly fills its zone from the back on either side. Records the approved design of Dead Signal and Salvage Run, not built yet. No rules change. |
+| 0.61 | January 1, 2027 | Dead Signal (in review), a fifth scenario with its own way to score: two of its five relays are live each round, rolled one round ahead and marked on the battlefield and in the reports. Both styles of the computer play for the live and the next pair. The scenario screen shows three smaller cards in a row. The other scenarios score and play as before. |

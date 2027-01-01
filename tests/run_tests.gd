@@ -11380,7 +11380,8 @@ func test_offset_front_new_match_rebuilds_it() -> void:
 
 const LONG_FRONT := "res://data/scenarios/long_front.tres"
 const OPPOSITE_CORNERS := "res://data/scenarios/opposite_corners.tres"
-const ALL_SCENARIOS := [FIXED_SCENARIO, OFFSET_FRONT, LONG_FRONT, OPPOSITE_CORNERS]
+const DEAD_SIGNAL := "res://data/scenarios/dead_signal.tres"
+const ALL_SCENARIOS := [FIXED_SCENARIO, OFFSET_FRONT, LONG_FRONT, OPPOSITE_CORNERS, DEAD_SIGNAL]
 
 
 func test_new_layouts_are_valid_and_fair() -> void:
@@ -11388,7 +11389,9 @@ func test_new_layouts_are_valid_and_fair() -> void:
             [LONG_FRONT, "Long Front", GameBoard.Ground.DUST, Rect2(0, 0, 48, 6), Rect2(0, 26, 48, 6),
                 [Vector2(8, 16), Vector2(19, 13), Vector2(29, 19), Vector2(40, 16)], 21],
             [OPPOSITE_CORNERS, "Opposite Corners", GameBoard.Ground.ASH, Rect2(0, 0, 14, 14), Rect2(34, 18, 14, 14),
-                [Vector2(32, 6), Vector2(24, 16), Vector2(16, 26)], 26]]:
+                [Vector2(32, 6), Vector2(24, 16), Vector2(16, 26)], 26],
+            [DEAD_SIGNAL, "Dead Signal", GameBoard.Ground.ASH, Rect2(0, 0, 8, 32), Rect2(40, 0, 8, 32),
+                [Vector2(15, 7), Vector2(33, 7), Vector2(24, 16), Vector2(15, 25), Vector2(33, 25)], 28]]:
         var scenario: ScenarioData = load(case[0])
         var fixed: ScenarioData = load(FIXED_SCENARIO)
         _check_eq([scenario.scenario_name, scenario.ground, scenario.player_one_zone, scenario.player_two_zone],
@@ -11408,10 +11411,12 @@ func test_new_layouts_are_valid_and_fair() -> void:
         var board := Rect2(Vector2.ZERO, scenario.board_size).grow(0.001)
         for point in _terrain_points(terrain):
             _check(board.has_point(point), "%s: terrain on the board: %s" % [case[1], point])
-        # A half turn about the centre maps the whole layout onto itself, so
-        # both players face the same ground.
-        var turned := func(p: Vector2) -> Vector2: return scenario.board_size - p
-        _check_eq(Rect2(turned.call(scenario.player_one_zone.end), scenario.player_one_zone.size), scenario.player_two_zone, "%s: zones match" % case[1])
+        # A half turn about the centre (on Dead Signal a mirror) maps the whole
+        # layout onto itself, so both players face the same ground.
+        var turned := func(p: Vector2) -> Vector2:
+            return Vector2(scenario.board_size.x - p.x, p.y) if case[0] == DEAD_SIGNAL else scenario.board_size - p
+        var centre: Vector2 = turned.call(scenario.player_one_zone.get_center())
+        _check_eq([centre, scenario.player_one_zone.size], [scenario.player_two_zone.get_center(), scenario.player_two_zone.size], "%s: zones match" % case[1])
         for setup in scenario.objective_setups:
             _check(case[5].has(turned.call(setup.position)), "%s: %s has its counterpart" % [case[1], setup.display_name])
         for setup in scenario.terrain_setups:
@@ -11423,7 +11428,8 @@ func test_new_layouts_are_valid_and_fair() -> void:
 ## Both play from the selection screen to the end, whoever is at the seats, and
 ## both armies start facing each other.
 func test_new_layouts_play_to_the_end() -> void:
-    for case in [[2, LONG_FRONT, 90, 270, "x 0-48, y 26-32"], [3, OPPOSITE_CORNERS, 30, 210, "x 34-48, y 18-32"]]:
+    for case in [[2, LONG_FRONT, 90, 270, "x 0-48, y 26-32"], [3, OPPOSITE_CORNERS, 30, 210, "x 34-48, y 18-32"],
+            [4, DEAD_SIGNAL, 0, 180, "x 40-48, y 0-32"]]:
         var selector := await _open_selector()
         var main := await _choose_and_start(selector, case[0])
         _check(main != null and main.scenario == load(case[1]), "entry %d plays %s" % [case[0], case[1]])
@@ -11463,6 +11469,173 @@ func test_computer_packs_both_armies_alike() -> void:
             _check(nearest < 3.0, "player %d packs from %s on %s: %s" % [player, corner, case[0].get_file(), places[0].to])
         main.queue_free()
         await process_frame
+
+
+# --- Scenario 5: Dead Signal, where two relays score each round ---
+
+## Picks the choices given, in turn, then the first.
+class PickingDice extends DiceRoller:
+    var picks: Array = []
+
+    func _init(values: Array) -> void:
+        super(1)
+        picks = values.duplicate()
+
+    func pick(_count: int) -> int:
+        return 0 if picks.is_empty() else picks.pop_front()
+
+
+func _pair_names(objectives: Array[ObjectiveSetup]) -> String:
+    return "".join(objectives.map(func(o: ObjectiveSetup) -> String: return o.display_name))
+
+
+## A match of Dead Signal with the test forces, whose pairs are `picks` among
+## those allowed each time (AB AC AE BC BD CD CE DE, less the last one).
+func _signal_match(picks: Array, deployed := true) -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(DEAD_SIGNAL)
+    main.relays.dice = PickingDice.new(picks)
+    main.turn_manager = main.get_node("TurnManager")
+    main.turn_manager.dice = FirstPlayerDice.new(P1)
+    root.add_child(main)
+    await process_frame
+    if deployed:
+        _deploy_all(main)
+    return main
+
+
+func test_relay_pairs_allowed_and_equally_likely() -> void:
+    var scenario: ScenarioData = load(DEAD_SIGNAL)
+    _check_eq(RelaySchedule.setup_errors(scenario), PackedStringArray(), "its pairs are valid")
+    var names := RelaySchedule.allowed_pairs(scenario).map(func(pair: Array) -> String: return pair[0].display_name + pair[1].display_name)
+    _check_eq(names, ["AB", "AC", "AE", "BC", "BD", "CD", "CE", "DE"], "every pair but A with D and B with E")
+    var tm := _new_turn_manager()
+    var firsts := {}
+    var repeated_one := false
+    for i in 1600:
+        var relays := RelaySchedule.new()
+        relays.dice = DiceRoller.new(i)
+        relays.setup(scenario)
+        for turn in range(1, 6):
+            relays._on_turn_started(turn)
+        var pairs := range(1, 6).map(func(turn: int) -> String: return _pair_names(relays.live_in(turn)))
+        firsts[pairs[0]] = firsts.get(pairs[0], 0) + 1
+        for j in 5:
+            if pairs[j] not in names or j > 0 and pairs[j] == pairs[j - 1]:
+                _check(false, "a pair not allowed: %s" % [pairs])
+            repeated_one = repeated_one or j > 0 and (pairs[j][0] in pairs[j - 1] or pairs[j][1] in pairs[j - 1])
+    tm.free()
+    _check_eq(firsts.size(), 8, "every pair comes up first")
+    for pair in firsts:
+        _check(firsts[pair] > 140 and firsts[pair] < 260, "%s about one time in eight: %d of 1600" % [pair, firsts[pair]])
+    _check(repeated_one, "one relay of a pair may stay live")
+
+
+func test_relay_pairs_are_known_one_round_ahead() -> void:
+    var main := await _signal_match([2, 3, 0, 0, 0], false)
+    _check_eq([_pair_names(main.relays.live()), _pair_names(main.relays.next())], ["AE", ""], "only round 1's pair is known in deployment")
+    _check(main.deployment.is_deploying(), "which is before anyone is placed")
+    _check_eq(main.objective_layer.tag_of(main.objectives[0]), "LIVE", "and shown")
+    _deploy_all(main)
+    var seen := []
+    for turn in range(1, 6):
+        _check_eq(main.turn_manager.turn_number, turn, "round %d" % turn)
+        seen.append([_pair_names(main.relays.live()), _pair_names(main.relays.next())])
+        _play_rounds(main.activation, main.battle, main.turn_manager, 1)
+        await process_frame
+    _check_eq(seen, [["AE", "BD"], ["BD", "AB"], ["AB", "AC"], ["AC", "AB"], ["AB", ""]], "each next pair becomes the live one; the last round has none")
+    _check_eq(main.objective_scoring.history.map(func(score: VictoryRules.RoundScore) -> String:
+        return "".join(score.entries.map(func(e: Dictionary) -> String: return e.objective.display_name))),
+        ["AE", "BD", "AB", "AC", "AB"], "and only the live pair is scored")
+    main.queue_free()
+    await process_frame
+
+
+func test_only_live_relays_score() -> void:
+    var main := await _signal_match([2, 3])
+    var squads := main.battle.get_squads()
+    var mine: Array = squads.filter(func(s: SquadState) -> bool: return s.get_player() == P1)
+    var theirs: Array = squads.filter(func(s: SquadState) -> bool: return s.get_player() == P2)
+    mine[0].board_position = main.objectives[0].position  # A, live
+    mine[1].board_position = main.objectives[1].position  # B, next
+    theirs[0].board_position = main.objectives[2].position  # C, neither
+    theirs[1].board_position = main.objectives[4].position  # E, live
+    var score := VictoryRules.score_checkpoint(main.objective_scoring._scoring_in(1), main.battle, 1, VictoryRules.zero_scores())
+    _check_eq(_points(score), [1, 1], "A and E score 1 each; B and C, held too, nothing")
+    _check_eq(HUD.format_round_score(score), "Round 1 scoring: A Player 1 +1, E Player 2 +1\nVP: Player 1 1, Player 2 1", "the report lists only those")
+    _check(preload("res://tools/playtest_bot/BotChecks.gd").round_score(main, score, VictoryRules.zero_scores()).is_empty(), "the playtest bot agrees")
+    score = VictoryRules.score_checkpoint(main.objective_scoring._scoring_in(2), main.battle, 2, score.totals)
+    _check_eq(_totals(score), [2, 1], "next round's pair, B and D, gives Player 1 one for B")
+    main.queue_free()
+    await process_frame
+
+
+func test_relays_are_told_apart_without_color() -> void:
+    var main := await _signal_match([1, 2])  # AC, then AE less AC: BC
+    var layer := main.objective_layer
+    _check_eq([_pair_names(main.relays.live()), _pair_names(main.relays.next())], ["AC", "BC"], "the pairs")
+    _check_eq(main.objectives.map(layer.tag_of), ["LIVE", "NEXT", "LIVE + NEXT", "", ""], "a tag under each that counts")
+    _check_eq(main.objectives.map(layer.is_off), [false, false, false, true, true], "the rest are gray")
+    var begun := main.hud.results.find("begin:1")
+    _check(begun != null and "Live this round: A and C. Next round: B and C." in begun.lines, "and the round's report names them")
+    _play_rounds(main.activation, main.battle, main.turn_manager, 1)
+    await process_frame
+    _check(main.hud.results.find("round:1").text().contains("Live this round: B and C. Next round: "), "every round's")
+    main.queue_free()
+    await process_frame
+    main = await _fixed_main()
+    _check_eq(main.objectives.map(main.objective_layer.tag_of), ["", "", ""], "no tags where every objective always scores")
+    _check_eq(main.relays.wanted(), main.objectives, "all of them wanted")
+    _check(main.relays.next().is_empty() and not main.relays.is_active(), "and no pairs")
+    main.queue_free()
+    await process_frame
+
+
+func test_invalid_relay_pairs_are_reported() -> void:
+    var scenario: ScenarioData = load(DEAD_SIGNAL).duplicate()
+    scenario.never_paired = [PackedStringArray(["objective_a", "objective_x"])] as Array[PackedStringArray]
+    _check_eq(RelaySchedule.setup_errors(scenario).size(), 1, "an unknown relay")
+    scenario.never_paired = [] as Array[PackedStringArray]
+    scenario.objective_setups = scenario.objective_setups.slice(0, 2)
+    _check_eq(RelaySchedule.setup_errors(scenario).size(), 1, "one pair cannot take turns")
+    scenario.scores_in_pairs = false
+    _check(RelaySchedule.setup_errors(scenario).is_empty(), "nothing to check where all score")
+
+
+## The Objective style goes for a relay it can score from now, leaves for the
+## next pair when it cannot, and never for one that is neither.
+func test_objective_computer_weighs_live_against_next() -> void:
+    var main := await _signal_match([0, 6])  # AB, then CE less AB: DE
+    _check_eq([_pair_names(main.relays.live()), _pair_names(main.relays.next())], ["AB", "DE"], "the pairs")
+    var bot := preload("res://scripts/computer/ObjectiveBot.gd").new()
+    var squad: SquadState = main.battle.get_squad(&"p1_line_squad")
+    for other in main.battle.get_squads():
+        if other != squad:
+            main.battle.remove_squad(other.squad_id)
+    for case in [[Vector2(15, 12), 0, "in reach of A this round: A"], [Vector2(15, 20), 3, "out of reach of A, near D: D"],
+            [Vector2(24, 24), 3, "between D and E, next to nothing live: D"], [Vector2(21, 15), 3, "beside C, which is neither, and too far from A: D"]]:
+        squad.board_position = case[0]
+        var goal: Vector2 = bot._goal(main, squad, case[0])
+        _check_eq(goal, main.objectives[case[1]].position, case[2])
+    main.queue_free()
+    await process_frame
+
+
+## The Aggressive style prefers an enemy at a live relay to a nearer one.
+func test_aggressive_computer_prefers_relay_holders() -> void:
+    var main := await _signal_match([0, 6])
+    var bot := preload("res://scripts/computer/AggressiveBot.gd").new()
+    var holder: SquadState = main.battle.get_squad(&"p2_line_squad")
+    var other: SquadState = main.battle.get_squad(&"p2_assault_squad")
+    holder.board_position = main.objectives[1].position
+    _check(bot.holds_live_relay(main, holder), "at B, which is live")
+    _check_eq(bot.target_weight(main, holder), 1.5, "its wounds count for more")
+    _check(not bot.holds_live_relay(main, other), "not at a relay")
+    _check_eq(bot.target_weight(main, other), 1.0, "as usual")
+    other.board_position = main.objectives[4].position
+    _check(not bot.holds_live_relay(main, other), "nor at E, which is only next")
+    main.queue_free()
+    await process_frame
 
 
 # --- Scenario selection ---
@@ -11517,8 +11690,8 @@ func test_application_starts_at_scenario_selection() -> void:
     _check(_root_child("Main") == null, "no match is running yet")
     _check_eq(selector.scenarios.map(func(s: ScenarioData) -> String: return s.resource_path),
         ALL_SCENARIOS, "every scenario is offered, from its resource")
-    _check_eq(selector.entries_box.get_child_count(), 4, "one entry each")
-    for i in 4:
+    _check_eq(selector.entries_box.get_child_count(), ALL_SCENARIOS.size(), "one entry each")
+    for i in ALL_SCENARIOS.size():
         var data: ScenarioData = selector.scenarios[i]
         var entry := selector.get_entry(i)
         _check_eq((entry.find_child("Name", true, false) as Label).text, data.scenario_name, "%s: name" % data.scenario_name)
@@ -15226,7 +15399,7 @@ func test_selection_screen_maps_and_layout() -> void:
         for i in selector.scenarios.size():
             var map: ScenarioMap = selector.get_entry(i).find_child("Map", true, false)
             _check_eq(map.board.board_size, selector.scenarios[i].board_size, "its battlefield")
-            _check_eq(map.board.ground, [GameBoard.Ground.DUST, GameBoard.Ground.ASH][i % 2], "on its own ground")
+            _check_eq(map.board.ground, selector.scenarios[i].ground, "on its own ground")
             _check(selector.get_entry(i).get_global_rect().encloses(Rect2(map.global_position, map.board.get_board_rect().size)), "in its card")
             for part in ["Name", "Description", "Mission", "Summary"]:
                 var label: Label = selector.get_entry(i).find_child(part, true, false)

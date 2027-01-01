@@ -119,6 +119,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
                 _record.get_or_add("armies", {})["p%d" % player] = army.army_name
                 if ArmyRules.transports_in(army) > 0:
                     _record.stats.merge(TRANSPORT_STATS)
+    # The first pair of relays is rolled as the match is set up.
+    _game.relays.dice = DiceRoller.new(_derived_seed(match_seed, "relays"))
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")

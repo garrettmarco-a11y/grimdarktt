@@ -70,6 +70,7 @@ var _selection: SelectionManager
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
 var _seats := SeatSettings.new()
+var _relays: RelaySchedule
 ## This round's close combat results, a line each, for the end of the round.
 var _round_combats := PackedStringArray()
 
@@ -207,13 +208,33 @@ func bind_turn_manager(turn_manager: TurnManager) -> void:
 ## The roll for who acts first goes with the finished round's scoring; before
 ## round 1 it stands alone.
 func _on_priority_rolled(turn: int, player: int, rolls: Array) -> void:
-    var text := format_priority_roll(turn, player, rolls)
+    var lines := PackedStringArray([format_priority_roll(turn, player, rolls)])
+    if _relays and _relays.is_active():
+        lines.append(format_relays(_relays))
     var finished := results.find("round:%d" % (turn - 1))
     if finished:
-        finished.lines.append(text)
+        finished.lines.append_array(lines)
         results.refresh(finished)
     else:
-        _report("Round %d begins" % turn, [text], "begin:%d" % turn)
+        _report("Round %d begins" % turn, lines, "begin:%d" % turn)
+
+
+## Where objectives score in pairs, the round's report names the live and the
+## next pair.
+func bind_relays(relays: RelaySchedule) -> void:
+    _relays = relays
+
+
+## "Live this round: A and E. Next round: B and C."
+static func format_relays(relays: RelaySchedule) -> String:
+    var text := "Live this round: %s." % _names_of(relays.live())
+    if relays.next().is_empty():
+        return text + " This is the last round."
+    return text + " Next round: %s." % _names_of(relays.next())
+
+
+static func _names_of(objectives: Array[ObjectiveSetup]) -> String:
+    return " and ".join(PackedStringArray(objectives.map(func(o: ObjectiveSetup) -> String: return o.display_name)))
 
 
 ## "Round 2: Player 1 rolled 5, Player 2 rolled 3. Player 1 acts first.", with a

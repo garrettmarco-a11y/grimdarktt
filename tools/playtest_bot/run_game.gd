@@ -13,7 +13,8 @@ extends SceneTree
 ## Standard one, on each scenario. Exits with 0 if every match finished cleanly, else 1.
 
 const SCENARIOS := ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres",
-    "res://data/scenarios/long_front.tres", "res://data/scenarios/opposite_corners.tres"]
+    "res://data/scenarios/long_front.tres", "res://data/scenarios/opposite_corners.tres",
+    "res://data/scenarios/dead_signal.tres"]
 const RandomBot := preload("RandomBot.gd")
 const BotMatch := preload("BotMatch.gd")
 const BotChecks := preload("BotChecks.gd")
