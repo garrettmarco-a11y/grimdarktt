@@ -47,6 +47,9 @@ const TYPE_NAMES := ["", "Pistol", "Assault", "Rifle", "Heavy"]
 ## True for the elders' mark, used in place of a ranged weapon: it rolls nothing
 ## and marks its target (AbilityRules).
 @export var is_mark: bool = false
+## What it sounds like: a kind in MatchSounds.VOLLEYS or MELEE, shared by every weapon
+## alike; "" for the mark, which has a sound of its own.
+@export var sound: String = ""
 
 
 ## "Rifle", or "" without a type.

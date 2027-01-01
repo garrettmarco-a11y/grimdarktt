@@ -4338,7 +4338,7 @@ func test_weapon_profile_resource() -> void:
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
         "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL,
         "type": TYPE_INT,
-        "front_arc_degrees": TYPE_FLOAT, "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
+        "front_arc_degrees": TYPE_FLOAT, "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL, "sound": TYPE_STRING})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -15391,7 +15391,7 @@ func test_selection_screen_maps_and_layout() -> void:
         await process_frame
         var screen := Rect2(selector.frame.position, HUD.DESIGN_SIZE)
         _check(selector.get_viewport_rect().encloses(screen), "%s: on the screen: %s" % [shape, screen])
-        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.size_option, selector.builder_button, selector.music_button, selector.start_button]
+        var parts: Array = [selector.entries_box] + selector.player_boxes.values() + [selector.size_option, selector.builder_button, selector.music_button, selector.sound_button, selector.start_button]
         for i in parts.size():
             var rect: Rect2 = parts[i].get_global_rect()
             _check(screen.encloses(rect), "%s: part %d inside it: %s" % [shape, i, rect])
@@ -15462,6 +15462,164 @@ func test_music_volume() -> void:
     _check_eq(music.level, MusicPlayer.DEFAULT_LEVEL, "a value it cannot use is Medium")
     main.queue_free()
     await process_frame
+
+
+func test_every_weapon_has_a_sound_and_every_sound_its_files() -> void:
+    var folders := ["res://data"]
+    var found := 0
+    while not folders.is_empty():
+        var folder: String = folders.pop_back()
+        for sub in DirAccess.get_directories_at(folder):
+            folders.append(folder.path_join(sub))
+        for file in DirAccess.get_files_at(folder):
+            var weapon := load(folder.path_join(file)) as WeaponProfile if file.ends_with(".tres") else null
+            if weapon == null:
+                continue
+            found += 1
+            _check_eq(weapon.sound in MatchSounds.VOLLEYS or weapon.sound in MatchSounds.MELEE, not weapon.is_mark,
+                "%s has a kind of sound: '%s'" % [file, weapon.sound])
+            _check_eq(weapon.sound in MatchSounds.MELEE, weapon.range == 0.0 and not weapon.is_mark, "%s sounds like what it is" % file)
+    _check(found > 60, "the weapons were found: %d" % found)
+    var sounds: Array = MatchSounds.MELEE + SoundPlayer.SINGLE + ["explosion", "dice_few", "dice_many", "armor", "fall"]
+    for kind: String in MatchSounds.VOLLEYS:
+        sounds.append_array([kind + "_s", kind + "_m", kind + "_l"])
+    var files := {}
+    for sound: String in sounds:
+        for i in SoundPlayer.variations(sound):
+            var path := SoundPlayer.path_of(sound, i + 1)
+            files[path] = true
+            _check(ResourceLoader.exists(path), "%s exists" % path)
+    for file in DirAccess.get_files_at(SoundPlayer.FOLDER):
+        if file.ends_with(".ogg"):
+            _check(files.has(SoundPlayer.FOLDER + file), "%s is used" % file)
+
+
+## The sounds that start within `seconds` from now, as [tenths of a second, name].
+func _sounds_in(seconds: float) -> Array:
+    var heard := []
+    var at := [0]
+    var listen := func(sound: String) -> void: heard.append([at[0], sound])
+    SoundPlayer.instance.played.connect(listen)
+    for i in roundi(seconds * 10.0):
+        at[0] = i
+        SoundPlayer.instance.advance(0.1 if i > 0 else 0.001)
+    SoundPlayer.instance.played.disconnect(listen)
+    return heard
+
+
+func _sound_result(weapon_sound: String, shooters: int, attacks: int, saves: int) -> CombatResult:
+    var result := CombatResult.new()
+    for i in shooters:
+        var model := CombatResult.ModelResult.new()
+        model.weapon = WeaponProfile.new()
+        model.weapon.sound = weapon_sound
+        model.eligibility = CombatResult.Eligibility.ELIGIBLE
+        model.attacks = attacks
+        for j in attacks:
+            model.rolls.append(6)
+            model.hit_success.append(true)
+            model.wound_rolls.append(6)
+            model.wound_success.append(true)
+            model.wounds += 1
+        if i == 0:
+            for j in saves:
+                model.save_rolls.append(6)
+                model.save_success.append(true)
+                model.save_targets.append(4)
+            model.saves = saves
+        result.model_results.append(model)
+    return result
+
+
+func test_attack_sounds_follow_the_dice() -> void:
+    SoundPlayer.cancel()
+    SoundPlayer.instance._started.clear()
+    var sounds := MatchSounds.new()
+    sounds.attack([_sound_result("rifle", 5, 1, 1)])
+    var heard := _sounds_in(2.0)
+    _check_eq(heard.map(func(entry: Array) -> String: return entry[1]), ["rifle_m", "dice_few", "dice_few", "dice_few", "armor"],
+        "the volley and a rattle for each row, then the armor")
+    _check_eq(heard[0][0], 0, "the weapon at once")
+    _check(heard[-1][0] in [12, 13], "the armor when the Saves dice settle: %s" % [heard[-1]])
+    sounds.attack([_sound_result("rifle", 2, 1, 0)])
+    _check_eq(_sounds_in(2.0).map(func(entry: Array) -> String: return entry[1]), ["rifle_s", "dice_few", "dice_few"],
+        "a small volley, and no armor where nothing was saved")
+    var fight: Array = []
+    for kind in ["claw", "blade", "hammer", "chain"]:
+        fight.append(_sound_result(kind, 1, 1 + fight.size(), 0))
+    _check_eq(MatchSounds.weapon_sounds(fight), ["chain", "hammer", "blade"] as Array[String], "a fight's three busiest weapons")
+    _check_eq([1, 2, 3].map(func(n: int) -> String: return MatchSounds.volley_size("cannon", n)), ["_s", "_m", "_l"], "cannons by the shot")
+    sounds.free()
+
+
+func test_sounds_give_way_to_louder_ones() -> void:
+    var player := SoundPlayer.instance
+    player.set_level(SoundPlayer.DEFAULT_LEVEL)
+    SoundPlayer.cancel()
+    player._started.clear()
+    SoundPlayer.play("armor")
+    SoundPlayer.play("armor")
+    _check_eq(_sounds_in(0.1).size(), 1, "the same sound twice at once is heard once")
+    for i in player._voices.size():
+        player._voices[i].stream = load(SoundPlayer.path_of("round", 1))
+        player._voices[i].play()
+        player._voice_loudness[i] = 0.15
+    player._voice_loudness[3] = 0.1
+    _check_eq(player._voice_for(0.25), 3, "the quietest of eight gives way")
+    _check_eq(player._voice_for(0.02), -1, "but not to a quieter one")
+    player._voices[5].stop()
+    _check_eq(player._voice_for(0.02), 5, "a free voice comes first")
+    player.set_level(0)
+    _check(not player._voices.any(func(v: AudioStreamPlayer) -> bool: return v.playing), "Off silences what plays")
+    player.set_level(SoundPlayer.DEFAULT_LEVEL)
+
+
+func test_sound_volume_is_kept_apart_from_the_music() -> void:
+    MusicPlayer.instance.set_level(MusicPlayer.DEFAULT_LEVEL)
+    SoundPlayer.instance.set_level(SoundPlayer.DEFAULT_LEVEL)
+    var selector := await _open_selector()
+    _check_eq(selector.sound_button.text, "Sound: Medium", "Medium to begin with")
+    SoundPlayer.cancel()
+    _click(selector.sound_button.get_global_rect().get_center())
+    _check_eq([selector.sound_button.text, selector.music_button.text], ["Sound: High", "Music: Medium"], "a click changes only its own")
+    _check(SoundPlayer.is_waiting("button"), "and every button clicks")
+    SoundPlayer.instance.level = 0
+    SoundPlayer.instance.load_level()
+    _check_eq(SoundPlayer.instance.level, 3, "the choice is kept")
+    selector.seats.tactics = false
+    var main: Main = selector.start_match()
+    await process_frame
+    var button: Button = main.hud.phase_banner.right_side.get_node("SoundButton")
+    _check(main.hud.phase_banner.get_global_rect().encloses(button.get_global_rect()), "inside the top strip")
+    SoundPlayer.instance.set_level(SoundPlayer.DEFAULT_LEVEL)
+    main.queue_free()
+    await process_frame
+
+
+func test_round_and_match_sounds() -> void:
+    var sounds := MatchSounds.new()
+    var objective := ObjectiveSetup.new()
+    var score := VictoryRules.RoundScore.new()
+    var status := ObjectiveRules.Status.new()
+    status.control = ObjectiveRules.ControlState.CONTROLLED
+    status.player = P1
+    score.entries.append({"objective": objective, "status": status})
+    SoundPlayer.cancel()
+    sounds._on_round_scored(score)
+    _check(SoundPlayer.is_waiting("objective"), "the horn for a new holder")
+    SoundPlayer.cancel()
+    sounds._on_round_scored(score)
+    _check(not SoundPlayer.is_waiting("objective"), "not for the same one again")
+    status.control = ObjectiveRules.ControlState.CONTESTED
+    sounds._on_round_scored(score)
+    status.control = ObjectiveRules.ControlState.CONTROLLED
+    sounds._on_round_scored(score)
+    _check(not SoundPlayer.is_waiting("objective"), "nor when it holds off a challenge")
+    status.player = P2
+    sounds._on_round_scored(score)
+    _check(SoundPlayer.is_waiting("objective"), "but when the enemy takes it")
+    SoundPlayer.cancel()
+    sounds.free()
 
 
 func test_faction_squads_in_the_panels() -> void:

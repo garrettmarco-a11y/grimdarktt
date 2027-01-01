@@ -9,3 +9,4 @@ range = 0.0
 attacks = 4
 strength = 6
 armor_piercing = 2
+sound = "blade"

@@ -82,6 +82,8 @@ var abilities := AbilityController.new()
 
 ## The tactics cards: picked before deployment if SeatSettings.tactics is on.
 var tactics := TacticsController.new()
+## The sounds of the match.
+var sounds := MatchSounds.new()
 
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
@@ -247,6 +249,9 @@ func _ready() -> void:
     hud.bind_relays(relays)
     hud.bind_deployment(deployment)
     hud.bind_tactics(tactics, activation, selection, battle)
+    sounds.name = "MatchSounds"
+    add_child(sounds)
+    sounds.bind(self)
     tactics.readied_changed.connect(charge_input.cancel)
     tactics.readied_changed.connect(movement_overlay.queue_redraw)
     computer.name = "ComputerController"

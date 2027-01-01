@@ -8,3 +8,4 @@ weapon_name = "Transport ram"
 attacks = 3
 strength = 6
 armor_piercing = 1
+sound = "hammer"

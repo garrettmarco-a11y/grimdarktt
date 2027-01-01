@@ -9,3 +9,4 @@ range = 18.0
 attacks = 6
 strength = 3
 type = 2
+sound = "auto"

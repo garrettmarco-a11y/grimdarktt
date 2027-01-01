@@ -127,6 +127,7 @@ static func resolve_caustic_blood(bleeding: SquadState, target: SquadState, lost
     var blood := CombatResult.ModelResult.new()
     blood.model_name = Tactics.name_of(Tactics.Card.CAUSTIC_BLOOD)
     blood.weapon = WeaponProfile.new()
+    blood.weapon.sound = "acid"
     blood.weapon.weapon_name = blood.model_name
     blood.eligibility = CombatResult.Eligibility.ELIGIBLE
     blood.wound_target = Tactics.BLOOD_WOUNDS_ON

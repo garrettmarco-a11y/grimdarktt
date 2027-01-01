@@ -11,3 +11,4 @@ strength = 6
 armor_piercing = 3
 damage = 2
 type = 3
+sound = "plasma"

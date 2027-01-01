@@ -10,3 +10,4 @@ attacks = 1
 strength = 3
 armor_piercing = 0
 type = 2
+sound = "scatter"

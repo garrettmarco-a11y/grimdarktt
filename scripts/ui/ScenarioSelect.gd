@@ -63,6 +63,7 @@ var size_option := OptionButton.new()
 var builder_button := UiTheme.button("Army builder")
 var start_button := UiTheme.button("Start Match")
 var music_button := MusicPlayer.make_button()
+var sound_button := SoundPlayer.make_button()
 ## Whether both players pick tactics cards.
 var tactics_button := CheckBox.new()
 
@@ -249,7 +250,7 @@ func _build_foot() -> void:
     tactics_button.tooltip_text = "Each player secretly picks up to %d cards before the match and plays each once" % Tactics.MAX_PICKS
     tactics_button.set_pressed_no_signal(seats.tactics)
     tactics_button.toggled.connect(func(on: bool) -> void: seats.tactics = on)
-    for part: Control in [caption, size_option, tactics_button, builder_button, music_button]:
+    for part: Control in [caption, size_option, tactics_button, builder_button, music_button, sound_button]:
         part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(part)
     var gap := Control.new()

@@ -8,3 +8,4 @@ weapon_name = "Chainblade"
 attacks = 2
 strength = 4
 armor_piercing = 1
+sound = "chain"

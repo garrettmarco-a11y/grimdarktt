@@ -13,6 +13,7 @@ driver/output_latency.web=200
 
 [autoload]
 Music="*res://scripts/core/MusicPlayer.gd"
+Sounds="*res://scripts/core/SoundPlayer.gd"
 
 [display]
 window/size/viewport_width=1600

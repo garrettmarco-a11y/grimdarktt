@@ -11,3 +11,4 @@ strength = 6
 armor_piercing = 2
 damage = 2
 is_rending = true
+sound = "hammer"

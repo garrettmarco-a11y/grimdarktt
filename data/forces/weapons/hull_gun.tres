@@ -10,3 +10,4 @@ attacks = 4
 strength = 4
 front_arc_degrees = 120.0
 type = 2
+sound = "auto"

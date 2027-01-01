@@ -7,3 +7,4 @@ script = ExtResource("1_weapon")
 weapon_name = "Hull and crew"
 attacks = 2
 strength = 4
+sound = "hammer"
