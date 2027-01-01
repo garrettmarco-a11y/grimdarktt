@@ -72,20 +72,20 @@ func add(piece: TerrainPiece, position := Vector2.ZERO, rotation := 0.0) -> bool
 
 
 ## The same terrain for a vehicle. If it is `barred` from pieces that bar
-## vehicles, their footprints are impassable as well; if it `skims`, pieces that
-## can be skimmed are not difficult. Movement and placement use it in place of
+## vehicles, their footprints are impassable as well; if it `hovers`, low
+## pieces are not difficult. Movement and placement use it in place of
 ## this map (TerrainRules.for_squad).
-func vehicle_view(barred := true, skims := false) -> TerrainMap:
-    if not barred and not skims:
+func vehicle_view(barred := true, hovers := false) -> TerrainMap:
+    if not barred and not hovers:
         return self
-    var key := [barred, skims]
+    var key := [barred, hovers]
     if not _vehicle_views.has(key):
         var view := TerrainMap.new()
         for placed in _placed:
             var is_barred: bool = barred and placed.piece.bars_vehicles
-            var is_skimmed: bool = skims and placed.piece.difficult and placed.piece.can_be_skimmed
+            var is_crossed: bool = hovers and placed.piece.difficult and placed.piece.is_low
             var seen := placed
-            if is_barred or is_skimmed:
+            if is_barred or is_crossed:
                 seen = Placed.new()
                 seen.piece = placed.piece
                 seen.footprint = placed.footprint
@@ -93,7 +93,7 @@ func vehicle_view(barred := true, skims := false) -> TerrainMap:
                 seen.impassable_area = placed.footprint if is_barred else placed.impassable_area
                 seen.footprint_bounds = placed.footprint_bounds
                 seen.impassable_bounds = placed.footprint_bounds if is_barred else placed.impassable_bounds
-            if is_skimmed:
+            if is_crossed:
                 seen.piece = placed.piece.duplicate()
                 seen.piece.difficult = false
             view._placed.append(seen)

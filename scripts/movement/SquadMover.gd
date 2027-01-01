@@ -18,15 +18,20 @@ class_name SquadMover
 ##     occupant will move later. Paths are swept continuously, not just checked
 ##     at their ends. The result therefore depends only on positions, ids and
 ##     the order, never on the order models happen to be stored in.
-##   - Friendly models of other squads, in every procedure: a model may pass
-##     through them, but may not end its move overlapping one. The move is
+##   - Friendly models of other squads on foot, in every procedure: a model may
+##     pass through them, but may not end its move overlapping one. The move is
 ##     first worked out as if they were not there. If a model then ends on some
 ##     of them, those are put in its way (only its own, and only those) and the
 ##     whole move is worked out again, until no model ends on one. So such a
 ##     model stops at them or slides round them, as at any other base, while
 ##     still passing through the friendly models it can clear. "Every other
 ##     living base" above therefore means enemies, the model's own squad and
-##     the friendly models in its way.
+##     the friendly models in its way. Friendly vehicles block like enemies.
+##     In a voluntary move a follower whose slot such a model occupies heads
+##     for free ground near it instead (_clear_slots).
+##   - A vehicle with Hover passes over everyone in the same way, enemies
+##     included (MovementRules.may_pass). In a charge its target still stops it,
+##     and in consolidation every enemy does.
 ##   - Each model pays for the path it actually travels, from its own
 ##     remaining allowance (difficult terrain doubled along its centre path,
 ##     unless `pay_terrain` is false, as for fall-back).
@@ -88,6 +93,12 @@ const MAX_ATTEMPTS := 20
 ## Voluntary moves: the turns from the direct line tried, in this order, when a
 ## model's straight step and its slide are both blocked (_detour).
 const DETOUR_ANGLES := [30.0, -30.0, 60.0, -60.0, 85.0, -85.0]
+## Where a follower looks for free ground when its slot is taken (_free_ground):
+## rings round the slot, and the room it leaves beyond contact.
+const SLOT_RINGS := 20
+const SLOT_RING_STEP := 0.2
+const SLOT_DIRECTIONS := 24
+const SLOT_MARGIN := 0.01
 enum { DETOUR_NONE, DETOURED, DETOUR_HELD }
 
 
@@ -170,7 +181,8 @@ class Resolution:
     ## The cohesion context (see _advance), or null if cohesion is not kept.
     var cohesion = null
     var observer := Callable()
-    ## Living models of the player's other squads ([centre, Footprint] pairs).
+    ## Living models that may be passed but not ended on ([centre, Footprint]
+    ## pairs): those of the player's other squads on foot, or with Hover everyone's.
     var friends := []
     var _iterations := 0
     ## Times the move has been worked out so far (see _make_friends_solid).
@@ -285,7 +297,7 @@ static func plan_move(squad: SquadState, destination: Vector2, others: Array, te
 static func begin_move(squad: SquadState, destination: Vector2, others: Array, terrain: TerrainMap,
         board_size: Vector2, observer := Callable(), reverse := false) -> Resolution:
     var leader := squad.get_leader()
-    var targets := assign_slots(squad, destination) if leader else {}
+    var targets := _clear_slots(squad, assign_slots(squad, destination), others, terrain, board_size) if leader else {}
     var direction := (destination - leader.position) if leader else Vector2.ZERO
     return _begin(squad, targets, direction, others, terrain, board_size, true, squad.movement_allowance, 0.0, observer,
         false, null, false, true, reverse)
@@ -327,6 +339,93 @@ static func assign_slots(squad: SquadState, destination: Vector2) -> Dictionary:
     for i in followers.size():
         targets[followers[i].model_id] = slots[match[i]]
     return targets
+
+
+## `targets` (assign_slots) with every follower whose slot is taken by a friendly
+## model of another squad sent to free ground near that slot instead, so that it
+## does not stop on the near side and hold its squad back with it. Free ground is
+## within the model's reach, off every other base and slot, more than
+## MovementRules.ENEMY_GAP from enemies, and linked to the rest of the squad. If
+## any such follower finds none, `targets` stay as they are.
+static func _clear_slots(squad: SquadState, targets: Dictionary, others: Array, terrain: TerrainMap, board_size: Vector2) -> Dictionary:
+    if squad.is_vehicle():
+        return targets
+    var friends := []
+    var solids := []
+    for other: SquadState in others:
+        if other == squad:
+            continue
+        var is_enemy := other.get_player() != squad.get_player()
+        for model in other.get_living_models():
+            var base := [model.position, model.get_footprint().grown(MovementRules.ENEMY_GAP + SLOT_MARGIN if is_enemy else 0.0)]
+            solids.append(base)
+            if MovementRules.may_pass(squad, other):
+                friends.append(base)
+    var is_on := func(shape: Footprint, at: Vector2, bases: Array) -> bool:
+        return bases.any(func(base: Array) -> bool: return shape.overlaps(at, base[1], base[0]))
+    var leader := squad.get_leader()
+    var settled: Array[ModelState] = [leader]
+    var clear: Array[ModelState] = []
+    var taken: Array[ModelState] = []
+    for model in squad.get_living_models():
+        if model != leader:
+            (taken if is_on.call(model.get_footprint(), targets[model.model_id], friends) else clear).append(model)
+    if taken.is_empty():
+        return targets
+    var result := targets.duplicate()
+    var is_linked := func(model: ModelState, at: Vector2) -> bool:
+        return settled.any(func(mate: ModelState) -> bool:
+            return at.distance_to(result[mate.model_id]) - model.get_base_radius() - mate.get_base_radius() <= CohesionRules.MAX_GAP)
+    var by_distance := func(a: ModelState, b: ModelState) -> bool:
+        var da := _leader_distance(result, leader, a)
+        var db := _leader_distance(result, leader, b)
+        return da < db if da != db else a.model_id < b.model_id
+    clear.sort_custom(by_distance)
+    taken.sort_custom(by_distance)
+    while not (clear.is_empty() and taken.is_empty()):
+        # Those whose slots are free and already linked keep them.
+        var next := -1
+        for i in clear.size():
+            if is_linked.call(clear[i], result[clear[i].model_id]):
+                next = i
+                break
+        if next >= 0:
+            settled.append(clear.pop_at(next))
+            continue
+        # A free slot linked to nothing else has to give way too.
+        var model: ModelState = taken.pop_front() if not taken.is_empty() else clear.pop_front()
+        var kept := settled + clear
+        var spot := _free_ground(squad, model, result[model.model_id], func(at: Vector2) -> bool:
+            return is_linked.call(model, at) and not is_on.call(model.get_footprint(), at, solids) \
+                and not kept.any(func(mate: ModelState) -> bool:
+                    return at.distance_to(result[mate.model_id]) < model.get_base_radius() + mate.get_base_radius() + SLOT_MARGIN),
+            terrain, board_size)
+        if spot == Vector2.INF:
+            return targets
+        result[model.model_id] = spot
+        settled.append(model)
+    return result
+
+
+static func _leader_distance(targets: Dictionary, leader: ModelState, model: ModelState) -> float:
+    return targets[model.model_id].distance_to(targets[leader.model_id])
+
+
+## The place nearest `slot`, in rings round it, where `is_free` (Vector2 -> bool)
+## holds and that `model` of `squad` can stand on and afford to reach in a straight
+## line; Vector2.INF if there is none.
+static func _free_ground(squad: SquadState, model: ModelState, slot: Vector2, is_free: Callable, terrain: TerrainMap,
+        board_size: Vector2) -> Vector2:
+    var shape := model.get_footprint()
+    var budget := squad.movement_allowance - model.movement_used
+    for ring in range(1, SLOT_RINGS + 1):
+        for i in SLOT_DIRECTIONS:
+            var at := slot + Vector2.from_angle(TAU * i / SLOT_DIRECTIONS) * (ring * SLOT_RING_STEP)
+            if model.position.distance_to(at) <= budget and shape.is_on_board(at, board_size) and is_free.call(at) \
+                    and (terrain == null or not terrain.is_impassable_for(shape, model.position, at)) \
+                    and _cost(model.position, at, terrain, not squad.ignores_difficult_ground()) <= budget:
+                return at
+    return Vector2.INF
 
 
 ## Where `model` stands in `squad`'s formation relative to its leader, with
@@ -494,7 +593,7 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
     var models := squad.get_living_models()
     models.sort_custom(func(a: ModelState, b: ModelState) -> bool: return a.model_id < b.model_id)
     var obstacles := []
-    # Living models of the player's other squads.
+    # Living models it may pass, but not end on.
     var friends := []
     # Cohesion: the squad-mates that are not moving still count towards it.
     var mates := []
@@ -525,8 +624,10 @@ static func _begin(squad: SquadState, targets: Dictionary, direction: Vector2, o
         var keep_out := 0.0
         if charge_target != null and other != charge_target and other.get_player() != squad.get_player():
             keep_out = CHARGE_KEEP_OUT
-        # Friendly models of other squads may be passed through (see the header).
-        var into := friends if other.get_player() == squad.get_player() else obstacles
+        var is_enemy: bool = other.get_player() != squad.get_player()
+        # Consolidation (all_slide) ends at the first enemy, even with Hover.
+        var passes: bool = MovementRules.may_pass(squad, other) and other != charge_target and not (is_enemy and all_slide)
+        var into := friends if passes else obstacles
         for model in other.get_living_models():
             into.append([model.position, model.get_footprint().grown(keep_out)])
     if turn and not movers.is_empty() and not movers[0].shape.is_round():

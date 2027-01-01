@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.67 |
+| **Version** | 0.68 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -109,7 +109,8 @@ master's handoff are not.
 - Models may not overlap. Exact base-to-base contact is legal.
 - Board boundaries and impassable terrain must respect the full base footprint.
 - Individual model positions are authoritative.
-- Models do not block line of sight.
+- Models on foot and enemy vehicles do not block line of sight. A squad's own side's
+  vehicles do.
 
 *Implementation notes:*
 
@@ -135,7 +136,7 @@ Different rules measure distance differently. These are design rules:
 | What is measured | How |
 |---|---|
 | Shooting range | Base edge to base edge: the shortest distance between the firing model's base and the nearest target model's base. |
-| Line of sight | A line between model centres; only terrain line-of-sight geometry obstructs it. |
+| Line of sight | A line between model centres; only terrain line-of-sight geometry and the shooter's own side's vehicles obstruct it. |
 | Base contact (engagements) | Bases touching, edge to edge. |
 | Charge reach (M + 6) and each charging model's target | Base edge to base edge. |
 | Assault support (1.0) and cohesion (1.0) | Base edge to base edge, between models of the same squad. |
@@ -816,8 +817,12 @@ The numbers are starting points.
   4 in difficult terrain. To back up to a place that is not straight behind it, it first
   turns its rear that way, at the usual cost. A charge never goes backward. The armored
   walker and the Frames cannot reverse.
-- **Skimming (speeder).** Craters, scrubland and rough ground do not slow it.
-  Barricades do. Ruins and solid blocks stop it, as they stop the tank and the transport.
+- **Hover (speeder).** Low terrain, which is craters, scrubland, rough ground and barricades,
+  does not slow it. It passes over models and vehicles of either side, in a move, a turn or a
+  charge, at no extra cost. It may not end on one, and a move must still end more than 1 from
+  enemies. So enemies beside it cannot hold it, and it can charge over a screen if there is
+  room to stop against its target. Ruins and solid blocks stop it, as they stop the tank and
+  the transport. Hover is a trait that any vehicle type can have.
 - **The speeder's gun** is chosen before the match.
 - **The tank's two guns** both fire in its Shooting activation, in either order, each at
   a target of its own. They are two separate attacks, so each can damage a vehicle's
@@ -875,13 +880,14 @@ round bases.
   is within reach.
 - **Driving:** the whole hull must fit all along the path, forward or in reverse. When it is
   placed, the whole hull must be on the battlefield and in the deployment zone.
-- **Turning:** a turn stops at whatever the hull touches: an enemy, impassable terrain or the
-  edge of the battlefield. It pays only for the angle it turned.
+- **Turning:** a turn stops at whatever the hull touches: an enemy, a friendly vehicle,
+  impassable terrain or the edge of the battlefield. It pays only for the angle it turned.
   - On the spot, it turns as far as it can. A move that needs a turn it cannot finish is
     refused before it starts.
   - It stops just short of an enemy it is not touching: turning alone never starts close
     combat. Turning out of contact with every enemy counts as driving out of the combat.
-  - The hull may swing through friendly models, but not end on one.
+  - The hull may swing through friendly models on foot, but not end on one. With Hover it
+    swings over everyone.
 - **Charging:** if anything but the target stops the turn, the vehicle stays there and the
   charge fails. If its hull meets the target while it turns, the charge succeeds.
 - **Held by troops:** enemies touching a vehicle can stop it turning. It must then drive
@@ -923,9 +929,9 @@ are Support units.
   squads inside, `get_all_squads` includes them. `SquadState.exit` records how a squad got
   out this round.
 - **Tank and speeder:** `data/forces/tank.tres`, `speeder_hunter.tres` and
-  `speeder_harasser.tres`. Their traits are `VehicleProfile.can_reverse`, `skims`,
+  `speeder_harasser.tres`. Their traits are `VehicleProfile.can_reverse`, `hovers`,
   `fires_every_gun`, `ram_weapon` and `drive_name`, and `WeaponProfile.front_arc_degrees`
-  for the hull gun. `TerrainPiece.can_be_skimmed` marks the ground a skimmer ignores;
+  for the hull gun. `TerrainPiece.is_low` marks the ground a hovering vehicle ignores;
   `TerrainMap.vehicle_view` gives each kind of vehicle its own view of the terrain.
   `ShootingController` keeps the tank's activation open for its second gun, and
   `SquadState.fired_guns` records what it has fired.
@@ -1192,8 +1198,8 @@ position.
 
 Movement must respect:
 
-- Enemy models and models of the same squad as obstacles. Models of other
-  friendly squads may be passed through (see below).
+- Enemy models, friendly vehicles and models of the same squad as obstacles.
+  Models of other friendly squads on foot may be passed through (see below).
 - Impassable terrain, which for most vehicles includes ruins
   ([section 8](#8-terrain-line-of-sight-and-cover)).
 - Board boundaries.
@@ -1201,10 +1207,13 @@ Movement must respect:
 - Difficult terrain.
 
 **Friendly squads:** a model may move through models of its player's other
-squads, in every kind of move (voluntary, charge, fall-back and consolidation),
+squads on foot, in every kind of move (voluntary, charge, fall-back and consolidation),
 but may never end a move overlapping one. A model that cannot get clear stops at
 that friendly model, or slides round it, as at any other base. Passing through
-costs nothing extra. Enemy models always block.
+costs nothing extra. In a move order, a follower whose place in the formation is
+taken by a friendly model goes to free ground beside it, so that the squad is
+not held back. Enemy models and friendly vehicles (walkers and Frames included)
+always block, except for a vehicle with Hover, which passes over everyone.
 
 **Keeping clear of the enemy:** a move in the Movement phase may not end with
 any model of the squad within 1.0 game unit of an enemy model, edge to edge.
@@ -1260,6 +1269,11 @@ rebased, while surviving models keep their world positions.
   falls, and 1.01 is allowed. Every ordinary move order goes through this
   check: clicks, drags and the computer opponent's moves
   (`MovementController.check_move`).
+- **Places taken by friendly models (move orders only):** `SquadMover._clear_slots` looks, in
+  rings up to 4 units round each follower's taken slot, for the nearest place that is within
+  that model's own movement, off every base and slot, more than 1.0 from enemies and
+  linked to the squad. If one of them finds none, all keep their own slots and the next
+  rule decides.
 - **Passing through friendly squads:** the move is first worked out as if the
   player's other squads were not there. If models end on some of their models,
   each such model has those, and only those, put in its way, and the whole move
@@ -1396,7 +1410,8 @@ Shooting is resolved at the model level within a squad activation.
   targets.
 - A squad that was committed to an engagement earlier in the round but is no
   longer physically engaged may be shot.
-- Models do not block line of sight.
+- Models on foot and enemy vehicles do not block line of sight. A squad's own side's
+  vehicles do.
 
 Each model fires one ranged weapon per shot. For a squad whose models carry
 more than one, the player chooses the weapon before shooting, and every model
@@ -2777,6 +2792,7 @@ Milestones in the order they were delivered, all merged into `main` (PR #91, `e6
 | Army builder, fourth step | The computer picks one of its ready-made armies at random, 24 ready-made armies, and a first round of cost tuning (PR #71) |
 | Display fixes | Long model names fit the wound buttons; the army builder is centred in the window (PR #72) |
 | Background music | Music for the menus and for matches, with a Music button (PR #73) |
+| Hover and friendly movement | Speeders pass over models, vehicles and low terrain; own vehicles block movement and sight; squads find room among friends (in review) |
 | Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75) |
 | Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (PR #76) |
 | The factions' transports | One transport for each faction, bought with a squad in the army builder (PR #77) |
@@ -2793,7 +2809,7 @@ Milestones in the order they were delivered, all merged into `main` (PR #91, `e6
 | Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89) |
 | Sound effects, second step | Sounds for squads on the move (PR #90) |
 | Unit art, first step | Every unit drawn from above or as a symbol, with a View button (PR #91) |
-| Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder (in review) |
+| Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder |
 
 Sections 2–14 are implemented as described.
 
@@ -2938,7 +2954,7 @@ Requirements for the unit art approved on January 1, 2027, in two steps
 | Step | Unit art | State |
 |---|---|---|
 | 1 | Every unit on the battlefield in both views, the View button, figures that turn | Built (PR #91) |
-| 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Built (in review) |
+| 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Built (PR #92) |
 
 ### Phase 4: Tactics
 
@@ -3049,3 +3065,4 @@ so whether to build it is asked again after the first three.
 | 0.65 | January 1, 2027 | Sound effects (in review), second step: squads are heard as they move, with seven sounds: marching, charging, galloping, many legs, heavy steps, engines and speeders. No rules change. |
 | 0.66 | January 1, 2027 | Unit art, first step: every unit is drawn as a figure seen from above or as a white symbol, and a View button and the V key switch between the two. Figures on foot turn to what they do, for looks only. Records PRs #89 and #90 as merged. No rules change, and matches play as before. |
 | 0.67 | January 1, 2027 | Unit art (in review), second step: models show the special weapons they carry, with a white dot in the tactical view, and the squad box and the army builder show pictures of units. Records PR #91 as merged. No rules change. |
+| 0.68 | January 1, 2027 | Hover and friendly movement (in review), from Garrett's playtest notes. The speeders' skimming becomes Hover: they pass over models and vehicles of either side and over low terrain, barricades now included. Among a player's own units only vehicles block, and they now block both movement and line of sight; before, they could be moved and shot through. A squad whose rear would land on friends finds room beside them instead of stopping on the near side. Records PR #92 as merged. |

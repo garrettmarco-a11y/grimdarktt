@@ -9,5 +9,5 @@ kind = 4
 summary = "Light cover from shots, only inside it. Slow to cross."
 footprint = PackedVector2Array(1.5, 0, 1.06066, 1.06066, 9.184851e-17, 1.5, -1.06066, 1.06066, -1.5, 1.83697e-16, -1.06066, -1.06066, -2.755455e-16, -1.5, 1.06066, -1.06066)
 difficult = true
-can_be_skimmed = true
+is_low = true
 cover = 1
