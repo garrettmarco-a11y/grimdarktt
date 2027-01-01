@@ -23,6 +23,11 @@ const HELPER_DISTANCE := 3.0
 ## moves away, or an enemy is; or once its transport has this many wounds left.
 const EXIT_MOVES := 1.0
 const EXIT_WOUNDS := 2
+## What a wound more from standing still is worth to a squad with Heavy weapons, in
+## units of distance to where the style wants to stand; and the part of its shots'
+## wounds that it owes to standing still (4+ to hit becomes 3+).
+const STILL_VALUE := 4.0
+const STILL_SHARE := 0.25
 ## More than any move or shot is worth.
 const LINK_VALUE := 10000.0
 
@@ -115,7 +120,13 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
         "shoot":
             if option.weapon.is_mark:
                 return mark_value(game, decision.squad, option.target)
-            return ranged_damage(game, decision.squad, option.weapon, option.target)
+            # Double shots give up the charge, and Assault weapons help it along.
+            var hope := charge_hope(game, decision.squad)
+            var damage := ranged_damage(game, decision.squad, option.weapon, option.target, option.get("double", true))
+            if option.has("double"):
+                return damage + (0.0 if option.double else hope.value)
+            return damage + (hope.value / 6.0 if option.in_range and option.weapon.type == WeaponProfile.Type.ASSAULT \
+                and option.target == hope.target else 0.0)
         "charge":
             return charge_score(game, decision.squad, option.target)
         "target":
@@ -127,7 +138,8 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
             # Staying put must be beaten, not matched; so must holding fire.
             if decision.kind != BotDecision.Kind.MOVE:
                 return 0.01
-            return position_score(game, decision.squad, decision.squad.board_position) + 0.05 + _facing_enemies(game,
+            return position_score(game, decision.squad, decision.squad.board_position) + 0.05 \
+                + _still_value(game, decision.squad) + _facing_enemies(game,
                 decision.squad, decision.squad.board_position, decision.squad.facing_degrees)
     return 0.0
 
@@ -177,27 +189,57 @@ func enemies_of(game: Main, squad: SquadState) -> Array[SquadState]:
     return game.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() != squad.get_player())
 
 
-## Wounds `firing` can expect to take, no more than `target` has left.
-func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState) -> float:
+## What not moving is worth to a squad with Heavy weapons that has a shot where it
+## stands, and has not moved yet; 0 for any other.
+func _still_value(game: Main, squad: SquadState) -> float:
+    if not squad.stood_still() or not squad.get_living_models().any(func(model: ModelState) -> bool:
+            return model.get_ranged_weapons().any(func(w: WeaponProfile) -> bool: return w.type == WeaponProfile.Type.HEAVY)):
+        return 0.0
+    return STILL_VALUE * STILL_SHARE * best_shot(game, squad)
+
+
+## The best charge `squad` might still make this round: {value, target}, half the
+## wounds it would cause, as about half such charges arrive; 0 and null without one.
+## A rough look: the charge itself is planned only when its turn comes.
+func charge_hope(game: Main, squad: SquadState) -> Dictionary:
+    var hope := {"value": 0.0, "target": null}
+    if not ChargeRules.can_declare_any(squad, game.battle.get_squads(), game.engagements):
+        return hope
+    for target in enemies_of(game, squad):
+        if _in_fair_reach(game, squad, target) and wants_charge(game, squad, target):
+            var value := melee_damage(game, squad, target, true) / 2.0
+            if value > hope.value:
+                hope = {"value": value, "target": target}
+    return hope
+
+
+## Wounds `firing` can expect to take, no more than `target` has left. Its Rifles
+## within half range fire twice if `double_shots`.
+func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState, double_shots := true) -> float:
     var bases := ShootingRules.target_bases(target)
     var cover := TerrainRules.shot_cover(target, firing, game.terrain)
     var total := 0.0
     for model in firing.get_living_models():
         var fired := model.get_weapon_for(weapon)
-        if ShootingRules.evaluate_model("", fired, model.position, model.get_footprint(), bases,
-                game.shooting.line_of_sight, firing).is_eligible():
-            total += _expected_wounds(firing, fired, target, model.position, cover)
+        var shot := ShootingRules.evaluate_model("", fired, model.position, model.get_footprint(), bases,
+            game.shooting.line_of_sight, firing)
+        if shot.is_eligible():
+            total += _expected_wounds(firing, fired, target, model.position, cover) \
+                * (2.0 if double_shots and ShootingRules.fires_double(fired, shot.distance) else 1.0)
     return minf(total, _wounds_left(target))
 
 
 ## The same for melee, as if every model of `attacker` could strike; with
-## `charging`, as it would strike after charging (a vehicle's ram).
-func melee_damage(_game: Main, attacker: SquadState, target: SquadState, charging := false) -> float:
+## `charging`, as it would strike after charging (a vehicle's ram), and with
+## `charged`, as it would after being charged: both add its Pistols.
+func melee_damage(_game: Main, attacker: SquadState, target: SquadState, charging := false, charged := false) -> float:
     var total := 0.0
     for model in attacker.get_living_models():
         var weapon := model.get_charge_weapon() if charging else model.get_melee_weapon()
         if AssaultRules.is_melee_weapon(weapon):
             total += _expected_wounds(attacker, weapon, target, model.position)
+            if (charging or charged or attacker.clashed_this_turn()) and model.get_pistol():
+                total += _expected_wounds(attacker, model.get_pistol(), target, model.position, TerrainPiece.Cover.NONE, true)
     return minf(total, _wounds_left(target))
 
 
@@ -271,26 +313,27 @@ func has_fair_charge(game: Main, squad: SquadState, target: SquadState) -> bool:
 ## Planning a charge is slow, so skip those too far even in a straight line.
 func _in_fair_reach(game: Main, squad: SquadState, target: SquadState) -> bool:
     return ChargeRules.closest_edge_distance(squad, target) \
-        <= ChargeRules.charge_distance(squad, _fair_roll(game, squad)) + 0.01
+        <= ChargeRules.charge_distance(squad, _fair_roll(game, squad), target) + 0.01
 
 
 func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> ChargePlan:
-    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, _fair_roll(game, squad)),
+    return ChargePlan.begin(squad, target, ChargeRules.charge_distance(squad, _fair_roll(game, squad), target),
         game.battle.get_squads(), game.terrain, game.game_board.board_size)
 
 
 ## `from` is where the attacking model stands, which decides the zone of a
 ## vehicle it strikes. `cover` is the target's, which only a shot meets.
 func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: SquadState, from: Vector2,
-        cover := TerrainPiece.Cover.NONE) -> float:
+        cover := TerrainPiece.Cover.NONE, as_pistol := false) -> float:
+    var attacks := 1 if as_pistol else weapon.attacks
     var toughness := target.data.profile.toughness
     var armor_save := TerrainRules.majority_armor_save(target)
     if target.is_vehicle():
         var zone := VehicleRules.zone_facing(target, from)
         toughness = VehicleRules.toughness(target, zone)
         armor_save = VehicleRules.armor_save(target, zone)
-    var hit := _chance(CombatModifiers.hit_target(attacker, cover, target)) * (7.0 / 6.0 if attacker.is_linked else 1.0)
-    var wound := _chance(DamageRules.wound_target(CombatModifiers.strength(attacker, weapon, weapon.range <= 0.0), toughness))
+    var hit := _chance(CombatModifiers.hit_target(attacker, cover, target, weapon)) * (7.0 / 6.0 if attacker.is_linked else 1.0)
+    var wound := _chance(DamageRules.wound_target(CombatModifiers.strength(attacker, weapon, weapon.range <= 0.0 or as_pistol), toughness))
     var save_target := DamageRules.save_target(armor_save, weapon.armor_piercing,
         TerrainRules.cover_save_bonus(cover))
     var save := _chance(save_target) if DamageRules.can_be_saved(save_target) else 0.0
@@ -301,8 +344,8 @@ func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: Squad
         var rending_target := DamageRules.save_target(armor_save, DamageRules.RENDING_AP,
             TerrainRules.cover_save_bonus(cover))
         var rending_save := _chance(rending_target) if DamageRules.can_be_saved(rending_target) else 0.0
-        return weapon.attacks * hit * ((wound - 1.0 / 6.0) * (1.0 - save) + (1.0 - rending_save) / 6.0) * wounds_lost
-    return weapon.attacks * hit * wound * (1.0 - save) * wounds_lost
+        return attacks * hit * ((wound - 1.0 / 6.0) * (1.0 - save) + (1.0 - rending_save) / 6.0) * wounds_lost
+    return attacks * hit * wound * (1.0 - save) * wounds_lost
 
 
 ## Chance of a D6 rolling `target` or more.

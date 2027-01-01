@@ -26,7 +26,12 @@ class_name ShootingRules
 ##     has line of sight to at least one of its living models.
 ##   - Each attack rolls one D6 and hits on a roll >= CombatModifiers.hit_target:
 ##     the firer's Quality, one higher while Shaken, one higher again if the
-##     target squad is in heavy cover. A linked Frame rolls each 1 again, once.
+##     target squad is in heavy cover, and one lower for a Heavy weapon whose
+##     squad stood still this round. A linked Frame rolls each 1 again, once.
+##   - A Rifle may fire double shots, twice its attacks, at a target squad whose
+##     nearest model is within half its range, measured as above; exactly half
+##     counts. Each model is judged on its own. The player chooses single or double
+##     shots for the squad; a vehicle always fires double, as it gives nothing up.
 ##   - A lone hero may be shielded by a squad near it (AbilityRules.shield_of).
 ##   - A squad that marks (AbilityRules.marks) takes no shot: it marks a squad
 ##     that one of its models can see within range, engaged or shielded or not,
@@ -121,6 +126,11 @@ static func in_range(weapon: WeaponProfile, distance: float) -> bool:
     return distance <= weapon.range + EPSILON
 
 
+## True if `weapon`, fired at a target `distance` away, may fire double shots.
+static func fires_double(weapon: WeaponProfile, distance: float) -> bool:
+    return weapon != null and weapon.type == WeaponProfile.Type.RIFLE and distance <= weapon.range / 2.0 + EPSILON
+
+
 ## The target's living model bases as [position, Footprint], or its anchor
 ## (a point) if it lists none. Used for shooting range and line of sight.
 static func target_bases(target: SquadState) -> Array:
@@ -162,6 +172,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
     var result := CombatResult.ModelResult.new()
     result.model_name = model_name
     result.weapon = weapon
+    result.attacks = weapon.attacks if weapon else 0
     for base in targets:
         result.distance = minf(result.distance, edge_distance(position, shape, base[0], base[1]))
     if not is_ranged_weapon(weapon):
@@ -194,10 +205,10 @@ static func roll_attacks(attacks: int, dice: DiceRoller) -> Array[int]:
     return rolls
 
 
-## Rolls the attacks of `model_result`'s weapon and counts the hits. A linked
+## Rolls the attacks of `model_result` and counts the hits. A linked
 ## attacker (`rerolls_ones`) then rolls each 1 again, once; the second roll stands.
 static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rerolls_ones: bool, dice: DiceRoller) -> void:
-    var rolls := roll_attacks(model_result.weapon.attacks, dice)
+    var rolls := roll_attacks(model_result.attacks, dice)
     if rerolls_ones:
         for i in rolls.size():
             if rolls[i] == 1:
@@ -242,6 +253,21 @@ static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSigh
     return ShotOutlook.OUT_OF_RANGE if range_only else ShotOutlook.CANNOT_FIRE
 
 
+## True if some model of `firing` could fire double shots at `target` now.
+static func can_fire_double(firing: SquadState, target: SquadState, los: LineOfSight,
+        weapon_choice: WeaponProfile = null) -> bool:
+    var targets := target_bases(target)
+    for model in firing.get_living_models():
+        var weapon := model.get_weapon_for(weapon_choice)
+        if weapon == null or weapon.type != WeaponProfile.Type.RIFLE:
+            continue
+        var model_result := evaluate_model("", weapon, firing.get_model_position(model), firing_base(firing, model),
+            targets, los, firing)
+        if model_result.is_eligible() and fires_double(weapon, model_result.distance):
+            return true
+    return false
+
+
 ## The zones of vehicle `target` that `firing` would strike by shooting it now:
 ## VehicleRules.Zone -> how many of its models would. Empty for any other target.
 ## For display and for the computer.
@@ -260,9 +286,10 @@ static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSigh
 
 
 ## `weapon_choice` is the weapon the order names, or null for every model's
-## main weapon.
+## main weapon. With `double_shots`, every Rifle within half range fires them.
 static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
-        dice: DiceRoller, terrain: TerrainMap = null, weapon_choice: WeaponProfile = null) -> CombatResult:
+        dice: DiceRoller, terrain: TerrainMap = null, weapon_choice: WeaponProfile = null,
+        double_shots := false) -> CombatResult:
     var result := CombatResult.new()
     result.attacker_squad = firing
     result.target_squad = target
@@ -274,7 +301,6 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.attacker_linked = firing.is_linked
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target)
     var targets := target_bases(target)
-    var quality := result.hit_target
     for model in firing.get_living_models():
         var weapon := model.get_weapon_for(weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
@@ -282,6 +308,12 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():
-            roll_hits(model_result, quality, result.attacker_linked, dice)
+            model_result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target, weapon)
+            model_result.is_steady = CombatModifiers.steady_bonus(firing, weapon) > 0
+            result.hit_target = mini(result.hit_target, model_result.hit_target)
+            if double_shots and fires_double(weapon, model_result.distance):
+                model_result.fired_double = true
+                model_result.attacks *= 2
+            roll_hits(model_result, model_result.hit_target, result.attacker_linked, dice)
         result.model_results.append(model_result)
     return result

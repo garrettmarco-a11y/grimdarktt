@@ -116,6 +116,14 @@ func get_weapon_for(choice: WeaponProfile) -> WeaponProfile:
     return get_weapon()
 
 
+## The Pistol it strikes one more blow with when squads clash (AssaultRules), or null.
+func get_pistol() -> WeaponProfile:
+    for weapon in get_ranged_weapons():
+        if weapon.type == WeaponProfile.Type.PISTOL:
+            return weapon
+    return null
+
+
 func get_ability() -> SquadModel.Ability:
     return _definition.ability if _definition else SquadModel.Ability.NONE
 

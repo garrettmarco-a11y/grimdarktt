@@ -13,7 +13,8 @@ class_name ChargeRules
 ##     living charging model is within the maximum possible charge (M + 6) of
 ##     some living target model, edge to edge in a straight line.
 ##   - Charge distance is the squad's Movement plus one D6, plus 1 with a war
-##     drum (SquadData.charge_bonus), rolled once per squad: the most each model may move, independent of (and not
+##     drum (SquadData.charge_bonus) and 1 more against a squad it shot with an
+##     Assault weapon this round, rolled once per squad: the most each model may move, independent of (and not
 ##     consuming) its Movement-phase allowance. Difficult terrain doubles.
 ##   - Each model heads for the living target model nearest it (edge to edge)
 ##     when the charge begins, fixed for the charge; ties go to the lower
@@ -23,15 +24,15 @@ class_name ChargeRules
 ##     damage halves its charge distance. It pays for turning towards the
 ##     target model out of that distance, so a target it could not reach after
 ##     the turn, even with a 6, is out of range.
-##   - A squad in which any model fired a Heavy weapon this round may not
-##     charge. A vehicle may.
+##   - A squad in which any model fired a Heavy weapon, or double shots with a
+##     Rifle, this round may not charge. A vehicle may.
 ##   - The charge succeeds if at least one charging model ends in base contact
 ##     with a model of the target squad. Charging models may never come into
 ##     base contact with any other enemy squad.
 
 enum Result { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, MORALE_RESTRICTED, ALREADY_ENGAGED,
     TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT,
-    FIRED_HEAVY, LEFT_TRANSPORT }
+    FIRED_HEAVY, LEFT_TRANSPORT, FIRED_DOUBLE }
 
 ## Highest possible charge roll.
 const MAX_ROLL := 6
@@ -62,6 +63,11 @@ static func is_held_by_heavy_fire(squad: SquadState) -> bool:
     return squad.fired_heavy_this_turn and not squad.is_vehicle()
 
 
+## The same because it fired double shots with a Rifle. Vehicles are exempt.
+static func is_held_by_double_fire(squad: SquadState) -> bool:
+    return squad.fired_double_this_turn and not squad.is_vehicle()
+
+
 ## True if `squad` may not charge this round because it got out of a transport that
 ## had moved, or that was destroyed, or because it is inside one.
 static func is_held_by_transport(squad: SquadState) -> bool:
@@ -72,7 +78,7 @@ static func is_held_by_transport(squad: SquadState) -> bool:
 ## not already engaged this round or in contact now, and an enemy squad exists.
 static func can_declare_any(squad: SquadState, squads: Array, tracker: EngagementTracker) -> bool:
     if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad) \
-            or is_held_by_heavy_fire(squad) or is_held_by_transport(squad) or vehicle_restriction(squad) != Result.OK:
+            or is_held_by_heavy_fire(squad) or is_held_by_double_fire(squad) or is_held_by_transport(squad) or vehicle_restriction(squad) != Result.OK:
         return false
     if tracker and tracker.is_committed(squad.squad_id):
         return false
@@ -101,6 +107,8 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
         return Result.MORALE_RESTRICTED
     if is_held_by_heavy_fire(charger):
         return Result.FIRED_HEAVY
+    if is_held_by_double_fire(charger):
+        return Result.FIRED_DOUBLE
     if is_held_by_transport(charger):
         return Result.LEFT_TRANSPORT
     if vehicle_restriction(charger) != Result.OK:
@@ -110,7 +118,7 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
     var engagement := tracker.engagement_of(target.squad_id) if tracker else null
     if target.get_model_count() == 0 or (engagement and engagement.resolved):
         return Result.TARGET_UNAVAILABLE
-    if gap_once_turned(charger, target) + turn_cost_towards(charger, target) > max_charge_distance(charger) + MovementRules.EPSILON:
+    if gap_once_turned(charger, target) + turn_cost_towards(charger, target) > max_charge_distance(charger, target) + MovementRules.EPSILON:
         return Result.OUT_OF_RANGE
     return Result.OK
 
@@ -134,14 +142,22 @@ static func turn_cost_towards(charger: SquadState, target: SquadState) -> float:
     return VehicleRules.turn_cost_to(charger, nearest_target_model(charger.get_leader(), target).position)
 
 
-## Most a charge by `squad` could ever reach: Movement + 6, and its charge bonus.
-static func max_charge_distance(squad: SquadState) -> float:
-    return charge_distance(squad, MAX_ROLL)
+## Most a charge by `squad` at `target` could ever reach: Movement + 6, and its
+## bonuses. Without a target, no Assault bonus is counted.
+static func max_charge_distance(squad: SquadState, target: SquadState = null) -> float:
+    return charge_distance(squad, MAX_ROLL, target)
 
 
-## Distance each model may move for a charge with `roll` on the D6.
-static func charge_distance(squad: SquadState, roll: int) -> float:
-    return (MovementRules.allowance_for(squad.data) + roll + squad.data.charge_bonus) * VehicleRules.movement_factor(squad)
+## Distance each model may move for a charge at `target` with `roll` on the D6.
+static func charge_distance(squad: SquadState, roll: int, target: SquadState = null) -> float:
+    return (MovementRules.allowance_for(squad.data) + roll + squad.data.charge_bonus + assault_bonus(squad, target)) \
+        * VehicleRules.movement_factor(squad)
+
+
+## What `squad` adds to its charge roll against `target`: 1 if it shot it with an
+## Assault weapon this round.
+static func assault_bonus(squad: SquadState, target: SquadState) -> int:
+    return 1 if target and target.squad_id in squad.assaulted_this_turn else 0
 
 
 ## Smallest straight-line edge-to-edge distance between any living model of

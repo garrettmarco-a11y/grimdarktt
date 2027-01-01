@@ -81,7 +81,7 @@ option_id = &"deeper_adaptation"
 option_name = "Deeper adaptation"
 summary = "Its armor save improves by 2 instead of 1 when it adapts"
 kind = 1
-cost = 15
+cost = 10
 adaptation_bonus = 1
 
 [sub_resource type="Resource" id="Option_chrysalids_acid_spitter"]
@@ -106,7 +106,7 @@ option_id = &"deeper_adaptation"
 option_name = "Deeper adaptation"
 summary = "Its armor save improves by 2 instead of 1 when it adapts"
 kind = 1
-cost = 15
+cost = 10
 adaptation_bonus = 1
 
 [sub_resource type="Resource" id="Option_acid_gardeners_acid_mortars"]
@@ -114,7 +114,7 @@ script = ExtResource("5_option")
 option_id = &"acid_mortars"
 option_name = "Acid mortars"
 kind = 2
-cost = 15
+cost = 5
 weapon = ExtResource("w_acid_mortar")
 
 [sub_resource type="Resource" id="Option_acid_gardeners_hooked_talons"]
@@ -131,14 +131,14 @@ option_id = &"deeper_adaptation"
 option_name = "Deeper adaptation"
 summary = "Its armor save improves by 2 instead of 1 when it adapts"
 kind = 1
-cost = 15
+cost = 10
 adaptation_bonus = 1
 
 [sub_resource type="Resource" id="Unit_command_squad"]
 script = ExtResource("3_unit")
 squad = ExtResource("s_command_squad")
 type = 0
-base_cost = 70
+base_cost = 65
 options = Array[ExtResource("5_option")]([SubResource("Option_command_squad_surgeon"), SubResource("Option_command_squad_catalyst"), SubResource("Option_command_squad_warden"), SubResource("Option_command_squad_sprayer")])
 roles = 2
 
@@ -152,8 +152,8 @@ base_cost = 130
 script = ExtResource("3_unit")
 squad = ExtResource("s_pressure_born")
 type = 1
-base_cost = 115
-extra_model_cost = 19
+base_cost = 110
+extra_model_cost = 18
 max_models = 8
 options = Array[ExtResource("5_option")]([SubResource("Option_pressure_born_harpoon_gun"), SubResource("Option_pressure_born_hooked_talons"), SubResource("Option_pressure_born_deeper_adaptation")])
 
@@ -171,8 +171,8 @@ models_per_special = 3
 script = ExtResource("3_unit")
 squad = ExtResource("s_acid_gardeners")
 type = 3
-base_cost = 60
-extra_model_cost = 22
+base_cost = 55
+extra_model_cost = 20
 max_models = 5
 options = Array[ExtResource("5_option")]([SubResource("Option_acid_gardeners_acid_mortars"), SubResource("Option_acid_gardeners_hooked_talons"), SubResource("Option_acid_gardeners_deeper_adaptation")])
 
@@ -208,7 +208,7 @@ units = Array[Dictionary]([{
 "options": ["surgeon", "warden"],
 "unit": "command_squad"
 }, {
-"models": 6,
+"models": 7,
 "options": ["deeper_adaptation"],
 "unit": "pressure_born"
 }, {
@@ -239,7 +239,7 @@ units = Array[Dictionary]([{
 "options": ["deeper_adaptation", "harpoon_gun"],
 "unit": "pressure_born"
 }, {
-"models": 3,
+"models": 4,
 "unit": "chrysalids"
 }, {
 "models": 3,
@@ -262,7 +262,7 @@ units = Array[Dictionary]([{
 "options": ["catalyst", "warden"],
 "unit": "command_squad"
 }, {
-"models": 6,
+"models": 7,
 "options": ["harpoon_gun", "hooked_talons"],
 "unit": "pressure_born"
 }, {
@@ -310,7 +310,7 @@ units = Array[Dictionary]([{
 "options": ["deeper_adaptation", "harpoon_gun"],
 "unit": "pressure_born"
 }, {
-"models": 6,
+"models": 8,
 "options": ["harpoon_gun", "hooked_talons"],
 "unit": "pressure_born"
 }, {
@@ -339,7 +339,7 @@ units = Array[Dictionary]([{
 "options": ["surgeon", "warden"],
 "unit": "command_squad"
 }, {
-"models": 6,
+"models": 7,
 "transport": true,
 "unit": "pressure_born"
 }, {
@@ -367,7 +367,7 @@ units = Array[Dictionary]([{
 "transport": true,
 "unit": "pressure_born"
 }, {
-"models": 6,
+"models": 7,
 "unit": "pressure_born"
 }, {
 "models": 3,

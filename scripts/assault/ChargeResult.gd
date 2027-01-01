@@ -13,6 +13,8 @@ var short_roll := 0
 var short_distance := 0.0
 ## The squad whose Aura gave the second roll; null with Speed Burst of its own.
 var aura: SquadState
+## Added to the roll because the squad shot the target with an Assault weapon.
+var assault_bonus := 0
 ## Movement + roll: the most each model could move.
 var distance := 0.0
 ## How much of `distance` a vehicle spent on turning.

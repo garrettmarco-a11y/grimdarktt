@@ -36,6 +36,12 @@ var get_in_button: Button
 ## For a selected transport: selects the squad inside, which has no token.
 var passengers_button: Button
 
+## Shown while a target waits for the choice of single or double shots.
+var shots_row: HBoxContainer
+var double_button: Button
+var single_button: Button
+
+var _shooting_input: ShootingInteraction
 var _transports: TransportController
 var _vehicle_orders: MovementDragInteraction
 var _vehicle_box: VBoxContainer
@@ -94,6 +100,30 @@ func bind_shooting(shooting: ShootingController) -> void:
     add_child(weapon_button)
     move_child(weapon_button, action_button.get_index() + 1)
     refresh()
+
+
+func bind_shooting_input(input: ShootingInteraction) -> void:
+    _shooting_input = input
+    double_button = UiTheme.button("Double shots\n(no charge this round)")
+    double_button.name = "DoubleShotsButton"
+    double_button.pressed.connect(func() -> void: _choose_shots(true))
+    single_button = UiTheme.button("Single shots")
+    single_button.name = "SingleShotsButton"
+    single_button.pressed.connect(func() -> void: _choose_shots(false))
+    shots_row = HBoxContainer.new()
+    shots_row.add_theme_constant_override("separation", 8)
+    for button in [double_button, single_button]:
+        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        shots_row.add_child(button)
+    add_child(shots_row)
+    move_child(shots_row, action_button.get_index())
+    input.pending_changed.connect(func(_firing, _target) -> void: refresh())
+    refresh()
+
+
+func _choose_shots(double: bool) -> void:
+    if not _is_computers_turn():
+        _shooting_input.choose_shots(double)
 
 
 func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
@@ -265,6 +295,8 @@ func refresh() -> void:
         passengers_button.visible = may_act and active == null and selected != null and selected.passengers != null
         if passengers_button.visible:
             passengers_button.text = "Select %s inside" % selected.passengers.data.display_name
+    if double_button:
+        shots_row.visible = may_act and _shooting_input.is_asking_shots()
     if weapon_button:
         var firing := _weapon_squad() if may_act else null
         weapon_button.visible = firing != null
@@ -274,10 +306,10 @@ func refresh() -> void:
 
 func _weapon_text(firing: SquadState) -> String:
     var weapon := _shooting.get_selected_weapon(firing)
-    var described := weapon.weapon_name
+    var described := weapon.name_with_type()
     if not weapon.special_text().is_empty():
         described += " (%s)" % weapon.special_text()
-    if weapon.is_heavy and not firing.is_vehicle():
+    if weapon.type == WeaponProfile.Type.HEAVY and not firing.is_vehicle():
         described += "\n(no charge this round)"
     if not _activation.is_active_squad(firing) and not _shooting.has_chosen_weapon(firing):
         return "Choose weapon: %s" % described

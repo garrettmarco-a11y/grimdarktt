@@ -68,8 +68,9 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     var outcome := ChargeResult.new()
     outcome.charger = charger
     outcome.target = target
+    outcome.assault_bonus = ChargeRules.assault_bonus(charger, target)
     outcome.roll = dice.roll_d6()
-    outcome.distance = ChargeRules.charge_distance(charger, outcome.roll)
+    outcome.distance = ChargeRules.charge_distance(charger, outcome.roll, target)
     var plan := ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
     if AbilityRules.rerolls_charge(charger, _battle.get_squads()) and not plan.succeeds() and outcome.roll < ChargeRules.MAX_ROLL:
         outcome.short_roll = outcome.roll
@@ -77,7 +78,7 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
             outcome.aura = AbilityRules.aura_over(charger, _battle.get_squads())
         outcome.short_distance = outcome.distance
         outcome.roll = dice.roll_d6()
-        outcome.distance = ChargeRules.charge_distance(charger, outcome.roll)
+        outcome.distance = ChargeRules.charge_distance(charger, outcome.roll, target)
         plan = ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
     for model in charger.get_living_models():
         outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
@@ -91,6 +92,7 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     outcome.succeeded = plan.succeeds()
     if outcome.succeeded:
         charger.charged_this_turn = true
+        target.was_charged_this_turn = true
         outcome.engagement = _tracker.record_charge(charger.squad_id, target.squad_id)
         _activation.withdraw(target)
         if morale and target.morale_status == SquadState.MoraleStatus.BROKEN:
@@ -119,7 +121,7 @@ func report_rejection(charger: SquadState, target: SquadState, result: ChargeRul
 ## for Movement + 6, with every model's path. Rolls no die and changes no
 ## state; it is not the charge's result, which depends on the roll.
 func preview(charger: SquadState, target: SquadState) -> ChargePlan:
-    return ChargePlan.compute(charger, target, ChargeRules.max_charge_distance(charger), _battle.get_squads(),
+    return ChargePlan.compute(charger, target, ChargeRules.max_charge_distance(charger, target), _battle.get_squads(),
         terrain, board_size, true)
 
 

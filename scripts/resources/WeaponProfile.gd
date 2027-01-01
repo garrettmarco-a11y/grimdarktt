@@ -5,6 +5,21 @@ class_name WeaponProfile
 ## Data only: how each stat is used is defined by the rules scripts. Defaults
 ## are zero and are not balance values; real profiles live in .tres files.
 
+## What kind of gun it is. Each kind has one strength:
+##   PISTOL   one extra close combat attack for its bearer in a round in which its
+##            squad charged or was charged (AssaultRules)
+##   ASSAULT  1 more on the charge roll against a squad shot with it this round
+##            (ChargeRules.assault_bonus)
+##   RIFLE    twice its attacks within half range; a squad that uses that may not
+##            charge that round (ShootingRules.fires_double)
+##   HEAVY    1 more to hit if its squad stood still this round; a squad that
+##            fires one may not charge that round
+## Vehicles may charge whatever they fired. NONE: no such rule, as for every melee
+## weapon and the guns only the tests use.
+enum Type { NONE, PISTOL, ASSAULT, RIFLE, HEAVY }
+
+const TYPE_NAMES := ["", "Pistol", "Assault", "Rifle", "Heavy"]
+
 @export var weapon_name: String = ""
 ## Maximum range in board distance units. A weapon with range 0 is not a
 ## ranged weapon.
@@ -25,15 +40,23 @@ class_name WeaponProfile
 ## into, centred straight ahead. 0 for any other, which the vehicle's own blind arc
 ## (VehicleProfile.blind_arc_degrees) limits.
 @export var front_arc_degrees: float = 0.0
-## True for Heavy weapons: a squad that fires one may not charge that round,
-## unless it is a vehicle (ChargeRules.is_held_by_heavy_fire).
-@export var is_heavy: bool = false
+@export var type := Type.NONE
 ## True for Rending weapons: a natural 6 to wound has DamageRules.RENDING_AP
 ## in place of armor_piercing.
 @export var is_rending: bool = false
 ## True for the elders' mark, used in place of a ranged weapon: it rolls nothing
 ## and marks its target (AbilityRules).
 @export var is_mark: bool = false
+
+
+## "Rifle", or "" without a type.
+func type_name() -> String:
+    return TYPE_NAMES[type]
+
+
+## "Long rifle (Rifle)", or only its name without a type.
+func name_with_type() -> String:
+    return "%s (%s)" % [weapon_name, type_name()] if type != Type.NONE else weapon_name
 
 
 ## True if an unsaved hit can take more than one wound.

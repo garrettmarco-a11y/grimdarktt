@@ -19,6 +19,17 @@ class ModelResult:
     var distance := INF
     ## Where the attack strikes a vehicle; FRONT for any other target.
     var zone := VehicleRules.Zone.FRONT
+    ## The D6 roll it needed to hit.
+    var hit_target := 0
+    ## Attacks it makes: its weapon's, or twice that with double shots.
+    var attacks := 0
+    ## True if it fired double shots (a Rifle within half range).
+    var fired_double := false
+    ## True if it adds 1 to hit for standing still (a Heavy weapon).
+    var is_steady := false
+    ## True for the one attack a model adds with its Pistol when squads clash. The
+    ## model has a result of its own as well, and is counted there.
+    var is_pistol_attack := false
     var rolls: Array[int] = []
     var hits := 0
     ## Wound roll needed (2-6), set once the model has hits.
@@ -80,7 +91,8 @@ var target_armor_save := 0
 ## A target vehicle's save from the rear when the attack began (its front save
 ## is target_armor_save); -1 for any other target.
 var target_rear_armor_save := -1
-## D6 roll each attack needed to hit (Quality plus Shaken and cover modifiers).
+## D6 roll each attack needed to hit (Quality plus Shaken and cover modifiers). If
+## it differs between models, the lowest; each ModelResult has its own.
 var hit_target := 0
 ## True if the target was marked, which made it easier to hit (AbilityRules).
 var target_marked := false
@@ -125,7 +137,7 @@ func describe_strike() -> String:
 
 
 func get_eligible_count() -> int:
-    return model_results.filter(func(r): return r.is_eligible()).size()
+    return model_results.filter(func(r): return r.is_eligible() and not r.is_pistol_attack).size()
 
 
 ## Hit rolls of 1 that were rolled again.
@@ -133,13 +145,32 @@ func get_rerolled() -> int:
     return model_results.reduce(func(total: int, r: ModelResult) -> int: return total + r.rerolled, 0)
 
 
-## True if at least one model attacked with a Heavy weapon.
-func used_heavy_weapon() -> bool:
-    return model_results.any(func(r): return r.is_eligible() and r.weapon.is_heavy)
+## True if at least one model attacked with a weapon of `type`.
+func used_type(type: WeaponProfile.Type) -> bool:
+    return model_results.any(func(r): return r.is_eligible() and r.weapon.type == type)
+
+
+## Models that fired double shots.
+func get_double_count() -> int:
+    return model_results.filter(func(r): return r.fired_double).size()
+
+
+## Models that added 1 to hit for standing still.
+func get_steady_count() -> int:
+    return model_results.filter(func(r): return r.is_steady).size()
+
+
+## Attacks made with Pistols in close combat.
+func get_pistol_attacks() -> int:
+    return model_results.filter(func(r): return r.is_pistol_attack).size()
+
+
+func get_model_total() -> int:
+    return model_results.size() - get_pistol_attacks()
 
 
 func get_ineligible_count() -> int:
-    return model_results.size() - get_eligible_count()
+    return get_model_total() - get_eligible_count()
 
 
 func get_total_attacks() -> int:
