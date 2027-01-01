@@ -210,6 +210,7 @@ squad_id = &"p2_support_squad"
 script = ExtResource("1_scenario")
 scenario_name = "Fixed Scenario"
 description = "A symmetrical battlefield on brown dust: terrain mirrored between the two sides, with three objectives across the centre and south."
+mission = "Each objective held at the end of a round scores 1 point."
 board_size = Vector2(48, 32)
 round_limit = 5
 ground = 1

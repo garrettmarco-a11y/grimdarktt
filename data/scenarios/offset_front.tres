@@ -217,6 +217,7 @@ squad_id = &"p2_support_squad"
 script = ExtResource("1_scenario")
 scenario_name = "Offset Front"
 description = "An asymmetrical battlefield on grey ash with different approaches on each side: three objectives on a diagonal and an unmirrored terrain layout."
+mission = "Each objective held at the end of a round scores 1 point."
 board_size = Vector2(48, 32)
 round_limit = 5
 ground = 2

@@ -22,7 +22,7 @@ godot --headless --path . -s res://tools/playtest_bot/run_bot.gd -- --scenario=b
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--scenario` | `fixed`, `offset` or `both` | `both` |
+| `--scenario` | `fixed`, `offset`, `long` (Long Front), `corners` (Opposite Corners), `both` (the first two) or `all` | `both` |
 | `--p1`, `--p2` | The player in each seat: `random`, `objective` or `aggressive` | `objective` |
 | `--matches` | Matches per scenario | `10` |
 | `--seed` | The first match's seed; each further match adds 1 | `1` |
@@ -55,7 +55,7 @@ a refused order, or ended a computer move within 1 of an enemy model:
 godot --headless --path . -s res://tools/playtest_bot/run_game.gd -- --matches=10 --seed=1
 ```
 
-It plays that many matches of both scenarios with every mix of the two styles.
+It plays that many matches of every scenario with every mix of the two styles.
 Add `--people` to include seats played by random orders in place of a person, and
 `--walkers` to give each player with the Standard force an armored walker, or
 `--vehicles` to give both the test army with a transport, a tank and a speeder.

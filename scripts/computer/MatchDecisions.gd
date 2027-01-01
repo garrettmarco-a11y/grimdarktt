@@ -177,8 +177,13 @@ func _deploy_options() -> Array[Dictionary]:
 
 
 ## The first place on a fine grid, along the zone's length, where `state` may
-## stand, as a list of one option; none if there is no such place.
+## stand, as a list of one option; none if there is no such place. A player
+## below the opponent looks from the far corner, as if the board were turned half
+## round, so that neither army is packed nearer the enemy than the other. Zones
+## side by side are both searched from the top left.
 func _first_free_place(state: SquadState, zone: Rect2) -> Array[Dictionary]:
+    var opponent := _game.deployment.zone_for(TurnManager.other_player(state.get_player()))
+    var is_below := zone.position.y > opponent.position.y
     var formations := {}
     for steps in range(0, DeploymentRules.STEPS_PER_TURN, QUARTER_TURN):
         formations[steps] = PackedVector2Array(DeploymentRules.formation_positions(state, Vector2.ZERO, steps).values())
@@ -192,7 +197,8 @@ func _first_free_place(state: SquadState, zone: Rect2) -> Array[Dictionary]:
             taken.append(Vector3(model.position.x, model.position.y, model.get_footprint().inner_reach() + radius - DEPLOY_GRID / 100.0))
     for y in range(floori(zone.size.y / DEPLOY_GRID) + 1):
         for x in range(floori(zone.size.x / DEPLOY_GRID) + 1):
-            var at := zone.position + Vector2(x, y) * DEPLOY_GRID
+            var offset := Vector2(x, y) * DEPLOY_GRID
+            var at := zone.end - offset if is_below else zone.position + offset
             for steps in formations:
                 if _is_clear(formations[steps], at, radius, zone, taken) and _may_place(state, at, steps, zone):
                     return [{"type": "place", "squad": state, "to": at, "steps": steps}]
