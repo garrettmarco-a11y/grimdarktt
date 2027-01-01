@@ -11093,6 +11093,36 @@ func test_action_prompt_weapon_choice_first() -> void:
     await process_frame
 
 
+func test_action_prompt_tank_first_gun() -> void:
+    var choose := "Press Choose weapon below until it shows the gun to fire first, then right-click a ringed enemy squad."
+    var facts := {"started": true, "phase": TurnManager.Phase.SHOOTING, "player": P1, "squad": "Tank", "active": false,
+        "gun": "Battle cannon", "guns_left": 2, "needs_weapon": true}
+    _check_eq(ActionPrompt.compose(facts).text, choose, "both guns left and none chosen: a click would be refused")
+    facts["needs_weapon"] = false
+    _check_eq(ActionPrompt.compose(facts).text, "Right-click a ringed enemy squad to fire its battle cannon, then its other gun.",
+        "chosen, or activated")
+    facts["needs_weapon"] = true
+    facts["no_target"] = true
+    _check(ActionPrompt.compose(facts).text.begins_with("It has no enemy squad it can shoot."), "nothing to shoot comes first")
+
+
+func test_action_prompt_vehicle_with_a_broken_drive() -> void:
+    var facts := {"started": true, "phase": TurnManager.Phase.MOVEMENT, "player": P1, "squad": "Speeder", "active": true,
+        "vehicle": true, "can_reverse": true, "movement_left": "6 of 6"}
+    _check(ActionPrompt.compose(facts).text.begins_with("Drag it"), "a working drive")
+    facts["broken_drive"] = "drive is"
+    facts["can_turn"] = true
+    _check_eq(ActionPrompt.compose(facts).text,
+        "It cannot move: its drive is beyond repair. Q/E turn it on the spot.", "it can only turn")
+    facts["can_turn"] = false
+    _check_eq(ActionPrompt.compose(facts).text, "It cannot move: its drive is beyond repair. It cannot turn now either.",
+        "held in place")
+    facts["can_turn"] = true
+    facts["broken_drive"] = "legs are"
+    _check_eq(ActionPrompt.compose(facts).text, "It cannot move: its legs are beyond repair. Q/E turn it on the spot.",
+        "one with legs")
+
+
 func test_action_prompt_charge_preview_then_confirmation() -> void:
     var main: Node = await _charge_main([6])
     var line: SquadState = main.battle.get_squad(&"p1_line_squad")
@@ -17335,6 +17365,41 @@ func test_vehicle_reverses_on_screen() -> void:
     panel.reverse_button.pressed.emit()
     main.selection.clear_selection()
     _check(not main.move_drag.is_reversing(tank), "and after another selection")
+    main.queue_free()
+    await process_frame
+
+
+## What "Your move" says can be done is accepted, and what it rules out is not.
+func test_vehicle_hints_match_what_the_game_accepts() -> void:
+    var main := await _test_army_match()
+    var tank := main.battle.get_squad(&"p1_tank")
+    var foe := main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() == P2 and not s.is_vehicle())[0] as SquadState
+    main.movement.terrain = null
+    main.shooting.terrain = null
+    tank.board_position = Vector2(24, 16)
+    tank.damage_system(System.LEGS, Severity.CATASTROPHIC)
+    main.selection.select(tank)
+    _check(_prompt(main).begins_with("It cannot move: its drive is beyond repair. Q/E turn it on the spot."), "broken: %s" % _prompt(main))
+    _check_eq(main.move_drag.check_turn(tank, 15.0), MovementRules.Result.OK, "and it can turn")
+    await _check_screen(main, "a broken drive")
+    main.movement.board_size = Vector2(26.01, 17.26)  # the edges hold its hull
+    main.hud.action_prompt.refresh()
+    _check(_prompt(main).ends_with("It cannot turn now either."), "held: %s" % _prompt(main))
+    main.movement.board_size = Vector2(48, 32)
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the Shooting phase")
+    _shift_squad(foe, tank.board_position + Vector2.from_angle(deg_to_rad(tank.facing_degrees)) * 9.0)
+    main.selection.select(tank)
+    main.hud.action_prompt.refresh()
+    _check(_prompt(main).begins_with("Press Choose weapon below"), "no gun chosen: %s" % _prompt(main))
+    _check(main.hud.activation_panel.weapon_button.text.begins_with("Choose weapon"), "the button it names")
+    await _check_screen(main, "the first gun")
+    _check_eq(main.shooting_input.target_clicked(foe), ShootingInteraction.Outcome.WEAPON_CHOICE_REQUIRED, "a click is refused")
+    main.hud.activation_panel.weapon_button.pressed.emit()
+    _check(_prompt(main).begins_with("Right-click a ringed enemy squad to fire its hull gun"), "one press: %s" % _prompt(main))
+    main.hud.activation_panel.weapon_button.pressed.emit()
+    _check(_prompt(main).begins_with("Right-click a ringed enemy squad to fire its battle cannon"), "two: %s" % _prompt(main))
+    _check_eq(main.shooting_input.target_clicked(foe), ShootingInteraction.Outcome.FIRED, "and the click fires")
     main.queue_free()
     await process_frame
 

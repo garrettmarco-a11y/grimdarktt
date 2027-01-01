@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.56 |
+| **Version** | 0.57 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -2157,12 +2157,15 @@ rules outcomes.
   cost of the turn and of reversing. After that move it drives forward again.
 - **Gun arcs:** in Shooting, the selected vehicle's gun shows the area it can fire into,
   out to its range. For a tank it is the gun that fires next; the weapon button changes
-  which goes first.
+  which goes first. Until it has been pressed, or the tank activated, "Your move" says to
+  choose the first gun, because a click on a target is refused.
 - **Turning on the spot:** in Movement, Q and E turn it 15° and Shift+Q and
   Shift+E 90°, as do four buttons in the "Your move" box. It happens at once. Hovering over a button
   shows where the turn would leave the vehicle.
 - **A turn that is blocked:** the preview draws the hull in red where it would stop, with a
   red ring round a model in its way, and "Your move" says why.
+- **A drive beyond repair:** "Your move" says the vehicle cannot move, and whether it can
+  still turn on the spot.
 - **Repair:** the "Your move" box has a button for each system with major
   damage, only in Movement and only before it has moved.
 - **Zone struck:** shooting and charge previews mark the zone that would be
@@ -2547,3 +2550,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.54 | December 31, 2026 | The Web build runs well enough for testers (PR #79, in review), with no rule changes: the computer's hard choices come several times sooner, large squads' moves no longer hold the game up, and the music no longer breaks up in a browser. |
 | 0.55 | December 31, 2026 | Every squad starts deployment facing the opponent's zone, as vehicles already did, so Player 2 no longer has to turn theirs by 180° (in review). Formations are turned, not mirrored, and may still be rotated. |
 | 0.56 | December 31, 2026 | Boxier vehicles (in review): the tanks, transports and speeders stand on a box with rounded corners, drawn at its true size, instead of a round base. Distances run from the hull's nearest edge, and a turn stops at whatever the hull touches. Walkers, Frames and infantry are unchanged, and matches without driven vehicles play exactly as before. |
+| 0.57 | January 1, 2027 | Two hints in "Your move" (in review), with no rule changes: a tank says to choose its first gun before a target is clicked, and a vehicle whose drive is beyond repair is no longer told to drag it. |
