@@ -344,6 +344,7 @@ units = Array[Dictionary]([{
 script = ExtResource("1_force")
 force_name = "HTO Remnant"
 faction_id = &"hto"
+tactics = Array[int]([20, 21])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_kill_team_officer"), SubResource("Unit_elite_iso_frame"), SubResource("Unit_iso_frame"), SubResource("Unit_compliance_troopers"), SubResource("Unit_suppression_team"), SubResource("Unit_hto_tank")])
 least_slots = Array[int]([1, 2, 0, 0])
 most_slots = Array[int]([2, 4, 2, 2])

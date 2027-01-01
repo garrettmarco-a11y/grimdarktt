@@ -179,6 +179,42 @@ var is_smoked := false:
             return
         is_smoked = value
         morale_changed.emit(self)
+## Through the Gaps and Hit and Run: difficult ground costs it nothing extra for the
+## rest of the phase.
+var crosses_freely := false
+## Hit and Run: it shot and may still move, or did, and cannot charge this round
+## (run).
+var has_run := false
+## Opening Volley: its guns reach further for the rest of the phase.
+var is_volleying := false
+## Crossfire Grid: the enemy squad whose shot makes the next one by another squad of
+## the same player easier; null for none.
+var crossfire_from: SquadState:
+    set(value):
+        if value == crossfire_from:
+            return
+        crossfire_from = value
+        morale_changed.emit(self)
+## Stand Your Ground: losing a close combat cannot break it this round.
+var stands_ground := false:
+    set(value):
+        if value == stands_ground:
+            return
+        stands_ground = value
+        morale_changed.emit(self)
+## Hardened Shells: how many rounds its better save still lasts, this one included.
+var hardened_rounds := 0:
+    set(value):
+        if value == hardened_rounds:
+            return
+        hardened_rounds = value
+        models_changed.emit(self)
+## For the one charge: Storm the Objective was played for it, and what Snares take
+## off its distance.
+var is_storming := false
+var snared := 0
+## Ancestors' Fury: its models make one more attack in the strikes about to be rolled.
+var is_furious := false
 ## Brace: it charged a squad that was ready for it, and needs more to hit in close
 ## combat for the rest of the round.
 var is_braced_against := false:
@@ -335,6 +371,23 @@ func march(further: int) -> void:
     morale_changed.emit(self)
 
 
+## Hit and Run: the squad may move up to `allowance`, whatever it moved before.
+func run(allowance: float) -> void:
+    has_run = true
+    crosses_freely = true
+    begin_turn_movement(allowance)
+    morale_changed.emit(self)
+
+
+## Alter Surge, for a vehicle: it works as if it had no minor or major damage until
+## the round ends, and has `allowance` to move.
+func surge(allowance: float) -> void:
+    systems.is_surging = true
+    movement_allowance = allowance
+    systems_changed.emit(self)
+    movement_changed.emit(self)
+
+
 ## Caps this turn's allowance at `allowance` (never raises it), e.g. half
 ## movement after regrouping or rallying. What a forced march added stays.
 func limit_movement_allowance(allowance: float) -> void:
@@ -353,7 +406,7 @@ func get_remaining_movement() -> float:
 ## for a vehicle. Getting out of a transport is a move, and a squad inside one moves
 ## with it.
 func stood_still() -> bool:
-    return exit == Exit.NONE and not turned_this_turn and (transport == null or transport.stood_still()) \
+    return exit == Exit.NONE and not has_run and not turned_this_turn and (transport == null or transport.stood_still()) \
         and get_living_models().all(func(model: ModelState) -> bool: return model.movement_used <= 0.0)
 
 
@@ -386,10 +439,10 @@ func is_last_commander() -> bool:
     return is_commander() and commanders.all(func(other: SquadState) -> bool: return other.is_destroyed())
 
 
-## True if the squad's faction rule spares it the extra cost of difficult
-## ground. Never a vehicle.
+## True if the squad's faction rule, or a tactics card, spares it the extra cost of
+## difficult ground. The rule never spares a vehicle.
 func ignores_difficult_ground() -> bool:
-    return not is_vehicle() and _data != null and _data.rules != null and _data.rules.ignores_difficult_ground
+    return crosses_freely or not is_vehicle() and _data != null and _data.rules != null and _data.rules.ignores_difficult_ground
 
 
 ## Every model, removed or not, in the original model order (by model_id,
@@ -528,12 +581,13 @@ func _adapts_to_losses() -> bool:
 
 
 ## Armor save `save` (0: none) as the squad has it now: better once it has
-## adapted, from no save to 6+ first, and never better than DamageRules.BEST_SAVE.
+## adapted, from no save to 6+ first, and better still with Hardened Shells; never
+## better than DamageRules.BEST_SAVE.
 func adapted_save(save: int) -> int:
     if not adapted:
         return save
-    return maxi((save if save > 0 else 7) - _data.rules.first_loss_save_bonus - _data.adaptation_bonus,
-        DamageRules.BEST_SAVE)
+    return maxi((save if save > 0 else 7) - _data.rules.first_loss_save_bonus - _data.adaptation_bonus \
+        - (Tactics.SHELLS_BONUS if hardened_rounds > 0 else 0), DamageRules.BEST_SAVE)
 
 
 ## Removes every surviving model at once, e.g. when the squad falls back off

@@ -28,6 +28,8 @@ class_name ScenarioData
 @export var scores_in_pairs := false
 ## With `scores_in_pairs`: pairs of objective ids that never score together.
 @export var never_paired: Array[PackedStringArray] = []
+## The tactics card only this scenario offers; NONE for none.
+@export var tactic := Tactics.Card.NONE
 ## Squads already on the battlefield when the battle starts (no deployment).
 @export var squad_setups: Array[SquadSetup] = []
 ## Squads the players deploy before round 1, each player's in roster order.

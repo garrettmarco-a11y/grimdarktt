@@ -101,11 +101,15 @@ static func _rounds(done: Array) -> PackedStringArray:
         lines.append("| %d | %.2f | %.2f |" % [i + 1, _mean(done, func(r: Dictionary) -> float: return r.rounds[i].points[0]),
             _mean(done, func(r: Dictionary) -> float: return r.rounds[i].points[1])])
     lines.append_array(["", "| Objective, at round end | Player 1 holds | Player 2 holds | Nobody holds |", "|---|---|---|---|"])
-    for objective in done[0].rounds[0].control:
+    var objectives := {}  # the scenarios do not all have the same ones
+    for record in done:
+        objectives.merge(record.rounds[0].control)
+    for objective in objectives:
         var held := [0, 0, 0]
         for record in done:
             for entry in record.rounds:
-                held[int(entry.control[objective])] += 1
+                if entry.control.has(objective):
+                    held[int(entry.control[objective])] += 1
         var total: int = held[0] + held[1] + held[2]
         lines.append("| %s | %s | %s | %s |" % [objective, _percent(held[1], total), _percent(held[2], total),
             _percent(held[0], total)])

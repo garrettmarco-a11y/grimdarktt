@@ -299,4 +299,15 @@ func _update_status(state: SquadState) -> void:
         status_label.text += " · Brace: hits on 1 more in close combat"
     if state.marched > 0:
         status_label.text += " · Forced march"
-    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked or state.is_braced_against
+    if state.has_run:
+        status_label.text += " · Hit and Run: no charge"
+    if state.crossfire_from:
+        status_label.text += " · Crossfire: 1 easier to shoot"
+    if state.stands_ground:
+        status_label.text += " · Stands its ground"
+    if state.hardened_rounds > 0:
+        status_label.text += " · Hardened Shells: save 1 better"
+    if state.is_vehicle() and state.systems.is_surging:
+        status_label.text += " · Surge: ignores minor and major damage"
+    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked or state.is_braced_against \
+        or state.has_run or state.crossfire_from != null or state.hardened_rounds > 0 or state.systems.is_surging

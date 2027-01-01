@@ -187,6 +187,9 @@ func gather() -> Dictionary:
             if active == null and not facts.has("refusal") and _movement_drag \
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
+        TurnManager.Phase.SHOOTING when active and active.has_run:
+            facts["runs"] = true
+            facts["movement_left"] = "%s of %s" % [_number(squad.get_remaining_movement()), _number(squad.movement_allowance)]
         TurnManager.Phase.SHOOTING:
             facts["marks"] = AbilityRules.marks(squad)
             facts["repairs"] = _shooting != null and _shooting.has_ability_use.is_valid() \
@@ -275,6 +278,8 @@ static func compose(facts: Dictionary) -> Dictionary:
     if facts.has("refusal"):
         return _prompt(player, "%s a squad" % _task(phase), "%s. Select one of your squads." % facts.refusal) \
             if player != TurnManager.NO_PLAYER else _prompt(player, "", "%s." % facts.refusal)
+    if facts.get("runs", false):
+        return _prompt(player, "move %s" % facts.squad, "Hit and Run: drag it to move it, or End activation. %s movement left." % facts.movement_left)
     return _prompt(player, "%s %s" % ["mark with" if facts.get("marks", false)
         else "repair with" if facts.get("repairs", false) else _task(phase), facts.squad], _instruction(facts, phase))
 

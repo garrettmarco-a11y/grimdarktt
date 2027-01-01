@@ -129,7 +129,7 @@ func _add_card_buttons(uses: Array[TacticsController.Use], asked: bool) -> void:
             button.pressed.connect(_choose.bind(offered[0]))
         else:
             var menu := MenuButton.new()
-            menu.text = "%s: choose a squad" % Tactics.name_of(card)
+            menu.text = "%s: choose %s" % [Tactics.name_of(card), "a relay" if offered[0].relay else "a squad"]
             menu.flat = false
             menu.focus_mode = Control.FOCUS_NONE
             for use: TacticsController.Use in offered:

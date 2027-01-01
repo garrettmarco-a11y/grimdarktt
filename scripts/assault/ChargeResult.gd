@@ -11,6 +11,10 @@ var roll := 0
 ## the distance it gave.
 var short_roll := 0
 var short_distance := 0.0
+## The second roll came from the card Storm the Objective, which added to it.
+var is_storming := false
+## What Snares took off the distance.
+var snared := 0
 ## The squad whose Aura gave the second roll; null with Speed Burst of its own.
 var aura: SquadState
 ## Added to the roll because the squad shot the target with an Assault weapon.

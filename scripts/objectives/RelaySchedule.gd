@@ -12,7 +12,7 @@ class_name RelaySchedule
 ##   - Every allowed pair is equally likely. Not allowed: a pair the scenario
 ##     rules out (ScenarioData.never_paired), and the same pair twice running.
 
-## The next pair was rolled, or the round whose pair is live changed.
+## The next pair was rolled or changed (the card Scramble the Relays), or the round whose pair is live changed.
 signal changed
 
 enum Standing { OFF, LIVE, NEXT, LIVE_AND_NEXT }
@@ -98,6 +98,31 @@ func live() -> Array[ObjectiveSetup]:
 ## last round.
 func next() -> Array[ObjectiveSetup]:
     return live_in(_round + 1) if _active else [] as Array[ObjectiveSetup]
+
+
+## The relays that may take the place of `out` in the next pair: those not due next
+## round that make an allowed pair with the one that stays.
+func replacements_for(out: ObjectiveSetup) -> Array[ObjectiveSetup]:
+    var due := next()
+    if out not in due:
+        return [] as Array[ObjectiveSetup]
+    return _objectives.filter(func(o: ObjectiveSetup) -> bool: return o not in due and not _pair_with(out, o).is_empty())
+
+
+## The allowed pair of `replacement` and the relay due next round beside `out`; empty
+## if there is none, or it is live now.
+func _pair_with(out: ObjectiveSetup, replacement: ObjectiveSetup) -> Array:
+    var stays: ObjectiveSetup = next().filter(func(o: ObjectiveSetup) -> bool: return o != out)[0]
+    for pair in _allowed:
+        if stays in pair and replacement in pair and pair != _pairs[_round - 1]:
+            return pair
+    return []
+
+
+## Has `replacement`, one of replacements_for(out), score next round instead of `out`.
+func replace_next(out: ObjectiveSetup, replacement: ObjectiveSetup) -> void:
+    _pairs[_round] = _pair_with(out, replacement)
+    changed.emit()
 
 
 func standing_of(objective: ObjectiveSetup) -> Standing:

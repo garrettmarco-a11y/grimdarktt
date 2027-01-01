@@ -205,7 +205,7 @@ func repair(state: SquadState, system: VehicleSystems.System) -> bool:
 ## rally-only activation gains no movement). Read-only, for display; it uses
 ## the same checks as order_move and the activation controller.
 func can_order_move(state: SquadState) -> bool:
-    if state == null or _turn_manager == null or _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
+    if state == null or _turn_manager == null or not MovementRules.moves_in(state, _turn_manager.current_phase):
         return false
     if state.movement_complete or state.is_destroyed() or state.transport:
         return false
@@ -307,7 +307,8 @@ func _keep_plan(signature: Array, plan: SquadMover.Plan) -> void:
 ## Everything about the battlefield that a plan depends on: the move ordered,
 ## how far each of the squad's models may still go, and where every model stands.
 func _plan_signature(state: SquadState, destination: Vector2, reverse: bool) -> Array:
-    var signature := [state, destination, reverse, terrain, board_size, state.movement_allowance, state.facing_degrees]
+    var signature := [state, destination, reverse, terrain, board_size, state.movement_allowance, state.facing_degrees,
+        state.crosses_freely]
     for squad in _battle.get_squads():
         signature.append(squad)
         for model in squad.get_living_models():

@@ -326,6 +326,7 @@ units = Array[Dictionary]([{
 script = ExtResource("1_force")
 force_name = "True Sons of Aries"
 faction_id = &"true_sons"
+tactics = Array[int]([22, 23])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_linked_cyborg"), SubResource("Unit_elite_alter_frame"), SubResource("Unit_blade_frame"), SubResource("Unit_long_range_frame"), SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_dust_riders"), SubResource("Unit_speeder")])
 set_aside = Array[ExtResource("3_unit")]([SubResource("Unit_frame_crew")])
 least_slots = Array[int]([1, 1, 0, 0])

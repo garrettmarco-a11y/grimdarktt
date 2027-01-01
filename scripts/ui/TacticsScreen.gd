@@ -7,10 +7,12 @@ class_name TacticsScreen
 
 enum Page { HIDDEN, COVER, PICK, HAND }
 
-const PANEL := Rect2(120.0, 130.0, 1360.0, 620.0)
+const PANEL := Rect2(40.0, 54.0, 1520.0, 836.0)
 ## The strip above and left of this, with Music and Menu, stays in reach.
 const TOP_STRIP_END := Vector2(1212.0, 48.0)
-const CARD_SIZE := Vector2(252.0, 190.0)
+const CARD_SIZE := Vector2(284.0, 190.0)
+## On the PICK page, whose columns hold up to four.
+const PICK_SIZE := Vector2(284.0, 148.0)
 
 var page := Page.HIDDEN
 ## The player whose cards are on show, or are about to be.
@@ -166,7 +168,7 @@ func _build_pick() -> void:
                 continue
             var button := UiTheme.button()
             button.toggle_mode = true
-            button.custom_minimum_size = CARD_SIZE
+            button.custom_minimum_size = PICK_SIZE
             button.pressed.connect(toggle.bind(card))
             _fill_card(button, card)
             column.add_child(button)

@@ -242,3 +242,4 @@ never_paired = Array[PackedStringArray]([PackedStringArray("objective_a", "objec
 forces = Array[ExtResource("1_60kox")]([SubResource("Resource_2bjif"), SubResource("Resource_05k6b"), SubResource("Resource_24tgb"), SubResource("Resource_c4a5x"), SubResource("Resource_f2nxd"), SubResource("Resource_wnf0x")])
 player_one_zone = Rect2(0, 0, 8, 32)
 player_two_zone = Rect2(40, 0, 8, 32)
+tactic = 15

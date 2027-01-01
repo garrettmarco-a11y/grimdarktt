@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.62 |
+| **Version** | 0.63 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -1087,12 +1087,13 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 
 ### Tactics cards
 
-**Status: Implemented (base cards). The scenario and faction cards are designed, not implemented.**
+**Status: Implemented.**
 
 Each player secretly picks a few cards before the match and plays each once.
 
 - **Picking:** after the armies are chosen and before anything is deployed. Each player takes up
-  to three cards, at most one of each type, free of points. With two people at one screen they
+  to three cards, at most one of each type, free of points, from 13: the ten base cards, the card
+  of the scenario being played and the two of their faction. With two people at one screen they
   pick one after the other, and a cover page comes before each player's cards. Rematch asks for
   new picks.
 - **The setting:** "Tactics cards" on the scenario screen turns them on or off for both players.
@@ -1104,6 +1105,8 @@ Each player secretly picks a few cards before the match and plays each once.
   squad and its effect, and the report keeps it. Cards never played are shown when the match ends.
 - **Limits:** no card works on a squad inside a transport. Effects add to other bonuses and
   penalties. No die is rolled again twice.
+
+Base cards, for everyone:
 
 | Type | Card | When | Effect |
 |---|---|---|---|
@@ -1118,6 +1121,30 @@ Each player secretly picks a few cards before the match and plays each once.
 | Defense | Smoke | The enemy chooses a squad on foot as a shooting target | Shots at it need 1 more to hit until the phase ends |
 | Defense | Brace | The enemy declares a charge on a squad | The charging squad needs 1 more to hit in close combat this round |
 
+Scenario cards, for both players of that scenario. A squad is at an objective when any of its
+models is inside the circle:
+
+| Scenario | Type | Card | When | Effect |
+|---|---|---|---|---|
+| Fixed Scenario | Morale | Stand Your Ground | After the tests in the Morale phase | Choose a squad at an objective. It cannot become Broken by losing a close combat this round |
+| Offset Front | Movement | Through the Gaps | A squad on foot starts its move | Difficult ground costs it nothing extra this move |
+| Long Front | Shooting | Opening Volley | In round 1, before a squad shoots | Its guns reach 6 further. Half range for Rifles does not change |
+| Opposite Corners | Close Combat | Storm the Objective | A charge roll is too low to reach an enemy at an objective | Roll again and add 2. The new result stands |
+| Dead Signal | Morale | Scramble the Relays | In the Morale phase, except in the last round | Choose one relay due to score next round. A random relay that was not due replaces it |
+
+Faction cards:
+
+| Faction | Type | Card | When | Effect |
+|---|---|---|---|---|
+| Tribes | Close Combat | Ancestors' Fury | Before strikes are rolled, for a squad below half strength | Each of its models that can strike makes one more attack |
+| Tribes | Defense | Snares | An enemy declares a charge on a squad | Take 2 to 6 off the charge distance, or 1 to 3 if the charged squad is below half strength |
+| Alchemists | Close Combat | Caustic Blood | After strikes, for a squad that lost models | Roll a die for each model lost. Each 4+ is a wound on an enemy squad it fought; armor can save. Who won does not change |
+| Alchemists | Morale | Hardened Shells | After the tests in the Morale phase, for a squad that has adapted | Its save is 1 better, to 2+ at best, until the next round ends |
+| HTO Remnant | Shooting | Crossfire Grid | After a squad shoots an enemy squad | The next HTO squad to shoot that enemy this phase needs 1 less to hit |
+| HTO Remnant | Morale | Command Override | After the tests in the Morale phase | Every Shaken HTO squad within 8 of a commander becomes Steady |
+| True Sons | Movement | Alter Surge | A Frame starts its move | It ignores minor and major system damage until the round ends |
+| True Sons | Shooting | Hit and Run | After a squad shoots | It moves up to half its Movement, ignoring difficult ground. It cannot charge this round |
+
 *Implementation notes:*
 
 - Hold the Line is offered once all of the phase's tests are rolled, for a squad that became Shaken.
@@ -1129,8 +1156,24 @@ Each player secretly picks a few cards before the match and plays each once.
   back stay where they are. The card is not offered when no enemy of that combat is left.
 - Getting out of a transport counts as a move, so Forced March cannot follow it. Marking an enemy
   is not shooting. Smoke does not add up with itself.
-- With two people at one screen, each player is asked whether to play a card in Morale
-  and Consolidation whenever a card of that type would have a use, even if they hold none, unless
+- Scramble the Relays never makes a pair the scenario rules out, nor this round's pair again.
+- Storm the Objective comes before the squad's own second roll (Speed Burst, an Aura) and takes
+  its place. It is offered only if a 6 would be enough.
+- Opening Volley is made ready like Concentrated Fire, but covers every gun a vehicle fires in
+  that activation.
+- Crossfire Grid and Hit and Run need at least one shot fired. Crossfire Grid helps another squad
+  than the one that played it, for one shot order.
+- Hit and Run is for vehicles too, unless they cannot move or have repaired themselves this round.
+  The squad may move in several steps, ends more than 1 from every enemy as always, and does not
+  shoot again.
+- Alter Surge also covers minor and major damage the Frame takes later in the round. Nothing is
+  repaired: what has not run out counts again next round.
+- Caustic Blood comes after the combat is scored and its morale tests are taken. A squad that was wiped
+  out may still use it. A Ward can stop its first wound. Its losses cause no morale test.
+- With Stand Your Ground the squad still takes the test, but failing it does nothing.
+- Through the Gaps is not offered to a squad that ignores difficult ground already.
+- With two people at one screen, each player is asked whether to play a Morale, Close Combat or (after
+  a shot) Shooting card whenever a card of that type would have a use, even if they hold none, unless
   the cards they have already played rule it out, so that the question gives nothing
   away. Their card buttons are behind the cover page too. The question for a Defense card comes
   only when one can be played, so that pause can be noticed.
@@ -2620,7 +2663,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered, all merged into `main` (PR #86, `eb3003d`) except the last:
+Milestones in the order they were delivered, all merged into `main` (PR #87, `81dcd50`) except the last:
 
 | Milestone | Scope |
 |---|---|
@@ -2694,11 +2737,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #86, `eb
 | Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (PR #83) |
 | Long Front and Opposite Corners | Two more scenarios that differ in where armies deploy and where objectives lie (PR #85) |
 | Dead Signal | A scenario where two of five relays score each round, known one round ahead (PR #86) |
-| Tactics cards, first step | Secret picks before deployment, ten base cards of five types, and a computer that picks and plays them (in review) |
+| Tactics cards, first step | Secret picks before deployment, ten base cards of five types, and a computer that picks and plays them (PR #87) |
+| Tactics cards, second step | A card for each of the five scenarios and two for each faction (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 796 tests, 0 failed, with tactics cards.
+**Test suite:** 812 tests, 0 failed, with every tactics card.
 
 ## 16. Remaining Design and Development Work
 
@@ -2726,9 +2770,19 @@ the larger areas are taken up is in [section 17](#17-roadmap).
   ready-made 500-point tank army was weak before the latest costs. The project lead left
   this for later, and infantry get no stronger anti-tank weapons.
 - No person has yet reported seeing a vehicle explode.
-- Tactics cards: in 160 computer matches with them and the same 160 without, the True Sons fell
-  from 54% to 42% (draws count half) and the other factions rose by 3 to 5 points. Player 1's share
-  went from 48% to 55%, which could be chance. The computer seldom finds a use for Field Repairs.
+- Tactics cards, in computer matches on all five maps, 160 in each set from the same seeds (draws
+  count half). Nothing has been tuned:
+
+  | | No cards | Free picks | Both take their scenario and faction cards |
+  |---|---|---|---|
+  | Tribes | 52% | 56% | 56% |
+  | Alchemists | 51% | 53% | 52% |
+  | HTO Remnant | 42% | 51% | 44% |
+  | True Sons | 54% | 41% | 48% |
+  | Player 1 | 48% | 56% | 45% |
+
+  The True Sons lose the most with free picks. Player 1's share moves both ways, which looks like
+  chance. The computer seldom finds a use for Field Repairs, Through the Gaps or Ancestors' Fury.
 
 ### Open design questions
 
@@ -2828,8 +2882,8 @@ in two steps ([section 4](#tactics-cards)).
 
 | Step | Cards | State |
 |---|---|---|
-| 1 | Picking, playing, the computer and the ten base cards | Built (in review) |
-| 2 | One card for each of the five scenarios and two for each faction | Designed |
+| 1 | Picking, playing, the computer and the ten base cards | Built (PR #87) |
+| 2 | One card for each of the five scenarios and two for each faction | Built (in review) |
 
 ### Phase 5: Campaign
 
@@ -2925,3 +2979,4 @@ so whether to build it is asked again after the first three.
 | 0.60 | January 1, 2027 | Two more scenarios (PR #85), Long Front and Opposite Corners, with the same rules as the first two: armies deploy along the long edges around four objectives, or in two corners. The scenario screen shows four cards, each saying how the scenario scores, and deployment names the whole zone. On the new maps the computer packs an army that nearly fills its zone from the back on either side. Records the approved design of Dead Signal and Salvage Run, not built yet. No rules change. |
 | 0.61 | January 1, 2027 | Dead Signal (in review), a fifth scenario with its own way to score: two of its five relays are live each round, rolled one round ahead and marked on the battlefield and in the reports. Both styles of the computer play for the live and the next pair. The scenario screen shows three smaller cards in a row. The other scenarios score and play as before. |
 | 0.62 | January 1, 2027 | Tactics cards (in review), first step: each player secretly picks up to three cards before deployment, at most one of each of five types, and plays each once at its own moment. Ten base cards, a setting that turns tactics off for both players, and a computer that picks and plays them. Records the scenario and faction cards as designed, Salvage Run as set aside, and PR #86 as merged. With tactics off, matches play as before. |
+| 0.63 | January 1, 2027 | Tactics cards (in review), second step: a card for each of the five scenarios and two for each faction, so that each player picks from 13. The computer picks and plays all of them, and the page for picking has room for four cards of a type. Records PR #87 as merged. With tactics off, matches play as before. |

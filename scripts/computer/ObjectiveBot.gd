@@ -75,7 +75,7 @@ func _relay_value(game: Main, squad: SquadState, objective: ObjectiveSetup, from
         return 0.0
     var moves := maxf(from.distance_to(objective.position) - objective.control_radius, 0.0) / allowance
     # Once the squad has moved, or the phase is over, only the next round's move is left.
-    var can_move := game.turn_manager.turn_number == 0 or game.turn_manager.current_phase == TurnManager.Phase.MOVEMENT \
+    var can_move := game.turn_manager.turn_number == 0 or MovementRules.moves_in(squad, game.turn_manager.current_phase) \
         and squad.get_remaining_movement() > 0.1
     var now := 1.0 if can_move else 0.0
     var value := 0.0

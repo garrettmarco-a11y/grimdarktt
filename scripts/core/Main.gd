@@ -215,9 +215,13 @@ func _ready() -> void:
     tactics.seats = seats
     tactics.shooting = shooting
     tactics.consolidation = consolidation
+    tactics.engagement = engagement
+    tactics.scenario = scenario
+    tactics.relays = relays
+    tactics.objectives = objectives
     tactics.bind(turn_manager, activation, battle, engagements)
     if seats.tactics:
-        for controller in [shooting, charge, morale, consolidation]:
+        for controller in [shooting, charge, morale, engagement, consolidation]:
             controller.tactics = tactics
     hud.bind_turn_manager(turn_manager)
     hud.bind_terrain(terrain)

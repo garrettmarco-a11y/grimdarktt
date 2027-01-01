@@ -88,14 +88,16 @@ func regroup(state: SquadState) -> RegroupResult:
 
 
 ## A squad on the losing side of an engagement tests (EngagementController
-## calls this for each, after CombatScoring); on a failure it becomes Broken.
+## calls this for each, after CombatScoring); on a failure it becomes Broken, unless it
+## stands its ground (Tactics).
 ## It falls back in the Consolidation phase (ConsolidationController calls
 ## fall_back), not here.
 ## A squad broken mid-turn first tries to rally at its first activation of the
 ## next turn, and may not shoot or charge for the rest of this one.
 func resolve_assault_loss(state: SquadState) -> MoraleResult:
     var result := _test(state, MoraleResult.Kind.ASSAULT_LOSS)
-    if not result.passed:
+    result.stood_ground = not result.passed and state.stands_ground
+    if not result.passed and not result.stood_ground:
         state.morale_status = SquadState.MoraleStatus.BROKEN
         state.rally_attempted_this_turn = true
         state.morale_restricted_this_turn = true

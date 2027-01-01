@@ -14,6 +14,8 @@ const SYSTEM_NAMES := ["Legs", "Weapons", "Plating"]
 const SEVERITY_NAMES := ["none", "minor", "major", "catastrophic"]
 
 var _severity := {System.LEGS: Severity.NONE, System.WEAPONS: Severity.NONE, System.PLATING: Severity.NONE}
+## Alter Surge: minor and major damage takes nothing from the vehicle this round.
+var is_surging := false
 ## System -> rounds its minor damage still lasts, this one included.
 var _minor_rounds := {}
 
@@ -29,6 +31,11 @@ func severity_of(system: System) -> Severity:
 
 func is_damaged(system: System) -> bool:
     return _severity[system] != Severity.NONE
+
+
+## The damage to `system` that counts now: none that a surge ignores.
+func felt_severity(system: System) -> Severity:
+    return Severity.NONE if is_surging and _severity[system] != Severity.CATASTROPHIC else _severity[system]
 
 
 ## Applies a result to `system`. A result that lasts no longer than the present
@@ -62,6 +69,7 @@ func repair(system: System) -> bool:
 
 ## A new round begins: minor damage that has lasted its time ends.
 func start_round() -> void:
+    is_surging = false
     for system in _minor_rounds.keys():
         _minor_rounds[system] -= 1
         if _minor_rounds[system] <= 0:

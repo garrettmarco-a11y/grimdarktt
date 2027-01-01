@@ -206,6 +206,11 @@ func set_orders_enabled(enabled: bool) -> void:
     queue_redraw()
 
 
+## Also while the selected squad moves after its shot (Hit and Run).
+func _takes_orders() -> bool:
+    return _orders_enabled or MovementRules.moves_in(_squad, phase)
+
+
 ## Marks `board_point` (board units) as a rejected destination.
 func show_rejected(board_point: Vector2) -> void:
     _reject_point = board_point
@@ -258,7 +263,7 @@ func shooting_rings() -> Dictionary:
 
 ## True if the selected squad's remaining movement range is being drawn.
 func is_showing_move_range() -> bool:
-    if _squad == null or not _orders_enabled or _squad.movement_complete \
+    if _squad == null or not _takes_orders() or _squad.movement_complete \
             or VehicleRules.is_immobile(_squad):
         return false
     return not move_available.is_valid() or move_available.call(_squad)
@@ -294,7 +299,7 @@ static func vehicle_reach(vehicle: SquadState, reach: float, edge := 0.0, revers
 static func gun_field(state: SquadState, gun: WeaponProfile, board_size: Vector2) -> PackedVector2Array:
     var outline := PackedVector2Array()
     var arc := VehicleRules.fire_arc(state, gun)
-    var edge := state.get_leader().get_footprint().grown(gun.range)
+    var edge := state.get_leader().get_footprint().grown(ShootingRules.reach_of(gun, state))
     if arc < 360.0:
         outline.append(state.board_position)
     for i in REACH_POINTS + 1:
@@ -364,7 +369,7 @@ func _draw_above() -> void:
     var board := get_parent() as GameBoard
     if board == null:
         return
-    if _move_preview and phase == TurnManager.Phase.MOVEMENT:
+    if _move_preview and MovementRules.moves_in(_move_preview.state, phase):
         var state := _move_preview.state
         if not state.is_vehicle() or state.get_leader() == null:
             return
@@ -374,7 +379,7 @@ func _draw_above() -> void:
             var model := state.get_leader()
             _draw_end_hull(board, state, _move_preview.plan.position_of(model), _move_preview.plan.facing,
                 PATH_COLOR, _move_preview.plan.reached.get(model.model_id, false))
-    elif _turn_preview and _squad and _squad.is_vehicle() and phase == TurnManager.Phase.MOVEMENT:
+    elif _turn_preview and _squad and _squad.is_vehicle() and MovementRules.moves_in(_squad, phase):
         _draw_turn(board, _squad, _turn_preview)
     if _preview_plan and phase == TurnManager.Phase.CHARGE and _preview_charger.is_vehicle():
         var model := _preview_charger.get_leader()
@@ -401,7 +406,7 @@ func _draw() -> void:
     var board := get_parent() as GameBoard
     if board == null:
         return
-    if _squad and _orders_enabled:
+    if _squad and _takes_orders():
         var start := board.units_to_pixels(_squad.turn_start_position)
         var current := board.units_to_pixels(_squad.board_position)
         if is_showing_move_range():
@@ -438,7 +443,8 @@ func _draw() -> void:
             for model in target.get_living_models():
                 SquadToken.draw_ring(self, board.units_to_pixels(model.position), model.get_footprint(), board.pixels_per_unit,
                     4.0, CHARGE_TARGET_COLOR, 2.0)
-    if _squad and _squad.is_vehicle() and phase == TurnManager.Phase.SHOOTING and gun_ready.is_valid():
+    if _squad and _squad.is_vehicle() and phase == TurnManager.Phase.SHOOTING and not _squad.has_run \
+            and gun_ready.is_valid():
         var gun: WeaponProfile = gun_ready.call(_squad)
         if gun:
             _draw_reach(board, gun_field(_squad, gun, board.board_size), GUN_COLOR, GUN_EDGE_COLOR)
@@ -457,7 +463,7 @@ func _draw() -> void:
                     SHOOT_OUT_OF_RANGE_COLOR, 1.5, OUT_OF_RANGE_DASHES)
     if _declarer:
         _draw_assault_declaration(board)
-    if _move_preview and phase == TurnManager.Phase.MOVEMENT:
+    if _move_preview and MovementRules.moves_in(_move_preview.state, phase):
         _draw_move_preview(board)
     if _preview_plan and phase == TurnManager.Phase.CHARGE:
         _draw_charge_preview(board)

@@ -382,6 +382,7 @@ units = Array[Dictionary]([{
 script = ExtResource("1_force")
 force_name = "Venusian Alchemists"
 faction_id = &"alchemists"
+tactics = Array[int]([18, 19])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_command_squad"), SubResource("Unit_perfected_body"), SubResource("Unit_pressure_born"), SubResource("Unit_chrysalids"), SubResource("Unit_acid_gardeners"), SubResource("Unit_armored_walker")])
 least_slots = Array[int]([1, 1, 0, 0])
 most_slots = Array[int]([2, 3, 3, 2])

@@ -160,7 +160,7 @@ static func armor_save(state: SquadState, zone: Zone) -> int:
     if save <= 0:
         return 0
     save = state.adapted_save(save)
-    match state.systems.severity_of(VehicleSystems.System.PLATING):
+    match state.systems.felt_severity(VehicleSystems.System.PLATING):
         VehicleSystems.Severity.NONE:
             return save
         VehicleSystems.Severity.CATASTROPHIC:
@@ -188,19 +188,20 @@ static func _is_behind(state: SquadState, point: Vector2, width: float) -> bool:
 ## True if catastrophic leg damage keeps `state` from moving.
 static func is_immobile(state: SquadState) -> bool:
     return state.is_vehicle() \
-        and state.systems.severity_of(VehicleSystems.System.LEGS) == VehicleSystems.Severity.CATASTROPHIC
+        and state.systems.felt_severity(VehicleSystems.System.LEGS) == VehicleSystems.Severity.CATASTROPHIC
 
 
 ## Multiplies `state`'s Movement and its charge distance.
 static func movement_factor(state: SquadState) -> float:
-    return LEG_DAMAGE_FACTOR if state.is_vehicle() and state.systems.is_damaged(VehicleSystems.System.LEGS) else 1.0
+    return LEG_DAMAGE_FACTOR if state.is_vehicle() \
+        and state.systems.felt_severity(VehicleSystems.System.LEGS) != VehicleSystems.Severity.NONE else 1.0
 
 
 ## Added to `state`'s hit target.
 static func hit_modifier(state: SquadState) -> int:
     if not state.is_vehicle():
         return 0
-    return 1 if state.systems.severity_of(VehicleSystems.System.WEAPONS) \
+    return 1 if state.systems.felt_severity(VehicleSystems.System.WEAPONS) \
         in [VehicleSystems.Severity.MINOR, VehicleSystems.Severity.MAJOR] else 0
 
 
@@ -208,5 +209,5 @@ static func hit_modifier(state: SquadState) -> int:
 ## its Movement activation.
 static func may_repair(state: SquadState) -> bool:
     return state != null and state.is_vehicle() and not state.movement_complete and state.movement_used == 0.0 \
-        and not state.turned_this_turn and not state.has_used_repair \
+        and not state.turned_this_turn and not state.has_used_repair and not state.has_run \
         and not state.systems.repairable().is_empty()

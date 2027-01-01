@@ -227,3 +227,4 @@ forces = Array[ExtResource("4_force_entry")]([SubResource("Force_p1_line_squad")
 player_one_zone = Rect2(0, 0, 8, 32)
 player_two_zone = Rect2(40, 0, 8, 32)
 first_deployer = 2
+tactic = 12

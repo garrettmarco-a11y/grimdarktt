@@ -549,6 +549,8 @@ static func activation_refusal_text(squad: SquadState, result: ActivationControl
                 return transport_text(squad)
             if verb == "charge" and squad.marched > 0:
                 return march_text(squad)
+            if verb == "charge" and squad.has_run:
+                return run_text(squad)
             if squad.transport:
                 return "%s is inside the %s and cannot act now" % [squad.data.display_name, squad.transport.data.display_name]
             return "%s can no longer act this phase" % squad.data.display_name
@@ -570,6 +572,10 @@ static func double_fire_text(squad: SquadState) -> String:
 
 static func march_text(squad: SquadState) -> String:
     return "%s made a forced march this round: it cannot charge" % squad.data.display_name
+
+
+static func run_text(squad: SquadState) -> String:
+    return "%s moved after shooting this round: it cannot charge" % squad.data.display_name
 
 
 ## Why `squad` cannot charge because of a transport.
@@ -714,13 +720,18 @@ static func format_charge_result(result: ChargeResult) -> String:
     lines.append("%s charges %s" % [result.charger.data.display_name, result.target.data.display_name])
     if result.short_roll > 0:
         lines.append("Rolled %d: up to %s, too short" % [result.short_roll, String.num(result.short_distance, 1)])
-        lines.append("%s rolls %d: up to %s" % ["Aura of %s" % result.aura.data.display_name if result.aura else "Speed Burst", result.roll, String.num(result.distance, 1)])
+        if result.is_storming:
+            lines.append("Storm the Objective rolls %d, +%d: up to %s" % [result.roll, Tactics.STORM_BONUS, String.num(result.distance, 1)])
+        else:
+            lines.append("%s rolls %d: up to %s" % ["Aura of %s" % result.aura.data.display_name if result.aura else "Speed Burst", result.roll, String.num(result.distance, 1)])
     else:
         lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
     if result.assault_bonus > 0:
         lines.append("Assault: +%d counted, as it shot this squad" % result.assault_bonus)
     if result.is_all_out:
         lines.append("All-Out Charge: +%d counted" % Tactics.ALL_OUT_BONUS)
+    if result.snared > 0:
+        lines.append("Snares: -%d counted" % result.snared)
     if result.turn_cost > 0.0:
         lines.append("%.1f of that spent turning" % result.turn_cost)
     if result.turn_blocked and not result.succeeded:
@@ -771,6 +782,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             text = transport_text(charger)
         ChargeRules.Result.MARCHED:
             text = march_text(charger)
+        ChargeRules.Result.HAS_RUN:
+            text = run_text(charger)
     _refuse(text)
 
 
@@ -778,6 +791,7 @@ func bind_engagements(controller: EngagementController) -> void:
     target_panel.bind(controller)
     controller.target_declaration_required.connect(func(_squad, _options) -> void: move_box.clear_notice())
     controller.strikes_rolled.connect(_on_strikes_rolled)
+    controller.blood_spilled.connect(_show_attack)
     controller.engagement_resolved.connect(_on_engagement_resolved)
 
 
@@ -807,7 +821,7 @@ func _on_strikes_rolled(_engagement: EngagementTracker.Engagement, strikes: Arra
 
 
 func _on_engagement_resolved(outcome: EngagementOutcome) -> void:
-    for strike in outcome.results:
+    for strike in outcome.results + outcome.spills:
         _show_attack(strike)  # system damage and destruction are rolled last
     var sides := "%s against %s" % [_side_names(outcome, TurnManager.PLAYER_ONE), _side_names(outcome, TurnManager.PLAYER_TWO)]
     var title := "Close combat drawn" if outcome.is_draw() else "Player %d wins the close combat" % outcome.winner
@@ -1087,6 +1101,8 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
             text = "%s got out of a destroyed transport this round: it cannot shoot" % firing.data.display_name
         ShootingRules.OrderResult.MARCHED:
             text = "%s made a forced march: it can shoot only Assault weapons this round, and has none" % firing.data.display_name
+        ShootingRules.OrderResult.HAS_RUN:
+            text = "%s has shot and may only move now" % firing.data.display_name
         ShootingRules.OrderResult.INSIDE_TRANSPORT:
             text = "%s cannot shoot from inside the transport now" % firing.data.display_name
         ShootingRules.OrderResult.BLIND_ARC:
@@ -1107,6 +1123,8 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
 
 ## "Raider Squad shot Line Squad", "Raider Squad struck Line Squad".
 static func attack_title(attack: CombatResult) -> String:
+    if attack.is_caustic_blood:
+        return "Caustic Blood of %s burns %s" % [attack.attacker_squad.data.display_name, attack.target_squad.data.display_name]
     var verb := "shot"
     if attack.attack_type == CombatResult.AttackType.MELEE:
         verb = "struck"
@@ -1121,7 +1139,7 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
     var lines := PackedStringArray()
     var melee := attack.attack_type == CombatResult.AttackType.MELEE
     var left := attack.get_wounds_to_place() - attack.allocations.size()
-    if attack.get_total_attacks() == 0:
+    if attack.get_total_attacks() == 0 and not attack.is_caustic_blood:
         lines.append("No model could %s: %s" % ["fight" if melee else "fire", ineligibility_summary(attack)])
     elif left > 0 and not attack.target_destroyed and attack.wasted_wounds == 0:
         lines.append("%d wound%s to allocate." % [left, "" if left == 1 else "s"])
@@ -1129,7 +1147,8 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
         var removed := attack.get_casualties().size()
         lines.append("%s. %s." % ["No models removed" if removed == 0 else "%d model%s removed" % [removed,
             "" if removed == 1 else "s"], target_status_text(attack)])
-    lines.append_array(WeaponText.bonus_lines(attack))
+    if not attack.is_caustic_blood:
+        lines.append_array(WeaponText.bonus_lines(attack))
     if attack.warded_by:
         lines.append(AbilityText.ward(attack))
     if attack.has_extra_damage() and not attack.allocations.is_empty():
@@ -1175,6 +1194,8 @@ static func model_lines(result: CombatResult) -> PackedStringArray:
 
 
 static func format_combat_result(result: CombatResult) -> String:
+    if result.is_caustic_blood:
+        return format_caustic_blood(result)
     var melee := result.attack_type == CombatResult.AttackType.MELEE
     # A shot that rolled nothing, or hit nothing, is summarised in a few lines
     # (see format_shot_without_hits). A shot that hit gives its totals, and an
@@ -1212,6 +1233,17 @@ static func format_combat_result(result: CombatResult) -> String:
     if result.destruction:
         lines.append_array(VehicleText.destruction_lines(result.destruction))
     lines.append(target_status_text(result))
+    return "\n".join(lines)
+
+
+## The dice of Caustic Blood, and what they did.
+static func format_caustic_blood(result: CombatResult) -> String:
+    var blood := result.model_results[0]
+    var lines := PackedStringArray([attack_title(result)])
+    lines.append("Dice: %d, one for each model lost; %d wound%s on %d+" % [blood.wound_rolls.size(), blood.wounds,
+        "" if blood.wounds == 1 else "s", blood.wound_target])
+    lines.append("%d saved (%s), %d unsaved" % [blood.saves, save_text(blood.save_target), blood.get_unsaved()])
+    lines.append_array(outcome_lines(result))
     return "\n".join(lines)
 
 
@@ -1296,6 +1328,10 @@ static func target_line(result: CombatResult) -> String:
         marked += ", Smoke counted"
     if result.attacker_braced:
         marked += ", Brace counted"
+    if result.had_crossfire:
+        marked += ", Crossfire counted"
+    if result.was_furious:
+        marked += ", Ancestors' Fury: 1 attack more each"
     if result.rerolls_misses:
         marked += ", %d miss%s rolled again" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "es"]
     elif result.attacker_linked:
@@ -1342,7 +1378,8 @@ static func format_morale_result(result: MoraleResult) -> String:
             lines.append("Rallied: half movement, no shooting or charging this turn" if result.passed \
                 else "Failed: still Broken, no shooting or charging this turn")
         MoraleResult.Kind.ASSAULT_LOSS:
-            lines.append("Passed: holds" if result.passed else "Failed: Broken, falls back at Consolidation")
+            lines.append("Passed: holds" if result.passed else "Failed, but stands its ground" if result.stood_ground \
+                else "Failed: Broken, falls back at Consolidation")
         MoraleResult.Kind.CHARGED:
             lines.append("Passed: rallies and fights normally" if result.passed else "Failed: destroyed")
     if result.fell_back:

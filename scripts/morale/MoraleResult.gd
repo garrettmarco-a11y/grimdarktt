@@ -20,6 +20,8 @@ var command_modifier := 0
 ## An ordinary test taken because the squad's commander was destroyed.
 var commander_lost := false
 var passed := false
+## It failed, but Stand Your Ground keeps it from breaking.
+var stood_ground := false
 var status_before := SquadState.MoraleStatus.STEADY
 var status_after := SquadState.MoraleStatus.STEADY
 var fell_back := false

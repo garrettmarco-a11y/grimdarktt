@@ -401,6 +401,7 @@ units = Array[Dictionary]([{
 script = ExtResource("1_force")
 force_name = "Tribes of the Last Earth"
 faction_id = &"tribes"
+tactics = Array[int]([16, 17])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_lone_hero"), SubResource("Unit_council_of_elders"), SubResource("Unit_tribal_levy"), SubResource("Unit_machine_breakers"), SubResource("Unit_hunters")])
 least_slots = Array[int]([1, 2, 0, 0])
 most_slots = Array[int]([2, 5, 3, 1])

@@ -99,7 +99,9 @@ static func stages_for(result: CombatResult) -> Array:
         unsavable += model.get_unsavable()
     var wounds := wound_ok.count(true)
     var hits_header := "No attack dice: no model could %s" % ("fight" if result.attack_type == CombatResult.AttackType.MELEE else "fire")
-    if not hit_faces.is_empty():
+    if result.is_caustic_blood:
+        hits_header = "None: a die for each model lost"
+    elif not hit_faces.is_empty():
         hits_header = "%d of %d, on %d+" % [hit_ok.count(true), hit_faces.size(), result.hit_target]
     var wounds_header := "No rolls: no hits"
     if not wound_faces.is_empty():

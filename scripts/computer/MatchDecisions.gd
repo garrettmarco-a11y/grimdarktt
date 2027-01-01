@@ -119,6 +119,9 @@ func next_decision(check_moves := true) -> BotDecision:
             TurnManager.Phase.MOVEMENT:
                 decision.kind = BotDecision.Kind.MOVE
                 decision.options.append_array(_move_options(decision.squad, check_moves))
+            TurnManager.Phase.SHOOTING when decision.squad.has_run:
+                decision.kind = BotDecision.Kind.MOVE
+                decision.options.append_array(_move_options(decision.squad, check_moves))
             TurnManager.Phase.SHOOTING:
                 decision.kind = BotDecision.Kind.SHOOT
                 decision.options.append_array(_shoot_options(decision.squad))

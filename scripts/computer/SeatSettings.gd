@@ -147,6 +147,12 @@ func get_force_data(player: int) -> ForceData:
     return FORCE_DATA.get(get_force(player))
 
 
+## The faction `player` fields, by the army or the force chosen; null for neither.
+func get_faction(player: int) -> ForceData:
+    var army := get_army(player)
+    return ArmyRules.faction_of(army.faction) if army else get_force_data(player)
+
+
 ## "Standard", or the faction's name.
 static func force_name(force: Force) -> String:
     return FORCE_DATA[force].force_name if FORCE_DATA.has(force) else "Standard"

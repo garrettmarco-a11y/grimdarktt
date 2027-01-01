@@ -58,7 +58,8 @@ After a game ends, **Rematch** starts a fresh match of the same scenario, and
 `scenes/core/Main.tscn` (fixed scenario) and `scenes/core/OffsetFront.tscn`
 still open a match directly with **Run Current Scene** (F6).
 
-With tactics on, each player first picks up to three cards, at most one of each type. A card
+With tactics on, each player first picks up to three cards, at most one of each type: ten are for
+everyone, one comes with the scenario and two with the faction. A card
 can be played once, and its button appears in "Your move" at its moment. With two people
 at one screen, a cover page says who may look.
 
