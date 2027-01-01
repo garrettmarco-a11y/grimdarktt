@@ -55,6 +55,8 @@ class ErrorLog extends Logger:
 ## Called with the match (Main) after every order, before the checks. For
 ## tests, which use it to plant faults.
 var after_order := Callable()
+## Called with the match once its seats are set, before it starts (run_campaign.gd).
+var before_start := Callable()
 ## player -> the ArmyData it fields, for a match with a size; empty to pick.
 var armies := {}
 ## The vehicles both players' test armies add (names in TEST_VEHICLES).
@@ -126,6 +128,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
                     _record.stats.merge(TRANSPORT_STATS)
     # The first pair of relays is rolled as the match is set up.
     _game.relays.dice = DiceRoller.new(_derived_seed(match_seed, "relays"))
+    if before_start.is_valid():
+        before_start.call(_game)
     tree.root.add_child(_game)
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")

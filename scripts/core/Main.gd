@@ -13,6 +13,7 @@ class_name Main
 
 ## The scenario-selection screen (the application's entry point).
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
+const CAMPAIGN_SCREEN := "res://scripts/ui/CampaignScreen.gd"
 ## The squad each player with the Standard force also deploys if
 ## SeatSettings.armored_walkers is on.
 const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
@@ -22,6 +23,9 @@ const ARMORED_WALKER := preload("res://data/forces/armored_walker.tres")
 
 ## Who plays each seat; two people unless the selection screen says otherwise.
 var seats := SeatSettings.new()
+## The campaign this match belongs to, or null. Its result goes there, and the
+## match gives way to the campaign screen instead of a rematch.
+var campaign: Campaign
 ## Gives the orders of the seats the computer plays.
 var computer := ComputerController.new()
 
@@ -261,13 +265,16 @@ func _ready() -> void:
     computer.bind(self, seats)
     deployment_layer.seats = seats
     hud.bind_seats(seats, computer)
-    hud.leave_match_requested.connect(return_to_scenario_selection)
-    hud.new_match_requested.connect(start_new_match)
+    hud.leave_match_requested.connect(return_to_campaign if campaign else return_to_scenario_selection)
+    hud.new_match_requested.connect(return_to_campaign if campaign else start_new_match)
     hud.choose_scenario_requested.connect(return_to_scenario_selection)
     hud.bind_action_prompt({"turn_manager": turn_manager, "selection": selection, "activation": activation,
         "movement_drag": move_drag, "shooting": shooting, "shooting_input": shooting_input,
         "charge_input": charge_input, "engagement": engagement, "casualties": casualties, "deployment": deployment,
         "computer": computer, "movement": movement, "scoring": objective_scoring, "tactics": tactics})
+    if campaign:
+        hud.show_campaign()
+        objective_scoring.game_finished.connect(_on_campaign_match_finished)
     squad_layer.squad_clicked.connect(selection.select)
     squad_layer.squad_double_clicked.connect(_on_squad_double_clicked)
     pointer_info.name = "PointerInfo"
@@ -354,11 +361,14 @@ static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[For
     if scenario.forces.is_empty():
         return forces
     for entry in scenario.forces:
-        if entry == null or seats.get_army(entry.player) == null and seats.get_force_data(entry.player) == null:
+        if entry == null or not seats.has_company(entry.player) and seats.get_army(entry.player) == null \
+                and seats.get_force_data(entry.player) == null:
             forces.append(entry)
     for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         var faction := seats.get_force_data(player)
-        if seats.get_army(player):
+        if seats.has_company(player):
+            forces.append_array(seats.company_entries(player))
+        elif seats.get_army(player):
             forces.append_array(ArmyRules.entries_for(seats.get_army(player), player))
         elif faction:
             forces.append_array(faction.entries_for(player))
@@ -400,6 +410,23 @@ func return_to_scenario_selection() -> Node:
     selector.initial_scenario = scenario
     selector.seats = seats
     return replace_scene(self, selector)
+
+
+## Replaces this match with the campaign screen, which goes on from
+## this match's result or, if it is left early, from its beginning.
+func return_to_campaign() -> Node:
+    var screen: Node = load(CAMPAIGN_SCREEN).new()
+    screen.campaign = campaign
+    screen.seats = seats
+    return replace_scene(self, screen)
+
+
+## Saved at once, so that closing the game now loses nothing and changes no roll.
+func _on_campaign_match_finished(result: VictoryRules.GameResult) -> void:
+    if campaign.finish_match(result.winner, result.scores, Campaign.survivors_in(battle)):
+        var store := CampaignStore.new()
+        if not store.save(campaign):
+            hud.move_box.show_notice(store.problem)
 
 
 ## Puts `fresh` where `old` is in the tree (same parent and position, and the

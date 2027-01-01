@@ -58,6 +58,8 @@ var _armies := {TurnManager.PLAYER_ONE: null, TurnManager.PLAYER_TWO: null}
 ## Whether the scenario-selection screen picks the player's army at random while
 ## the computer has the seat. False once a person has chosen it.
 var _random_armies := {TurnManager.PLAYER_ONE: true, TurnManager.PLAYER_TWO: true}
+## A campaign's force for each seat: {"faction": ForceData, "entries": Array[ForceEntry]}.
+var _companies := {}
 var _seats := {TurnManager.PLAYER_ONE: Seat.PERSON, TurnManager.PLAYER_TWO: Seat.PERSON}
 var _test_armies := {TurnManager.PLAYER_ONE: false, TurnManager.PLAYER_TWO: false}
 var _test_vehicles := {TurnManager.PLAYER_ONE: {}, TurnManager.PLAYER_TWO: {}}
@@ -82,6 +84,20 @@ func set_army(player: int, army: ArmyData) -> void:
 
 func get_army(player: int) -> ArmyData:
     return _armies.get(player)
+
+
+## Has `player` field exactly `entries`, of `faction`, whatever army or force is
+## chosen: a campaign's squads, which no army rule covers.
+func set_company(player: int, faction: ForceData, entries: Array[ForceEntry]) -> void:
+    _companies[player] = {"faction": faction, "entries": entries}
+
+
+func has_company(player: int) -> bool:
+    return _companies.has(player)
+
+
+func company_entries(player: int) -> Array[ForceEntry]:
+    return _companies[player].entries
 
 
 ## Has `player` field the test army, in place of any other, or no longer.
@@ -149,6 +165,8 @@ func get_force_data(player: int) -> ForceData:
 
 ## The faction `player` fields, by the army or the force chosen; null for neither.
 func get_faction(player: int) -> ForceData:
+    if has_company(player):
+        return _companies[player].faction
     var army := get_army(player)
     return ArmyRules.faction_of(army.faction) if army else get_force_data(player)
 

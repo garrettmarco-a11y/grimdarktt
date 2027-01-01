@@ -22,6 +22,9 @@ var text := ""
 ## The player who must act, or TurnManager.NO_PLAYER.
 var player := TurnManager.NO_PLAYER
 
+## The match belongs to a campaign, which goes on after it.
+var is_campaign := false
+
 var _tm: TurnManager
 var _selection: SelectionManager
 var _activation: ActivationController
@@ -135,6 +138,7 @@ func gather() -> Dictionary:
     if _tm == null:
         return facts
     facts["game_over"] = _tm.is_game_over()
+    facts["campaign"] = is_campaign
     if _scoring and _scoring.result:
         facts["result"] = HUD.format_result(_scoring.result)
     facts["started"] = _tm.state != TurnManager.State.NOT_STARTED
@@ -255,7 +259,8 @@ static func compose(facts: Dictionary) -> Dictionary:
                 "; its arrow is its front" if facts.get("vehicle", false) else "; red models are not allowed there"))
     if facts.get("game_over", false):
         return {"heading": facts.get("result", "Game over"), "player": TurnManager.NO_PLAYER,
-            "text": "Play it again with the same players and forces, or choose another scenario."}
+            "text": "See what it cost your company, then go on." if facts.get("campaign", false) \
+                else "Play it again with the same players and forces, or choose another scenario."}
     if not facts.get("started", false):
         return _prompt(TurnManager.NO_PLAYER, "", "")
     if facts.has("allocating_player"):

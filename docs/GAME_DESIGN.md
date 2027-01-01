@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.70 |
+| **Version** | 0.71 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2282,6 +2282,62 @@ Three crates lie across the middle of the map.
   move in the Movement phase with its leader in its own deployment zone delivers its crate for
   3 points, and the crate is gone. Once all three are delivered, the match ends with the round.
 
+### The campaign
+
+**Status: Designed. The first of four steps, the road and the company, is implemented (in
+review).** The rules were approved on January 1, 2027. Scars and traits, named enemy
+commanders, and the powers of the Probe pieces with the story text are the other three.
+
+Five matches against the computer, with one company that carries its losses from each to the
+next. A match itself plays by the ordinary rules.
+
+- **No points.** Each faction starts with a fixed set of three or four squads. After each of
+  the first four matches, won or lost, the player takes one of two squads on offer. The whole
+  company fights in every match, with whatever models it has.
+- **The road.** It branches before matches 2, 3 and 4. Each site is one of the five scenarios
+  and shows who waits there. March, and there is no turning back.
+
+| Match | Site | Scenario |
+|---|---|---|
+| 1 | The RHI arcology, Mars | Fixed Scenario |
+| 2 | Lastlight, Earth, or The Scoured Face, Venus | Offset Front or Opposite Corners |
+| 3 | The deep vaults, Luna, or The belt mines | Dead Signal or Long Front |
+| 4 | Kaon's arks or The Jovian wreck | Offset Front or Opposite Corners |
+| 5 | The black site, Titan | Dead Signal |
+
+- **The enemy.** The rival's faction, chosen or rolled at the start, is met in matches 1, 3
+  and 5. The other two are met in matches 2 and 4. The enemy has its own starting set and one
+  more squad for each match fought, always at full strength. If the company has fewer squads
+  able to fight than it should by then, the enemy leaves its newest squad out.
+- **Losses.** Each model lost returns on a 4+. At least one model of an HQ squad always does,
+  and so does every unit of a single model. Wounds heal between matches.
+- **Salvage.** A win brings 90, a draw 75 and a defeat 60. It replaces lost models, for half
+  their cost in the army builder rounded up and the leader first, and buys special weapons and
+  leader upgrades at their army builder cost. It does not buy squads.
+- **Winning at a site** also brings a Probe piece or 30 salvage; the screen says which. Until
+  pieces have powers, they can only be kept or sold for 30.
+- **Never out of the fight.** A company with fewer than three squads able to fight is joined by
+  basic squads, free, until it has three. No defeat ends the campaign, and the last match
+  decides it. It brings no salvage.
+
+**Starting sets and offers**
+
+| Faction | Starts with | After match 1 | After match 2 | After match 3 | After match 4 |
+|---|---|---|---|---|---|
+| Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Tribal Levy | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
+| Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Pressure-Born | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
+| HTO | Kill-Team Officer, three Compliance Troopers | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
+| True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Enclave Warband or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
+
+**First numbers, not tuned.** In 48 campaigns with the computer in both seats, twelve for each
+faction, the company won 21 of the last matches, drew 4 and lost 23, and won 9 of 18 after losing
+the first match. It reached match 5 with 7 or 8 squads at 99% strength and 125 salvage unspent, so
+salvage is probably too generous. HTO won only 5 of its 36 matches from the third on.
+
+**Saving.** There is one campaign at a time, saved after every step and as soon as a match
+ends, so its rolls cannot be made again. A match left early starts again from the beginning
+with the same site and enemy. A save that cannot be read is set aside, not overwritten.
+
 ## 13. User Interface
 
 **Status: Implemented for the current prototype.**
@@ -2746,7 +2802,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered, all merged into `main` (PR #91, `e6b267b`) except the last:
+Milestones in the order they were delivered, all merged into `main` (PR #95, `30613d3`) except the last:
 
 | Milestone | Scope |
 |---|---|
@@ -2826,12 +2882,14 @@ Milestones in the order they were delivered, all merged into `main` (PR #91, `e6
 | Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89) |
 | Sound effects, second step | Sounds for squads on the move (PR #90) |
 | Unit art, first step | Every unit drawn from above or as a symbol, with a View button (PR #91) |
-| Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder |
+| Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder (PR #92) |
 | Attack animations | Shots, strikes, saves and losses on the battlefield, with the result in words (PR #94) |
+| Bike engines | The Dust Riders sound like bikes (PR #95) |
+| Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 836 tests, 0 failed, with the attack animations.
+**Test suite:** 852 tests, 0 failed, with the campaign's first step.
 
 ## 16. Remaining Design and Development Work
 
@@ -2843,7 +2901,8 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 - **More scenarios.** Salvage Run is designed but set aside ([section 12](#salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
   and first deployer, and scoring in pairs, are already data. Any other way to score needs new rules.
 - **Art:** units are simple shapes drawn by the game.
-- **Campaigns:** nothing carries over from one match to the next.
+- **The campaign's other steps:** designed and approved, each to be built on its own
+  ([section 12](#the-campaign)).
 - **Further factions.**
 - **Saving a match.** Armies and settings are saved; a match in progress is not.
 - **Online play.** A match needs two people at one computer, or the computer opponent.
@@ -2907,7 +2966,7 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 ## 17. Roadmap
 
-**Status: Phases and order approved on January 1, 2027. Phases 1 and 4 are designed; the others are not.**
+**Status: Phases and order approved on January 1, 2027. Phases 1, 4 and 5 are designed.**
 
 Every phase the project lead chose before this is built and merged
 ([section 15](#15-implementation-status)). After the first matches the project lead found
@@ -2989,10 +3048,15 @@ in two steps ([section 4](#tactics-cards)).
 
 ### Phase 5: Campaign
 
-About five linked matches against the computer. Squads gain experience, losses carry over,
-salvage repairs vehicles and buys units, and each result offers a choice of the next site. The
-story thread suggested is a hunt for pieces of the Probe, for the lore master to check. Open: a
-branching story or an open map, one campaign or one for each faction, and how harsh losses are.
+Five linked matches against the computer on a branching road, hunting for pieces of the Probe
+([section 12](#the-campaign)). Approved on January 1, 2027, to be built in four steps.
+
+| Step | What it adds | Status |
+|---|---|---|
+| 1 | The road, the company, losses, salvage, refits and saving | Built (in review) |
+| 2 | Scars for heroes and vehicles that fall, and traits the player awards | Approved design, not built |
+| 3 | The enemy's four named commanders | Approved design, not built |
+| 4 | The powers and growing price of Probe pieces, briefings and endings | Approved design, not built |
 
 ### Phase 6: New factions
 
@@ -3089,3 +3153,4 @@ so whether to build it is asked again after the first three.
 | 0.68 | January 1, 2027 | Hover and friendly movement (in review), from Garrett's playtest notes. The speeders' skimming becomes Hover: they pass over models and vehicles of either side and over low terrain, barricades now included. Among a player's own units only vehicles block, and they now block both movement and line of sight; before, they could be moved and shot through. A squad whose rear would land on friends finds room beside them instead of stopping on the near side. Records PR #92 as merged. |
 | 0.69 | January 1, 2027 | Attack animations (in review): a shot for each attack die, figures that step in to strike, marks for saves, wounds and fallen models, explosions at their real size, and the result in words over the target. They keep time with the dice and the sounds. Records PR #93 as merged. No rules change, and matches play as before. |
 | 0.70 | January 1, 2027 | The Dust Riders ride bikes, so bike engines replace their gallop (in review). Records PR #94 as merged. No rules change. |
+| 0.71 | January 1, 2027 | The campaign (in review), first of four steps: five linked matches on a branching road, a company that starts small, gains one of two squads after each match and carries its losses, salvage for replacements and upgrades, and saving between matches. Records PR #95 as merged. Ordinary matches play as before. |

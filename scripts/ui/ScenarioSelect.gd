@@ -8,7 +8,7 @@ class_name ScenarioSelect
 ## gets one of its ready-made armies at random, unless a person chooses. In place of
 ## a faction a player may have the test army: the Standard force with the vehicles
 ## switched on here, which costs no points. The army builder
-## opens from here, and Start Match plays the selected scenario in the shared
+## and the campaign open from here, and Start Match plays the selected scenario in the shared
 ## match scene.
 ##
 ## The scenarios are the ScenarioData resources listed in `scenarios` (set in
@@ -61,6 +61,7 @@ var squad_lists := {}
 var points_labels := {}
 var size_option := OptionButton.new()
 var builder_button := UiTheme.button("Army builder")
+var campaign_button := UiTheme.button("Campaign")
 var start_button := UiTheme.button("Start Match")
 var music_button := MusicPlayer.make_button()
 var sound_button := SoundPlayer.make_button()
@@ -245,12 +246,14 @@ func _build_foot() -> void:
         seats.match_size = ArmyRules.SIZES.values()[index]
         _refresh_choices())
     builder_button.pressed.connect(open_army_builder)
+    campaign_button.pressed.connect(open_campaign)
+    campaign_button.tooltip_text = "Five linked matches against the computer with one company"
     tactics_button.text = "Tactics cards"
     tactics_button.focus_mode = Control.FOCUS_NONE
     tactics_button.tooltip_text = "Each player secretly picks up to %d cards before the match and plays each once" % Tactics.MAX_PICKS
     tactics_button.set_pressed_no_signal(seats.tactics)
     tactics_button.toggled.connect(func(on: bool) -> void: seats.tactics = on)
-    for part: Control in [caption, size_option, tactics_button, builder_button, music_button, sound_button]:
+    for part: Control in [caption, size_option, tactics_button, builder_button, campaign_button, music_button, sound_button]:
         part.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         row.add_child(part)
     var gap := Control.new()
@@ -358,6 +361,14 @@ func open_army_builder() -> Node:
     builder.scenario = get_selected_scenario()
     builder.seats = seats
     return Main.replace_scene(self, builder)
+
+
+## Opens the campaign screen in place of this one. Returns it.
+func open_campaign() -> Node:
+    var screen := CampaignScreen.new()
+    screen.scenario = get_selected_scenario()
+    screen.seats = seats
+    return Main.replace_scene(self, screen)
 
 
 ## The squads both armies bring to the selected scenario.

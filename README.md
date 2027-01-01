@@ -129,7 +129,7 @@ checkout. The second runs the native GDScript test suite in
   scenario; `core/OffsetFront.tscn` plays Offset Front; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
-  `computer/`, `tactics/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
+  `computer/`, `campaign/`, `tactics/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
   - `scenarios/`, the playable scenarios;
   - `forces/`, the factions, their units and weapons;
