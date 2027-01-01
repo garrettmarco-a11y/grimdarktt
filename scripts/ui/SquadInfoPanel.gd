@@ -293,4 +293,10 @@ func _update_status(state: SquadState) -> void:
         status_label.text += " · Marked: +1 to hit it"
     if state.is_linked:
         status_label.text += " · Linked: rerolls 1s to hit"
-    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked
+    if state.is_smoked:
+        status_label.text += " · Smoke: 1 harder to shoot"
+    if state.is_braced_against:
+        status_label.text += " · Brace: hits on 1 more in close combat"
+    if state.marched > 0:
+        status_label.text += " · Forced march"
+    status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked or state.is_braced_against

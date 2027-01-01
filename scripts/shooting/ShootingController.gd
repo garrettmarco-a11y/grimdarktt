@@ -55,6 +55,8 @@ var has_ability_use := Callable()
 ## squad_id -> the ranged weapon chosen for that squad's next shot.
 var _weapon_choices := {}
 var _passing := false
+## Lets players play tactics cards when a shot is ordered; none if null.
+var tactics: TacticsController
 
 
 func bind(turn_manager: TurnManager, activation: ActivationController, battle: BattleState,
@@ -88,6 +90,8 @@ func weapon_options(firing: SquadState) -> Array[WeaponProfile]:
         for weapon in model.get_ranged_weapons():
             if weapon not in options:
                 options.append(weapon)
+    if firing.marched > 0:
+        return options.filter(func(weapon: WeaponProfile) -> bool: return weapon.type == WeaponProfile.Type.ASSAULT)
     if _fires_every_gun(firing):
         return options.filter(func(weapon: WeaponProfile) -> bool: return weapon not in firing.fired_guns)
     return options
@@ -118,8 +122,9 @@ func has_weapon_choice(firing: SquadState) -> bool:
         return false
     if _fires_every_gun(firing):
         return weapon_options(firing).size() > 1
+    var options := weapon_options(firing)
     for model in firing.get_living_models():
-        if model.get_ranged_weapons().size() > 1:
+        if model.get_ranged_weapons().filter(func(weapon: WeaponProfile) -> bool: return weapon in options).size() > 1:
             return true
     return false
 
@@ -172,9 +177,11 @@ func get_wounds_left() -> int:
 ## resolves and spends the activation, even if no model can fire (e.g. out of
 ## range); if wounds go unsaved the activation ends once the defender has
 ## allocated them. With `double_shots`, its Rifles within half range fire twice;
-## they do so anyway if that costs the squad nothing (has_shots_choice).
+## they do so anyway if that costs the squad nothing (has_shots_choice). The dice wait
+## for the defender if they can answer with a tactics card.
 func order_shot(firing: SquadState, target: SquadState, double_shots := false) -> ShootingRules.OrderResult:
-    var result := ShootingRules.OrderResult.ALLOCATION_PENDING if allocator.is_pending() else \
+    var result := ShootingRules.OrderResult.ALLOCATION_PENDING \
+        if allocator.is_pending() or tactics and tactics.is_waiting() else \
         _check_target(firing, target, _turn_manager.current_phase, _activation.is_active_squad(firing))
     if result != ShootingRules.OrderResult.OK:
         shot_rejected.emit(firing, target, result)
@@ -184,8 +191,20 @@ func order_shot(firing: SquadState, target: SquadState, double_shots := false) -
         target_marked.emit(firing, target)
         _activation.end_activation()
         return result
+    var fire := _fire.bind(firing, target, double_shots or not has_shots_choice(firing, target))
+    if tactics:
+        tactics.shot_ordered(firing, target, fire)
+    else:
+        fire.call()
+    return result
+
+
+## Resolves the shot order_shot has accepted.
+func _fire(firing: SquadState, target: SquadState, double_shots: bool) -> void:
     var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing),
-        double_shots or not has_shots_choice(firing, target))
+        double_shots)
+    if tactics:
+        tactics.shot_fired(firing, target)
     DamageRules.resolve_wounds_and_saves(outcome, dice)
     if _fires_every_gun(firing):
         firing.fired_guns.append(get_selected_weapon(firing))
@@ -197,7 +216,6 @@ func order_shot(firing: SquadState, target: SquadState, double_shots := false) -
         firing.assaulted_this_turn.append(target.squad_id)
     shot_rolled.emit(outcome)
     allocator.begin(outcome)
-    return result
 
 
 ## True if the player must choose between single and double shots before `firing`

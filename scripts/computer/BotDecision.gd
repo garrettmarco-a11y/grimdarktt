@@ -17,8 +17,11 @@ extends RefCounted
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target
 ##   ALLOCATE        wound: model_id
+##   PICK            pick: cards (Array of Tactics.Card)
+##   TACTIC          tactic: use (TacticsController.Use) | keep
+##                   MOVE, SHOOT and CHARGE also: tactic: use
 
-enum Kind { DEPLOY, ACTIVATE, MOVE, SHOOT, CHARGE, ASSAULT_TARGET, ALLOCATE }
+enum Kind { DEPLOY, ACTIVATE, MOVE, SHOOT, CHARGE, ASSAULT_TARGET, ALLOCATE, PICK, TACTIC }
 
 var kind := Kind.ACTIVATE
 var player := TurnManager.NO_PLAYER
@@ -59,6 +62,12 @@ static func describe(option: Dictionary) -> String:
                 "" if option.in_range else " (out of range)"]
         "ability":
             return "%s helps %s" % [SquadModel.Ability.keys()[option.use.ability].to_lower(), option.use.target.squad_id]
+        "pick":
+            return "pick %s" % ", ".join(option.cards.map(Tactics.name_of))
+        "tactic":
+            return "play %s on %s" % [Tactics.name_of(option.use.card), option.use.squad.squad_id]
+        "keep":
+            return "play no card"
         "charge":
             return "charge %s" % option.target.squad_id
         "target":

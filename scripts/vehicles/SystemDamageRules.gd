@@ -28,8 +28,11 @@ const CATASTROPHIC_FROM := 6
 class Roll:
     extends RefCounted
     var severity_die := 0
-    ## Added to severity_die: wounds lost in the attack after the first.
+    ## Added to severity_die: wounds lost in the attack after the first, and
+    ## `weak_spot`.
     var bonus := 0
+    ## What the Weak Spot card added.
+    var weak_spot := 0
     var system_die := 0
     var severity := VehicleSystems.Severity.NONE
     var system := VehicleSystems.System.LEGS
@@ -56,13 +59,14 @@ static func system_for(die: int) -> VehicleSystems.System:
 
 ## Rolls for `vehicle`, which has just lost `wounds_lost` wounds to one attack,
 ## and applies the result. Null (and no dice) if it lost none, is destroyed or
-## is not a vehicle.
-static func resolve(vehicle: SquadState, wounds_lost: int, dice: DiceRoller) -> Roll:
+## is not a vehicle. `weak_spot` is added to the severity roll.
+static func resolve(vehicle: SquadState, wounds_lost: int, dice: DiceRoller, weak_spot := 0) -> Roll:
     if wounds_lost <= 0 or not vehicle.is_vehicle() or vehicle.is_destroyed():
         return null
     var roll := Roll.new()
     roll.severity_die = dice.roll_d6()
-    roll.bonus = wounds_lost - 1
+    roll.weak_spot = weak_spot
+    roll.bonus = wounds_lost - 1 + weak_spot
     roll.severity = severity_for(roll.total())
     roll.system_die = dice.roll_d6()
     roll.system = system_for(roll.system_die)

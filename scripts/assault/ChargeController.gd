@@ -39,6 +39,9 @@ var last_result: ChargeResult
 ## target is charged but untested.
 var morale: MoraleController
 
+## Lets players play tactics cards when a charge is declared; none if null.
+var tactics: TacticsController
+
 var _turn_manager: TurnManager
 var _activation: ActivationController
 var _battle: BattleState
@@ -57,7 +60,8 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
 
 
 ## Declares a charge by `charger` against `target`. Returns the result; only
-## an OK declaration rolls, moves models and spends the activation.
+## an OK declaration rolls, moves models and spends the activation, once the target's
+## player has answered if they can play a tactics card.
 func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Result:
     var activated := _activation.is_active_squad(charger)
     var result := ChargeRules.validate(charger, target, _turn_manager.current_phase, activated,
@@ -65,9 +69,19 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     if result != ChargeRules.Result.OK:
         charge_rejected.emit(charger, target, result)
         return result
+    if tactics:
+        tactics.charge_declared(charger, target, _charge.bind(charger, target))
+    else:
+        _charge(charger, target)
+    return result
+
+
+## Rolls and moves the charge declare_charge has accepted.
+func _charge(charger: SquadState, target: SquadState) -> void:
     var outcome := ChargeResult.new()
     outcome.charger = charger
     outcome.target = target
+    outcome.is_all_out = charger.readied == Tactics.Card.ALL_OUT_CHARGE
     outcome.assault_bonus = ChargeRules.assault_bonus(charger, target)
     outcome.roll = dice.roll_d6()
     outcome.distance = ChargeRules.charge_distance(charger, outcome.roll, target)
@@ -97,11 +111,11 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
         _activation.withdraw(target)
         if morale and target.morale_status == SquadState.MoraleStatus.BROKEN:
             outcome.target_test = morale.resolve_charged(target)
+    charger.readied = Tactics.Card.NONE
     last_result = outcome
     charge_resolved.emit(outcome)
     if _activation.is_active_squad(charger):
         _activation.end_activation()
-    return result
 
 
 ## Whether declare_charge would accept `charger` charging `target` if

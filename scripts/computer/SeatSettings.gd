@@ -47,6 +47,10 @@ var speed := Speed.NORMAL:
 ## Each player with the Standard force also deploys an armored walker.
 var armored_walkers := false
 
+## Both players pick and play tactics cards (Tactics). The scenario-selection screen
+## turns it on to begin with; without that screen a match has none.
+var tactics := false
+
 ## The most points either army may cost.
 var match_size: int = ArmyRules.SIZES.Standard
 

@@ -11670,6 +11670,7 @@ func _choose_and_start(selector: ScenarioSelect, index: int) -> Node:
     _check_eq(selector.selected_index, index, "entry %d selected by clicking it" % index)
     for player in [P1, P2]:
         selector.seats.set_army(player, null)
+    selector.seats.tactics = false
     _click(selector.start_button.get_global_rect().get_center())
     await process_frame
     return _root_child("Main")
@@ -15445,6 +15446,7 @@ func test_music_volume() -> void:
     music.level = MusicPlayer.DEFAULT_LEVEL
     music.load_level()
     _check_eq(music.level, 0, "the choice is kept")
+    selector.seats.tactics = false
     var main: Main = selector.start_match()
     await process_frame
     var button: Button = main.hud.phase_banner.right_side.get_node("MusicButton")
@@ -19212,3 +19214,655 @@ func test_turns_beside_a_friend_leave_no_overlap() -> void:
         speeder.facing_degrees = fposmod(speeder.facing_degrees + turn.degrees, 360.0)
         _check(ModelPlacement.find_overlaps(squads).is_empty(), "turn %d of %.1f degrees" % [i, asked])
     _check(stopped > 20, "enough of them were stopped: %d" % stopped)
+
+
+# --- Tactics cards ---
+
+const Card := Tactics.Card
+
+
+## Dice for a forced march: 3 + `step`.
+class MarchDice extends DiceRoller:
+    var step := 0
+
+    func _init(value: int) -> void:
+        step = value
+
+    func pick(_count: int) -> int:
+        return step
+
+
+## A match of `squads` where they stand, tactics on, with the cards `p1` and `p2`
+## picked and round 1 begun. Player 2's seat is a computer's that never acts by
+## itself, or with `shared` a second person's.
+func _tactics_match(squads: Array, p1: Array, p2: Array, shared := false) -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = ScenarioData.new()
+    for squad: SquadState in squads:
+        var setup := SquadSetup.new()
+        setup.squad = squad.data
+        setup.start_position = squad.board_position
+        main.scenario.squad_setups.append(setup)
+    main.seats.tactics = true
+    if not shared:
+        main.seats.set_seat(P2, SeatSettings.Seat.OBJECTIVE)
+    root.add_child(main)
+    main.computer.set_process(false)
+    for pair in [[P1, p1], [P2, p2]]:
+        var cards: Array[Card] = []
+        cards.assign(pair[1])
+        _check_eq(main.tactics.pick(pair[0], cards), "", "picked")
+    await process_frame
+    return main
+
+
+func _free_match(main: Main) -> void:
+    main.queue_free()
+    await process_frame
+
+
+func _cards_for(main: Main, squad: SquadState) -> Array:
+    return main.tactics.uses_for(squad).map(func(use: TacticsController.Use) -> Card: return use.card)
+
+
+## Plays the one card offered for `squad` now.
+func _play_card(main: Main, squad: SquadState) -> void:
+    var uses := main.tactics.uses_for(squad)
+    _check_eq(uses.size(), 1, "one card offered")
+    if not uses.is_empty():
+        _check(main.tactics.play(uses[0]), "played")
+
+
+## Answers the waiting question with its first use, or none.
+func _answer(main: Main, with_card: bool) -> void:
+    _check(main.tactics.question != null, "a question waits")
+    if main.tactics.question:
+        _check(main.tactics.answer(main.tactics.question.uses[0] if with_card else null), "answered")
+
+
+func test_tactics_picking_rules() -> void:
+    var available := Tactics.BASE
+    _check_eq(available.size(), 10, "ten base cards")
+    for type in Tactics.Type.values():
+        _check_eq(available.filter(func(c: Card) -> bool: return Tactics.type_of(c) == type).size(), 2, "two of each type")
+    for case in [[[], ""], [[Card.SMOKE], ""], [[Card.SMOKE, Card.RALLY_CRY, Card.WEAK_SPOT], ""],
+            [[Card.SMOKE, Card.BRACE], "only one Defense card"], [[Card.SMOKE, Card.SMOKE], "only one Defense card"],
+            [[Card.SMOKE, Card.RALLY_CRY, Card.WEAK_SPOT, Card.FORCED_MARCH], "no more than 3 cards"],
+            [[Card.NONE], "a card that is not available"]]:
+        var cards: Array[Card] = []
+        cards.assign(case[0])
+        _check_eq(Tactics.pick_error(cards, available), case[1], "%s" % [case[0]])
+    var picks := Tactics.full_picks(available)
+    _check_eq(picks.size(), 80, "ten ways to choose three types, eight ways each")
+    _check(picks.all(func(pick: Array) -> bool:
+        var cards: Array[Card] = []
+        cards.assign(pick)
+        return cards.size() == 3 and Tactics.pick_error(cards, available).is_empty()), "all legal")
+
+
+func test_tactics_are_picked_before_deployment_behind_a_cover() -> void:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.seats.tactics = true
+    root.add_child(main)
+    await process_frame
+    var screen := main.hud.tactics_screen
+    _check(not main.deployment.is_deploying() and main.battle.get_squads().is_empty(), "nothing is placed yet")
+    _check_eq([main.tactics.picking_player(), screen.page, screen.player], [P1, TacticsScreen.Page.COVER, P1], "Player 1's cover")
+    _check(screen.card_buttons.is_empty(), "with no cards on it")
+    _check_eq(main.hud.action_prompt.heading, "Player 1: pick tactics", "the move box says so")
+    _click(main.hud.leave_match_button.get_global_rect().get_center())
+    _check(main.hud.leave_match_dialog.visible, "the Menu stays in reach")
+    main.hud.leave_match_dialog.hide()
+    screen.next_button.pressed.emit()
+    _check_eq([screen.page, screen.card_buttons.size()], [TacticsScreen.Page.PICK, 10], "then the cards")
+    screen.card_buttons[Card.SMOKE].pressed.emit()
+    screen.card_buttons[Card.BRACE].pressed.emit()
+    _check_eq(screen.chosen, [Card.BRACE] as Array[Card], "one of a type: the second takes its place")
+    screen.card_buttons[Card.RALLY_CRY].pressed.emit()
+    screen.card_buttons[Card.WEAK_SPOT].pressed.emit()
+    _check(screen.card_buttons[Card.FORCED_MARCH].disabled and not screen.card_buttons[Card.SMOKE].disabled, "full: only swaps")
+    screen.toggle(Card.FORCED_MARCH)
+    _check_eq(screen.chosen.size(), 3, "a fourth is not taken")
+    screen.next_button.pressed.emit()
+    _check_eq([main.tactics.picking_player(), screen.page, screen.player], [P2, TacticsScreen.Page.COVER, P2], "a cover again, for Player 2")
+    _check(screen.card_buttons.is_empty() and screen.chosen.is_empty(), "nothing of Player 1's is left on it")
+    _check_eq(main.tactics.pick(P1, [] as Array[Card]), "it is not their turn to pick", "Player 1 has picked")
+    screen.next_button.pressed.emit()
+    _check(screen.card_buttons.values().all(func(b: Button) -> bool: return not b.button_pressed and not b.disabled), "no trace in the cards either")
+    screen.next_button.pressed.emit()
+    _check(not screen.visible and main.deployment.is_deploying(), "then deployment begins")
+    _check_eq(main.tactics.hand(P1), [Card.BRACE, Card.RALLY_CRY, Card.WEAK_SPOT] as Array[Card], "Player 1's cards")
+    _check(main.tactics.hand(P2).is_empty(), "Player 2 took none")
+    _check(main.hud.tactics_panel.cards_button.visible, "Player 2 deploys first; that they have no cards is not given away")
+    var again: Main = main.start_new_match()
+    await process_frame
+    _check_eq([again.tactics.picking_player(), again.tactics.hand(P1).size()], [P1, 0], "a rematch asks for new picks")
+    await _free_match(again)
+
+
+func test_tactics_off_changes_nothing() -> void:
+    var main: Main = await _fixed_main()
+    _check(not main.seats.tactics and main.deployment.is_deploying() and not main.hud.tactics_screen.visible, "deployment at once")
+    _check(main.shooting.tactics == null and main.charge.tactics == null and main.morale.tactics == null \
+        and main.consolidation.tactics == null, "the controllers ask nobody")
+    await _free_match(main)
+
+
+func test_tactics_switch_on_the_selection_screen() -> void:
+    var selector: ScenarioSelect = load(SCENARIO_SELECT_SCENE).instantiate()
+    root.add_child(selector)
+    await process_frame
+    _check(selector.seats.tactics and selector.tactics_button.button_pressed, "on to begin with")
+    var main: Main = selector.start_match()
+    _check(main.tactics.is_waiting(), "the match starts with picking")
+    main.seats.tactics = false
+    selector = main.return_to_scenario_selection()
+    await process_frame
+    _check(not selector.tactics_button.button_pressed, "the choice comes back")
+    main = selector.start_match()
+    _check(not main.tactics.is_waiting() and main.deployment.is_deploying(), "off: no picking")
+    await _free_match(main)
+
+
+func test_forced_march() -> void:
+    var assault := _typed(WeaponProfile.Type.ASSAULT, 30.0)
+    var mixed := _make_shooter(&"p1_mixed", P1, Vector2(5, 5), [["Gunner", _typed(WeaponProfile.Type.ASSAULT, 30.0), Vector2.ZERO],
+        ["Rifleman", _typed(WeaponProfile.Type.RIFLE, 30.0), Vector2(0, 1)]])
+    var rifles := _typed_squad(&"p1_rifles", P1, Vector2(5, 15), [_typed(WeaponProfile.Type.RIFLE, 30.0)])
+    var foe := _formation(&"p2_foe", P2, [Vector2(25, 5), Vector2(25, 6)])
+    for case in [[0, 9.0], [3, 12.0]]:
+        var main := await _tactics_match([mixed, rifles, foe, _walker(&"p1_walker", P1, Vector2(5, 25))], [Card.FORCED_MARCH], [])
+        main.tactics.dice = MarchDice.new(case[0])
+        var squad := main.battle.get_squad(&"p1_mixed")
+        _check(_cards_for(main, main.battle.get_squad(&"p1_walker")).is_empty(), "not for a vehicle")
+        _play_card(main, squad)
+        _check(main.activation.is_active_squad(squad), "it is activated")
+        _near(squad.movement_allowance, case[1], "3 to 6 further")
+        _check(main.hud.action_prompt.text.contains("%d of %d movement left" % [case[1], case[1]]), "and the move box says so")
+        _check(_cards_for(main, squad).is_empty() and main.tactics.hand(P1).is_empty(), "once")
+        _check_eq(main.movement.order_move(squad, Vector2(5 + case[1], 5)), MovementRules.Result.OK, "it can go that far")
+        _check(not ChargeRules.can_declare_any(squad, main.battle.get_squads(), main.engagements), "no charge")
+        _go_to(main, Phase.SHOOTING)
+        _check_eq(main.shooting.weapon_options(squad).map(func(w: WeaponProfile) -> int: return w.type), [WeaponProfile.Type.ASSAULT],
+            "only its Assault weapon")
+        main.activation.activate(squad)
+        var shots := []
+        main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: shots.append(r))
+        main.shooting.dice = ScriptedDice.new([1])
+        _check_eq(main.shooting.order_shot(squad, main.battle.get_squad(&"p2_foe")), ShootingRules.OrderResult.OK, "shoots")
+        _check_eq(shots[0].get_eligible_count(), 1, "the Rifle stays silent")
+        _complete_round(main)
+        _check(squad.marched == 0 and ChargeRules.can_declare_any(squad, main.battle.get_squads(), main.engagements), "until the round ends")
+        await _free_match(main)
+    var main := await _tactics_match([mixed, rifles, foe], [Card.FORCED_MARCH], [])
+    var squad := main.battle.get_squad(&"p1_rifles")
+    main.activation.activate(squad)
+    main.movement.order_move(squad, Vector2(6, 15))
+    _check(_cards_for(main, squad).is_empty(), "too late once it has moved")
+    main.activation.end_activation()
+    _complete_round(main)
+    squad.morale_status = SquadState.MoraleStatus.SHAKEN
+    main.activation.activate(squad)
+    main.tactics.dice = MarchDice.new(1)
+    _play_card(main, squad)
+    main.morale.regroup(squad)
+    _near(squad.movement_allowance, 7.0, "regrouping halves its own movement, not the march")
+    _go_to(main, Phase.SHOOTING)
+    squad.morale_restricted_this_turn = false
+    _check_eq(main.shooting.check_order(squad, main.battle.get_squad(&"p2_foe")), ShootingRules.OrderResult.MARCHED, "no Assault weapon, no shot")
+    squad.get_model(0)._definition.alternate_weapons = [_typed(WeaponProfile.Type.PISTOL, 30.0)] as Array[WeaponProfile]
+    _check_eq(squad.get_model(0).get_ranged_weapons().size(), 2, "two guns")
+    _check(not main.shooting.has_weapon_choice(squad), "no choice between guns it cannot fire")
+    main.selection.select(squad)
+    await _free_match(main)
+
+
+func test_field_repairs() -> void:
+    var main := await _tactics_match([_walker(&"p1_walker", P1, Vector2(10, 10)), _formation(&"p2_foe", P2, [Vector2(30, 10)])],
+        [Card.FIELD_REPAIRS], [])
+    var walker := main.battle.get_squad(&"p1_walker")
+    walker.damage_system(VehicleSystems.System.LEGS, VehicleSystems.Severity.MAJOR)
+    walker.damage_system(VehicleSystems.System.PLATING, VehicleSystems.Severity.MAJOR)
+    main.activation.activate(walker)
+    _check(_cards_for(main, walker).is_empty(), "not before the repair")
+    _check_eq(main.move_drag.repair(walker, VehicleSystems.System.LEGS), MovementDragInteraction.Outcome.MOVED, "repaired")
+    _check(main.activation.is_active_squad(walker), "the activation stays open for the card")
+    _check(ChargeRules.vehicle_restriction(walker) == ChargeRules.Result.REPAIRED, "no charge without it")
+    _play_card(main, walker)
+    _near(walker.movement_allowance, MovementRules.allowance_for(walker.data), "with sound legs")
+    _check(not main.movement.can_repair(walker), "one repair a round all the same")
+    _check_eq(main.movement.order_move(walker, Vector2(13, 10)), MovementRules.Result.OK, "it moves")
+    _check_eq(ChargeRules.vehicle_restriction(walker), ChargeRules.Result.OK, "and may charge")
+    _complete_round(main)
+    main.move_drag.repair(walker, VehicleSystems.System.PLATING)
+    _check(not main.activation.is_active_squad(walker), "without a card the repair ends the activation, as ever")
+    await _free_match(main)
+
+
+func test_concentrated_fire_rerolls_each_miss_once() -> void:
+    var result := CombatResult.ModelResult.new()
+    result.attacks = 4
+    # 4+ to hit: 5 hits, 2 and 1 miss, 4 hits; then the rerolls 6 and 3.
+    ShootingRules.roll_hits(result, 4, false, ScriptedDice.new([5, 2, 1, 4, 6, 3]), true)
+    _check_eq([result.rolls, result.hits, result.rerolled], [[5, 6, 3, 4] as Array[int], 3, 2], "misses only")
+    result = CombatResult.ModelResult.new()
+    result.attacks = 2
+    # Linked too: the 1 becomes a 2, which is not rolled a third time.
+    ShootingRules.roll_hits(result, 4, true, ScriptedDice.new([1, 3, 2, 4]), true)
+    _check_eq([result.rolls, result.rerolled], [[2, 4] as Array[int], 2], "no die twice")
+    var gun := _typed(WeaponProfile.Type.ASSAULT, 30.0)
+    var main := await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 5), [gun, gun]), _typed_squad(&"p1_b", P1, Vector2(5, 15), [gun]),
+        _formation(&"p2_foe", P2, [Vector2(25, 5), Vector2(25, 6), Vector2(25, 7), Vector2(25, 8)])], [Card.CONCENTRATED_FIRE], [])
+    var a := main.battle.get_squad(&"p1_a")
+    var foe := main.battle.get_squad(&"p2_foe")
+    _check(_cards_for(main, a).is_empty(), "not in Movement")
+    _go_to(main, Phase.SHOOTING)
+    _play_card(main, a)
+    _check_eq([a.readied, main.tactics.plays.size()], [Card.CONCENTRATED_FIRE, 0], "ready, not yet played")
+    _check(main.hud.tactics_panel.take_back_button.visible, "and can be taken back")
+    main.hud.tactics_panel.take_back_button.pressed.emit()
+    _check_eq([a.readied, main.tactics.hand(P1).size()], [Card.NONE, 1], "back in hand")
+    _play_card(main, a)
+    main.activation.end_activation()
+    _check_eq([a.readied, main.tactics.hand(P1).size()], [Card.NONE, 1], "no shot: kept")
+    _complete_round(main)
+    _go_to(main, Phase.SHOOTING)
+    _play_card(main, a)
+    var shots := []
+    main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: shots.append(r))
+    main.shooting.dice = ScriptedDice.new([1, 2, 3, 6, 1])  # two misses, rolled again: one hit, no wound
+    main.shooting.order_shot(a, foe)
+    _check_eq([shots[0].rerolls_misses, shots[0].get_rerolled()], [true, 2], "the shot rolls its misses again")
+    _check_eq([a.readied, main.tactics.plays.size(), main.tactics.hand(P1).size()], [Card.NONE, 1, 0], "played")
+    _check(_cards_for(main, main.battle.get_squad(&"p1_b")).is_empty(), "once a match")
+    _check(main.hud.tactic_banner.visible and main.hud.tactic_banner.title.text == "Player 1 plays Concentrated Fire", "everyone is told")
+    _check(main.hud.results.entries.any(func(e: ResultsBox.Entry) -> bool: return e.title == "Player 1 plays Concentrated Fire"), "and the report keeps it")
+    await _free_match(main)
+
+
+func test_weak_spot() -> void:
+    var gun := _typed(WeaponProfile.Type.ASSAULT, 30.0)
+    gun.strength = 10
+    gun.armor_piercing = 6
+    # The walker faces right: one shooter before it, one behind.
+    for case in [[Vector2(30, 10), 1], [Vector2(5, 10), 2]]:
+        var main := await _tactics_match([_typed_squad(&"p1_a", P1, case[0], [gun]), _walker(&"p2_walker", P2, Vector2(18, 10)),
+            _formation(&"p2_foe", P2, [Vector2(18, 20)])], [Card.WEAK_SPOT], [])
+        var a := main.battle.get_squad(&"p1_a")
+        var walker := main.battle.get_squad(&"p2_walker")
+        walker.facing_degrees = 0.0
+        _go_to(main, Phase.SHOOTING)
+        _play_card(main, a)
+        var shots := []
+        main.shooting.shot_resolved.connect(func(r: CombatResult) -> void: shots.append(r))
+        main.shooting.dice = ScriptedDice.new([6, 6, 1])
+        main.casualties.dice = ScriptedDice.new([3, 5])
+        main.shooting.order_shot(a, walker)
+        var roll: SystemDamageRules.Roll = shots[0].system_damage
+        _check_eq([roll.severity_die, roll.bonus, roll.weak_spot, roll.severity], [3, case[1], case[1], VehicleSystems.Severity.MAJOR],
+            "%d more on the system damage roll" % case[1])
+        _check(VehicleText.system_damage(roll).contains("Weak Spot +%d" % case[1]), "and the report says why")
+        await _free_match(main)
+    var main := await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 10), [gun]), _typed_squad(&"p1_b", P1, Vector2(5, 20), [gun]),
+        _walker(&"p2_walker", P2, Vector2(18, 10)), _formation(&"p2_foe", P2, [Vector2(18, 20), Vector2(18, 21)])], [Card.WEAK_SPOT], [])
+    _go_to(main, Phase.SHOOTING)
+    var a := main.battle.get_squad(&"p1_a")
+    _play_card(main, a)
+    main.shooting.dice = ScriptedDice.new([1])
+    main.shooting.order_shot(a, main.battle.get_squad(&"p2_foe"))
+    _check_eq([a.readied, main.tactics.hand(P1).size()], [Card.NONE, 1], "a shot at a squad on foot does not use it up")
+    main.battle.remove_squad(&"p2_walker")
+    _check(_cards_for(main, main.battle.get_squad(&"p1_b")).is_empty(), "no vehicle to shoot: not offered")
+    await _free_match(main)
+
+
+## A round's Morale phase, in which Player 1's `hurt` lost a model and rolls 12.
+func _morale_match(p1: Array, p2: Array, shared := false) -> Main:
+    var main := await _tactics_match([_formation(&"p1_hurt", P1, [Vector2(5, 5), Vector2(5, 6), Vector2(5, 7)]), _formation(&"p1_calm", P1, [Vector2(5, 20)]),
+        _formation(&"p2_foe", P2, [Vector2(40, 5), Vector2(40, 6), Vector2(40, 7)])], p1, p2, shared)
+    main.shooting.auto_pass = false
+    main.battle.get_squad(&"p1_hurt").data.profile.leadership = 7
+    main.battle.get_squad(&"p1_hurt").take_wound(2)
+    main.morale.dice = ScriptedDice.new([6, 6])
+    for i in 2:
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+    return main
+
+
+func test_hold_the_line() -> void:
+    var main := await _morale_match([Card.HOLD_THE_LINE], [])
+    var hurt := main.battle.get_squad(&"p1_hurt")
+    _check_eq([main.turn_manager.current_phase, hurt.morale_status], [Phase.MORALE, SquadState.MoraleStatus.SHAKEN], "the phase waits after the failed test")
+    _check_eq(main.hud.action_prompt.heading, "Player 1: play a tactic?", "asked")
+    var buttons := main.hud.tactics_panel.card_buttons
+    _check_eq(buttons.map(func(b: Button) -> String: return b.text), ["Hold the Line: p1_hurt (failed: 12 vs 7)"], "with the squad and its roll")
+    buttons[0].pressed.emit()
+    _check_eq(hurt.morale_status, SquadState.MoraleStatus.STEADY, "it passes instead")
+    _check(main.turn_manager.current_phase != Phase.MORALE and main.tactics.question == null, "and the match goes on")
+    await _free_match(main)
+    main = await _morale_match([Card.HOLD_THE_LINE], [])
+    main.hud.tactics_panel.keep_button.pressed.emit()
+    _check_eq([main.battle.get_squad(&"p1_hurt").morale_status, main.tactics.hand(P1).size()], [SquadState.MoraleStatus.SHAKEN, 1], "declined: Shaken, and the card kept")
+    _check(main.turn_manager.current_phase != Phase.MORALE, "the match goes on")
+    await _free_match(main)
+    main = await _morale_match([Card.SMOKE], [Card.HOLD_THE_LINE])
+    _check(main.turn_manager.current_phase != Phase.MORALE, "no Morale card, or nobody of one's own to help: no question")
+    await _free_match(main)
+
+
+func test_rally_cry() -> void:
+    for case in [[SquadState.MoraleStatus.SHAKEN, SquadState.MoraleStatus.STEADY], [SquadState.MoraleStatus.BROKEN, SquadState.MoraleStatus.SHAKEN]]:
+        var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p1_b", P1, [Vector2(5, 20)]),
+            _formation(&"p2_foe", P2, [Vector2(40, 5)])], [Card.RALLY_CRY], [Card.RALLY_CRY])
+        main.shooting.auto_pass = false
+        _go_to(main, Phase.SHOOTING)
+        var a := main.battle.get_squad(&"p1_a")
+        a.morale_status = case[0]
+        a.rally_attempted_this_turn = true
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+        _check_eq(main.tactics.question.uses.map(func(u: TacticsController.Use) -> SquadState: return u.squad), [a], "its own squad that needs it")
+        _answer(main, true)
+        _check_eq(a.morale_status, case[1], "one step better")
+        await _free_match(main)
+
+
+func test_first_player_is_asked_first() -> void:
+    for first in [P1, P2]:
+        var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p2_b", P2, [Vector2(40, 5)])],
+            [Card.RALLY_CRY], [Card.RALLY_CRY])
+        main.shooting.auto_pass = false
+        _go_to(main, Phase.SHOOTING)
+        for squad in main.battle.get_squads():
+            squad.morale_status = SquadState.MoraleStatus.SHAKEN
+        main.turn_manager.priority_player = first
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+        _check_eq(main.tactics.question.player, first, "who acts first this round")
+        _answer(main, false)
+        _check_eq(main.tactics.question.player, TurnManager.other_player(first), "then the other")
+        _answer(main, false)
+        _check(main.turn_manager.current_phase != Phase.MORALE, "then on")
+        await _free_match(main)
+
+
+func test_all_out_charge() -> void:
+    # 15 between bases: a move of 6 and a roll of 6 do not reach, 3 more do.
+    var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p2_foe", P2, [Vector2(21, 5)])], [Card.ALL_OUT_CHARGE], [])
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.CHARGE)
+    var a := main.battle.get_squad(&"p1_a")
+    var foe := main.battle.get_squad(&"p2_foe")
+    _check_eq(main.charge.check_declaration(a, foe), ChargeRules.Result.OUT_OF_RANGE, "too far")
+    _play_card(main, a)
+    _check_eq(main.charge.check_declaration(a, foe), ChargeRules.Result.OK, "it counts for declaring")
+    _check(HUD.format_charge_preview(a, foe, main.charge.preview(a, foe)).contains("at most 15.0 (M 6.0 + 6 + 3)"), "the preview counts it")
+    main.charge.dice = ScriptedDice.new([6])
+    main.charge.declare_charge(a, foe)
+    _check_eq([main.charge.last_result.distance, main.charge.last_result.succeeded, main.charge.last_result.is_all_out], [15.0, true, true], "and for the roll")
+    _check(HUD.format_charge_result(main.charge.last_result).contains("All-Out Charge: +3"), "reported")
+    _check_eq([a.readied, main.tactics.hand(P1).size()], [Card.NONE, 0], "played")
+    await _free_match(main)
+    main = await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p2_foe", P2, [Vector2(21.5, 5)])], [Card.ALL_OUT_CHARGE], [])
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.CHARGE)
+    _check(_cards_for(main, main.battle.get_squad(&"p1_a")).is_empty(), "not offered when even it would not reach")
+    await _free_match(main)
+
+
+func test_press_the_advantage() -> void:
+    # A wins against X, which is Broken and falls back 6.
+    var make := func() -> Array:
+        var a := _formation(&"p1_a", P1, [Vector2(30, 10), Vector2(30, 11), Vector2(30, 14)])
+        var x := _formation(&"p2_x", P2, [Vector2(31, 10), Vector2(31, 11)])
+        x.morale_status = SquadState.MoraleStatus.BROKEN
+        var setup := _consolidation_setup([a, x], {&"p1_a": &"p2_x", &"p2_x": &"p1_a"})
+        var morale := MoraleController.new()
+        morale.bind(setup[1], setup[4], ActivationController.new(), Vector2(48, 32))
+        setup[0].morale = morale
+        return setup
+    var setup: Array = make.call()
+    var a: SquadState = setup[3].squads.filter(func(s: SquadState) -> bool: return s.get_player() == P1)[0]
+    _check(setup[0].can_press(a, setup[3]), "its models are free once X is gone")
+    setup[0].consolidate([setup[3]])
+    _check_eq(a.get_model(0).position, Vector2(30, 10), "without the card those in contact stay")
+    _near(a.get_model(2).position.distance_to(Vector2(30, 14)), 2.0, "and the others go 2")
+    setup[0].morale.free()
+    _free_consolidation_setup(setup)
+    setup = make.call()
+    a = setup[3].squads.filter(func(s: SquadState) -> bool: return s.get_player() == P1)[0]
+    setup[0].pressing.append(a)
+    setup[0].consolidate([setup[3]])
+    _check(a.get_model(0).position.distance_to(Vector2(30, 10)) > 3.0, "with it they go after X")
+    _near(a.get_model(2).position.distance_to(Vector2(30, 14)), 5.0, "up to 5")
+    _check(setup[0].pressing.is_empty(), "this once")
+    setup[0].morale.free()
+    _free_consolidation_setup(setup)
+    # In contact with an enemy that stands: nobody is free to move.
+    var b := _formation(&"p1_b", P1, [Vector2(30, 10)])
+    setup = _consolidation_setup([b, _formation(&"p2_y", P2, [Vector2(31, 10)])], {})
+    _check(not setup[0].can_press(b, setup[3]), "not offered")
+    _free_consolidation_setup(setup)
+
+
+func test_press_the_advantage_is_asked_of_the_winner() -> void:
+    var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(20, 10), Vector2(18, 10)]), _formation(&"p2_x", P2, [Vector2(21, 10), Vector2(21, 11)])],
+        [Card.PRESS_THE_ADVANTAGE], [Card.PRESS_THE_ADVANTAGE])
+    var a := main.battle.get_squad(&"p1_a")
+    var outcome := EngagementOutcome.new()
+    outcome.squads = main.battle.get_squads()
+    var went_on := [0]
+    outcome.winner = TurnManager.NO_PLAYER
+    main.tactics.before_consolidation([outcome], func() -> void: went_on[0] += 1)
+    _check_eq(went_on[0], 1, "a draw: nobody is asked")
+    outcome.winner = P1
+    main.tactics.before_consolidation([outcome], func() -> void: went_on[0] += 1)
+    _check_eq([main.tactics.question.player, main.tactics.question.uses.size(), went_on[0]], [P1, 1, 1], "the winner is")
+    _answer(main, true)
+    _check_eq([main.consolidation.pressing, went_on[0]], [[a] as Array[SquadState], 2], "pressing, then on")
+    await _free_match(main)
+
+
+func test_smoke() -> void:
+    var gun := _typed(WeaponProfile.Type.ASSAULT, 30.0)
+    var main := await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 5), [gun]), _typed_squad(&"p1_b", P1, Vector2(5, 15), [gun]),
+        _formation(&"p2_foe", P2, [Vector2(25, 5), Vector2(25, 6), Vector2(25, 7)]), _walker(&"p2_walker", P2, Vector2(25, 20))], [], [Card.SMOKE])
+    _go_to(main, Phase.SHOOTING)
+    var a := main.battle.get_squad(&"p1_a")
+    var foe := main.battle.get_squad(&"p2_foe")
+    var shots := []
+    main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: shots.append(r))
+    main.activation.activate(a)
+    _check_eq(main.shooting.order_shot(a, foe), ShootingRules.OrderResult.OK, "accepted")
+    _check(shots.is_empty() and main.tactics.question != null and main.activation.locked, "but it waits for the defender")
+    _check_eq(main.shooting.order_shot(a, foe), ShootingRules.OrderResult.ALLOCATION_PENDING, "nothing else can be ordered")
+    _check(main.computer.decisions.choosing_player() == P2 and main.computer.is_choosing(), "the choice is Player 2's")
+    _check(not main.activation.end_activation(), "nor the activation ended")
+    main.shooting.dice = ScriptedDice.new([4])  # 4+ hits without Smoke
+    _answer(main, true)
+    _check_eq([shots[0].hit_target, shots[0].get_hits(), shots[0].target_smoked], [5, 0, true], "5+ to hit now")
+    _check(HUD.target_line(shots[0]).contains("Smoke"), "the report says so")
+    _go_to(main, Phase.SHOOTING)
+    var b := main.battle.get_squad(&"p1_b")
+    while main.activation.can_activate(b) != ActivationController.Result.OK:
+        for squad in main.battle.get_squads():
+            if squad.get_player() == P2 and main.activation.activate(squad) == ActivationController.Result.OK:
+                main.activation.end_activation()
+                break
+    _check_eq(CombatModifiers.hit_target(b, TerrainPiece.Cover.NONE, foe, gun), 5, "for every shot of the phase")
+    _check_eq(CombatModifiers.hit_target(b, TerrainPiece.Cover.NONE, foe), 4, "not in close combat")
+    _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(not foe.is_smoked, "gone with the phase")
+    await _free_match(main)
+    main = await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 5), [gun]), _walker(&"p2_walker", P2, Vector2(25, 5))], [], [Card.SMOKE])
+    _go_to(main, Phase.SHOOTING)
+    main.activation.activate(main.battle.get_squad(&"p1_a"))
+    main.shooting.order_shot(main.battle.get_squad(&"p1_a"), main.battle.get_squad(&"p2_walker"))
+    _check(main.tactics.question == null, "a vehicle has no Smoke")
+    await _free_match(main)
+
+
+func test_brace() -> void:
+    var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(20, 5)]), _formation(&"p2_foe", P2, [Vector2(25, 5), Vector2(25, 6)])], [], [Card.BRACE])
+    main.shooting.auto_pass = false
+    _go_to(main, Phase.CHARGE)
+    var a := main.battle.get_squad(&"p1_a")
+    var foe := main.battle.get_squad(&"p2_foe")
+    main.activation.activate(a)
+    main.charge.dice = ScriptedDice.new([6])
+    _check_eq(main.charge.declare_charge(a, foe), ChargeRules.Result.OK, "declared")
+    _check_eq([main.charge.dice.rolls.size(), a.board_position], [1, Vector2(20, 5)], "no roll and no move until the answer")
+    _check(main.hud.activation_panel.visible == false, "and nothing for the charging player to press")
+    _answer(main, true)
+    _check(main.charge.last_result.succeeded, "then it charges")
+    _check_eq(CombatModifiers.hit_target(a, TerrainPiece.Cover.NONE, foe), 5, "1 more to hit in close combat")
+    _check_eq(CombatModifiers.hit_target(a, TerrainPiece.Cover.NONE, foe, _typed(WeaponProfile.Type.ASSAULT, 30.0)), 4, "not when shooting")
+    _check_eq(CombatModifiers.hit_target(foe, TerrainPiece.Cover.NONE, a), 4, "and not for the other side")
+    _check(AssaultRules.resolve_strike(a, foe, [], DiceRoller.new(1)).attacker_braced, "the strike records it")
+    await _free_match(main)
+
+
+func test_shared_screen_hides_what_each_holds() -> void:
+    # Player 1 holds no Morale card, but Player 2 must not learn that.
+    var main := await _morale_match([Card.SMOKE, Card.FORCED_MARCH], [Card.RALLY_CRY], true)
+    var panel := main.hud.tactics_panel
+    _check_eq([main.tactics.question.player, main.tactics.question.uses.size()], [P1, 0], "asked all the same")
+    _check(panel.card_buttons.is_empty() and panel.keep_button.visible and panel.cards_button.visible, "without naming a card")
+    _check_eq(panel.cards_button.text, "Player 1's tactics", "nor how many there are")
+    panel.cards_button.pressed.emit()
+    var screen := main.hud.tactics_screen
+    _check_eq([screen.page, screen.use_buttons.size()], [TacticsScreen.Page.COVER, 0], "a cover comes first")
+    screen.next_button.pressed.emit()
+    _check_eq([screen.page, screen.use_buttons.size()], [TacticsScreen.Page.HAND, 0], "then the cards, none of them for now")
+    screen.next_button.pressed.emit()
+    _check(not screen.visible and main.tactics.question != null, "closed again")
+    panel.keep_button.pressed.emit()
+    _check(main.turn_manager.current_phase != Phase.MORALE, "the match goes on")
+    _complete_round(main)
+    main.selection.select(main.battle.get_squad(&"p1_hurt"))
+    _check_eq(_cards_for(main, main.battle.get_squad(&"p1_hurt")), [Card.FORCED_MARCH], "playable")
+    _check(panel.card_buttons.is_empty(), "but not shown")
+    panel.cards_button.pressed.emit()
+    screen.next_button.pressed.emit()
+    _check_eq(screen.use_buttons.size(), 1, "until its owner looks")
+    screen.use_buttons[0].pressed.emit()
+    _check(main.battle.get_squad(&"p1_hurt").marched > 0 and not screen.visible, "and plays it there")
+    await _free_match(main)
+
+
+func test_tactics_buttons_make_room_for_wounds() -> void:
+    var places := []
+    for i in 16:
+        places.append(Vector2(20 + i % 4, 5 + i / 4))
+    var main := await _tactics_match([_formation(&"p1_a", P1, places), _typed_squad(&"p2_gun", P2, Vector2(30, 5), [_typed(WeaponProfile.Type.ASSAULT, 30.0)])],
+        [Card.RALLY_CRY], [Card.RALLY_CRY], true)
+    _check(main.hud.tactics_panel.visible, "there to begin with")
+    var shot := ShootingRules.resolve(main.battle.get_squad(&"p2_gun"), main.battle.get_squad(&"p1_a"), LineOfSight.new(), ScriptedDice.new([6]))
+    DamageRules.resolve_wounds_and_saves(shot, ScriptedDice.new([6, 1]))
+    main.casualties.begin(shot)
+    _check(main.casualties.is_pending() and not main.hud.tactics_panel.visible, "away while wounds are placed")
+    await _check_screen(main, "sixteen models with tactics")
+    main.casualties.allocate_wound(main.battle.get_squad(&"p1_a").get_living_models()[0].model_id)
+    _check(not main.casualties.is_pending() and main.hud.tactics_panel.visible, "and back")
+    await _free_match(main)
+
+
+func test_orders_wait_for_a_tactics_question() -> void:
+    var main := await _morale_match([Card.HOLD_THE_LINE], [])
+    _check(main._ignores_orders(), "the battlefield takes no orders meanwhile")
+    _answer(main, false)
+    _check(not main._ignores_orders() or main.computer.is_choosing(), "then it does")
+    await _free_match(main)
+
+
+func test_tactics_never_reach_into_a_transport() -> void:
+    var main := await _morale_match([Card.RALLY_CRY], [])
+    _answer(main, false)
+    var calm := main.battle.get_squad(&"p1_calm")
+    calm.transport = main.battle.get_squad(&"p2_foe")
+    _check(_cards_for(main, calm).is_empty(), "none for a squad inside")
+    calm.transport = null
+    await _free_match(main)
+
+
+func test_kept_cards_are_shown_at_the_end() -> void:
+    var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p2_b", P2, [Vector2(40, 5)])],
+        [Card.FIELD_REPAIRS, Card.BRACE], [])
+    var said := func() -> bool: return main.hud.results.entries.any(func(e: ResultsBox.Entry) -> bool: return e.text().contains("Field Repairs"))
+    _check(not said.call(), "nothing says what Player 1 has")
+    for i in main.round_limit:
+        if not main.turn_manager.is_game_over():
+            for j in 8:
+                _complete_phase(main.activation, main.battle, main.turn_manager)
+    _check(main.turn_manager.is_game_over() and said.call(), "until the match is over")
+    _check(main.hud.results.latest().text().contains("Player 1: Field Repairs, Brace. Player 2: none."), main.hud.results.latest().text())
+    await _free_match(main)
+
+
+func test_computer_picks_to_suit_the_armies() -> void:
+    var foot := [_formation(&"p1_a", P1, [Vector2(5, 5)]), _formation(&"p2_b", P2, [Vector2(40, 5)])]
+    var main := await _tactics_match(foot, [], [])
+    var bot := ObjectiveBot.new()
+    main.tactics.start_picking()
+    for i in 30:
+        var decision := main.computer.decisions.next_decision()
+        _check_eq([decision.player, decision.options.size()], [P1, 80], "every full pick")
+        var cards: Array = decision.options[bot.choose(decision)].cards
+        _check(Card.WEAK_SPOT not in cards or Card.FIELD_REPAIRS not in cards, "no card for vehicles when there are none, or hardly")
+    main.battle.add_squad(_walker(&"p2_w1", P2, Vector2(40, 15)))
+    _check(bot._tactics.card_value(main, P1, Card.WEAK_SPOT) > 0.5, "Weak Spot is for vehicles")
+    _check_eq(bot._tactics.card_value(main, P1, Card.FIELD_REPAIRS), 0.0, "Field Repairs for one's own")
+    await _free_match(main)
+
+
+func test_computer_keeps_a_card_that_would_do_little() -> void:
+    var gun := _typed(WeaponProfile.Type.ASSAULT, 30.0, 1)
+    var many := []
+    for i in 8:
+        many.append(_typed(WeaponProfile.Type.ASSAULT, 30.0, 2))
+    var wall := []
+    for i in 10:
+        wall.append(Vector2(25, 4 + i))
+    for case in [[[gun], false], [many, true]]:
+        var main := await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 5), case[0]), _formation(&"p2_foe", P2, wall)],
+            [Card.CONCENTRATED_FIRE], [Card.SMOKE])
+        var bot := ObjectiveBot.new()
+        _go_to(main, Phase.SHOOTING)
+        var a := main.battle.get_squad(&"p1_a")
+        main.activation.activate(a)
+        var decision := main.computer.decisions.next_decision()
+        _check_eq(decision.options[bot.choose(decision)].type == "tactic", case[1], "Concentrated Fire, %d guns" % case[0].size())
+        main.shooting.order_shot(a, main.battle.get_squad(&"p2_foe"))
+        decision = main.computer.decisions.next_decision()
+        _check_eq(decision.kind, decision.Kind.TACTIC, "Smoke is asked for")
+        _check_eq(decision.options[bot.choose(decision)].type == "tactic", case[1], "Smoke, %d guns" % case[0].size())
+        _check_eq([a.readied, main.battle.get_squad(&"p2_foe").is_smoked], [Card.NONE, false], "thinking changes nothing")
+        _check_eq(main.computer.decisions.apply(decision, decision.options[0]), "", "kept")
+        await _free_match(main)
+
+
+func test_computer_uses_all_out_charge_for_a_charge_out_of_reach() -> void:
+    var main := await _tactics_match([_formation(&"p1_a", P1, [Vector2(5, 5), Vector2(5, 6), Vector2(5, 7)]), _formation(&"p2_foe", P2, [Vector2(17, 5)])],
+        [Card.ALL_OUT_CHARGE], [])
+    main.shooting.auto_pass = false
+    var bot: RefCounted = load("res://scripts/computer/AggressiveBot.gd").new()
+    _go_to(main, Phase.CHARGE)
+    main.activation.activate(main.battle.get_squad(&"p1_a"))
+    var decision := main.computer.decisions.next_decision()
+    for option in decision.options:
+        while not bot.prepare(decision, option):
+            pass
+    _check_eq(decision.options[bot.choose(decision)].type, "tactic", "11 away needs a 5 without it")
+    _check_eq(main.computer.decisions.apply(decision, decision.options[bot.choose(decision)]), "", "ready")
+    decision = main.computer.decisions.next_decision()
+    _check_eq(decision.options[bot.choose(decision)].type, "charge", "then it charges")
+    await _free_match(main)
+
+
+func test_playtest_bot_plays_with_tactics() -> void:
+    for seed_and_styles in [[3, "random", "random"], [4, "objective", "aggressive"]]:
+        var scenario: ScenarioData = load(FIXED_SCENARIO).duplicate()
+        scenario.round_limit = 2
+        var bot_match := BotMatch.new()
+        bot_match.tactics = true
+        var record: Dictionary = await bot_match.play(self, scenario, "test", seed_and_styles[1], seed_and_styles[2], seed_and_styles[0])
+        _check_eq([record.status, record.problem], ["finished", ""], "nothing goes wrong")
+        _check_eq([record.stats.picked.p1.size(), record.stats.picked.p2.size()], [3, 3], "both picked three")

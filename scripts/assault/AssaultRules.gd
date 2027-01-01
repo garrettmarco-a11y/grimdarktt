@@ -78,6 +78,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
     result.attacker_linked = attacker.is_linked
+    result.attacker_braced = attacker.is_braced_against
     result.hit_target = CombatModifiers.hit_target(attacker, result.target_cover, target)
     var targets := ShootingRules.target_points(target)
     var models := attacker.get_models().filter(func(m: ModelState) -> bool: return not m.removed or m in eligible)

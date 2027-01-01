@@ -59,6 +59,8 @@ var after_order := Callable()
 var armies := {}
 ## The vehicles both players' test armies add (names in TEST_VEHICLES).
 var test_vehicles := PackedStringArray()
+## Whether both players pick and play tactics cards.
+var tactics := false
 ## One line per decision.
 var trace := PackedStringArray()
 
@@ -105,6 +107,9 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _game = load(MATCH_SCENE).instantiate()
     _game.scenario = scenario
     _game.seats.armored_walkers = armored_walkers
+    _game.seats.tactics = tactics
+    if tactics:
+        _record.stats.merge({"picked": {"p1": [], "p2": []}, "tactics": {}})
     _game.seats.set_force(TurnManager.PLAYER_ONE, forces[0])
     _game.seats.set_force(TurnManager.PLAYER_TWO, forces[1])
     if not test_vehicles.is_empty():
@@ -125,7 +130,8 @@ func play(tree: SceneTree, scenario: ScenarioData, scenario_id: String, p1: Stri
     _decisions = MatchDecisions.new(_game)
     _decisions.sampler.seed = _derived_seed(match_seed, "positions")
     var dice := DiceRoller.new(_derived_seed(match_seed, "dice"))
-    for controller in [_game.turn_manager, _game.shooting, _game.charge, _game.engagement, _game.morale, _game.casualties]:
+    for controller in [_game.turn_manager, _game.shooting, _game.charge, _game.engagement, _game.morale, _game.casualties,
+            _game.tactics]:
         controller.dice = dice
     _follow_events()
     await _run(tree)
@@ -245,6 +251,13 @@ func _give_and_count(decision: BotDecision, option: Dictionary) -> String:
 
 func _follow_events() -> void:
     var stats: Dictionary = _record.stats
+    if tactics:
+        _game.tactics.picks_completed.connect(func() -> void:
+            for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+                stats.picked["p%d" % player] = _game.tactics.hand(player).map(Tactics.name_of))
+        _game.tactics.tactic_played.connect(func(play: TacticsController.Play) -> void:
+            var card := Tactics.name_of(play.use.card)
+            stats.tactics[card] = stats.tactics.get(card, 0) + 1)
     # How often each ability was used, by name.
     stats.abilities = {}
     var count_use := func(ability_name: String) -> void:

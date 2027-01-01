@@ -34,6 +34,7 @@ var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
 var _computer: ComputerController
 var _scoring: ObjectiveController
+var _tactics: TacticsController
 
 
 func _init() -> void:
@@ -54,6 +55,12 @@ func bind(sources: Dictionary) -> void:
     _deployment = sources.get("deployment")
     _computer = sources.get("computer")
     _scoring = sources.get("scoring")
+    _tactics = sources.get("tactics")
+    if _tactics:
+        _tactics.picking_changed.connect(refresh)
+        _tactics.question_changed.connect(refresh)
+        _tactics.tactic_played.connect(func(_p): refresh())
+        _tactics.readied_changed.connect(refresh)
     if _tm:
         _tm.phase_changed.connect(func(_p, _t): refresh())
         _tm.game_ended.connect(func(_t): refresh())
@@ -114,6 +121,10 @@ func gather() -> Dictionary:
         if _activation and _activation.active_squad and _activation.active_squad.get_player() == choosing:
             facts["computer_squad"] = _activation.active_squad.data.display_name
         return facts
+    if _tactics and _tactics.picking_player() != TurnManager.NO_PLAYER:
+        return {"picking_player": _tactics.picking_player()}
+    if _tactics and _tactics.question:
+        return {"asked_player": _tactics.question.player, "question": TacticText.question(_tactics.question)}
     if _deployment and _deployment.is_deploying():
         var squad := _deployment.get_current_squad()
         facts["deploying"] = true
@@ -231,6 +242,10 @@ static func compose(facts: Dictionary) -> Dictionary:
     if facts.has("computer"):
         return _prompt(facts.computer, "computer's turn", "%s is %s" % [facts.computer_style,
             "playing %s" % facts.computer_squad if facts.has("computer_squad") else "choosing"])
+    if facts.has("picking_player"):
+        return _prompt(facts.picking_player, "pick tactics", "Choose up to %d cards before anything is placed." % Tactics.MAX_PICKS)
+    if facts.has("asked_player"):
+        return _prompt(facts.asked_player, "play a tactic?", facts.question)
     if facts.get("deploying", false):
         return _prompt(facts.deploy_player, "place %s" % facts.deploy_squad,
             "Right-click inside your highlighted zone. Q/E turn it%s." % (

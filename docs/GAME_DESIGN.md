@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.61 |
+| **Version** | 0.62 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -1085,6 +1085,58 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 - **Terminology:** this document uses *round* throughout, and so does the
   screen.
 
+### Tactics cards
+
+**Status: Implemented (base cards). The scenario and faction cards are designed, not implemented.**
+
+Each player secretly picks a few cards before the match and plays each once.
+
+- **Picking:** after the armies are chosen and before anything is deployed. Each player takes up
+  to three cards, at most one of each type, free of points. With two people at one screen they
+  pick one after the other, and a cover page comes before each player's cards. Rematch asks for
+  new picks.
+- **The setting:** "Tactics cards" on the scenario screen turns them on or off for both players.
+  It starts on. Off, a match plays as it did before them.
+- **Playing:** a card can be played only at its own moment, and is offered only then. Playing it
+  uses no activation. Its owner may always keep it for later. When both players could play a card
+  at the same moment, the one who acts first this round decides first.
+- **What the other player sees:** nothing until a card is played. Then both see the card, its
+  squad and its effect, and the report keeps it. Cards never played are shown when the match ends.
+- **Limits:** no card works on a squad inside a transport. Effects add to other bonuses and
+  penalties. No die is rolled again twice.
+
+| Type | Card | When | Effect |
+|---|---|---|---|
+| Movement | Forced March | A squad on foot starts its move | It rolls 3 to 6 and may move that much further. This round it cannot charge, and shoots only Assault weapons |
+| Movement | Field Repairs | A vehicle repairs major damage | It may still move, turn and charge this round |
+| Shooting | Concentrated Fire | Before a squad shoots | It rolls its misses again, once |
+| Shooting | Weak Spot | Before a squad shoots at a vehicle | If the vehicle loses wounds, add 1 to the system damage roll, or 2 if any model that fired was behind it |
+| Morale | Hold the Line | A squad fails a test in the Morale phase | It passes instead |
+| Morale | Rally Cry | After the tests in the Morale phase | One Shaken squad becomes Steady, or one Broken squad becomes Shaken |
+| Close Combat | All-Out Charge | Before a squad declares a charge | Add 3 to its charge roll, which also counts for how far away it can declare |
+| Close Combat | Press the Advantage | In Consolidation, after a squad wins a combat | It moves up to 5 instead of 2 |
+| Defense | Smoke | The enemy chooses a squad on foot as a shooting target | Shots at it need 1 more to hit until the phase ends |
+| Defense | Brace | The enemy declares a charge on a squad | The charging squad needs 1 more to hit in close combat this round |
+
+*Implementation notes:*
+
+- Hold the Line is offered once all of the phase's tests are rolled, for a squad that became Shaken.
+- Concentrated Fire and Weak Spot are made ready first and can be taken back. They count as played
+  when the shot is ordered, and cover that one shot order: one gun of a vehicle that fires several.
+  Weak Spot stays in hand if the squad then shoots a squad on foot. All-Out Charge works the same
+  way and counts as played when the charge is declared.
+- With Press the Advantage, only models still touching an enemy after Broken squads have fallen
+  back stay where they are. The card is not offered when no enemy of that combat is left.
+- Getting out of a transport counts as a move, so Forced March cannot follow it. Marking an enemy
+  is not shooting. Smoke does not add up with itself.
+- With two people at one screen, each player is asked whether to play a card in Morale
+  and Consolidation whenever a card of that type would have a use, even if they hold none, unless
+  the cards they have already played rule it out, so that the question gives nothing
+  away. Their card buttons are behind the cover page too. The question for a Defense card comes
+  only when one can be played, so that pause can be noticed.
+- `TacticsController` (`scripts/tactics/`) holds the picks and asks the questions. The phase
+  controllers hand it the rest of their work, which it carries out once the answer is in.
+
 ## 5. Movement
 
 **Status: Implemented.**
@@ -2154,7 +2206,8 @@ played the map yet.
 
 ### Salvage Run
 
-**Status: Designed, not implemented.** Approved on January 1, 2027. The name is a working name.
+**Status: Designed, not implemented, and set aside** by the project lead on January 1, 2027, in
+favor of tactics. The rules were approved the same day. The name is a working name.
 It is one fixed map with one mission, on the same battlefield for five rounds.
 
 Three crates lie across the middle of the map.
@@ -2491,6 +2544,9 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   shots unless the charge they would give up is worth more, lean towards shooting the
   squad they mean to charge with Assault weapons, count Pistols when judging a charge,
   and weigh standing still when a squad has Heavy weapons and a target.
+- **Tactics cards:** both styles pick three cards that suit both armies, with some chance in it,
+  and can play every card. They keep a card when it would do little, and grow less choosy in the
+  last two rounds. They never look at what the other player holds (`TacticsJudge`).
 - **Leave match:** in every match, the Menu button at the top right of the battlefield returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
@@ -2564,7 +2620,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered, all merged into `main` (PR #83, `f7d70ce`):
+Milestones in the order they were delivered, all merged into `main` (PR #86, `eb3003d`) except the last:
 
 | Milestone | Scope |
 |---|---|
@@ -2637,11 +2693,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #83, `f7
 | Vehicle hints | Clearer instructions for the tank's guns and for a wrecked drive (PR #82) |
 | Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (PR #83) |
 | Long Front and Opposite Corners | Two more scenarios that differ in where armies deploy and where objectives lie (PR #85) |
-| Dead Signal | A scenario where two of five relays score each round, known one round ahead (in review) |
+| Dead Signal | A scenario where two of five relays score each round, known one round ahead (PR #86) |
+| Tactics cards, first step | Secret picks before deployment, ten base cards of five types, and a computer that picks and plays them (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 771 tests, 0 failed, with Dead Signal.
+**Test suite:** 796 tests, 0 failed, with tactics cards.
 
 ## 16. Remaining Design and Development Work
 
@@ -2650,8 +2707,7 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 ### Areas not designed yet
 
-- **Scenarios** after Salvage Run, which is designed
-  ([section 12](#salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
+- **More scenarios.** Salvage Run is designed but set aside ([section 12](#salvage-run)). A scenario's board size, round limit, objectives, terrain, rectangular zones
   and first deployer, and scoring in pairs, are already data. Any other way to score needs new rules.
 - **Art and sound:** units are simple shapes drawn by the game, and the only sound is the
   music. The other sound files in `assets/` are not used yet.
@@ -2670,6 +2726,9 @@ the larger areas are taken up is in [section 17](#17-roadmap).
   ready-made 500-point tank army was weak before the latest costs. The project lead left
   this for later, and infantry get no stronger anti-tank weapons.
 - No person has yet reported seeing a vehicle explode.
+- Tactics cards: in 160 computer matches with them and the same 160 without, the True Sons fell
+  from 54% to 42% (draws count half) and the other factions rose by 3 to 5 points. Player 1's share
+  went from 48% to 55%, which could be chance. The computer seldom finds a use for Field Repairs.
 
 ### Open design questions
 
@@ -2681,8 +2740,8 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 ### Ideas kept for later
 
-- **Special weapons, abilities or tactics that change system damage:** a severity roll
-  without the bonus for wounds, or a bonus for hits on the rear.
+- **Special weapons or abilities that change system damage:** a severity roll
+  without the bonus for wounds, or a bonus for hits on the rear, as the Weak Spot card gives.
 - **Free strikes** at a clumsy vehicle that leaves close combat.
 - **A beast for the Tribes,** in place of a fighting vehicle.
 - **Split fire:** a squad's special or heavy weapons firing at a target of their own. Set
@@ -2706,7 +2765,7 @@ the larger areas are taken up is in [section 17](#17-roadmap).
 
 ## 17. Roadmap
 
-**Status: Phases and order approved on January 1, 2027. Their contents are not designed.**
+**Status: Phases and order approved on January 1, 2027. Phases 1 and 4 are designed; the others are not.**
 
 Every phase the project lead chose before this is built and merged
 ([section 15](#15-implementation-status)). After the first matches the project lead found
@@ -2715,7 +2774,7 @@ from before the weapon types.
 
 | Phase | What it adds | What it needs first |
 |---|---|---|
-| 1. Scenarios | New ways to score, deploy and win | Nothing; the first two are built |
+| 1. Scenarios | New ways to score, deploy and win | Nothing; five are built |
 | 2. Rules and balance | Answers to what playtests show | Matches played by people |
 | 3. Sound and unit art | Sounds for combat and events, and recognizable units | The look of each faction |
 | 4. Tactics | A few one-use tricks for each side | Best after scenarios |
@@ -2727,7 +2786,7 @@ from before the weapon types.
 one after is being designed. Phase 2 starts whenever playtest reports arrive. Each phase gets
 its own design, requirements and approval before it is built.
 
-**The ideas from phase 2 on are starting points for that design, not decisions.**
+**The ideas in phases not yet designed are starting points, not decisions.**
 
 ### Phase 1: Scenarios
 
@@ -2737,8 +2796,8 @@ own mission, and lasts five rounds ([section 12](#12-objectives-and-victory-cond
 | Step | Scenarios | State |
 |---|---|---|
 | 1 | Long Front and Opposite Corners | Built (PR #85) |
-| 2 | Dead Signal, with the computer playing it | Built (in review) |
-| 3 | Salvage Run, with the computer playing it | Designed |
+| 2 | Dead Signal, with the computer playing it | Built (PR #86) |
+| 3 | Salvage Run, with the computer playing it | Designed, set aside on January 1, 2027 |
 
 Breakthrough, in which one side tries to leave by the far edge and the other to stop it, is
 left for later. Its sides are unequal, so it is the hardest to balance.
@@ -2764,10 +2823,13 @@ units are drawn by the game, as the terrain is, or painted; and who approves eac
 
 ### Phase 4: Tactics
 
-Each player picks a few tactics before a match and uses each once. They could hold the
-system damage ideas kept in [section 16](#ideas-kept-for-later), some shared tricks such as
-smoke, and one or more for each faction. Open: whether they cost points, when they may be
-used, and whether the picks are secret.
+Taken up before phase 2, which waits for playtests. Requirements approved on January 1, 2027,
+in two steps ([section 4](#tactics-cards)).
+
+| Step | Cards | State |
+|---|---|---|
+| 1 | Picking, playing, the computer and the ten base cards | Built (in review) |
+| 2 | One card for each of the five scenarios and two for each faction | Designed |
 
 ### Phase 5: Campaign
 
@@ -2862,3 +2924,4 @@ so whether to build it is asked again after the first three.
 | 0.59 | January 1, 2027 | Documentation only: the document is checked against the game through PR #83. Every unit, weapon, cost, option and slot in the tables matches the game's data. Corrected: the list of weapons above Damage 1, the places that said "walker" where the rule covers every vehicle, and what the computer does with vehicles and transports. Adds the setting to section 1, records PRs #62 to #64 and #78 to #83 as merged, and sorts section 16 into undesigned areas, balance, open questions, kept ideas, ideas decided against and known limits. Section 17 becomes the roadmap: seven phases in an order the project lead approved. No rules change. |
 | 0.60 | January 1, 2027 | Two more scenarios (PR #85), Long Front and Opposite Corners, with the same rules as the first two: armies deploy along the long edges around four objectives, or in two corners. The scenario screen shows four cards, each saying how the scenario scores, and deployment names the whole zone. On the new maps the computer packs an army that nearly fills its zone from the back on either side. Records the approved design of Dead Signal and Salvage Run, not built yet. No rules change. |
 | 0.61 | January 1, 2027 | Dead Signal (in review), a fifth scenario with its own way to score: two of its five relays are live each round, rolled one round ahead and marked on the battlefield and in the reports. Both styles of the computer play for the live and the next pair. The scenario screen shows three smaller cards in a row. The other scenarios score and play as before. |
+| 0.62 | January 1, 2027 | Tactics cards (in review), first step: each player secretly picks up to three cards before deployment, at most one of each of five types, and plays each once at its own moment. Ten base cards, a setting that turns tactics off for both players, and a computer that picks and plays them. Records the scenario and faction cards as designed, Salvage Run as set aside, and PR #86 as merged. With tactics off, matches play as before. |

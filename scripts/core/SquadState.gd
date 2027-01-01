@@ -130,6 +130,9 @@ var systems: VehicleSystems
 ## engagement this turn, or repaired itself this turn.
 var left_combat_this_turn := false
 var repaired_this_turn := false
+## Vehicles only, reset at each turn start: it repaired itself this turn and may still
+## act (carry_on_after_repair), but not repair itself again.
+var has_used_repair := false
 ## Vehicles only, reset at each turn start: it turned on the spot, or walked out
 ## of an engagement with Breakaway, which costs it nothing.
 var turned_this_turn := false
@@ -162,6 +165,27 @@ var is_linked := false:
         if value == is_linked:
             return
         is_linked = value
+        morale_changed.emit(self)
+## The tactics card its owner has made ready for its next shot or charge; set by
+## TacticsController, and cleared when the card is used.
+var readied := Tactics.Card.NONE
+## What Forced March added to its move this round; 0 if it did not march. It then
+## cannot charge, and shoots only Assault weapons.
+var marched := 0
+## Smoke: shots at it need more to hit for the rest of the phase.
+var is_smoked := false:
+    set(value):
+        if value == is_smoked:
+            return
+        is_smoked = value
+        morale_changed.emit(self)
+## Brace: it charged a squad that was ready for it, and needs more to hit in close
+## combat for the rest of the round.
+var is_braced_against := false:
+    set(value):
+        if value == is_braced_against:
+            return
+        is_braced_against = value
         morale_changed.emit(self)
 ## True once its Ward has prevented a hit this phase.
 var ward_used := false
@@ -288,13 +312,33 @@ func start_vehicle_turn() -> void:
     turned_this_turn = false
     broke_away_this_turn = false
     repaired_this_turn = false
+    has_used_repair = false
     systems.start_round()
     systems_changed.emit(self)
 
 
+## Vehicles only: it may act after all in the turn in which it repaired itself, with
+## `allowance` to move (its repair may have freed it to go further).
+func carry_on_after_repair(allowance: float) -> void:
+    repaired_this_turn = false
+    has_used_repair = true
+    movement_complete = false
+    movement_allowance = allowance
+    movement_changed.emit(self)
+
+
+## A forced march: the squad may move `further` than it could this turn.
+func march(further: int) -> void:
+    marched = further
+    movement_allowance += further
+    movement_changed.emit(self)
+    morale_changed.emit(self)
+
+
 ## Caps this turn's allowance at `allowance` (never raises it), e.g. half
-## movement after regrouping or rallying.
+## movement after regrouping or rallying. What a forced march added stays.
 func limit_movement_allowance(allowance: float) -> void:
+    allowance += marched
     if allowance >= movement_allowance:
         return
     movement_allowance = allowance

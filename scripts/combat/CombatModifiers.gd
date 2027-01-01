@@ -5,6 +5,8 @@ class_name CombatModifiers
 ##   hit target = Quality + Shaken (+1) + target in HEAVY cover (+1)
 ##                + a vehicle's weapon damage (+1) - target marked (1)
 ##                - a Heavy weapon fired by a squad that stood still (1)
+##                + the target's Smoke, for shots (1)
+##                + Brace by the squad it charged, in close combat (1)
 ## A higher target is harder; 7+ cannot hit (no automatic hit on a 6).
 
 
@@ -12,7 +14,18 @@ class_name CombatModifiers
 static func hit_target(attacker: SquadState, target_cover: TerrainPiece.Cover, target: SquadState,
         weapon: WeaponProfile = null) -> int:
     return MoraleRules.hit_target(attacker) + TerrainRules.cover_hit_modifier(target_cover) \
-        + VehicleRules.hit_modifier(attacker) - AbilityRules.mark_bonus(target) - steady_bonus(attacker, weapon)
+        + VehicleRules.hit_modifier(attacker) - AbilityRules.mark_bonus(target) - steady_bonus(attacker, weapon) \
+        + (smoke_penalty(target) if weapon and weapon.range > 0.0 else brace_penalty(attacker))
+
+
+## What the target's Smoke adds to what a shot needs to hit.
+static func smoke_penalty(target: SquadState) -> int:
+    return Tactics.SMOKE_PENALTY if target.is_smoked else 0
+
+
+## What Brace adds to what `attacker` needs to hit in close combat.
+static func brace_penalty(attacker: SquadState) -> int:
+    return Tactics.BRACE_PENALTY if attacker.is_braced_against else 0
 
 
 ## What standing still adds to hit with `weapon`: 1 for a Heavy weapon.

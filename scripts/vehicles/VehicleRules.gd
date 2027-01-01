@@ -208,5 +208,5 @@ static func hit_modifier(state: SquadState) -> int:
 ## its Movement activation.
 static func may_repair(state: SquadState) -> bool:
     return state != null and state.is_vehicle() and not state.movement_complete and state.movement_used == 0.0 \
-        and not state.turned_this_turn \
+        and not state.turned_this_turn and not state.has_used_repair \
         and not state.systems.repairable().is_empty()

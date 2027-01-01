@@ -49,7 +49,8 @@ class_name ShootingRules
 ##     error, rather than judged without the engagement check.
 
 enum OrderResult { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, ALLOCATION_PENDING, MORALE_RESTRICTED, NO_VISIBLE_TARGET,
-    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE, WRECKED_TRANSPORT, INSIDE_TRANSPORT }
+    ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE, WRECKED_TRANSPORT, INSIDE_TRANSPORT,
+    MARCHED }
 
 ## Tolerance for range comparisons, in board units.
 const EPSILON := 0.001
@@ -73,6 +74,8 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         return OrderResult.MORALE_RESTRICTED
     if firing.left_combat_this_turn:
         return OrderResult.LEFT_COMBAT
+    if firing.marched > 0 and not has_assault_weapon(firing):
+        return OrderResult.MARCHED
     if firing.exit == SquadState.Exit.WRECKED:
         return OrderResult.WRECKED_TRANSPORT
     if target.get_player() == firing.get_player():
@@ -95,6 +98,25 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
     if not can_bear(firing, target):
         return OrderResult.BLIND_ARC
     return OrderResult.OK
+
+
+## The ranged weapon `model` of `firing` fires when its squad's order names `choice`
+## (ModelState.get_weapon_for). After a forced march, only an Assault weapon; null if
+## it has none.
+static func weapon_fired(firing: SquadState, model: ModelState, choice: WeaponProfile) -> WeaponProfile:
+    var weapon := model.get_weapon_for(choice)
+    if firing.marched == 0 or weapon and weapon.type == WeaponProfile.Type.ASSAULT:
+        return weapon
+    for other in model.get_ranged_weapons():
+        if other.type == WeaponProfile.Type.ASSAULT:
+            return other
+    return null
+
+
+static func has_assault_weapon(firing: SquadState) -> bool:
+    return firing.get_living_models().any(func(model: ModelState) -> bool:
+        return model.get_ranged_weapons().any(func(weapon: WeaponProfile) -> bool:
+            return weapon.type == WeaponProfile.Type.ASSAULT))
 
 
 ## False if `firing` is a vehicle that has every model of `target` in its blind
@@ -206,12 +228,14 @@ static func roll_attacks(attacks: int, dice: DiceRoller) -> Array[int]:
 
 
 ## Rolls the attacks of `model_result` and counts the hits. A linked
-## attacker (`rerolls_ones`) then rolls each 1 again, once; the second roll stands.
-static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rerolls_ones: bool, dice: DiceRoller) -> void:
+## attacker (`rerolls_ones`) then rolls each 1 again, and with `rerolls_misses` every
+## miss; no die more than once. The second roll stands.
+static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rerolls_ones: bool, dice: DiceRoller,
+        rerolls_misses := false) -> void:
     var rolls := roll_attacks(model_result.attacks, dice)
-    if rerolls_ones:
+    if rerolls_ones or rerolls_misses:
         for i in rolls.size():
-            if rolls[i] == 1:
+            if rerolls_ones and rolls[i] == 1 or rerolls_misses and not is_hit(rolls[i], quality):
                 rolls[i] = dice.roll_d6()
                 model_result.rerolled += 1
     model_result.rolls = rolls
@@ -244,7 +268,7 @@ static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSigh
     var targets := target_bases(target)
     var range_only := false
     for model in firing.get_living_models():
-        var model_result := evaluate_model(model.get_model_name(), model.get_weapon_for(weapon_choice),
+        var model_result := evaluate_model(model.get_model_name(), weapon_fired(firing, model, weapon_choice),
             firing.get_model_position(model), firing_base(firing, model), targets, los, firing)
         if model_result.is_eligible():
             return ShotOutlook.CAN_FIRE
@@ -258,7 +282,7 @@ static func can_fire_double(firing: SquadState, target: SquadState, los: LineOfS
         weapon_choice: WeaponProfile = null) -> bool:
     var targets := target_bases(target)
     for model in firing.get_living_models():
-        var weapon := model.get_weapon_for(weapon_choice)
+        var weapon := weapon_fired(firing, model, weapon_choice)
         if weapon == null or weapon.type != WeaponProfile.Type.RIFLE:
             continue
         var model_result := evaluate_model("", weapon, firing.get_model_position(model), firing_base(firing, model),
@@ -278,7 +302,7 @@ static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSigh
         return zones
     var targets := target_bases(target)
     for model in firing.get_living_models():
-        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, firing_base(firing, model), targets,
+        if evaluate_model("", weapon_fired(firing, model, weapon_choice), model.position, firing_base(firing, model), targets,
                 los, firing).is_eligible():
             var zone := VehicleRules.zone_facing(target, model.position)
             zones[zone] = zones.get(zone, 0) + 1
@@ -299,10 +323,14 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
     result.attacker_linked = firing.is_linked
-    result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target)
+    # The worst any model needs: what its weapon takes off comes below.
+    result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target) \
+        - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target)
+    result.target_smoked = target.is_smoked
+    result.rerolls_misses = firing.readied == Tactics.Card.CONCENTRATED_FIRE
     var targets := target_bases(target)
     for model in firing.get_living_models():
-        var weapon := model.get_weapon_for(weapon_choice)
+        var weapon := weapon_fired(firing, model, weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
             firing.get_model_position(model), firing_base(firing, model), targets, los, firing)
         if target.is_vehicle():
@@ -314,6 +342,9 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
             if double_shots and fires_double(weapon, model_result.distance):
                 model_result.fired_double = true
                 model_result.attacks *= 2
-            roll_hits(model_result, model_result.hit_target, result.attacker_linked, dice)
+            roll_hits(model_result, model_result.hit_target, result.attacker_linked, dice, result.rerolls_misses)
+            if target.is_vehicle() and firing.readied == Tactics.Card.WEAK_SPOT:
+                result.weak_spot = maxi(result.weak_spot, Tactics.WEAK_SPOT_REAR_BONUS \
+                    if model_result.zone == VehicleRules.Zone.REAR else Tactics.WEAK_SPOT_BONUS)
         result.model_results.append(model_result)
     return result

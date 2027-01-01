@@ -30,6 +30,7 @@ const TOP_STRIP := Rect2(8.0, 4.0, 1200.0, 42.0)
 const ARMY_STRIP := Rect2(8.0, 856.0, 1200.0, 38.0)
 const MOVE_BOX := Rect2(1216.0, 6.0, 376.0, 254.0)
 const SQUAD_BOX := Rect2(1216.0, 268.0, 376.0, 264.0)
+const TACTIC_BANNER := Rect2(308.0, 60.0, 600.0, 0.0)
 const RESULTS_BOX := Rect2(1216.0, 540.0, 376.0, 354.0)
 
 ## Holds everything, DESIGN_SIZE large; centred in the window's extra space.
@@ -45,6 +46,11 @@ var ability_panel := AbilityPanel.new()
 var allocation_panel := AllocationPanel.new()
 var target_panel := TargetPanel.new()
 var deployment_panel := DeploymentPanel.new()
+var tactics_panel := TacticsPanel.new()
+## Over everything while a player picks or looks at tactics cards.
+var tactics_screen := TacticsScreen.new()
+## Over the battlefield for a moment when a tactics card is played.
+var tactic_banner := TacticBanner.new()
 ## The move box's heading and instruction.
 var action_prompt := ActionPrompt.new()
 ## Rematch: starts a fresh match of the same scenario; shown once the game is over.
@@ -87,7 +93,7 @@ func _init() -> void:
         frame.add_child(placed[0])
         placed[0].position = placed[1].position
         placed[0].size = placed[1].size
-    for panel in [activation_panel, ability_panel, allocation_panel, target_panel, deployment_panel]:
+    for panel in [activation_panel, ability_panel, allocation_panel, target_panel, deployment_panel, tactics_panel]:
         move_box.rows.add_child(panel)
     var over_row := HBoxContainer.new()
     move_box.rows.add_child(over_row)
@@ -112,6 +118,10 @@ func _init() -> void:
     backing.set_content_margin_all(5.0)
     pointer_label.add_theme_stylebox_override("normal", backing)
     frame.add_child(pointer_label)
+    frame.add_child(tactic_banner)
+    tactic_banner.position = TACTIC_BANNER.position
+    tactic_banner.size = TACTIC_BANNER.size
+    frame.add_child(tactics_screen)
 
 
 ## Keeps the screen centred in whatever space the window gives beyond the design
@@ -464,6 +474,22 @@ func bind_abilities(abilities: AbilityController, activation: ActivationControll
         _report("%s: %s" % [use.squad.data.display_name, AbilityText.NAMES[use.ability]], [AbilityText.used(use)]))
 
 
+## Tactics cards: playing them, and what everyone sees of it. Call it after the
+## objective scoring is bound, whose last report the cards never played are added to.
+func bind_tactics(tactics: TacticsController, activation: ActivationController, selection: SelectionManager,
+        battle: BattleState) -> void:
+    tactics_panel.bind(tactics, _turn_manager, activation, selection, _deployment, battle, _casualties)
+    tactics_screen.bind(tactics, tactics_panel)
+    tactics.tactic_played.connect(func(play: TacticsController.Play) -> void:
+        tactic_banner.show_play(play)
+        _report(TacticText.title(play), [TacticText.effect(play)])
+        activation_panel.refresh())
+    _turn_manager.game_ended.connect(func(_turn: int) -> void:
+        tactics_screen.close()
+        if tactics.seats.tactics:
+            _report_more("Game over", TacticText.kept(tactics), results.latest().key if results.latest() else "over"))
+
+
 func bind_shooting(shooting: ShootingController) -> void:
     activation_panel.bind_shooting(shooting)
     _shooting_ref = shooting
@@ -521,6 +547,8 @@ static func activation_refusal_text(squad: SquadState, result: ActivationControl
                 return double_fire_text(squad)
             if verb == "charge" and ChargeRules.is_held_by_transport(squad):
                 return transport_text(squad)
+            if verb == "charge" and squad.marched > 0:
+                return march_text(squad)
             if squad.transport:
                 return "%s is inside the %s and cannot act now" % [squad.data.display_name, squad.transport.data.display_name]
             return "%s can no longer act this phase" % squad.data.display_name
@@ -538,6 +566,10 @@ static func heavy_fire_text(squad: SquadState) -> String:
 
 static func double_fire_text(squad: SquadState) -> String:
     return "%s fired double shots this round: it cannot charge" % squad.data.display_name
+
+
+static func march_text(squad: SquadState) -> String:
+    return "%s made a forced march this round: it cannot charge" % squad.data.display_name
 
 
 ## Why `squad` cannot charge because of a transport.
@@ -565,7 +597,8 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
         aura: SquadState = null) -> String:
     var lines := PackedStringArray()
     var total := plan.positions.size()
-    var bonus := charger.data.charge_bonus + ChargeRules.assault_bonus(charger, target)
+    var all_out := charger.readied == Tactics.Card.ALL_OUT_CHARGE
+    var bonus := charger.data.charge_bonus + ChargeRules.assault_bonus(charger, target) + (Tactics.ALL_OUT_BONUS if all_out else 0)
     if charger.is_vehicle() and not VehicleRules.is_agile(charger):
         lines.append("Preview: charge on %s, reach at most %.1f, %.1f of it spent turning; the D6 decides" % [
             target.data.display_name, plan.distance, plan.mover_plan.turn_cost])
@@ -577,6 +610,8 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
             " + %d" % bonus if bonus > 0 else ""])
     if ChargeRules.assault_bonus(charger, target) > 0:
         lines.append("Assault: +1, as it shot this squad")
+    if all_out:
+        lines.append("All-Out Charge: +%d" % Tactics.ALL_OUT_BONUS)
     if plan.succeeds():
         lines.append("At most %d of %d models would reach base contact" % [plan.models_in_contact(), total])
     else:
@@ -684,6 +719,8 @@ static func format_charge_result(result: ChargeResult) -> String:
         lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
     if result.assault_bonus > 0:
         lines.append("Assault: +%d counted, as it shot this squad" % result.assault_bonus)
+    if result.is_all_out:
+        lines.append("All-Out Charge: +%d counted" % Tactics.ALL_OUT_BONUS)
     if result.turn_cost > 0.0:
         lines.append("%.1f of that spent turning" % result.turn_cost)
     if result.turn_blocked and not result.succeeded:
@@ -732,6 +769,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             text = double_fire_text(charger)
         ChargeRules.Result.LEFT_TRANSPORT:
             text = transport_text(charger)
+        ChargeRules.Result.MARCHED:
+            text = march_text(charger)
     _refuse(text)
 
 
@@ -1046,6 +1085,8 @@ func _on_shot_rejected(firing: SquadState, target: SquadState, result: ShootingR
             text = "%s %s out of combat this round: it cannot shoot" % [firing.data.display_name, VehicleText.moved(firing)]
         ShootingRules.OrderResult.WRECKED_TRANSPORT:
             text = "%s got out of a destroyed transport this round: it cannot shoot" % firing.data.display_name
+        ShootingRules.OrderResult.MARCHED:
+            text = "%s made a forced march: it can shoot only Assault weapons this round, and has none" % firing.data.display_name
         ShootingRules.OrderResult.INSIDE_TRANSPORT:
             text = "%s cannot shoot from inside the transport now" % firing.data.display_name
         ShootingRules.OrderResult.BLIND_ARC:
@@ -1251,7 +1292,13 @@ static func target_line(result: CombatResult) -> String:
     var cover := "" if result.attack_type == CombatResult.AttackType.MELEE \
         else "%s cover, " % TerrainPiece.cover_name(result.target_cover)
     var marked := " (marked)" if result.target_marked else ""
-    if result.attacker_linked:
+    if result.target_smoked:
+        marked += ", Smoke counted"
+    if result.attacker_braced:
+        marked += ", Brace counted"
+    if result.rerolls_misses:
+        marked += ", %d miss%s rolled again" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "es"]
+    elif result.attacker_linked:
         marked += ", %d roll%s of 1 rerolled" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "s"]
     if result.target_rear_armor_save >= 0:
         return "Target: %sarmour %s front, %s rear; hits on %d+%s" % [

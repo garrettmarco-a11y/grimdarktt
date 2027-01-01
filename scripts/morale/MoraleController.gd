@@ -42,6 +42,9 @@ var board_size := Vector2.ZERO
 ## Battlefield terrain: fall-back cannot cross impassable areas. None if null.
 var terrain: TerrainMap
 
+## Lets players play tactics cards after the Morale phase's tests; none if null.
+var tactics: TacticsController
+
 var _battle: BattleState
 var _turn_manager: TurnManager
 var _activation: ActivationController
@@ -133,11 +136,18 @@ func fall_back(state: SquadState) -> MoraleResult:
 
 
 ## The Morale phase procedure (Main registers it with the TurnManager): runs
-## every ordinary test due (run_ordinary_tests), publishes them, then completes
-## the phase.
+## every ordinary test due (run_ordinary_tests), publishes them, lets the players
+## play their Morale cards, then completes the phase.
 func resolve_morale_phase() -> void:
     var results := run_ordinary_tests()
     morale_phase_resolved.emit(results)
+    if tactics:
+        tactics.after_morale_tests(results, _complete_morale_phase)
+    else:
+        _complete_morale_phase()
+
+
+func _complete_morale_phase() -> void:
     if _turn_manager.state == TurnManager.State.PROCEDURE_IN_PROGRESS \
             and _turn_manager.current_phase == TurnManager.Phase.MORALE:
         _turn_manager.complete_procedure_phase(TurnManager.Phase.MORALE)

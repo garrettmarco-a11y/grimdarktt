@@ -77,6 +77,8 @@ static func systems(state: SquadState) -> String:
 
 
 static func _severity_dice(roll: SystemDamageRules.Roll) -> String:
+    if roll.weak_spot > 0:
+        return "%d+%d=%d (Weak Spot +%d)" % [roll.severity_die, roll.bonus, roll.total(), roll.weak_spot]
     return "%d+%d=%d" % [roll.severity_die, roll.bonus, roll.total()] if roll.bonus > 0 else str(roll.severity_die)
 
 

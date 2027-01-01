@@ -16,6 +16,7 @@ All have:
 - an army for each player from one of four factions: the Tribes of the Last Earth,
   the Venusian Alchemists, the HTO Remnant or the True Sons of Aries. Armies are
   ready-made, or built from points and slots in the army builder and saved;
+- up to three one-use tactics cards for each player, picked in secret (can be turned off);
 - deployment before round 1;
 - movement, shooting, morale, terrain, charges and assault, and consolidation;
 - objective scoring over five rounds, with Rematch and Choose scenario buttons
@@ -46,7 +47,7 @@ developed and tested with Godot 4.7.2.
 2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
    scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
 3. Click a scenario, choose the match size, who plays
-   each seat and with which army, then click **Start Match**. **Army builder**, at
+   each seat and with which army, and whether to use **Tactics cards**, then click **Start Match**. **Army builder**, at
    the bottom left, makes and saves armies of your own.
 
 In a match with a computer, the speed button in the strip above the battlefield sets its
@@ -57,7 +58,11 @@ After a game ends, **Rematch** starts a fresh match of the same scenario, and
 `scenes/core/Main.tscn` (fixed scenario) and `scenes/core/OffsetFront.tscn`
 still open a match directly with **Run Current Scene** (F6).
 
-A match starts with deployment:
+With tactics on, each player first picks up to three cards, at most one of each type. A card
+can be played once, and its button appears in "Your move" at its moment. With two people
+at one screen, a cover page says who may look.
+
+Then comes deployment:
 
 - Player 2 places first, then the players alternate, one squad at a time.
 - Right-click inside your highlighted zone to place the squad in hand. It starts
@@ -122,7 +127,7 @@ checkout. The second runs the native GDScript test suite in
   scenario; `core/OffsetFront.tscn` plays Offset Front; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
-  `computer/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
+  `computer/`, `tactics/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
   - `scenarios/`, the playable scenarios;
   - `forces/`, the factions, their units and weapons;

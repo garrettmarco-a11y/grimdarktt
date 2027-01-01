@@ -20,7 +20,7 @@ const SCENARIOS := {
 const GROUPS := {"both": ["fixed", "offset"], "all": ["fixed", "offset", "long", "corners", "signal"]}
 
 var _options := {"scenario": "both", "p1": "objective", "p2": "objective", "matches": "10", "seed": "1", "out": "",
-    "summarize": "", "trace": "", "walkers": "", "vehicles": "",
+    "summarize": "", "trace": "", "tactics": "", "walkers": "", "vehicles": "",
     "force1": "standard", "force2": "standard", "size": ""}
 
 
@@ -32,7 +32,7 @@ func _main() -> void:
     var problem := _read_options()
     if problem:
         printerr(problem)
-        printerr("Options: --scenario=fixed|offset|long|corners|signal|both|all --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --vehicles=VEHICLE,VEHICLE --force1=FORCE --force2=FORCE --size=small|standard|large")
+        printerr("Options: --scenario=fixed|offset|long|corners|signal|both|all --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --tactics --walkers --vehicles=VEHICLE,VEHICLE --force1=FORCE --force2=FORCE --size=small|standard|large")
         printerr("         --summarize=FOLDER,FOLDER --out=FOLDER")
         printerr("Players: %s" % ", ".join(PackedStringArray(BotMatch.PLAYERS.keys())))
         printerr("Vehicles: %s" % ", ".join(PackedStringArray(BotMatch.TEST_VEHICLES.keys())))
@@ -85,6 +85,7 @@ func _play_batch() -> Array:
             print("%s, seed %d ..." % [scenario, match_seed])
             var bot_match := BotMatch.new()
             bot_match.test_vehicles = _options.vehicles.split(",", false)
+            bot_match.tactics = _options.tactics != ""
             var record: Dictionary = await bot_match.play(self, load(SCENARIOS[scenario]), scenario, _options.p1,
                 _options.p2, match_seed, _options.walkers != "",
                 [SeatSettings.Force[_options.force1.to_upper()], SeatSettings.Force[_options.force2.to_upper()]],
@@ -106,7 +107,7 @@ func _read_options() -> String:
         var parts := argument.trim_prefix("--").split("=", true, 1)
         if not argument.begins_with("--") or not _options.has(parts[0]):
             return "Unknown option %s" % argument
-        if parts[0] in ["trace", "walkers"]:
+        if parts[0] in ["trace", "walkers", "tactics"]:
             _options[parts[0]] = "yes"
         elif parts.size() < 2 or parts[1].is_empty():
             return "%s needs a value" % argument
