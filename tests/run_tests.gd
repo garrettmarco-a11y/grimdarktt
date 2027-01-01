@@ -20554,3 +20554,146 @@ func test_playtest_bot_plays_with_tactics() -> void:
         var record: Dictionary = await bot_match.play(self, scenario, "test", seed_and_styles[1], seed_and_styles[2], seed_and_styles[0])
         _check_eq([record.status, record.problem], ["finished", ""], "nothing goes wrong")
         _check_eq([record.stats.picked.p1.size(), record.stats.picked.p2.size()], [3, 3], "both picked three")
+
+
+# --- Unit art ---
+
+func _looks_of_every_unit() -> Array[UnitArt.Look]:
+    var looks: Array[UnitArt.Look] = []
+    for unit in UnitArt.UNITS:
+        var path := "res://data/forces/%s.tres" % (&"armored_walker" if unit == &"plain_walker" else unit)
+        var data: SquadData = load(path)
+        for player in [P1, P2]:
+            for is_tactical in [false, true]:
+                for variant in (1 if is_tactical else 4):
+                    var look := UnitArt.Look.new()
+                    look.unit = unit
+                    look.player = player
+                    look.variant = variant
+                    look.is_leader = variant == 0
+                    look.is_tactical = is_tactical
+                    look.shape = data.models[0].get_footprint()
+                    look.rear_arc = data.vehicle.rear_arc_degrees if data.vehicle else 0.0
+                    looks.append(look)
+    return looks
+
+
+func test_every_unit_has_a_figure_and_a_symbol() -> void:
+    for file in ResourceLoader.list_directory("res://data/forces"):
+        var squad := load("res://data/forces/" + file) as SquadData if file.ends_with(".tres") else null
+        if squad:
+            _check(UnitArt.has_art(squad.art), "%s has drawings" % file)
+    # A unit without one of them logs an error when it is drawn.
+    var canvas := Node2D.new()
+    var drawn := [0]
+    canvas.draw.connect(func() -> void:
+        for look in _looks_of_every_unit():
+            UnitArt.draw(canvas, look, Vector2.ZERO, 20.0)
+            drawn[0] += 1)
+    root.add_child(canvas)
+    await process_frame
+    await process_frame
+    _check_eq(drawn[0], UnitArt.UNITS.size() * 10, "each drawn in both views and colours")
+    canvas.queue_free()
+    await process_frame
+
+
+func test_atlas_keeps_every_drawing_apart() -> void:
+    for density in [25.0, 100.0]:
+        var atlas := UnitAtlas.new()
+        atlas.set_density(density)
+        var looks := _looks_of_every_unit()
+        for look in looks:
+            _check_eq(atlas.keep(look), look, "a new drawing")
+        _check_eq(atlas.keep(_looks_of_every_unit()[3]), looks[3], "the same one is kept once")
+        var whole := Rect2(Vector2.ZERO, atlas.size)
+        for i in looks.size():
+            _check(whole.encloses(looks[i].region), "%s fits" % looks[i].key())
+            for j in range(i + 1, looks.size()):
+                if looks[i].region.intersects(looks[j].region):
+                    _check(false, "%s overlaps %s" % [looks[i].key(), looks[j].key()])
+        _check(atlas.size.y <= UnitAtlas.MAX_HEIGHT, "the picture is never too large")
+        atlas.free()
+
+
+func test_view_switch() -> void:
+    DirAccess.remove_absolute(MusicPlayer.path)
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.PERSON)
+    await process_frame
+    while main.deployment.is_deploying():
+        var decision := main.computer.decisions.next_decision()
+        main.computer.decisions.apply(decision, decision.options[0])
+    var token := main.squad_layer.get_tokens()[0]
+    var button := main.hud.view_button
+    _check_eq([button.text, token.looks[0].is_tactical, token.looks.size()], ["View: Art", false, token.state.get_model_count()],
+        "figures at first, one for each model")
+    var phase := [main.turn_manager.current_phase, main.turn_manager.active_player, main.activation.active_squad]
+    var key := InputEventKey.new()
+    key.keycode = KEY_V
+    key.pressed = true
+    root.push_input(key)
+    _check_eq([button.text, main.squad_layer.get_tokens().all(func(t: SquadToken) -> bool: return t.looks[0].is_tactical)],
+        ["View: Tactical", true], "V shows symbols")
+    _check_eq(token.degrees_shown(token.looks[0]), 0.0, "upright")
+    _check_eq([main.turn_manager.current_phase, main.turn_manager.active_player, main.activation.active_squad], phase, "and does nothing else")
+    await _free_match(main)
+    main = _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.PERSON)
+    await process_frame
+    _check_eq([main.hud.view_button.text, main.squad_layer.is_tactical], ["View: Tactical", true], "the next match remembers it")
+    main.hud.view_button.pressed.emit()
+    _check_eq([main.squad_layer.is_tactical, ViewButton.saved_view()], [false, false], "the button switches back")
+    await _free_match(main)
+
+
+func test_a_match_plays_the_same_in_either_view() -> void:
+    var records := []
+    for is_tactical in [false, true]:
+        var settings := ConfigFile.new()
+        settings.set_value("view", "tactical", is_tactical)
+        settings.save(MusicPlayer.path)
+        var scenario: ScenarioData = load(FIXED_SCENARIO).duplicate()
+        scenario.round_limit = 2
+        records.append(await BotMatch.new().play(self, scenario, "test", "objective", "aggressive", 5))
+    _check_eq(records[0].status, "finished", "the match ends")
+    _check_eq(records[1], records[0], "the same orders, dice and score")
+    DirAccess.remove_absolute(MusicPlayer.path)
+
+
+func test_figures_turn_to_what_they_do() -> void:
+    var main: Main = await _load_main()
+    var line: SquadState = main.battle.get_squad(&"p1_line_squad")
+    var raiders: SquadState = main.battle.get_squad(&"p2_raider_squad")
+    for squad in [line, raiders]:
+        squad.data.art = &"line_squad"
+        squad.models_changed.emit(squad)
+    var token := main.squad_layer.get_token(line.squad_id)
+    var facing := line.facing_degrees
+    line.place_formation(line.board_position + Vector2(0.0, 2.0))
+    _near(token.figure_degrees, 90.0, "the way they moved")
+    main.squad_layer.turn_figures(line, raiders)
+    _near(token.figure_degrees, rad_to_deg((raiders.board_position - line.board_position).angle()), "the squad they shoot")
+    var fight := CombatResult.new()
+    fight.attacker_squad = line
+    fight.target_squad = raiders
+    main.squad_layer.face_off(fight)
+    var theirs := Vector2.from_angle(deg_to_rad(main.squad_layer.get_token(raiders.squad_id).figure_degrees))
+    _check(theirs.is_equal_approx((line.board_position - raiders.board_position).normalized()), "both sides of a fight turn")
+    _check_eq(line.facing_degrees, facing, "the squad's own facing is untouched")
+    await _free_match(main)
+
+
+func test_top_strip_holds_its_longest_texts() -> void:
+    var main := _computer_match(FIXED_SCENARIO, Seat.PERSON, Seat.OBJECTIVE)
+    await process_frame
+    var banner := main.hud.phase_banner
+    main.hud.speed_button.text = "Speed: Normal"
+    main.hud.view_button.text = "View: Tactical"
+    for player in [P1, P2]:
+        banner.points_labels[player].text = "15"
+    for label in ["MusicButton", "SoundButton"]:
+        var button: Button = banner.right_side.get_node_or_null(label)
+        if button:
+            button.text = button.text.get_slice(":", 0) + ": Medium"
+            button.visible = true
+    _check(banner.get_child(0).get_combined_minimum_size().x <= HUD.TOP_STRIP.size.x, "nothing runs off the strip")
+    await _free_match(main)

@@ -1,9 +1,10 @@
 @tool
 extends Node2D
 class_name SquadToken
-## Placeholder view of one squad on the battlefield: one disc per living
-## model at its true base size, the leader ringed. Selection rings every living
-## model; the activation and morale markers are drawn around the leader.
+## View of one squad on the battlefield: every living model at its true base
+## size, as a figure or a symbol (UnitArt), or as a plain disc if its unit has no
+## drawings. Selection rings every living model; the activation and morale markers
+## are drawn around the leader, over the figures.
 ## Squads that cannot act in the current activation phase are dimmed; outside
 ## activation phases (deployment, Assault, Consolidation, game over) no
 ## availability is shown.
@@ -37,6 +38,8 @@ const REAR_COLOR := Color(0.05, 0.05, 0.06, 0.8)
 const CLICK_MARGIN := 2.0
 ## Points an arc along a hull's edge is drawn with.
 const ARC_POINTS := 32
+## The tint of a dimmed squad's drawings.
+const DIMMED_TINT := Color(0.6, 0.6, 0.62)
 
 ## Activation display states, pushed in by SquadLayer:
 ##   READY        available: it still has an activation it can use this phase
@@ -121,6 +124,20 @@ var hull: Footprint:
         hull = value
         queue_redraw()
 var pixels_per_unit := 1.0
+## Where the drawings of its models are kept, and how each living model looks, in
+## the order of model_offsets; empty for a squad drawn as plain discs. Set by
+## SquadLayer.
+var atlas: UnitAtlas
+var looks: Array[UnitArt.Look] = []:
+    set(value):
+        looks = value
+        queue_redraw()
+## The way its figures on foot face, in degrees. Drawing only: SquadState keeps the
+## facing that counts, which for infantry never changes after deployment.
+var figure_degrees := 0.0:
+    set(value):
+        figure_degrees = value
+        queue_redraw()
 ## Pixel position of the squad's authoritative board position.
 var target_position := Vector2.ZERO:
     set(value):
@@ -304,10 +321,16 @@ func _radius_of(i: int) -> float:
     return model_radii[i] if i < model_radii.size() else radius
 
 
-func _draw() -> void:
-    var color: Color = PLAYER_COLORS.get(get_player(), NEUTRAL_COLOR)
-    if is_dimmed():
-        color = color.lerp(NEUTRAL_COLOR, 0.6).darkened(0.35)
+## The way `look` is turned: vehicles as they face, figures on foot as they last
+## moved or fought, and symbols on foot always upright.
+func degrees_shown(look: UnitArt.Look) -> float:
+    if state.is_vehicle():
+        return facing_degrees
+    return 0.0 if look.is_tactical else figure_degrees
+
+
+## A squad without drawings: a disc for each model, the leader ringed.
+func _draw_plain(color: Color) -> void:
     for i in (0 if hull else _shown_offsets.size()):
         var r := _radius_of(i)
         draw_circle(_shown_offsets[i], r, color.darkened(0.45))
@@ -321,13 +344,29 @@ func _draw() -> void:
         draw_base(self, leader, hull, pixels_per_unit, -2.0, color)
     if state and state.is_vehicle():
         draw_vehicle_facing(self, leader, shape, pixels_per_unit, facing_degrees, state.data.vehicle.rear_arc_degrees)
+    draw_ring(self, leader, shape, pixels_per_unit, maxf(-4.0, 1.0 - radius), color.lightened(0.35), 2.0)
+
+
+func _draw() -> void:
+    var color: Color = PLAYER_COLORS.get(get_player(), NEUTRAL_COLOR)
+    if is_dimmed():
+        color = color.lerp(NEUTRAL_COLOR, 0.6).darkened(0.35)
+    if looks.is_empty():
+        _draw_plain(color)
+    else:
+        for i in mini(looks.size(), _shown_offsets.size()):
+            atlas.draw(self, looks[i], _shown_offsets[i], pixels_per_unit, degrees_shown(looks[i]),
+                DIMMED_TINT if is_dimmed() else Color.WHITE)
+    if _shown_offsets.is_empty():
+        return
+    var leader := _shown_offsets[0]
+    var shape := hull if hull else Footprint.circle(radius / pixels_per_unit)
     if state and state.passengers:
         # How many models are inside.
         var font := ThemeDB.fallback_font
         draw_circle(leader, radius * 0.46, Color(0.08, 0.08, 0.09, 0.9))
         draw_string(font, leader + Vector2(-radius, 5.0), str(state.passengers.get_model_count()),
             HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 15, Color.WHITE)
-    draw_ring(self, leader, shape, pixels_per_unit, maxf(-4.0, 1.0 - radius), color.lightened(0.35), 2.0)
     if hull and selected:
         draw_ring(self, leader, hull, pixels_per_unit, SELECTION_MARGIN, SELECTION_COLOR, 2.0)
     for ring in ([] if hull else selection_highlights()):

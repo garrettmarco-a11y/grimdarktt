@@ -55,5 +55,6 @@ formation_offset = Vector2(0, 2.4)
 script = ExtResource("1_squad")
 squad_id = &"assault_squad"
 display_name = "Assault Squad"
+art = &"assault_squad"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2"), SubResource("Resource_model_3"), SubResource("Resource_model_4")])

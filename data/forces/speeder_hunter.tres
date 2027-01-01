@@ -42,6 +42,7 @@ hull_size = Vector2(2.5, 1.3)
 script = ExtResource("1_squad")
 squad_id = &"speeder"
 display_name = "Speeder"
+art = &"speeder_hunter"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")

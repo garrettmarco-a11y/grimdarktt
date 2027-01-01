@@ -37,6 +37,7 @@ base_radius = 1.25
 script = ExtResource("1_squad")
 squad_id = &"armored_walker"
 display_name = "Armored Walker"
+art = &"armored_walker"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")

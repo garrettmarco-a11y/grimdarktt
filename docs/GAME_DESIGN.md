@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.65 |
+| **Version** | 0.66 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2433,6 +2433,25 @@ rules outcomes.
   selected squad's charge reach in the Charge phase, and rings on valid shooting
   targets in the Shooting phase: full where the shot would reach, faint and dashed
   where the target is visible but out of range ([section 6](#6-shooting)).
+- **Unit art (display only, in review):** every unit has two looks, which the View button and
+  the V key switch between at any moment for the whole battlefield. The art view, used at
+  first, shows figures seen from above; the tactical view shows white symbols on the players'
+  colors. The choice is kept in the settings file.
+  - Bases and hulls are drawn at the size the rules measure; guns and limbs may reach past them.
+  - Figures on foot turn to face the way their squad moved, the squad it shot at or the enemy it
+    fights. This is drawing only: the facing the rules keep is untouched, and vehicles turn by
+    the rules alone. Symbols on foot stay upright.
+  - Looks: HTO wears clean, patched pale armor, and ISO Frames never show a cockpit or pilot; the
+    True Sons wear bright rust cloaks that vary within a squad; the Alchemists have green skin
+    and brass tanks, and Chrysalids are people who chose a spider's body; the Tribes wear undyed
+    canvas, hides and work clothes, with no electronics.
+  - `SquadData.art` names the drawing. `UnitFigures` and `UnitSymbols` hold them, and `UnitAtlas`
+    draws each once, at twice its size on the screen, into one picture the tokens copy from.
+
+  ![The art view, with every marker shown](images/units-art-view.png)
+
+  ![The tactical view of the same moment](images/units-tactical-view.png)
+
 - **Squad tokens (display only):**
   - The selected squad has a thin gold ring around every living model, whatever
     its size or state; it follows casualties and clears when the selection changes.
@@ -2491,8 +2510,9 @@ rules outcomes.
 **Status: Implemented.** The rules are in
 [section 3](#vehicles-the-armored-walker).
 
-- **Facing:** an arrow on the token points to its front, and a dark band marks
-  its rear. The driven vehicles are drawn as their hull, at its true shape and size.
+- **Facing:** in the tactical view an arrow on the token points to its front, and a dark band
+  marks its rear; in the art view the figure itself faces its front. The driven vehicles are
+  drawn as their hull, at its true shape and size.
   Selection, hover and target outlines follow it, and a click anywhere on it selects it.
 - **Moving:** the outline shows where it can get to with turning paid for.
   Dragging previews the turn, the path, and the movement each uses.
@@ -2684,7 +2704,7 @@ script errors and has an explicit list of expected errors.
 
 ## 15. Implementation Status
 
-Milestones in the order they were delivered, all merged into `main` (PR #88, `6ea0a75`) except the last:
+Milestones in the order they were delivered, all merged into `main` (PR #90, `110b931`) except the last:
 
 | Milestone | Scope |
 |---|---|
@@ -2760,12 +2780,13 @@ Milestones in the order they were delivered, all merged into `main` (PR #88, `6e
 | Dead Signal | A scenario where two of five relays score each round, known one round ahead (PR #86) |
 | Tactics cards, first step | Secret picks before deployment, ten base cards of five types, and a computer that picks and plays them (PR #87) |
 | Tactics cards, second step | A card for each of the five scenarios and two for each faction (PR #88) |
-| Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89, in review) |
-| Sound effects, second step | Sounds for squads on the move (in review) |
+| Sound effects, first step | Sounds for weapons, fighting, match events and buttons, with a Sound button (PR #89) |
+| Sound effects, second step | Sounds for squads on the move (PR #90) |
+| Unit art, first step | Every unit drawn from above or as a symbol, with a View button (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 819 tests, 0 failed, with both steps of the sound effects.
+**Test suite:** 825 tests, 0 failed, with the first step of the unit art.
 
 ## 16. Remaining Design and Development Work
 
@@ -2897,11 +2918,16 @@ Requirements for the sound effects approved on January 1, 2027, in two steps.
 
 | Step | Sounds | State |
 |---|---|---|
-| 1 | Weapons, fighting, match events and buttons | Built (in review) |
-| 2 | Movement: marching boots and other ways to move, walkers and engines | Built (in review) |
+| 1 | Weapons, fighting, match events and buttons | Built (PR #89) |
+| 2 | Movement: marching boots and other ways to move, walkers and engines | Built (PR #90) |
 
-Unit art is designed separately: a shape for each unit that can be recognized from above in
-both players' colors. Open: whether units are drawn by the game, as the terrain is, or painted; and who approves each faction's look.
+Requirements for the unit art approved on January 1, 2027, in two steps
+([section 13](#13-user-interface) describes the two views).
+
+| Step | Unit art | State |
+|---|---|---|
+| 1 | Every unit on the battlefield in both views, the View button, figures that turn | Built (in review) |
+| 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Approved, next |
 
 ### Phase 4: Tactics
 
@@ -3010,3 +3036,4 @@ so whether to build it is asked again after the first three.
 | 0.63 | January 1, 2027 | Tactics cards (in review), second step: a card for each of the five scenarios and two for each faction, so that each player picks from 13. The computer picks and plays all of them, and the page for picking has room for four cards of a type. Records PR #87 as merged. With tactics off, matches play as before. |
 | 0.64 | January 1, 2027 | Sound effects (in review), first step: 14 kinds of weapon sound, dice, armor, losses, destroyed vehicles, match events and buttons, and a Sound button with four volume steps. Attacks are heard as their dice settle. Records PR #88 as merged. No rules change, and matches play as before. |
 | 0.65 | January 1, 2027 | Sound effects (in review), second step: squads are heard as they move, with seven sounds: marching, charging, galloping, many legs, heavy steps, engines and speeders. No rules change. |
+| 0.66 | January 1, 2027 | Unit art (in review), first step: every unit is drawn as a figure seen from above or as a white symbol, and a View button and the V key switch between the two. Figures on foot turn to what they do, for looks only. Records PRs #89 and #90 as merged. No rules change, and matches play as before. |

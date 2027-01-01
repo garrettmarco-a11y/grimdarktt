@@ -63,6 +63,7 @@ var leave_match_button: Button
 var leave_match_dialog: ConfirmationDialog
 ## Cycles the computer's speed; shown in a match with a computer in it.
 var speed_button: Button
+var view_button: ViewButton
 ## A small label beside the mouse, over the battlefield (show_pointer_label).
 var pointer_label: Label
 
@@ -280,7 +281,8 @@ func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
     speed_button.name = "SpeedButton"
     speed_button.tooltip_text = "How fast the computer plays; applies from its next order"
     speed_button.pressed.connect(seats.next_speed)
-    for button in [speed_button, MusicPlayer.make_button(), SoundPlayer.make_button(), leave_match_button]:
+    view_button = ViewButton.new()
+    for button in [speed_button, view_button, MusicPlayer.make_button(), SoundPlayer.make_button(), leave_match_button]:
         button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         phase_banner.right_side.add_child(button)
     phase_banner.right_side.move_child(speed_button, 0)

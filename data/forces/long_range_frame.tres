@@ -38,6 +38,7 @@ base_radius = 1.0
 script = ExtResource("1_squad")
 squad_id = &"long_range_frame"
 display_name = "Long-Range Frame"
+art = &"long_range_frame"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")

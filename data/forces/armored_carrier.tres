@@ -42,6 +42,7 @@ hull_size = Vector2(3.5, 2.1)
 script = ExtResource("1_squad")
 squad_id = &"armored_carrier"
 display_name = "Armored Carrier"
+art = &"armored_carrier"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 vehicle = SubResource("Resource_vehicle")

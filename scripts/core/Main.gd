@@ -274,6 +274,12 @@ func _ready() -> void:
     _board_origin = game_board.position
     get_viewport().size_changed.connect(_layout_board)
     _layout_board()
+    hud.view_button.view_changed.connect(func(is_tactical: bool) -> void: squad_layer.is_tactical = is_tactical)
+    squad_layer.is_tactical = hud.view_button.is_tactical
+    shooting.shot_rolled.connect(func(result: CombatResult) -> void:
+        squad_layer.turn_figures(result.attacker_squad, result.target_squad))
+    shooting.target_marked.connect(squad_layer.turn_figures)
+    engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: results.map(squad_layer.face_off))
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
     squad_layer.squad_right_clicked.connect(_on_squad_right_clicked)
@@ -362,6 +368,10 @@ static func forces_for(scenario: ScenarioData, seats: SeatSettings) -> Array[For
 static func _vehicle_entry(player: int, vehicle: SquadData) -> ForceEntry:
     var entry := ForceEntry.new()
     entry.squad = vehicle
+    if vehicle == ARMORED_WALKER:
+        # Gray like the rest of the Standard force, not the Alchemists' own.
+        entry.squad = vehicle.duplicate()
+        entry.squad.art = &"plain_walker"
     entry.player = player
     entry.squad_id = StringName("p%d_%s" % [player, vehicle.squad_id])
     return entry

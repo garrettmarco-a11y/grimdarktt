@@ -77,6 +77,7 @@ formation_offset = Vector2(-1.2, 1.2)
 script = ExtResource("1_squad")
 squad_id = &"enclave_warband"
 display_name = "Enclave Warband"
+art = &"enclave_warband"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2"), SubResource("Resource_model_3"), SubResource("Resource_model_4"), SubResource("Resource_model_5"), SubResource("Resource_model_6"), SubResource("Resource_model_7")])
 rules = ExtResource("r_dust_born")

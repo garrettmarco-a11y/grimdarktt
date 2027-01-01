@@ -9,6 +9,8 @@ class_name SquadData
 ## Stable identifier, unique among squads in a battle.
 @export var squad_id: StringName = &""
 @export var display_name: String = ""
+## Which of UnitArt.UNITS it looks like; empty for plain discs.
+@export var art: StringName = &""
 ## Owning player: TurnManager.PLAYER_ONE or TurnManager.PLAYER_TWO.
 @export var player: int = 0
 @export var profile: UnitProfile
