@@ -137,7 +137,7 @@ static func has_visible_target(firing: SquadState, target: SquadState, los: Line
         shooters.append(firing.board_position)
     for shooter in shooters:
         for point in target_points(target):
-            if los.has_line_of_sight(shooter, point):
+            if los.can_see(firing, shooter, point):
                 return true
     return false
 
@@ -196,7 +196,8 @@ static func target_points(target: SquadState) -> Array[Vector2]:
 ## `position`, can fire at `targets` ([position, Footprint] per target base,
 ## as from target_bases). Fills the result's eligibility and its base-edge
 ## distance to the nearest target base; rolls nothing. `firing`, its squad, is
-## needed only for a vehicle's blind arc and for Opening Volley.
+## needed for a vehicle's blind arc, for Opening Volley and for its own side's
+## vehicles in the way.
 static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, shape: Footprint,
         targets: Array, los: LineOfSight, firing: SquadState = null) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
@@ -217,7 +218,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
         any_in_arc = true
         if in_range(weapon, edge_distance(position, shape, point, base[1]), firing):
             any_in_range = true
-            if los.has_line_of_sight(position, point):
+            if los.can_see(firing, position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
                 return result
     if not any_in_arc:

@@ -991,6 +991,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
                 else "Path blocked by impassable terrain or ruins, which %s cannot enter" % state.data.display_name
         MovementRules.Result.BLOCKED_BY_MODEL:
             return "Path blocked by an enemy model"
+        MovementRules.Result.BLOCKED_BY_FRIENDLY_VEHICLE:
+            return "Path blocked by one of your own vehicles"
         MovementRules.Result.ENDS_ON_FRIEND:
             return "Cannot end on a friendly model"
         MovementRules.Result.TURN_BLOCKED:
@@ -1012,7 +1014,7 @@ func turn_blocked_text(state: SquadState, destination: Vector2, reverse: bool) -
     var turn := MovementRules.turn_before(state, destination, _movement.get_squads(), _movement.terrain,
         _movement.board_size, reverse) if _movement else null
     return "%s cannot turn that way: %s is in the way" % [state.data.display_name,
-        "an enemy" if turn and turn.blocker.is_finite() else "terrain or the edge of the battlefield"]
+        "another model" if turn and turn.blocker.is_finite() else "terrain or the edge of the battlefield"]
 
 
 ## Feedback while dragging a squad in the Movement phase.

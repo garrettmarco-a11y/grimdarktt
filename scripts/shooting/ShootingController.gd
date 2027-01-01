@@ -64,6 +64,7 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
     _turn_manager = turn_manager
     _activation = activation
     _battle = battle
+    line_of_sight.battle = battle
     allocator = casualty_allocator
     if allocator == null:
         allocator = CasualtyAllocator.new()
@@ -166,7 +167,7 @@ func get_selected_weapon(firing: SquadState) -> WeaponProfile:
 ## Uses `terrain_map` for line of sight and cover.
 func set_terrain(terrain_map: TerrainMap) -> void:
     terrain = terrain_map
-    line_of_sight = LineOfSight.new(terrain_map)
+    line_of_sight = LineOfSight.new(terrain_map, _battle)
 
 
 func is_allocation_pending() -> bool:
