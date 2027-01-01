@@ -61,7 +61,7 @@ static func play(list: Array[String]) -> void:
 
 ## A button that shows the volume and steps through Off, Low, Medium and High.
 static func make_button() -> Button:
-    return LevelButton.new()
+    return LevelButton.new(instance, "Music", "How loud the music is")
 
 
 func next_level() -> void:
@@ -71,16 +71,26 @@ func next_level() -> void:
 ## Sets the volume and keeps it for the next time the game is opened.
 func set_level(to: int) -> void:
     _apply_level(to)
-    var settings := ConfigFile.new()
-    settings.load(path)
-    settings.set_value("music", "level", level)
-    settings.save(path)
+    save_level("music", level)
 
 
 func load_level() -> void:
+    _apply_level(saved_level("music", DEFAULT_LEVEL))
+
+
+## Keeps the level of "music" or "sound" in the settings file.
+static func save_level(section: String, to: int) -> void:
     var settings := ConfigFile.new()
-    var saved = settings.get_value("music", "level", DEFAULT_LEVEL) if settings.load(path) == OK else DEFAULT_LEVEL
-    _apply_level(clampi(saved, 0, LEVEL_NAMES.size() - 1) if saved is int else DEFAULT_LEVEL)
+    settings.load(path)
+    settings.set_value(section, "level", to)
+    settings.save(path)
+
+
+## The level kept for "music" or "sound", or `default` without a usable one.
+static func saved_level(section: String, default: int) -> int:
+    var settings := ConfigFile.new()
+    var saved = settings.get_value(section, "level", default) if settings.load(path) == OK else default
+    return clampi(saved, 0, LEVEL_NAMES.size() - 1) if saved is int else default
 
 
 func _apply_level(to: int) -> void:
@@ -125,16 +135,22 @@ func _update_volume() -> void:
     player.volume_linear = LEVEL_VOLUMES[level] * _fade
 
 
+## Shows the level of `player` (the MusicPlayer or the SoundPlayer) and steps it on.
 class LevelButton extends Button:
-    func _init() -> void:
-        name = "MusicButton"
+    var _player: Node
+    var _label: String
+
+    func _init(player: Node, label: String, tip: String) -> void:
+        _player = player
+        _label = label
+        name = label + "Button"
         focus_mode = Control.FOCUS_NONE
-        tooltip_text = "How loud the music is"
-        visible = MusicPlayer.instance != null
-        if MusicPlayer.instance:
-            pressed.connect(MusicPlayer.instance.next_level)
-            MusicPlayer.instance.level_changed.connect(_show_level)
+        tooltip_text = tip
+        visible = player != null
+        if player:
+            pressed.connect(player.next_level)
+            player.level_changed.connect(_show_level)
             _show_level()
 
     func _show_level() -> void:
-        text = "Music: %s" % MusicPlayer.LEVEL_NAMES[MusicPlayer.instance.level]
+        text = "%s: %s" % [_label, LEVEL_NAMES[_player.level]]

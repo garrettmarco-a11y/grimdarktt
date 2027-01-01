@@ -11,3 +11,4 @@ strength = 6
 armor_piercing = 2
 rolls_damage = true
 type = 2
+sound = "cannon"

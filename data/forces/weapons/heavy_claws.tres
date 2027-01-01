@@ -9,3 +9,4 @@ range = 0.0
 attacks = 3
 strength = 5
 armor_piercing = 1
+sound = "claw"

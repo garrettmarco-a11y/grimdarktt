@@ -8,3 +8,4 @@ weapon_name = "Combat Blade"
 attacks = 1
 strength = 3
 armor_piercing = 0
+sound = "blade"

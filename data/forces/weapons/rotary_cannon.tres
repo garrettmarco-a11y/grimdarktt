@@ -10,3 +10,4 @@ attacks = 4
 strength = 5
 armor_piercing = 0
 type = 2
+sound = "auto"

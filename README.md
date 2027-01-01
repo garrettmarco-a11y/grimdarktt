@@ -134,12 +134,12 @@ checkout. The second runs the native GDScript test suite in
   - `forces/`, the factions, their units and weapons;
   - `terrain/`, terrain presets;
   - `squads/` and `weapons/`, the earlier placeholders used by tests.
-- `assets/`: the game's lettering (`fonts/barlow/`) and background music (`music/`), and
-  art and sound files not yet used by the game (everything else on screen is currently
+- `assets/`: the game's lettering (`fonts/barlow/`), background music (`music/`) and sound
+  effects (`sfx/`, made from `audio/`), and art files not yet used by the game (everything else on screen is currently
   drawn procedurally).
 - `tests/`: the test runner and every test, plus `fixtures/` (the placeholder
   setup the older tests use).
 - `docs/`: design documentation.
 - `tools/`: development tools, not part of the game.
   [`playtest_bot/`](tools/playtest_bot/README.md) plays matches between
-  scripted players and reports faults and rough numbers.
+  scripted players and reports faults and rough numbers. `sounds/` makes the sound effects.

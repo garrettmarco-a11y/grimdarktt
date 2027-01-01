@@ -10,3 +10,4 @@ attacks = 2
 strength = 7
 armor_piercing = 3
 type = 4
+sound = "rail"

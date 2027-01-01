@@ -10,3 +10,4 @@ attacks = 2
 strength = 3
 armor_piercing = 0
 type = 1
+sound = "carbine"

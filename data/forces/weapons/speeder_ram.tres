@@ -7,3 +7,4 @@ script = ExtResource("1_weapon")
 weapon_name = "Speeder ram"
 attacks = 2
 strength = 5
+sound = "hammer"

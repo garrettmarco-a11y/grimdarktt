@@ -10,3 +10,4 @@ attacks = 2
 strength = 6
 armor_piercing = 2
 type = 2
+sound = "cannon"

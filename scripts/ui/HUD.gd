@@ -143,6 +143,7 @@ func show_pointer_label(text: String, at := Vector2.ZERO) -> void:
 ## A refused order: says why where the instruction was, until something changes.
 func _refuse(text: String) -> void:
     move_box.show_notice(text, MoveBox.Notice.REFUSED)
+    SoundPlayer.play("refuse")
 
 
 func _preview(text: String) -> void:
@@ -279,7 +280,7 @@ func bind_seats(seats: SeatSettings, computer: ComputerController) -> void:
     speed_button.name = "SpeedButton"
     speed_button.tooltip_text = "How fast the computer plays; applies from its next order"
     speed_button.pressed.connect(seats.next_speed)
-    for button in [speed_button, MusicPlayer.make_button(), leave_match_button]:
+    for button in [speed_button, MusicPlayer.make_button(), SoundPlayer.make_button(), leave_match_button]:
         button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         phase_banner.right_side.add_child(button)
     phase_banner.right_side.move_child(speed_button, 0)
