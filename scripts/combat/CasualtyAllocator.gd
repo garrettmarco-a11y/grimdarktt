@@ -55,6 +55,9 @@ var dice := DiceRoller.new()
 ## Whether a squad whose shot is finished may shoot again before its activation
 ## ends: Callable(attacker: SquadState) -> bool. Never if unset.
 var may_shoot_again := Callable()
+## Called once a shot is over, before its squad's activation ends: Callable(result:
+## CombatResult, then: Callable), which must call `then` to go on. Not called if unset.
+var after_shot := Callable()
 ## Places the squads that were inside destroyed transports, once the squads a blast
 ## destroyed are gone; none are placed if null.
 var transports: TransportController
@@ -332,8 +335,15 @@ func _finish(outcome: CombatResult) -> void:
     resolved.emit(outcome)
     if attacker_destroyed:
         _remove_if_present(outcome.attacker_squad)
+    if after_shot.is_valid():
+        after_shot.call(outcome, _end_activation.bind(outcome.attacker_squad))
+    else:
+        _end_activation(outcome.attacker_squad)
+
+
+func _end_activation(attacker: SquadState) -> void:
     # A listener may already have removed the attacker (ending its activation
     # through BattleState); never end an activation twice.
-    if _activation.is_active_squad(outcome.attacker_squad) \
-            and not (may_shoot_again.is_valid() and may_shoot_again.call(outcome.attacker_squad)):
+    if _activation.is_active_squad(attacker) \
+            and not (may_shoot_again.is_valid() and may_shoot_again.call(attacker)):
         _activation.end_activation()

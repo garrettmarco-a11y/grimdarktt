@@ -105,6 +105,13 @@ var rerolls_misses := false
 var target_smoked := false
 ## True if the attacker needed more to hit because of Brace.
 var attacker_braced := false
+## Crossfire Grid counted for the shot.
+var had_crossfire := false
+## Ancestors' Fury gave the strikers one more attack each.
+var was_furious := false
+## Not an attack, but the blood of models the attacker lost (Caustic Blood): a die for
+## each, in wound_rolls, and no roll to hit.
+var is_caustic_blood := false
 ## What Weak Spot adds to the target's system damage roll.
 var weak_spot := 0
 ## The squad whose Ward prevented the first unsaved hit; null if none did.

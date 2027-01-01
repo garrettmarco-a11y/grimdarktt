@@ -65,7 +65,8 @@ static func describe(option: Dictionary) -> String:
         "pick":
             return "pick %s" % ", ".join(option.cards.map(Tactics.name_of))
         "tactic":
-            return "play %s on %s" % [Tactics.name_of(option.use.card), option.use.squad.squad_id]
+            return "play %s on %s" % [Tactics.name_of(option.use.card),
+                option.use.squad.squad_id if option.use.squad else option.use.relay.objective_id]
         "keep":
             return "play no card"
         "charge":

@@ -129,7 +129,7 @@ func refusal(state: SquadState) -> Refusal:
 func drag_started(state: SquadState, press_point: Vector2) -> void:
     cancel()
     if state == null or state != _selection.selected_squad or _turn_manager.is_game_over() \
-            or _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
+            or not MovementRules.moves_in(state, _turn_manager.current_phase):
         return
     _state = state
     _press_point = press_point
@@ -168,7 +168,7 @@ func cancel() -> void:
 ## activating it first if need be.
 func can_order_vehicle(state: SquadState) -> bool:
     return state != null and state.is_vehicle() and not state.movement_complete and not _turn_manager.is_game_over() \
-        and _turn_manager.current_phase == TurnManager.Phase.MOVEMENT and refusal(state) == Refusal.NONE
+        and MovementRules.moves_in(state, _turn_manager.current_phase) and refusal(state) == Refusal.NONE
 
 
 ## Whether vehicle `state` could turn on the spot by `degrees`, and how far.
@@ -223,7 +223,7 @@ func _current_refusal() -> Refusal:
 
 ## Re-checks and orders the move of `state` to `destination` (see the header).
 func _order(state: SquadState, destination: Vector2) -> Outcome:
-    if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.MOVEMENT:
+    if _turn_manager.is_game_over() or not MovementRules.moves_in(state, _turn_manager.current_phase):
         return Outcome.REFUSED
     match refusal(state):
         Refusal.CANNOT_ACTIVATE:

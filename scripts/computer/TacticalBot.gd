@@ -361,7 +361,7 @@ func _begin_fair_charge(game: Main, squad: SquadState, target: SquadState) -> Ch
 ## vehicle it strikes. `cover` is the target's, which only a shot meets.
 func _expected_wounds(attacker: SquadState, weapon: WeaponProfile, target: SquadState, from: Vector2,
         cover := TerrainPiece.Cover.NONE, as_pistol := false) -> float:
-    var attacks := 1 if as_pistol else weapon.attacks
+    var attacks := 1 if as_pistol else weapon.attacks + (Tactics.FURY_ATTACKS if attacker.is_furious and weapon.range <= 0.0 else 0)
     var toughness := target.data.profile.toughness
     var armor_save := TerrainRules.majority_armor_save(target)
     if target.is_vehicle():

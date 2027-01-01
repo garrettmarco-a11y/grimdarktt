@@ -33,6 +33,7 @@ class_name EngagementController
 ##   - Then a vehicle the strikes destroyed rolls to explode, and its blast is
 ##     applied (ExplosionRules, through the CasualtyAllocator); it does not
 ##     change the engagement's result.
+##   - Between the two, a squad's Caustic Blood (Tactics) may wound an enemy squad.
 ##   - Only then is the engagement marked resolved and the next one begun.
 
 signal engagement_started(engagement: EngagementTracker.Engagement, squads: Array)
@@ -46,6 +47,8 @@ signal strikes_rolled(engagement: EngagementTracker.Engagement, results: Array[C
 signal engagement_fought(engagement: EngagementTracker.Engagement, results: Array[CombatResult])
 ## Scored, assault-loss tests taken, and marked resolved.
 signal engagement_resolved(outcome: EngagementOutcome)
+## Caustic Blood was rolled: its wounds are allocated next.
+signal blood_spilled(result: CombatResult)
 signal assault_completed
 
 var dice := DiceRoller.new()
@@ -54,6 +57,11 @@ var dice := DiceRoller.new()
 var morale: MoraleController
 ## Every engagement finished this phase, in order.
 var outcomes: Array[EngagementOutcome] = []
+
+## Lets players play tactics cards before the strikes and after them; none if null.
+var tactics: TacticsController
+## The Caustic Blood still to be rolled for the engagement being fought.
+var spilling: Array[TacticsController.Use] = []
 
 var _turn_manager: TurnManager
 var _battle: BattleState
@@ -66,6 +74,8 @@ var _current: EngagementTracker.Engagement
 var _current_squads: Array[SquadState] = []
 var _pending_declarers: Array[SquadState] = []
 var _awaiting_allocation := false
+## The engagement that goes on once the wounds of Caustic Blood are placed, or null.
+var _bleeding: EngagementOutcome
 
 
 func bind(turn_manager: TurnManager, battle: BattleState, tracker: EngagementTracker,
@@ -196,8 +206,8 @@ func _ask_next_declaration() -> void:
         _roll_strikes()
 
 
-## Snapshots every squad's eligible models, then rolls every strike, then
-## starts allocation: no casualty is applied before all strikes are rolled.
+## Snapshots every squad's eligible models; the strikes follow, once the players have
+## played their cards.
 func _roll_strikes() -> void:
     var snapshot := []
     for squad in _current_squads:
@@ -206,18 +216,34 @@ func _roll_strikes() -> void:
             continue
         var enemies := _current_squads.filter(func(s: SquadState) -> bool: return s.get_player() != squad.get_player())
         snapshot.append([squad, target, AssaultRules.engagement_eligible(squad, enemies)])
+    if tactics:
+        tactics.before_strikes(snapshot, _strike.bind(snapshot))
+    else:
+        _strike(snapshot)
+
+
+## Rolls every strike of `snapshot`, then starts allocation: no casualty is applied
+## before all strikes are rolled.
+func _strike(snapshot: Array) -> void:
     var results: Array[CombatResult] = []
     for entry in snapshot:
         var result := AssaultRules.resolve_strike(entry[0], entry[1], entry[2], dice)
         DamageRules.resolve_wounds_and_saves(result, dice)
         result.engagement_id = _current.id
         results.append(result)
+    for entry in snapshot:
+        entry[0].is_furious = false
     strikes_rolled.emit(_current, results)
     _awaiting_allocation = true
     _allocator.enqueue(results)
 
 
 func _on_queue_resolved(results: Array[CombatResult]) -> void:
+    if _bleeding:
+        var bled := _bleeding
+        _bleeding = null
+        _finish_engagement(bled)
+        return
     if not _awaiting_allocation:
         return
     _awaiting_allocation = false
@@ -228,8 +254,28 @@ func _on_queue_resolved(results: Array[CombatResult]) -> void:
     if morale:
         for squad in outcome.testing:
             outcome.loss_tests.append(morale.resolve_assault_loss(squad))
-    _allocator.resolve_destructions(results)
-    _tracker.mark_resolved(fought)
+    if tactics:
+        tactics.after_strikes(outcome, _finish_engagement.bind(outcome))
+    else:
+        _finish_engagement(outcome)
+
+
+## Rolls and places any Caustic Blood, one squad's at a time, then closes the
+## engagement and goes on to the next.
+func _finish_engagement(outcome: EngagementOutcome) -> void:
+    while not spilling.is_empty():
+        var use: TacticsController.Use = spilling.pop_front()
+        if use.enemy.is_destroyed():
+            continue
+        var spill := AssaultRules.resolve_caustic_blood(use.squad, use.enemy, outcome.lost_by(use.squad), dice)
+        spill.engagement_id = outcome.engagement.id
+        outcome.spills.append(spill)
+        blood_spilled.emit(spill)
+        _bleeding = outcome
+        _allocator.enqueue([spill])
+        return
+    _allocator.resolve_destructions(outcome.results + outcome.spills)
+    _tracker.mark_resolved(outcome.engagement)
     outcomes.append(outcome)
     engagement_resolved.emit(outcome)
     _next_engagement()

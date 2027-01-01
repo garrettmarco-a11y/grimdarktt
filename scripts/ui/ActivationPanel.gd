@@ -254,7 +254,7 @@ func _weapon_squad() -> SquadState:
     var firing := _activation.active_squad
     if firing == null and _activation.can_activate(_selection.selected_squad) == ActivationController.Result.OK:
         firing = _selection.selected_squad
-    return firing if firing and _shooting.has_weapon_choice(firing) else null
+    return firing if firing and not firing.has_run and _shooting.has_weapon_choice(firing) else null
 
 
 func bind_morale(morale: MoraleController) -> void:

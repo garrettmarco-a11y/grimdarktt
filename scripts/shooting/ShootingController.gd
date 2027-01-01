@@ -71,6 +71,11 @@ func bind(turn_manager: TurnManager, activation: ActivationController, battle: B
     allocator.allocation_required.connect(_on_allocation_required)
     allocator.resolved.connect(_on_resolved)
     allocator.may_shoot_again = _may_shoot_again
+    allocator.after_shot = func(result: CombatResult, then: Callable) -> void:
+        if tactics:
+            tactics.after_shot(result, then)
+        else:
+            then.call()
     turn_manager.phase_changed.connect(func(_phase, _turn): _weapon_choices.clear())
     turn_manager.turn_started.connect(_on_turn_started)
     activation.activation_changed.connect(_auto_pass_if_due)
@@ -102,8 +107,12 @@ static func _fires_every_gun(firing: SquadState) -> bool:
 
 
 ## True if `firing`, whose shot has just been resolved, has a gun left to fire at
-## something it can hit. Selects that gun.
+## something it can hit. Selects that gun. True too for one that may move after its
+## shot (Hit and Run).
 func _may_shoot_again(firing: SquadState) -> bool:
+    if firing.has_run and not firing.movement_complete:
+        _activation.activation_changed.emit()
+        return true
     if not _fires_every_gun(firing) or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
         return false
     for weapon in weapon_options(firing):
@@ -294,6 +303,14 @@ func target_feedback(firing: SquadState, target: SquadState) -> TargetFeedback:
 ## weapon (ShootingRules.zones_struck). For display.
 func zones_struck(firing: SquadState, target: SquadState) -> Dictionary:
     return ShootingRules.zones_struck(firing, target, line_of_sight, get_selected_weapon(firing))
+
+
+## True if some gun `firing` may use now could hit an enemy squad from where it stands.
+func has_target_in_range(firing: SquadState) -> bool:
+    return weapon_options(firing).any(func(weapon: WeaponProfile) -> bool:
+        return _battle.get_squads().any(func(target: SquadState) -> bool:
+            return _check_target(firing, target, TurnManager.Phase.SHOOTING, true, weapon) == ShootingRules.OrderResult.OK \
+                and ShootingRules.shot_outlook(firing, target, line_of_sight, weapon) == ShootingRules.ShotOutlook.CAN_FIRE))
 
 
 ## The one target check both order_shot and valid_targets use: the rules

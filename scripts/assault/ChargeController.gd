@@ -82,18 +82,29 @@ func _charge(charger: SquadState, target: SquadState) -> void:
     outcome.charger = charger
     outcome.target = target
     outcome.is_all_out = charger.readied == Tactics.Card.ALL_OUT_CHARGE
+    outcome.snared = charger.snared
     outcome.assault_bonus = ChargeRules.assault_bonus(charger, target)
     outcome.roll = dice.roll_d6()
     outcome.distance = ChargeRules.charge_distance(charger, outcome.roll, target)
     var plan := ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
-    if AbilityRules.rerolls_charge(charger, _battle.get_squads()) and not plan.succeeds() and outcome.roll < ChargeRules.MAX_ROLL:
-        outcome.short_roll = outcome.roll
+    if tactics and not plan.succeeds():
+        tactics.charge_fell_short(charger, target, outcome, _finish_charge.bind(outcome, plan))
+    else:
+        _finish_charge(outcome, plan)
+
+
+## Rolls again if the charge fell short and it may, by a card or else by a rule of the
+## squad's own: never twice. Then moves it.
+func _finish_charge(outcome: ChargeResult, plan: ChargePlan) -> void:
+    var charger := outcome.charger
+    var target := outcome.target
+    if charger.is_storming:
+        outcome.is_storming = true
+        plan = _roll_again(outcome, Tactics.STORM_BONUS)
+    elif AbilityRules.rerolls_charge(charger, _battle.get_squads()) and not plan.succeeds() and outcome.roll < ChargeRules.MAX_ROLL:
         if not charger.data.has_speed_burst:
             outcome.aura = AbilityRules.aura_over(charger, _battle.get_squads())
-        outcome.short_distance = outcome.distance
-        outcome.roll = dice.roll_d6()
-        outcome.distance = ChargeRules.charge_distance(charger, outcome.roll, target)
-        plan = ChargePlan.compute(charger, target, outcome.distance, _battle.get_squads(), terrain, board_size)
+        plan = _roll_again(outcome)
     for model in charger.get_living_models():
         outcome.paths[model.model_id] = [model.position, plan.positions[model.model_id]]
     if charger.is_vehicle():
@@ -112,10 +123,21 @@ func _charge(charger: SquadState, target: SquadState) -> void:
         if morale and target.morale_status == SquadState.MoraleStatus.BROKEN:
             outcome.target_test = morale.resolve_charged(target)
     charger.readied = Tactics.Card.NONE
+    charger.is_storming = false
+    charger.snared = 0
     last_result = outcome
     charge_resolved.emit(outcome)
     if _activation.is_active_squad(charger):
         _activation.end_activation()
+
+
+## A second roll, with `bonus` added, in place of the first. Returns the plan for it.
+func _roll_again(outcome: ChargeResult, bonus := 0) -> ChargePlan:
+    outcome.short_roll = outcome.roll
+    outcome.short_distance = outcome.distance
+    outcome.roll = dice.roll_d6()
+    outcome.distance = ChargeRules.charge_distance(outcome.charger, outcome.roll + bonus, outcome.target)
+    return ChargePlan.compute(outcome.charger, outcome.target, outcome.distance, _battle.get_squads(), terrain, board_size)
 
 
 ## Whether declare_charge would accept `charger` charging `target` if

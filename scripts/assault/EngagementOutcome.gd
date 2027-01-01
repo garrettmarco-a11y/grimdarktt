@@ -28,6 +28,24 @@ var testing: Array[SquadState] = []
 var loss_tests: Array[MoraleResult] = []
 
 
+## Caustic Blood spilled after it was scored: it changes nothing above.
+var spills: Array[CombatResult] = []
+
+
+## Models `squad` lost to the strikes.
+func lost_by(squad: SquadState) -> int:
+    return results.reduce(func(total: int, result: CombatResult) -> int:
+        return total + (result.get_casualties().size() if result.target_squad == squad else 0), 0)
+
+
+## The enemy squads still standing that `squad` struck, or that struck it.
+func fought_by(squad: SquadState) -> Array[SquadState]:
+    return squads.filter(func(other: SquadState) -> bool:
+        return not other.is_destroyed() and results.any(func(result: CombatResult) -> bool:
+            return result.attacker_squad == squad and result.target_squad == other \
+                or result.attacker_squad == other and result.target_squad == squad))
+
+
 func is_draw() -> bool:
     return winner == TurnManager.NO_PLAYER
 

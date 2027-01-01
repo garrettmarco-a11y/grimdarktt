@@ -4,8 +4,8 @@ class_name MovementRules
 ## No scene, animation or input dependencies, so it is testable on its own.
 ##
 ## Rules (agreed with the project lead):
-##   - Orders are only accepted in the Movement phase, and only for the squad
-##     that is currently activated. The squad's leader receives the order;
+##   - Orders are only accepted in the Movement phase (and after a shot with the card
+##     Hit and Run), and only for the squad that is currently activated. The squad's leader receives the order;
 ##     SquadMover resolves how every model moves.
 ##   - Every model's allowance for the turn is the leader's M characteristic.
 ##     Until models carry their own profiles, the squad's single profile
@@ -51,6 +51,12 @@ static func allowance_for(squad: SquadData) -> float:
     return maxf(squad.profile.movement, 0.0)
 
 
+## True if `state` moves by orders in `phase`: the Movement phase or, after a shot with
+## Hit and Run, the Shooting phase.
+static func moves_in(state: SquadState, phase: TurnManager.Phase) -> bool:
+    return phase == TurnManager.Phase.MOVEMENT or phase == TurnManager.Phase.SHOOTING and state != null and state.has_run
+
+
 static func distance(from: Vector2, to: Vector2) -> float:
     return from.distance_to(to)
 
@@ -65,7 +71,7 @@ static func validate(state: SquadState, destination: Vector2, phase: TurnManager
         reverse := false) -> Result:
     if state == null:
         return Result.NO_SQUAD
-    if phase != TurnManager.Phase.MOVEMENT:
+    if not moves_in(state, phase):
         return Result.WRONG_PHASE
     if not squad_is_activated:
         return Result.NOT_ACTIVATED
@@ -171,7 +177,7 @@ static func validate_turn(state: SquadState, degrees: float, phase: TurnManager.
         squad_is_activated := true) -> Result:
     if state == null or not state.is_vehicle() or state.get_leader() == null:
         return Result.NO_SQUAD
-    if phase != TurnManager.Phase.MOVEMENT:
+    if not moves_in(state, phase):
         return Result.WRONG_PHASE
     if not squad_is_activated:
         return Result.NOT_ACTIVATED

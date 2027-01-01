@@ -50,7 +50,7 @@ class_name ShootingRules
 
 enum OrderResult { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, ALLOCATION_PENDING, MORALE_RESTRICTED, NO_VISIBLE_TARGET,
     ENGAGED_TARGET, NO_ENGAGEMENT_CONTEXT, LEFT_COMBAT, BLIND_ARC, SHIELDED, ALREADY_MARKED, OUT_OF_MARK_RANGE, WRECKED_TRANSPORT, INSIDE_TRANSPORT,
-    MARCHED }
+    MARCHED, HAS_RUN }
 
 ## Tolerance for range comparisons, in board units.
 const EPSILON := 0.001
@@ -76,6 +76,8 @@ static func validate_order(firing: SquadState, target: SquadState, phase: TurnMa
         return OrderResult.LEFT_COMBAT
     if firing.marched > 0 and not has_assault_weapon(firing):
         return OrderResult.MARCHED
+    if firing.has_run:
+        return OrderResult.HAS_RUN
     if firing.exit == SquadState.Exit.WRECKED:
         return OrderResult.WRECKED_TRANSPORT
     if target.get_player() == firing.get_player():
@@ -144,8 +146,14 @@ static func is_ranged_weapon(weapon: WeaponProfile) -> bool:
     return weapon != null and weapon.range > 0.0 and (weapon.attacks > 0 or weapon.is_mark)
 
 
-static func in_range(weapon: WeaponProfile, distance: float) -> bool:
-    return distance <= weapon.range + EPSILON
+static func in_range(weapon: WeaponProfile, distance: float, firing: SquadState = null) -> bool:
+    return distance <= reach_of(weapon, firing) + EPSILON
+
+
+## How far `weapon` reaches in the hands of `firing`.
+static func reach_of(weapon: WeaponProfile, firing: SquadState) -> float:
+    return weapon.range + (Tactics.VOLLEY_REACH if firing and (firing.is_volleying \
+        or firing.readied == Tactics.Card.OPENING_VOLLEY) else 0.0)
 
 
 ## True if `weapon`, fired at a target `distance` away, may fire double shots.
@@ -188,7 +196,7 @@ static func target_points(target: SquadState) -> Array[Vector2]:
 ## `position`, can fire at `targets` ([position, Footprint] per target base,
 ## as from target_bases). Fills the result's eligibility and its base-edge
 ## distance to the nearest target base; rolls nothing. `firing`, its squad, is
-## needed only for a vehicle's blind arc.
+## needed only for a vehicle's blind arc and for Opening Volley.
 static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, shape: Footprint,
         targets: Array, los: LineOfSight, firing: SquadState = null) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
@@ -207,7 +215,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
         if firing and VehicleRules.is_in_blind_arc(firing, point, weapon):
             continue
         any_in_arc = true
-        if in_range(weapon, edge_distance(position, shape, point, base[1])):
+        if in_range(weapon, edge_distance(position, shape, point, base[1]), firing):
             any_in_range = true
             if los.has_line_of_sight(position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
@@ -325,8 +333,10 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.attacker_linked = firing.is_linked
     # The worst any model needs: what its weapon takes off comes below.
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target) \
-        - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target)
+        - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target) \
+        - CombatModifiers.crossfire_bonus(firing, target)
     result.target_smoked = target.is_smoked
+    result.had_crossfire = CombatModifiers.crossfire_bonus(firing, target) > 0
     result.rerolls_misses = firing.readied == Tactics.Card.CONCENTRATED_FIRE
     var targets := target_bases(target)
     for model in firing.get_living_models():

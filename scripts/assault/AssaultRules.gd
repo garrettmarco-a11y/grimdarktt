@@ -79,6 +79,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
     result.target_marked = target.is_marked
     result.attacker_linked = attacker.is_linked
     result.attacker_braced = attacker.is_braced_against
+    result.was_furious = attacker.is_furious
     result.hit_target = CombatModifiers.hit_target(attacker, result.target_cover, target)
     var targets := ShootingRules.target_points(target)
     var models := attacker.get_models().filter(func(m: ModelState) -> bool: return not m.removed or m in eligible)
@@ -96,7 +97,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
         result.model_results.append(model_result)
         if not model_result.is_eligible():
             continue
-        model_result.attacks = model_result.weapon.attacks
+        model_result.attacks = model_result.weapon.attacks + (Tactics.FURY_ATTACKS if attacker.is_furious else 0)
         ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked, dice)
         if clash and model.get_pistol():
             var shot := CombatResult.ModelResult.new()
@@ -110,6 +111,41 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
             shot.attacks = 1
             ShootingRules.roll_hits(shot, result.hit_target, result.attacker_linked, dice)
             result.model_results.append(shot)
+    return result
+
+
+## The card Caustic Blood: a die for each of the `lost` models of `bleeding`, each
+## a wound on `target` on Tactics.BLOOD_WOUNDS_ON or more, which the target's armor can
+## save. A vehicle's save is that of the side `bleeding` is, or was, on. Nothing is applied.
+static func resolve_caustic_blood(bleeding: SquadState, target: SquadState, lost: int, dice: DiceRoller) -> CombatResult:
+    var result := CombatResult.new()
+    result.attack_type = CombatResult.AttackType.MELEE
+    result.is_caustic_blood = true
+    result.attacker_squad = bleeding
+    result.target_squad = target
+    result.target_armor_save = TerrainRules.majority_armor_save(target)
+    var blood := CombatResult.ModelResult.new()
+    blood.model_name = Tactics.name_of(Tactics.Card.CAUSTIC_BLOOD)
+    blood.weapon = WeaponProfile.new()
+    blood.weapon.weapon_name = blood.model_name
+    blood.eligibility = CombatResult.Eligibility.ELIGIBLE
+    blood.wound_target = Tactics.BLOOD_WOUNDS_ON
+    if target.is_vehicle():
+        blood.zone = VehicleRules.zone_facing(target, bleeding.board_position)
+        result.target_armor_save = VehicleRules.armor_save(target, blood.zone)
+    blood.save_target = DamageRules.save_target(result.target_armor_save, 0)
+    for i in lost:
+        blood.wound_rolls.append(dice.roll_d6())
+        blood.wound_success.append(blood.wound_rolls[-1] >= blood.wound_target)
+    blood.wounds = blood.wound_success.count(true)
+    for i in blood.wounds if DamageRules.can_be_saved(blood.save_target) else 0:
+        blood.save_rolls.append(dice.roll_d6())
+        blood.save_targets.append(blood.save_target)
+        blood.save_success.append(DamageRules.is_saved(blood.save_rolls[-1], blood.save_target))
+    blood.saves = blood.save_success.count(true)
+    for i in blood.get_unsaved():
+        blood.damages.append(1)
+    result.model_results.append(blood)
     return result
 
 

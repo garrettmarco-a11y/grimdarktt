@@ -54,7 +54,7 @@ func _on_phase_changed(_phase: TurnManager.Phase, _turn: int) -> void:
 ## target. Empty unless it is activated, or could be.
 func uses_for(squad: SquadState) -> Array[Use]:
     var uses: Array[Use] = []
-    if squad == null or squad.transport or _turn_manager.current_phase not in PHASES or _activation.locked \
+    if squad == null or squad.transport or squad.has_run or _turn_manager.current_phase not in PHASES or _activation.locked \
             or squad.morale_status == SquadState.MoraleStatus.BROKEN \
             or not _activation.is_active_squad(squad) and _activation.can_activate(squad) != ActivationController.Result.OK:
         return uses
