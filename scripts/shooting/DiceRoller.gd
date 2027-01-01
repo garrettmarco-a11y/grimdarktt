@@ -16,3 +16,8 @@ func _init(seed_value := -1) -> void:
 
 func roll_d6() -> int:
     return _rng.randi_range(1, 6)
+
+
+## One of `count` equally likely choices: 0 to count - 1.
+func pick(count: int) -> int:
+    return _rng.randi_range(0, count - 1)

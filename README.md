@@ -7,11 +7,12 @@ compete to control fixed objectives over a set number of rounds.
 
 ## Development status
 
-The game is under active development. Four scenarios are playable from
+The game is under active development. Five scenarios are playable from
 deployment to the final result: the baseline *fixed scenario* (symmetrical),
 *Offset Front* (objectives on an offset diagonal, non-mirrored terrain), *Long
-Front* (armies along the long edges, four objectives) and *Opposite Corners*
-(armies in two corners). All have:
+Front* (armies along the long edges, four objectives), *Opposite Corners*
+(armies in two corners) and *Dead Signal* (two of five relays score each round).
+All have:
 - an army for each player from one of four factions: the Tribes of the Last Earth,
   the Venusian Alchemists, the HTO Remnant or the True Sons of Aries. Armies are
   ready-made, or built from points and slots in the army builder and saved;

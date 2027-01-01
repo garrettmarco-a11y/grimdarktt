@@ -1,0 +1,244 @@
+[gd_resource type="Resource" script_class="ScenarioData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ForceEntry.gd" id="1_60kox"]
+[ext_resource type="Resource" path="res://data/forces/line_squad.tres" id="2_bvs36"]
+[ext_resource type="Resource" path="res://data/forces/assault_squad.tres" id="3_6n508"]
+[ext_resource type="Resource" path="res://data/forces/support_squad.tres" id="4_p8tmc"]
+[ext_resource type="Script" path="res://scripts/objectives/ObjectiveSetup.gd" id="5_uyd7i"]
+[ext_resource type="Script" path="res://scripts/resources/ScenarioData.gd" id="6_y4pap"]
+[ext_resource type="Script" path="res://scripts/resources/SquadSetup.gd" id="7_o278w"]
+[ext_resource type="Script" path="res://scripts/terrain/TerrainSetup.gd" id="8_kaeep"]
+[ext_resource type="Resource" path="res://data/terrain/ruins.tres" id="9_s6sxu"]
+[ext_resource type="Resource" path="res://data/terrain/barricade.tres" id="10_xivb3"]
+[ext_resource type="Resource" path="res://data/terrain/solid_block_wide.tres" id="11_ft3ew"]
+[ext_resource type="Resource" path="res://data/terrain/barricade_short.tres" id="12_ynhf0"]
+[ext_resource type="Resource" path="res://data/terrain/scrubland.tres" id="13_om3yo"]
+[ext_resource type="Resource" path="res://data/terrain/rough_ground.tres" id="14_h5em5"]
+[ext_resource type="Resource" path="res://data/terrain/solid_block_long.tres" id="15_k2v7t"]
+[ext_resource type="Resource" path="res://data/terrain/solid_block_narrow.tres" id="16_c4vtw"]
+[ext_resource type="Resource" path="res://data/terrain/crater.tres" id="17_gskj8"]
+
+[sub_resource type="Resource" id="Resource_2bjif"]
+script = ExtResource("1_60kox")
+squad = ExtResource("2_bvs36")
+squad_id = &"p1_line_squad"
+
+[sub_resource type="Resource" id="Resource_05k6b"]
+script = ExtResource("1_60kox")
+squad = ExtResource("3_6n508")
+squad_id = &"p1_assault_squad"
+
+[sub_resource type="Resource" id="Resource_24tgb"]
+script = ExtResource("1_60kox")
+squad = ExtResource("4_p8tmc")
+squad_id = &"p1_support_squad"
+
+[sub_resource type="Resource" id="Resource_c4a5x"]
+script = ExtResource("1_60kox")
+squad = ExtResource("2_bvs36")
+player = 2
+squad_id = &"p2_line_squad"
+
+[sub_resource type="Resource" id="Resource_f2nxd"]
+script = ExtResource("1_60kox")
+squad = ExtResource("3_6n508")
+player = 2
+squad_id = &"p2_assault_squad"
+
+[sub_resource type="Resource" id="Resource_wnf0x"]
+script = ExtResource("1_60kox")
+squad = ExtResource("4_p8tmc")
+player = 2
+squad_id = &"p2_support_squad"
+
+[sub_resource type="Resource" id="Resource_nf7o1"]
+script = ExtResource("5_uyd7i")
+objective_id = &"objective_a"
+display_name = "A"
+position = Vector2(15, 7)
+
+[sub_resource type="Resource" id="Resource_7pglp"]
+script = ExtResource("5_uyd7i")
+objective_id = &"objective_b"
+display_name = "B"
+position = Vector2(33, 7)
+
+[sub_resource type="Resource" id="Resource_0iefc"]
+script = ExtResource("5_uyd7i")
+objective_id = &"objective_c"
+display_name = "C"
+position = Vector2(24, 16)
+
+[sub_resource type="Resource" id="Resource_bojrv"]
+script = ExtResource("5_uyd7i")
+objective_id = &"objective_d"
+display_name = "D"
+position = Vector2(15, 25)
+
+[sub_resource type="Resource" id="Resource_j6i1i"]
+script = ExtResource("5_uyd7i")
+objective_id = &"objective_e"
+display_name = "E"
+position = Vector2(33, 25)
+
+[sub_resource type="Resource" id="Resource_wdqlu"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("9_s6sxu")
+position = Vector2(15, 2.6)
+
+[sub_resource type="Resource" id="Resource_2kllu"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("9_s6sxu")
+position = Vector2(33, 2.6)
+
+[sub_resource type="Resource" id="Resource_j1m1y"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("9_s6sxu")
+position = Vector2(15, 29.4)
+
+[sub_resource type="Resource" id="Resource_pxxid"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("9_s6sxu")
+position = Vector2(33, 29.4)
+
+[sub_resource type="Resource" id="Resource_2v38x"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(18.6, 7.5)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_coyq5"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(29.4, 7.5)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_tjd54"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(18.6, 24.5)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_0weba"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(29.4, 24.5)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_vaxo0"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("11_ft3ew")
+position = Vector2(17.5, 16)
+
+[sub_resource type="Resource" id="Resource_65trn"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("11_ft3ew")
+position = Vector2(30.5, 16)
+
+[sub_resource type="Resource" id="Resource_agt0t"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("12_ynhf0")
+position = Vector2(21.6, 16)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_15mij"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("12_ynhf0")
+position = Vector2(26.4, 16)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_fhqng"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(12, 11.6)
+
+[sub_resource type="Resource" id="Resource_yeg5i"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(36, 11.6)
+
+[sub_resource type="Resource" id="Resource_vjpm1"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(12, 20.4)
+
+[sub_resource type="Resource" id="Resource_rqkbo"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(36, 20.4)
+
+[sub_resource type="Resource" id="Resource_pyj32"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("14_h5em5")
+position = Vector2(24, 8.6)
+
+[sub_resource type="Resource" id="Resource_gqxll"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("14_h5em5")
+position = Vector2(24, 23.4)
+
+[sub_resource type="Resource" id="Resource_fmchm"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("15_k2v7t")
+position = Vector2(24, 4.2)
+
+[sub_resource type="Resource" id="Resource_85lqf"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("15_k2v7t")
+position = Vector2(24, 27.8)
+
+[sub_resource type="Resource" id="Resource_ny86y"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("16_c4vtw")
+position = Vector2(6, 16)
+
+[sub_resource type="Resource" id="Resource_o31oh"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("16_c4vtw")
+position = Vector2(42, 16)
+
+[sub_resource type="Resource" id="Resource_h0hop"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(4, 7)
+
+[sub_resource type="Resource" id="Resource_h58s7"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("13_om3yo")
+position = Vector2(44, 7)
+
+[sub_resource type="Resource" id="Resource_6il82"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(6.8, 26)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_vg8g2"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("10_xivb3")
+position = Vector2(41.2, 26)
+rotation_degrees = 90.0
+
+[sub_resource type="Resource" id="Resource_qoia8"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("17_gskj8")
+position = Vector2(11.5, 16.2)
+
+[sub_resource type="Resource" id="Resource_3wy7o"]
+script = ExtResource("8_kaeep")
+piece = ExtResource("17_gskj8")
+position = Vector2(36.5, 16.2)
+
+[resource]
+script = ExtResource("6_y4pap")
+scenario_name = "Dead Signal"
+description = "Gray ash. Five old Hegemony relays still transmit, two at a time. Ruins and low walls shelter the outer four."
+mission = "Two relays score 1 point each if held. The next round's pair is shown in advance."
+ground = 2
+terrain_setups = Array[ExtResource("8_kaeep")]([SubResource("Resource_wdqlu"), SubResource("Resource_2kllu"), SubResource("Resource_j1m1y"), SubResource("Resource_pxxid"), SubResource("Resource_2v38x"), SubResource("Resource_coyq5"), SubResource("Resource_tjd54"), SubResource("Resource_0weba"), SubResource("Resource_vaxo0"), SubResource("Resource_65trn"), SubResource("Resource_agt0t"), SubResource("Resource_15mij"), SubResource("Resource_fhqng"), SubResource("Resource_yeg5i"), SubResource("Resource_vjpm1"), SubResource("Resource_rqkbo"), SubResource("Resource_pyj32"), SubResource("Resource_gqxll"), SubResource("Resource_fmchm"), SubResource("Resource_85lqf"), SubResource("Resource_ny86y"), SubResource("Resource_o31oh"), SubResource("Resource_h0hop"), SubResource("Resource_h58s7"), SubResource("Resource_6il82"), SubResource("Resource_vg8g2"), SubResource("Resource_qoia8"), SubResource("Resource_3wy7o")])
+objective_setups = Array[ExtResource("5_uyd7i")]([SubResource("Resource_nf7o1"), SubResource("Resource_7pglp"), SubResource("Resource_0iefc"), SubResource("Resource_bojrv"), SubResource("Resource_j6i1i")])
+scores_in_pairs = true
+never_paired = Array[PackedStringArray]([PackedStringArray("objective_a", "objective_d"), PackedStringArray("objective_b", "objective_e")])
+forces = Array[ExtResource("1_60kox")]([SubResource("Resource_2bjif"), SubResource("Resource_05k6b"), SubResource("Resource_24tgb"), SubResource("Resource_c4a5x"), SubResource("Resource_f2nxd"), SubResource("Resource_wnf0x")])
+player_one_zone = Rect2(0, 0, 8, 32)
+player_two_zone = Rect2(40, 0, 8, 32)

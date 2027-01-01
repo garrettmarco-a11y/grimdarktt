@@ -14,9 +14,10 @@ const SCENARIOS := {
     "offset": "res://data/scenarios/offset_front.tres",
     "long": "res://data/scenarios/long_front.tres",
     "corners": "res://data/scenarios/opposite_corners.tres",
+    "signal": "res://data/scenarios/dead_signal.tres",
 }
 ## Choices that stand for several scenarios.
-const GROUPS := {"both": ["fixed", "offset"], "all": ["fixed", "offset", "long", "corners"]}
+const GROUPS := {"both": ["fixed", "offset"], "all": ["fixed", "offset", "long", "corners", "signal"]}
 
 var _options := {"scenario": "both", "p1": "objective", "p2": "objective", "matches": "10", "seed": "1", "out": "",
     "summarize": "", "trace": "", "walkers": "", "vehicles": "",
@@ -31,7 +32,7 @@ func _main() -> void:
     var problem := _read_options()
     if problem:
         printerr(problem)
-        printerr("Options: --scenario=fixed|offset|long|corners|both|all --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --vehicles=VEHICLE,VEHICLE --force1=FORCE --force2=FORCE --size=small|standard|large")
+        printerr("Options: --scenario=fixed|offset|long|corners|signal|both|all --p1=PLAYER --p2=PLAYER --matches=N --seed=N --out=FOLDER --trace --walkers --vehicles=VEHICLE,VEHICLE --force1=FORCE --force2=FORCE --size=small|standard|large")
         printerr("         --summarize=FOLDER,FOLDER --out=FOLDER")
         printerr("Players: %s" % ", ".join(PackedStringArray(BotMatch.PLAYERS.keys())))
         printerr("Vehicles: %s" % ", ".join(PackedStringArray(BotMatch.TEST_VEHICLES.keys())))

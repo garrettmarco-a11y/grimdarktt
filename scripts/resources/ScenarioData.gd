@@ -23,6 +23,11 @@ class_name ScenarioData
 @export var terrain_setups: Array[TerrainSetup] = []
 ## Fixed objectives; static for the battle.
 @export var objective_setups: Array[ObjectiveSetup] = []
+## True if only two objectives score in each round, rolled one round ahead
+## (RelaySchedule); otherwise all of them score in every round.
+@export var scores_in_pairs := false
+## With `scores_in_pairs`: pairs of objective ids that never score together.
+@export var never_paired: Array[PackedStringArray] = []
 ## Squads already on the battlefield when the battle starts (no deployment).
 @export var squad_setups: Array[SquadSetup] = []
 ## Squads the players deploy before round 1, each player's in roster order.

@@ -50,6 +50,8 @@ var deployment_errors := PackedStringArray()
 var deployment := DeploymentController.new()
 ## Round-end objective scoring and the game result.
 var objective_scoring := ObjectiveController.new()
+## Which objectives score in which round.
+var relays := RelaySchedule.new()
 ## Required procedure phases left without a procedure; empty when complete.
 var procedure_errors := PackedStringArray()
 ## Shared by shooting and assault for the defender's casualty allocation.
@@ -108,10 +110,12 @@ func _ready() -> void:
     # Objectives are validated as a whole: an invalid setup places none of them
     # and the game does not start.
     objective_errors = ObjectiveRules.placement_errors(scenario.objective_setups, game_board.board_size, terrain)
+    objective_errors.append_array(RelaySchedule.setup_errors(scenario))
     for error in objective_errors:
         push_error("Invalid objective setup: %s" % error)
     if objective_errors.is_empty():
         objectives = scenario.objective_setups.duplicate()
+        relays.setup(scenario)
     round_limit_errors = VictoryRules.round_limit_errors(round_limit)
     for error in round_limit_errors:
         push_error("Invalid round limit: %s" % error)
@@ -139,7 +143,7 @@ func _ready() -> void:
     deployment.setup(battle, to_deploy, {TurnManager.PLAYER_ONE: scenario.player_one_zone,
         TurnManager.PLAYER_TWO: scenario.player_two_zone}, scenario.first_deployer, game_board.board_size, terrain)
     squad_layer.bind_battle(battle)
-    objective_layer.bind(objectives, battle)
+    objective_layer.bind(objectives, battle, relays)
     deployment_layer.bind(deployment)
     selection.bind_battle(battle)
     # Before the activation controller: see AbilityController.bind.
@@ -200,7 +204,8 @@ func _ready() -> void:
     consolidation.terrain = terrain
     consolidation.morale = morale
     turn_manager.round_limit = round_limit
-    objective_scoring.bind(turn_manager, battle, objectives)
+    relays.bind(turn_manager)
+    objective_scoring.bind(turn_manager, battle, objectives, relays)
     hud.bind_turn_manager(turn_manager)
     hud.bind_terrain(terrain)
     hud.bind_selection(selection)
@@ -222,6 +227,7 @@ func _ready() -> void:
     hud.bind_engagements(engagement)
     hud.bind_consolidation(consolidation)
     hud.bind_objective_scoring(objective_scoring, round_limit)
+    hud.bind_relays(relays)
     hud.bind_deployment(deployment)
     computer.name = "ComputerController"
     add_child(computer)

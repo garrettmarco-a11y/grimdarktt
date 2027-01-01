@@ -26,9 +26,9 @@ const TEST_ARMY_TEXT := "Standard force (test army)"
 const PLAYERS := [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]
 ## Where things stand on the 1600 x 900 screen, as on the match screen.
 const TITLE_RECT := Rect2(40, 22, 1520, 48)
-const CARDS_RECT := Rect2(40, 84, 1520, 356)
+const CARDS_RECT := Rect2(40, 76, 1520, 370)
 ## Scenario cards side by side.
-const CARD_COLUMNS := 2
+const CARD_COLUMNS := 3
 const CARD_GAP := 12
 const PLAYER_BOXES := {TurnManager.PLAYER_ONE: Rect2(40, 460, 752, 336), TurnManager.PLAYER_TWO: Rect2(808, 460, 752, 336)}
 const FOOT_RECT := Rect2(40, 816, 1520, 48)
@@ -471,7 +471,7 @@ func _make_entry(scenario: ScenarioData) -> Button:
     entry.add_child(margin)
     var columns := HBoxContainer.new()
     columns.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    columns.add_theme_constant_override("separation", 18)
+    columns.add_theme_constant_override("separation", 14)
     margin.add_child(columns)
     var map := ScenarioMap.new(scenario)
     map.name = "Map"
@@ -479,7 +479,7 @@ func _make_entry(scenario: ScenarioData) -> Button:
     var rows := VBoxContainer.new()
     rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
     rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rows.add_theme_constant_override("separation", 6)
+    rows.add_theme_constant_override("separation", 3)
     columns.add_child(rows)
     for part in [["Name", UiTheme.label(UiTheme.TITLE, UiTheme.TEXT, UiTheme.HEADING_FONT), scenario.scenario_name],
             ["Description", UiTheme.label(), scenario.description],

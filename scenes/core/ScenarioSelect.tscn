@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/ScenarioSelect.gd" id="1_select"]
 [ext_resource type="Resource" path="res://data/scenarios/fixed_scenario.tres" id="2_fixed"]
 [ext_resource type="Resource" path="res://data/scenarios/offset_front.tres" id="3_offset"]
 [ext_resource type="Resource" path="res://data/scenarios/long_front.tres" id="4_long"]
 [ext_resource type="Resource" path="res://data/scenarios/opposite_corners.tres" id="5_corners"]
+[ext_resource type="Resource" path="res://data/scenarios/dead_signal.tres" id="6_signal"]
 
 [node name="ScenarioSelect" type="Control"]
 layout_mode = 3
@@ -14,4 +15,4 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_select")
-scenarios = Array[Resource]([ExtResource("2_fixed"), ExtResource("3_offset"), ExtResource("4_long"), ExtResource("5_corners")])
+scenarios = Array[Resource]([ExtResource("2_fixed"), ExtResource("3_offset"), ExtResource("4_long"), ExtResource("5_corners"), ExtResource("6_signal")])

@@ -41,7 +41,11 @@ static func movement_gap(game: Main, state: SquadState) -> PackedStringArray:
 static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Dictionary) -> PackedStringArray:
     var problems := PackedStringArray()
     var expected := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
-    for objective in game.objectives:
+    var scoring := game.objectives
+    if game.scenario.scores_in_pairs:
+        scoring = game.relays.live_in(score.round)
+        problems.append_array(relay_pair(game, score.round))
+    for objective in scoring:
         var present := {TurnManager.PLAYER_ONE: 0, TurnManager.PLAYER_TWO: 0}
         for squad in game.battle.get_squads():
             if squad.morale_status == SquadState.MoraleStatus.BROKEN:
@@ -56,11 +60,25 @@ static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Di
                 expected[player] += 1
     for player in expected:
         if score.points[player] != expected[player]:
-            problems.append("player %d scored %d in round %d but controls %d objective(s)" % [player,
+            problems.append("player %d scored %d in round %d but controls %d that score" % [player,
                 score.points[player], score.round, expected[player]])
         if score.totals[player] != previous[player] + score.points[player]:
             problems.append("player %d's total is %d after round %d, not %d" % [player, score.totals[player],
                 score.round, previous[player] + score.points[player]])
+    return problems
+
+
+## The pair live in `round`, against the scenario's own data and the round before.
+static func relay_pair(game: Main, round: int) -> PackedStringArray:
+    var problems := PackedStringArray()
+    var ids := game.relays.live_in(round).map(func(o: ObjectiveSetup) -> String: return String(o.objective_id))
+    if ids.size() != 2 or ids[0] == ids[1]:
+        problems.append("round %d has %s live, not two relays" % [round, ids])
+    for pair in game.scenario.never_paired:
+        if pair[0] in ids and pair[1] in ids:
+            problems.append("%s are live together in round %d" % [ids, round])
+    if round > 1 and ids == game.relays.live_in(round - 1).map(func(o: ObjectiveSetup) -> String: return String(o.objective_id)):
+        problems.append("%s are live in rounds %d and %d" % [ids, round - 1, round])
     return problems
 
 
