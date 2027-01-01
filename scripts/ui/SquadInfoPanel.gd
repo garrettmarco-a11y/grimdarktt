@@ -263,16 +263,19 @@ func _update_models(state: SquadState) -> void:
     weapons_label.visible = not weapons.is_empty()
 
 
-## "Power fist: Damage 2" for each working weapon of `state` with something
-## special (WeaponProfile.special_text).
+## "Power fist: Damage 2", "Plasma gun (Rifle): Damage 2" or "Long rifle (Rifle)" for
+## each working weapon of `state` with a type or something special
+## (WeaponProfile.special_text).
 static func special_weapon_lines(state: SquadState) -> PackedStringArray:
     var lines := PackedStringArray()
     for model in state.get_living_models():
         for weapon in model.get_intact_weapons():
-            var line := "%s: %s" % [weapon.weapon_name, weapon.special_text()]
+            var line := weapon.name_with_type()
+            if weapon.special_text():
+                line += ": " + weapon.special_text()
             if weapon.is_mark:
                 continue  # one of its abilities (AbilityText.lines)
-            if not weapon.special_text().is_empty() and not lines.has(line):
+            if line != weapon.weapon_name and not lines.has(line):
                 lines.append(line)
     return lines
 

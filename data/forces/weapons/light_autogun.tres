@@ -8,3 +8,4 @@ weapon_name = "Light autogun"
 range = 24.0
 attacks = 3
 strength = 4
+type = 3

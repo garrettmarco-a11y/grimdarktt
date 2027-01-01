@@ -637,14 +637,14 @@ static func unit_lines(squad: SquadData) -> PackedStringArray:
                 weapons.append(weapon)
     for weapon in weapons:
         var reach := "range %s" % _number(weapon.range) if weapon.range > 0.0 else "melee"
-        var line := "%s: %s, %d attack%s, Strength %d, AP -%d" % [weapon.weapon_name, reach, weapon.attacks,
+        var line := "%s: %s, %d attack%s, Strength %d, AP -%d" % [weapon.name_with_type(), reach, weapon.attacks,
             "" if weapon.attacks == 1 else "s", weapon.strength, weapon.armor_piercing]
         if weapon.armor_piercing == 0:
             line = line.trim_suffix("-0") + "0"
-        for extra in [weapon.special_text(), "Heavy" if weapon.is_heavy else ""]:
-            if extra:
-                line += ", " + extra
+        if weapon.special_text():
+            line += ", " + weapon.special_text()
         lines.append(line)
+    lines.append_array(WeaponText.rules(weapons, squad.vehicle != null))
     var state := SquadState.new(squad)
     for line in [FactionText.traits_line(state), FactionText.rule_line(state)]:
         if line:

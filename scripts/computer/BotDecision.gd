@@ -11,7 +11,8 @@ extends RefCounted
 ##                   MatchDecisions.next_decision(false): see confirm) | regroup | end
 ##                   get_in: transport | get_out: to (Vector2)
 ##                   vehicles also: turn: degrees | repair: system
-##   SHOOT           shoot: target, weapon, in_range | end
+##   SHOOT           shoot: target, weapon, in_range, and double (true or false) where
+##                   the squad must choose between single and double shots | end
 ##                   MOVE and SHOOT also: ability: use (AbilityController.Use)
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target
@@ -53,7 +54,8 @@ static func describe(option: Dictionary) -> String:
         "repair":
             return "repair %s" % VehicleSystems.SYSTEM_NAMES[option.system].to_lower()
         "shoot":
-            return "shoot %s with %s%s" % [option.target.squad_id, option.weapon.weapon_name,
+            return "shoot %s with %s%s%s" % [option.target.squad_id, option.weapon.weapon_name,
+                (", double shots" if option.double else ", single shots") if option.has("double") else "",
                 "" if option.in_range else " (out of range)"]
         "ability":
             return "%s helps %s" % [SquadModel.Ability.keys()[option.use.ability].to_lower(), option.use.target.squad_id]

@@ -9,4 +9,4 @@ range = 30.0
 attacks = 3
 strength = 4
 armor_piercing = 1
-is_heavy = true
+type = 4

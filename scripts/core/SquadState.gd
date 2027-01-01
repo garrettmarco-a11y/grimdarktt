@@ -95,12 +95,21 @@ var rally_attempted_this_turn := false
 ## weapon; set and reset by ShootingController. Vehicles ignore it
 ## (ChargeRules.is_held_by_heavy_fire).
 var fired_heavy_this_turn := false
+## True for the rest of the turn once a model of the squad has fired double shots
+## with a Rifle; as above (ChargeRules.is_held_by_double_fire).
+var fired_double_this_turn := false
+## The squad_ids of the enemy squads it shot with an Assault weapon this turn; as
+## above (ChargeRules.assault_bonus).
+var assaulted_this_turn: Array[StringName] = []
 ## True once the squad has made a successful charge this turn.
 var charged_this_turn := false:
     set(value):
         charged_this_turn = value
         for model in _models:
             model.has_charged = value
+## True once an enemy squad has made a successful charge against it this turn; set
+## by ChargeController, reset by ShootingController.
+var was_charged_this_turn := false
 ## Vehicles that fire every gun only: the guns fired in this turn's Shooting
 ## phase; set and reset by ShootingController.
 var fired_guns: Array[WeaponProfile] = []
@@ -294,6 +303,19 @@ func limit_movement_allowance(allowance: float) -> void:
 
 func get_remaining_movement() -> float:
     return maxf(movement_allowance - movement_used, 0.0)
+
+
+## True if no model of the squad has moved in this turn's Movement phase, nor turned,
+## for a vehicle. Getting out of a transport is a move, and a squad inside one moves
+## with it.
+func stood_still() -> bool:
+    return exit == Exit.NONE and not turned_this_turn and (transport == null or transport.stood_still()) \
+        and get_living_models().all(func(model: ModelState) -> bool: return model.movement_used <= 0.0)
+
+
+## True if the squad charged, or was charged, this turn.
+func clashed_this_turn() -> bool:
+    return charged_this_turn or was_charged_this_turn
 
 
 func get_player() -> int:

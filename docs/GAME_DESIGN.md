@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.57 |
+| **Version** | 0.58 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | December 31, 2026 |
+| **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -201,15 +201,57 @@ force-profile reconciliation, not a balance pass.
     ranged weapon.
   - **AP convention:** the force sheet's AP -1 is stored as `armor_piercing = 1`,
     which worsens the save by one.
-  - **Weapon types:** a Heavy weapon stops an infantry squad charging in the round
-    it is fired ([section 9](#9-charge-and-engagement)); it is marked in the weapon's
-    data (`WeaponProfile.is_heavy`). Assault, Pistol and Melee are recorded only as
-    attack counts. The Heavy combat blade is a melee weapon, not a Heavy one.
+  - **Weapon types:** a gun's type is in its data (`WeaponProfile.type`); the rules
+    are [below](#weapon-types). This test force keeps its old guns: only its Heavy
+    weapon and its vehicles' guns have a type, and the words in the Attacks column
+    above are attack counts. The Heavy combat blade is a melee weapon, not a Heavy one.
 - **Data:** the squads are `data/forces/*.tres`, their weapons are
   `data/forces/weapons/`, and the Support Squad's bases are radius 0.75 (1.5
   across).
 - **Earlier placeholders:** the two placeholder squads (`data/squads/`) and their
   weapons (`data/weapons/`) remain for the test suite.
+
+### Weapon types
+
+**Status: Implemented (in review).** Approved on December 31, 2026 and January 1, 2027.
+
+Every gun of the factions has one of four types, and each type has one rule. The type and
+the range belong to the weapon. A type has a standard range for new weapons to start from,
+which any weapon may depart from. Melee weapons have no type rule.
+
+| Type | Standard range | Rule |
+|---|---|---|
+| Pistol | 12 | One more close combat attack in a round in which its squad charges or is charged |
+| Assault | 18 | 1 more on the charge roll against a squad it shot this round |
+| Rifle | 24 | Twice the shots within half range, but then the squad cannot charge this round |
+| Heavy | 30 | 1 better to hit if its squad stood still, but the squad cannot charge this round |
+
+| Type | Guns |
+|---|---|
+| Pistol | Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol |
+| Assault | Scrap gun, Harpoon gun, Acid sprayer, Compliance carbine, Plasma carbine, Heavy carbine, Rotary cannon, Rider carbine, Link carbine, Scatter gun, both Alter cannons, Hull gun, Lance, Twin repeater |
+| Rifle | Hunting gun, Long rifle, Plasma gun, Clan rifle, Rail rifle, Light autogun |
+| Heavy | Acid mortar, Autocannon, Suppression gun, Breach cannon, Rail cannon, Battle cannon |
+
+- **Pistol.** Each model with a Pistol that may strike in the Assault phase makes one
+  attack more, with the Pistol's Strength and AP. It is always one attack, however many
+  shots the Pistol fires, and happens once a round even if the squad is charged twice. It is
+  rolled with the squad's other attacks, and what adds to those (Momentum, for example)
+  adds to it. Later rounds of the same fight have none.
+- **Assault.** At least one model must have rolled attack dice with an Assault weapon; it
+  does not have to hit. The bonus counts only against the squad shot, adds to a war drum's,
+  and counts for how far away a charge may be declared. It is never more than 1.
+- **Rifle.** Each model measures from its own base to the nearest model of the target squad,
+  and exactly half the weapon's range counts. The player chooses single or double shots for
+  the whole squad before it fires. If any model fires double, the whole squad cannot charge
+  for the rest of the round; it still fights if charged.
+- **Heavy.** Standing still means that no model of the squad moved in this round's Movement
+  phase. Getting out of a transport is a move, and so is turning a vehicle.
+- **Mixed squads.** Each model uses the rule of the gun it fires. One model's Heavy weapon or
+  double shots hold the whole squad, and one Assault weapon is enough for the charge bonus.
+- **Vehicles** follow the same rules, but may charge after firing Heavy weapons or double
+  shots. Nothing is given up, so their Rifles always fire double within half range. A squad
+  that could not charge anyway, such as one inside a transport, does the same.
 
 ### Faction forces
 
@@ -267,7 +309,7 @@ Leadership instead of subtracting 1. Exactly half strength is not below it.
 | Hooked talons | Melee | 5 | -1 | 3 | 1 |
 | Harpoon gun | 18 | 5 | -2 | 1 | 1 |
 | Acid spitter | 12 | 3 | -2 | 2 | 1 |
-| Acid mortar (Heavy) | 24 | 4 | -1 | 1 | 1 |
+| Acid mortar | 24 | 4 | -1 | 1 | 1 |
 
 *Bioadaptation:* when an Alchemist squad first loses a model, its armor save
 improves by 1 for the rest of the match, so a squad without one gets a 6+. It
@@ -288,13 +330,13 @@ wound, front and rear. The walker does not adapt.
 | Weapon | Range | S | AP | Attacks | D |
 |---|---|---|---|---|---|
 | Compliance carbine | 18 | 3 | 0 | 2 | 1 |
-| Suppression gun (Heavy) | 30 | 4 | -1 | 3 | 1 |
+| Suppression gun | 30 | 4 | -1 | 3 | 1 |
 | Shock baton | Melee | 3 | 0 | 1 | 1 |
 | Rotary cannon | 18 | 5 | 0 | 4 | 1 |
 | Plasma gun | 24 | 6 | -3 | 1 | 2 |
 | Frame fist | Melee | 5 | 0 | 3 | 1 |
 | Plasma carbine | 18 | 5 | -2 | 1 | 1 |
-| Breach cannon (Heavy) | 24 | 7 | -2 | 1 | 1 |
+| Breach cannon | 24 | 7 | -2 | 1 | 1 |
 | Heavy carbine | 18 | 4 | -1 | 2 | 1 |
 | Power baton | Melee | 4 | -1 | 3 | 1 |
 
@@ -313,7 +355,7 @@ wound, front and rear. The walker does not adapt.
 The ISO Frame is Agile ([below](#agile-vehicles)) and has Speed Burst. The Elite ISO
 Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 
-**True Sons of Aries.** All four of their Frames are vehicles, and so are their Speeder and their transport, the Raider Truck. No weapon of theirs is Heavy.
+**True Sons of Aries.** All four of their Frames are vehicles, and so are their Speeder and their transport, the Raider Truck.
 
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
@@ -357,8 +399,7 @@ first roll of 6 is never too low.
 
 **Rending** is a weapon rule any weapon may have; only the Tribes' three hammers do.
 A natural 6 on its wound roll has AP -4 in place of the weapon's own AP. The other
-wounds of the attack keep the weapon's AP, and cover helps against both. The
-Suppression gun, the breach cannon and the acid mortar are the only Heavy weapons of the four factions.
+wounds of the attack keep the weapon's AP, and cover helps against both.
 
 **The armored walker setting** gives each player with the Standard force a walker. Only
 tests and the playtest bot use it; on screen, the test army has its own choice.
@@ -385,10 +426,12 @@ tests and the playtest bot use it; on screen, the test army has its own choice.
 
 ### Army building
 
-**Status: Implemented.** Costs were tuned with computer matches, again on December 31, 2026
-when the factions' vehicles joined, and stay drafts until people have played them. In 480 matches
-of random 500-point armies with the vehicles, the Tribes won 52%, the Alchemists 50%, HTO 49% and
-the True Sons 49%, a draw counting half. The Raider Truck cost 65 only in the second half of them.
+**Status: Implemented.** Costs were tuned with computer matches, again on January 1, 2027
+with the weapon types, and stay drafts until people have played them. In 240 matches of random
+500-point armies at these costs (the Dust Riders' Saber cost 10, not 5), the Tribes won 53%, HTO 52%,
+the Alchemists 48% and the True Sons 47%, a draw counting half. Before, the Tribes had won 59%
+of 480 with the weapon types, and 61% of 240 without them, so costs fell for the other three. No cost rose, so
+a saved army that fitted its match size still does.
 
 - **Match size:** both players share one: Small 350, Standard 500 or Large 750 points.
   An army may not cost more.
@@ -424,24 +467,24 @@ the True Sons 49%, a draw counting half. The Raider Truck cost 65 only in the se
 | Tribal Levy | Troop | 12 to 16 | 90 | 7 |
 | Machine-Breakers | Elite | 6 to 10 | 110 | 18 |
 | Hunters | Elite | 5 to 8 | 100 | 20 |
-| Command Squad | HQ | 3 | 70, and two roles | |
+| Command Squad | HQ | 3 | 65, and two roles | |
 | Perfected Body | HQ | 1 | 130 | |
-| Pressure-Born | Troop | 6 to 8 | 115 | 19 |
+| Pressure-Born | Troop | 6 to 8 | 110 | 18 |
 | Chrysalids | Elite | 3 to 5 | 75 | 25 |
-| Acid Gardeners | Support | 3 to 5 | 60 | 22 |
+| Acid Gardeners | Support | 3 to 5 | 55 | 20 |
 | Armored Walker (Alchemists) | Support | 1 | 130 | |
-| Kill-Team Officer | HQ | 3 | 90 | |
-| Elite ISO Frame | Elite | 1 | 100 | |
+| Kill-Team Officer | HQ | 3 | 85 | |
+| Elite ISO Frame | Elite | 1 | 95 | |
 | ISO Frame | HQ | 1 | 140 | |
-| Compliance Troopers | Troop | 3 to 5 | 65 | 20 |
+| Compliance Troopers | Troop | 3 to 5 | 60 | 19 |
 | Tank | Support | 1 | 175 | |
 | Suppression Team | Support | 3 to 4 | 100 | 32 |
 | Linked Cyborg | HQ | 1 | 110 | |
-| Blade Frame | Support | 1 | 130 | |
+| Blade Frame | Support | 1 | 125 | |
 | Long-Range Frame | Support | 1 | 135 | |
-| Elite Alter Frame | Elite | 1 | 140 | |
+| Elite Alter Frame | Elite | 1 | 130 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
-| Enclave Warband | Troop | 8 to 12 | 100 | 12 |
+| Enclave Warband | Troop | 8 to 12 | 95 | 11 |
 | Speeder | Support | 1 | 80, with either gun | |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
 
@@ -462,16 +505,16 @@ the True Sons 49%, a draw counting half. The Raider Truck cost 65 only in the se
 | War drum: adds 1 to the squad's charge rolls | Tribes leaders | 15 |
 | Harpoon gun | Pressure-Born, one model | 10 |
 | Acid spitter | Chrysalids, one for every 3 models | 15 each |
-| Acid mortars | Acid Gardeners, the whole squad | 15 |
+| Acid mortars | Acid Gardeners, the whole squad | 5 |
 | Hooked talons | Alchemist leaders | 10 |
-| Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 15 |
+| Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 10 |
 | Plasma carbine | Compliance Troopers, one model | 5 |
 | Breach cannons | Suppression Team, the whole squad | 5 |
-| Power baton | HTO leaders | 10 |
+| Power baton | HTO leaders | 5 |
 | Targeting link: the squad's shooting ignores light cover | HTO leaders | 10 |
 | Rail rifle | Enclave Warband, one model | 10 |
 | Rider carbines | Dust Riders, the whole squad | 15 |
-| Saber | True Sons leaders | 10 |
+| Saber | True Sons leaders | 5 |
 | Momentum: adds 1 to the squad's Strength in close combat in a round when it charged | True Sons leaders | 15 |
 | Killer | Lone Hero's role | 20 |
 | Aura, or Strategist | Lone Hero's role | 5 |
@@ -1236,7 +1279,12 @@ more than one, the player chooses the weapon before shooting, and every model
 carrying it fires it; a model without it fires its main weapon.
 
 A hit succeeds when the D6 result is equal to or greater than the shooter's
-Quality. A natural 1 is not an automatic hit failure.
+Quality. A natural 1 is not an automatic hit failure. A Heavy weapon whose squad stood
+still needs 1 less.
+
+A Rifle may fire twice its shots at a target within half its range
+([weapon types](#weapon-types)). If at least one model could, the player chooses between
+double and single shots before the squad fires.
 
 Wounds are resolved using the Strength-versus-Toughness table:
 
@@ -1353,6 +1401,10 @@ Non-assault casualties can trigger an ordinary morale test.
     or spent yet. A second right-click on the same target confirms: the squad
     activates if needed, and the shot is ordered and spends the activation as
     before.
+  - **Choosing single or double shots:** if the squad could fire double shots and would
+    give up a charge for them, the first click only marks the target and asks. A
+    second click on it fires double shots, and two buttons under the prompt fire
+    either. The prompt and the button both say that double shots give up the charge.
   - **Cancelling a pending shot:** a right-click anywhere else (open ground or
     another squad) cancels the pending shot without starting a new one. The
     pending shot is also dropped when:
@@ -1589,12 +1641,13 @@ Charges occur in the Charge phase and use alternating squad activations.
 Shaken and Broken squads cannot declare charges, nor can a squad that is
 engaged, or that regrouped or attempted a rally this turn.
 
-**Heavy weapons.** If any model of an infantry squad fires a Heavy
-weapon, the whole squad cannot charge for the rest of that round. Vehicles are
-exempt. A squad held this way fights as usual if it is charged.
+**Heavy weapons and double shots.** If any model of an infantry squad fires a Heavy
+weapon, or double shots with a Rifle, the whole squad cannot charge for the rest of that
+round. Vehicles are exempt. A squad held this way fights as usual if it is charged.
 
 A squad declares one target squad. Its charge distance is its Movement
-characteristic plus 1D6, using a fresh charge movement allowance.
+characteristic plus 1D6, using a fresh charge movement allowance. It adds 1 to the roll
+against a squad it shot with an Assault weapon this round.
 
 At the start of the charge, each charging model selects the nearest living
 model in the declared target squad, with ties resolved by model ID. These
@@ -1605,7 +1658,7 @@ declared target. A failed charge still spends the activation and moves the
 models as far as they can legally go. No engagement commitment is created if no
 model makes contact.
 
-The maximum possible charge range is M + 6. Invalid declarations do not
+The maximum possible charge range is M + 6, and any bonus to the roll. Invalid declarations do not
 consume the activation. Models may not make incidental contact with a
 non-target enemy squad during a charge.
 
@@ -1628,13 +1681,13 @@ morale test described in [section 7](#7-morale).
 - **Who may charge:** a squad must be Steady, not restricted this turn (by Regroup
   or a rally test), not committed to an engagement this round, and not in base
   contact with an enemy.
-- **Heavy weapons:** a model fired if it rolled attack dice. An order in which no
+- **Heavy weapons and double shots:** a model fired if it rolled attack dice. An order in which no
   model could fire its Heavy weapon (out of range, no line of sight) does not stop
   the squad charging. The restriction ends when the next round starts. The Weapon
   button warns of it, and in the Charge phase the panel, the prompt and a refused
   click give it as the reason.
 - **Valid declarations:** a declaration is valid only if some living charging model
-  is within M + 6 of some living target model, edge to edge in a straight line.
+  is within M + 6, with any bonus, of some living target model, edge to edge in a straight line.
 - **Charge distance:** the roll is made once per squad. The distance is each model's
   maximum, independent of its Movement-phase allowance. Difficult terrain doubles
   its cost.
@@ -1701,6 +1754,10 @@ the squad's declared target.
 Broken models may attack only while in actual base contact. Shaken models
 suffer their hit penalty. A Broken squad that passed its charged-while-Broken
 test is no longer Broken and fights normally.
+
+In a round in which the squad charged or was charged, each of its eligible models with a
+Pistol makes one attack more ([weapon types](#weapon-types)). A charge that falls short
+does not count.
 
 Attacks are simultaneous. Eligibility is snapshotted before casualties are
 resolved, so models killed during the exchange still make their eligible
@@ -2106,6 +2163,10 @@ rules outcomes.
   - Availability is read from the activation controller; it never decides it.
 - **Objective markers:** show live control (neutral, player colour, or contested in
   both colours), independently of the score.
+- **Weapon types on screen:** a gun's type stands beside its name in the squad box, on the
+  Weapon button and in the army builder, which also explains each type the chosen unit
+  has. Results name what a type added: double shots, standing still, the Assault bonus of
+  a charge and the Pistol attacks.
 - **Damage on screen:** the squad box names each weapon above Damage 1, and the
   Weapon button gives its Damage. During allocation the instruction says how many
   wounds the next hit takes, and reports give the hits and the wounds they took
@@ -2257,9 +2318,10 @@ the same rules as a person, gets no bonuses and cannot see dice in advance.
   Strategist in the Shooting phase, count an Aura when judging a charge, and mark the enemy
   most of their squads are near before anyone else shoots. Squads that help others stay close
   to them. Neither style plans around enemy Wards or shields its own hero on purpose.
-- **Heavy weapons:** both styles follow the rule but do not plan for
-  it. They fire the weapon expected to hurt most, so their Support Squads usually
-  give up the charge.
+- **Weapon types:** both styles fire the weapon expected to hurt most. They fire double
+  shots unless the charge they would give up is worth more, lean towards shooting the
+  squad they mean to charge with Assault weapons, count Pistols when judging a charge,
+  and weigh standing still when a squad has Heavy weapons and a target.
 - **Leave match:** in every match, the Menu button at the top right of the battlefield returns to
   the scenario-selection screen after a confirmation. Once the game is over,
   Choose scenario takes its place.
@@ -2399,6 +2461,7 @@ merged into `main`:
 | Tank and speeder | The test army on the scenario screen, with a tank and a speeder: ramming, reversing, skimming and a tank's two guns (PR #75) |
 | Transport | A transport in the test army: a squad gets in and out, starts the match inside, and may shoot from an Open Top (PR #76) |
 | The factions' transports | One transport for each faction, bought with a squad in the army builder (PR #77) |
+| Weapon types | Pistol, Assault, Rifle and Heavy, one rule each, for squads and vehicles (in review) |
 | HTO's tank and the True Sons' speeder | Both in the army builder, eight ready-made armies with vehicles, and adjusted vehicle costs (in review) |
 
 Sections 2–14 are implemented as described.
@@ -2410,7 +2473,7 @@ the army builder (PR #68) it is 628, with the second (PR #69) 650, with the thir
 the fourth 665. With the tank and the speeder (PR #75) it is
 691, with the transport (PR #76) 718, and with
 the factions' transports (PR #77) 728. With HTO's tank and the True Sons' speeder it is
-**733 tests, 0 failed**.
+**733 tests, 0 failed**, and with the weapon types **761 tests, 0 failed**.
 
 ## 16. Remaining Design and Development Work
 
@@ -2440,10 +2503,6 @@ about implemented features:
 
 ### Known cleanup items
 
-- **Weapon type keywords:** Assault, Pistol and Melee have no rules effect yet;
-  they are recorded only as attack counts. The Support Squad's Heavy weapon still
-  beats its Support rifle on every number; its one drawback is that firing it
-  gives up the charge.
 - **Rematch timing:** the Rematch button appears only after a game ends. Leave
   match returns to scenario selection at any time during a match.
 
@@ -2460,7 +2519,7 @@ The areas listed at the top of this section also remain to be designed.
 
 ## 17. Recommended Next Planning Milestone
 
-**Status: Next design phase chosen (weapon types).**
+**Status: Weapon types built; the next phase waits for the playtests.**
 
 **The planned milestones are delivered.** Since the minimum playable milestone, the
 project lead chose these phases in turn, and all are merged
@@ -2477,10 +2536,9 @@ project lead chose these phases in turn, and all are merged
 are under way. Point costs and the open questions in
 [section 16](#16-remaining-design-and-development-work) wait for their results.
 
-**The next design phase is weapon types.** The project lead chose it on December 31,
-2026: rules for Assault, Pistol and Melee, and another look at Heavy, so that the
-weapon choices in the army builder feel different. It is design only for now.
-Building waits for the playtest results.
+**Weapon types** ([section 3](#weapon-types)) were the next phase. The project lead chose it
+on December 31, 2026, so that the weapon choices in the army builder feel different. It is
+built, and is merged once the testers of the version before it have reported back.
 
 **Alongside it, a Web version**, so that testers can play in a browser with nothing to
 install. It changes no rules. Where it will be hosted is not chosen.
@@ -2551,3 +2609,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.55 | December 31, 2026 | Every squad starts deployment facing the opponent's zone, as vehicles already did, so Player 2 no longer has to turn theirs by 180° (in review). Formations are turned, not mirrored, and may still be rotated. |
 | 0.56 | December 31, 2026 | Boxier vehicles (in review): the tanks, transports and speeders stand on a box with rounded corners, drawn at its true size, instead of a round base. Distances run from the hull's nearest edge, and a turn stops at whatever the hull touches. Walkers, Frames and infantry are unchanged, and matches without driven vehicles play exactly as before. |
 | 0.57 | January 1, 2027 | Two hints in "Your move" (in review), with no rule changes: a tank says to choose its first gun before a target is clicked, and a vehicle whose drive is beyond repair is no longer told to drag it. |
+| 0.58 | January 1, 2027 | Weapon types (in review): every gun of the factions is a Pistol, Assault weapon, Rifle or Heavy weapon, and each type has one rule. Pistols add a close combat attack in a round when squads clash, Assault weapons add 1 to the charge at the squad they shot, Rifles may fire double shots within half range and give up the charge, and Heavy weapons hit better standing still. Vehicles follow the same rules without the charge bans. No other number of a weapon changes. The screens name the types and what they added, the computer uses them, and several costs of the Alchemists, HTO and the True Sons fall. Ten ready-made armies spend the points that frees. Also fixed: a vehicle turning beside a friendly one could end a hair inside it. |

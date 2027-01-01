@@ -15,6 +15,9 @@ class_name AssaultRules
 ##     (the established hit rule, no automatic natural-1 miss): Quality, one
 ##     higher while Shaken.
 ##   - Neither line of sight nor cover applies to melee.
+##   - In a round in which its squad charged or was charged, each model that may
+##     attack and carries a Pistol makes one attack more, with the Pistol's
+##     Strength and AP, however many shots the Pistol fires.
 
 ## Tolerance for distance comparisons, in board units.
 const EPSILON := 0.001
@@ -78,6 +81,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
     result.hit_target = CombatModifiers.hit_target(attacker, result.target_cover, target)
     var targets := ShootingRules.target_points(target)
     var models := attacker.get_models().filter(func(m: ModelState) -> bool: return not m.removed or m in eligible)
+    var clash := attacker.clashed_this_turn()
     for model in models:
         var model_result := CombatResult.ModelResult.new()
         model_result.model_name = model.get_model_name()
@@ -87,9 +91,24 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         model_result.eligibility = engagement_eligibility(model, eligible)
-        if model_result.is_eligible():
-            ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked, dice)
+        model_result.hit_target = result.hit_target
         result.model_results.append(model_result)
+        if not model_result.is_eligible():
+            continue
+        model_result.attacks = model_result.weapon.attacks
+        ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked, dice)
+        if clash and model.get_pistol():
+            var shot := CombatResult.ModelResult.new()
+            shot.model_name = model_result.model_name
+            shot.weapon = model.get_pistol()
+            shot.distance = model_result.distance
+            shot.zone = model_result.zone
+            shot.eligibility = model_result.eligibility
+            shot.hit_target = result.hit_target
+            shot.is_pistol_attack = true
+            shot.attacks = 1
+            ShootingRules.roll_hits(shot, result.hit_target, result.attacker_linked, dice)
+            result.model_results.append(shot)
     return result
 
 

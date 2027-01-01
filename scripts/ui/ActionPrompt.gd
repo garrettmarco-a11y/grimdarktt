@@ -191,6 +191,7 @@ func gather() -> Dictionary:
                 facts["no_target"] = not _shooting.has_useful_target(squad)
             if _shooting_input and _shooting_input.has_pending():
                 facts["pending_target"] = _owned_name(_shooting_input.get_pending_target())
+                facts["asks_shots"] = _shooting_input.is_asking_shots()
         TurnManager.Phase.CHARGE:
             if _charge_input and _charge_input.has_pending():
                 facts["pending_target"] = _owned_name(_charge_input.get_pending_target())
@@ -316,6 +317,9 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
                     ", R reverses" if facts.get("can_reverse", false) else "") + left
             return "Drag one of its models to move it." + left
         TurnManager.Phase.SHOOTING:
+            if facts.get("asks_shots", false):
+                return "Within half range of %s. Choose double or single shots below. After double shots it can't charge this round." \
+                    % facts.pending_target
             if facts.has("pending_target"):
                 return "Right-click %s again to shoot anyway (it is out of reach); right-click elsewhere to cancel." \
                     % facts.pending_target

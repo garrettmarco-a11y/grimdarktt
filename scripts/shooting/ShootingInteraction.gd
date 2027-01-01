@@ -17,6 +17,10 @@ class_name ShootingInteraction
 ##   - A squad whose models carry a choice of weapon (has_weapon_choice) that
 ##     is not yet active fires only once the player has chosen its weapon this
 ##     phase (the Weapon button); until then the click is refused.
+##   - A squad that must choose between single and double shots at the target
+##     (ShootingController.has_shots_choice): the click marks the target as pending
+##     and asks. A second click on it fires double shots; choose_shots fires
+##     either (the buttons of the ActivationPanel).
 ##   - IN_RANGE: the squad is activated if it is not already, and fires.
 ##   - Anything else (out of range, or visible with no model able to fire): the
 ##     click only marks the target as pending. A second click on the same
@@ -47,6 +51,8 @@ var _shooting: ShootingController
 var _selection: SelectionManager
 var _pending_firing: SquadState
 var _pending_target: SquadState
+## True while the pending order waits for the choice of single or double shots.
+var _asks_shots := false
 ## Why the last click was refused (an ActivationController.Result), for feedback.
 var last_activation_refusal := ActivationController.Result.OK
 
@@ -76,6 +82,21 @@ func has_pending() -> bool:
     return _pending_target != null
 
 
+## True if the pending order waits for the choice of single or double shots.
+func is_asking_shots() -> bool:
+    return has_pending() and _asks_shots
+
+
+## Fires the pending order that waits for it with single or `double` shots.
+func choose_shots(double: bool) -> Outcome:
+    if not is_asking_shots():
+        return Outcome.REFUSED
+    var firing := _pending_firing
+    var target := _pending_target
+    cancel()
+    return _fire(firing, target, double)
+
+
 ## The squad a target click would fire: the active squad, else the selection.
 func firing_squad() -> SquadState:
     if _activation.active_squad:
@@ -99,10 +120,11 @@ func target_clicked(target: SquadState) -> Outcome:
     if has_pending():
         var confirming := target == _pending_target and firing == _pending_firing
         var pending_target := _pending_target
+        var double := _asks_shots
         cancel()
         if not confirming:
             return Outcome.CANCELLED
-        return _fire(firing, pending_target)
+        return _fire(firing, pending_target, double)
     if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
         return Outcome.REFUSED
     if _refuse_if_blocked(firing, target):
@@ -111,7 +133,8 @@ func target_clicked(target: SquadState) -> Outcome:
             and not _shooting.has_chosen_weapon(firing):
         weapon_choice_required.emit(firing)
         return Outcome.WEAPON_CHOICE_REQUIRED
-    if _shooting.target_feedback(firing, target) == ShootingController.TargetFeedback.IN_RANGE:
+    _asks_shots = _shooting.has_shots_choice(firing, target)
+    if not _asks_shots and _shooting.target_feedback(firing, target) == ShootingController.TargetFeedback.IN_RANGE:
         return _fire(firing, target)
     _pending_firing = firing
     _pending_target = target
@@ -122,7 +145,7 @@ func target_clicked(target: SquadState) -> Outcome:
 ## Activates `firing` if needed and orders the shot, re-checking everything
 ## first: a target that has become invalid is not fired at, and the reason is
 ## reported as on a first click.
-func _fire(firing: SquadState, target: SquadState) -> Outcome:
+func _fire(firing: SquadState, target: SquadState, double_shots := false) -> Outcome:
     if _turn_manager.is_game_over() or _turn_manager.current_phase != TurnManager.Phase.SHOOTING:
         return Outcome.REFUSED  # a pending shot never outlives these: both cancel it
     if _refuse_if_blocked(firing, target):
@@ -132,7 +155,7 @@ func _fire(firing: SquadState, target: SquadState) -> Outcome:
         if last_activation_refusal != ActivationController.Result.OK:
             activation_refused.emit(firing, last_activation_refusal)
             return Outcome.REFUSED
-    var result := _shooting.order_shot(firing, target)
+    var result := _shooting.order_shot(firing, target, double_shots)
     return Outcome.FIRED if result == ShootingRules.OrderResult.OK else Outcome.REFUSED
 
 

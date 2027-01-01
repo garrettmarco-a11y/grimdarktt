@@ -4337,7 +4337,8 @@ func test_weapon_profile_resource() -> void:
     _check_eq([weapon.damage, weapon.rolls_damage], [1, false], "Damage 1, not rolled, unless it says otherwise")
     _check_exported(weapon, {"weapon_name": TYPE_STRING, "range": TYPE_FLOAT, "attacks": TYPE_INT,
         "strength": TYPE_INT, "armor_piercing": TYPE_INT, "damage": TYPE_INT, "rolls_damage": TYPE_BOOL,
-        "front_arc_degrees": TYPE_FLOAT, "is_heavy": TYPE_BOOL, "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
+        "type": TYPE_INT,
+        "front_arc_degrees": TYPE_FLOAT, "is_rending": TYPE_BOOL, "is_mark": TYPE_BOOL})
 
 
 func _check_exported(object: Object, expected: Dictionary) -> void:
@@ -13912,8 +13913,8 @@ func test_weapon_button_fits_the_move_box() -> void:
     _check_eq(main.turn_manager.current_phase, Phase.SHOOTING, "the Shooting phase")
     var support := main.battle.get_squad(&"p%d_support_squad" % main.activation.get_active_player())
     main.selection.select(support)
-    for expected in ["Choose weapon: Heavy weapon\n(no charge this round)", "Weapon: Support rifle",
-            "Weapon: Heavy weapon\n(no charge this round)"]:
+    for expected in ["Choose weapon: Heavy weapon (Heavy)\n(no charge this round)", "Weapon: Support rifle",
+            "Weapon: Heavy weapon (Heavy)\n(no charge this round)"]:
         if expected.begins_with("Weapon"):
             panel.weapon_button.pressed.emit()
         await _settle_hud()
@@ -14197,10 +14198,10 @@ func test_damage_is_shown_to_the_players() -> void:
     main.selection.select(walker)
     var info := main.hud.squad_info_panel
     _check(info.weapons_label.is_visible_in_tree(), "the info panel")
-    _check_eq(info.weapons_label.text, "Power fist: Damage 2", "names weapons above Damage 1")
+    _check_eq(info.weapons_label.text, "Autocannon (Heavy)\nPower fist: Damage 2", "names typed guns and weapons above Damage 1")
     walker.get_leader().destroy_weapon(walker.get_leader().get_melee_weapon())
     walker.damage_system(System.WEAPONS, Severity.CATASTROPHIC)
-    _check(not info.weapons_label.visible, "until they are destroyed")
+    _check_eq(info.weapons_label.text, "Autocannon (Heavy)", "until they are destroyed")
     var line := main.battle.get_squad(&"p1_line_squad")
     main.selection.select(line)
     _check(not info.weapons_label.visible, "nothing for ordinary weapons")
@@ -14658,11 +14659,29 @@ func _may_charge(f: Dictionary, squad: SquadState) -> bool:
     return f.activation.is_squad_eligible(squad, Phase.CHARGE)
 
 
-func test_which_weapons_are_heavy() -> void:
+func test_every_gun_has_its_type() -> void:
+    const TYPES := {
+        "firebombs": "Pistol", "wrecking_charge": "Pistol", "dart_gun": "Pistol", "acid_spitter": "Pistol", "rider_pistol": "Pistol",
+        "scrap_gun": "Assault", "harpoon_gun": "Assault", "acid_sprayer": "Assault", "compliance_carbine": "Assault",
+        "plasma_carbine": "Assault", "heavy_carbine": "Assault", "rotary_cannon": "Assault", "rider_carbine": "Assault",
+        "link_carbine": "Assault", "alter_cannon": "Assault", "light_alter_cannon": "Assault", "scatter_gun": "Assault",
+        "hull_gun": "Assault", "lance": "Assault", "twin_repeater": "Assault",
+        "hunting_gun": "Rifle", "long_rifle": "Rifle", "plasma_gun": "Rifle", "clan_rifle": "Rifle", "rail_rifle": "Rifle",
+        "light_autogun": "Rifle",
+        "acid_mortar": "Heavy", "autocannon": "Heavy", "suppression_gun": "Heavy", "breach_cannon": "Heavy",
+        "rail_cannon": "Heavy", "battle_cannon": "Heavy", "heavy_weapon": "Heavy",
+    }
+    # The marking does no damage, and the other two belong to the force kept for tests.
+    const UNTYPED := ["marking", "pistol", "standard_rifle", "support_rifle"]
     for file in DirAccess.get_files_at("res://data/forces/weapons"):
-        if file.ends_with(".tres"):
-            var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
-            _check_eq(weapon.is_heavy, file in ["heavy_weapon.tres", "suppression_gun.tres", "acid_mortar.tres", "breach_cannon.tres"], weapon.weapon_name)
+        if not file.ends_with(".tres"):
+            continue
+        var weapon: WeaponProfile = load("res://data/forces/weapons/" + file)
+        var key := file.get_basename()
+        if weapon.range <= 0.0 or key in UNTYPED:
+            _check_eq(weapon.type, WeaponProfile.Type.NONE, "%s has no type" % key)
+        else:
+            _check_eq(weapon.type_name(), TYPES.get(key, "missing"), key)
 
 
 func test_firing_a_heavy_weapon_stops_the_squad_charging_that_round() -> void:
@@ -14718,7 +14737,7 @@ func test_one_heavy_weapon_stops_the_whole_squad_charging() -> void:
     var foe_at := Vector2(18.0, 16.0)
     for heavy_range in [24.0, 5.0]:
         var heavy := _make_weapon(heavy_range, 1)
-        heavy.is_heavy = true
+        heavy.type = WeaponProfile.Type.HEAVY
         var mixed := _make_shooter(&"p1_m", P1, Vector2(10.0, 16.0), [["Rifle", _make_weapon(24.0, 1), Vector2.ZERO],
             ["Heavy", heavy, Vector2(0.0, 1.0)], ["Unarmed", null, Vector2(0.0, 2.0)]])
         var foe := _formation(&"p2_x", P2, [foe_at])
@@ -14736,7 +14755,7 @@ func test_vehicle_may_charge_after_firing_a_heavy_weapon() -> void:
     data.player = P1
     var model: SquadModel = WALKER.models[0].duplicate()
     model.weapon = model.weapon.duplicate()
-    model.weapon.is_heavy = true
+    model.weapon.type = WeaponProfile.Type.HEAVY
     data.models = [model] as Array[SquadModel]
     var walker := SquadState.new(data, Vector2(10.0, 16.0))
     var foe := _formation(&"p2_x", P2, [Vector2(18.0, 16.0)])
@@ -14780,7 +14799,7 @@ func test_heavy_weapon_charge_restriction_in_main_scene() -> void:
     _check(_activate_squad(f, support), "the Support Squad activates")
     main.selection.select(support)
     var button: Button = main.hud.activation_panel.weapon_button
-    _check_eq(button.text, "Weapon: Heavy weapon\n(no charge this round)", "the Weapon button warns")
+    _check_eq(button.text, "Weapon: Heavy weapon (Heavy)\n(no charge this round)", "the Weapon button warns")
     button.pressed.emit()
     _check_eq(button.text, "Weapon: Support rifle", "but not for the rifle")
     button.pressed.emit()
@@ -14862,7 +14881,7 @@ func _arms(file: String) -> Array:
 ## [range, attacks, S, AP, Damage, rolls Damage, Heavy, Rending] of weapon `file`.
 func _arm_stats(file: String) -> Array:
     var w: WeaponProfile = load(FORCES + "weapons/" + file + ".tres")
-    return [w.range, w.attacks, w.strength, w.armor_piercing, w.damage, w.rolls_damage, w.is_heavy, w.is_rending]
+    return [w.range, w.attacks, w.strength, w.armor_piercing, w.damage, w.rolls_damage, w.type == WeaponProfile.Type.HEAVY, w.is_rending]
 
 
 func test_tribes_and_alchemists_match_the_approved_tables() -> void:
@@ -15462,7 +15481,7 @@ func test_computer_plays_the_frames() -> void:
     # Both guns are offered; the better one is picked against each target.
     # All in the open, north of the terrain.
     frame.place_formation(Vector2(20, 2.5))
-    riders.place_formation(Vector2(27, 2))
+    riders.place_formation(Vector2(38, 2))  # beyond the plasma gun's double shots
     nilen.place_formation(Vector2(31, 4.5))
     nilen.facing_degrees = 180.0
     var best := func(target: SquadState) -> String:
@@ -15506,7 +15525,7 @@ func test_frames_in_the_panels() -> void:
     _near(main.movement_overlay.command_radius(), 7.0, "the Frame's is: 6 from its base")
     _check(info.rule_label.text.contains("within 6; all test when the last commander falls\nAgile (free turns), Speed Burst (charge reroll), Ruin Walker (enters ruins)"),
         "its rule and traits: %s" % info.rule_label.text)
-    _check_eq(info.weapons_label.text, "Plasma gun: Damage 2", "its special gun")
+    _check_eq(info.weapons_label.text, "Rotary cannon (Assault)\nPlasma gun (Rifle): Damage 2", "its guns, with their types")
     main.selection.select(main.battle.get_squad(&"p2_enclave_warband"))
     _check_eq(info.rule_label.text, "Dust-Born: no extra cost for difficult ground", "the Warband's rule")
     var nilen := main.battle.get_squad(&"p2_alter_frame")
@@ -15809,16 +15828,16 @@ func test_army_units_match_the_approved_table() -> void:
             _check_eq(entry.max_in_army, 1 if entry.id() in [&"alter_frame", &"blade_frame", &"long_range_frame", &"hto_tank"] else 0, "%s: how many an army may have" % entry.id())
     _check_eq(table, {
         "lone_hero": [UnitType.HQ, 80, 0, 1, 1], "council_of_elders": [UnitType.HQ, 70, 0, 3, 3],
-        "command_squad": [UnitType.HQ, 70, 0, 3, 3], "perfected_body": [UnitType.HQ, 130, 0, 1, 1],
-        "kill_team_officer": [UnitType.HQ, 90, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 100, 0, 1, 1],
-        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 130, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
-        "elite_alter_frame": [UnitType.ELITE, 140, 0, 1, 1],
+        "command_squad": [UnitType.HQ, 65, 0, 3, 3], "perfected_body": [UnitType.HQ, 130, 0, 1, 1],
+        "kill_team_officer": [UnitType.HQ, 85, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 95, 0, 1, 1],
+        "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 125, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
+        "elite_alter_frame": [UnitType.ELITE, 130, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
-        "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 115, 19, 6, 8],
-        "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 60, 22, 3, 5],
+        "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 110, 18, 6, 8],
+        "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 55, 20, 3, 5],
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
-        "compliance_troopers": [UnitType.TROOP, 65, 20, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
-        "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 100, 12, 8, 12],
+        "compliance_troopers": [UnitType.TROOP, 60, 19, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
+        "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 95, 11, 8, 12],
         "hto_tank": [UnitType.SUPPORT, 175, 0, 1, 1], "speeder": [UnitType.SUPPORT, 80, 0, 1, 1],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
     # HQ, Troop, Elite, Support.
@@ -15845,10 +15864,10 @@ func test_larger_units_keep_their_formation() -> void:
 
 func test_army_cost_and_problems() -> void:
     var army := _army(&"true_sons", [["alter_frame", 1], ["enclave_warband", 10], ["dust_riders", 3]])
-    _check_eq(ArmyRules.cost(army), 210 + 124 + 95, "base costs and two extra models")
+    _check_eq(ArmyRules.cost(army), 210 + 117 + 95, "base costs and two extra models")
     _check_eq(ArmyRules.slots_filled(army), [1, 1, 0, 1] as Array[int], "a slot each, whatever its size")
     _check(ArmyRules.is_legal(army, 500), "legal")
-    _check_eq(ArmyRules.problems(army, 350), PackedStringArray(["79 points over the limit of 350."]), "too large for a Small match")
+    _check_eq(ArmyRules.problems(army, 350), PackedStringArray(["72 points over the limit of 350."]), "too large for a Small match")
     army.units = [{"unit": "alter_frame", "models": 1}, {"unit": "alter_frame", "models": 1}, {"unit": "dust_riders", "models": 6}]
     _check_eq(ArmyRules.problems(army, 1000), PackedStringArray(["Needs 1 more Troop unit.", "Only 1 Nilen's Alter Frame in an army.",
         "Dust Riders: 3 to 5 models, not 6."]), "every rule broken, in words")
@@ -16263,8 +16282,8 @@ func test_every_option_reaches_the_squad() -> void:
                     [option.charge_bonus, option.adaptation_bonus, option.charge_strength, option.ignores_light_cover], "and the squad's bonus")
                 _check(made != entry.squad and entry.squad.charge_bonus + entry.squad.adaptation_bonus == 0, "the unit itself is unchanged")
     # What each costs, by its name; every other option costs 10.
-    var other_costs := {"killer": 20, "ward": 15, "aura": 5, "strategist": 5, "mark": 5, "war_drum": 15, "deeper_adaptation": 15,
-        "acid_mortars": 15, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
+    var other_costs := {"killer": 20, "ward": 15, "aura": 5, "strategist": 5, "mark": 5, "war_drum": 15, "deeper_adaptation": 10,
+        "acid_mortars": 5, "power_baton": 5, "saber": 5, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
     for key: String in costs:
         _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") or key.begins_with("speeder") else other_costs.get(key.get_slice(" ", 1), 10), key)
     _check_eq(costs.size(), 43, "all counted")
@@ -16867,7 +16886,7 @@ func test_a_unit_set_aside_is_kept_but_not_fielded() -> void:
     _check_eq(sons.set_aside.map(func(entry: UnitEntry) -> StringName: return entry.id()), [&"frame_crew"], "the Frame Crew")
     _check(not sons.units.any(func(entry: UnitEntry) -> bool: return entry.id() == &"frame_crew"), "is not offered")
     var army := _army(&"true_sons", [["alter_frame", 1], ["frame_crew", 3], ["enclave_warband", 8]])
-    _check_eq(ArmyRules.cost(army), 380, "a saved army still knows it")
+    _check_eq(ArmyRules.cost(army), 375, "a saved army still knows it")
     _check_eq(Array(ArmyRules.problems(army, 500)), ["Frame Crew is not available for now."], "but cannot be fielded")
 
 
@@ -16976,6 +16995,7 @@ func test_a_linked_frame_rerolls_ones_to_hit() -> void:
     _check(HUD.target_line(linked).ends_with("hits on 4+, 2 rolls of 1 rerolled"), HUD.target_line(linked))
     var shot := CombatResult.ModelResult.new()
     shot.weapon = load(FORCES + "weapons/rail_cannon.tres")
+    shot.attacks = shot.weapon.attacks
     ShootingRules.roll_hits(shot, 4, true, ScriptedDice.new([2, 1, 4]))
     _check_eq([shot.rolls, shot.hits, shot.rerolled], [[2, 4] as Array[int], 1, 1], "and in shooting")
 
@@ -18159,7 +18179,7 @@ func test_army_screen_sells_transports() -> void:
     _press(switch.call())
     await process_frame
     _check(screen.army.has_transport(0) and switch.call().button_pressed, "a click buys it")
-    _check_eq(screen.points_label.text, "355 of 500 points", "and it is paid for")
+    _check_eq(screen.points_label.text, "350 of 500 points", "and it is paid for")
     _check(words.call().contains("Open Top"), "what it is shows")
     screen.set_models(0, 11)
     await process_frame
@@ -18612,3 +18632,315 @@ func test_hull_is_drawn_and_clicked_at_its_true_shape() -> void:
     _check(token.contains_local_point(Vector2(0, 1.9) * px) and not token.contains_local_point(Vector2(1.6, 0) * px), "and turned")
     board.queue_free()
     await process_frame
+
+
+# --- Weapon types ---
+
+func _typed(type: WeaponProfile.Type, weapon_range: float, attacks := 1) -> WeaponProfile:
+    var weapon := _make_weapon(weapon_range, attacks)
+    weapon.type = type
+    weapon.strength = 5
+    weapon.armor_piercing = 2
+    return weapon
+
+
+## One model 1 wide for each gun, a column with a melee weapon of 2 attacks each.
+func _typed_squad(squad_id: StringName, player: int, at: Vector2, guns: Array) -> SquadState:
+    var models := []
+    for i in guns.size():
+        models.append(["M%d" % i, guns[i], Vector2(0.0, 1.0 * i), _make_melee(2)])
+    return _make_shooter(squad_id, player, at, models)
+
+
+func test_double_shots_within_half_range() -> void:
+    var rifle := _typed(WeaponProfile.Type.RIFLE, 20.0, 2)
+    _check(ShootingRules.fires_double(rifle, 10.0), "exactly half range counts")
+    _check(not ShootingRules.fires_double(rifle, 10.01), "beyond it does not")
+    for type in [WeaponProfile.Type.NONE, WeaponProfile.Type.PISTOL, WeaponProfile.Type.ASSAULT, WeaponProfile.Type.HEAVY]:
+        _check(not ShootingRules.fires_double(_typed(type, 20.0), 1.0), "only Rifles")
+    # Bases are measured edge to edge: 10 apart, 2 x 0.5 of bases between centres.
+    var width := SquadModel.DEFAULT_BASE_RADIUS * 2.0
+    var los := LineOfSight.new()
+    for case in [[10.0, 4, 1], [10.1, 2, 0]]:
+        var squad := _typed_squad(&"p1_r", P1, Vector2(10, 10), [rifle])
+        var foe := _formation(&"p2_x", P2, [Vector2(10.0 + width + case[0], 10)])
+        var shot := ShootingRules.resolve(squad, foe, los, ScriptedDice.new(_misses(case[1])), null, null, true)
+        _check_eq([shot.get_total_attacks(), shot.get_double_count()], [case[1], case[2]], "%.1f away" % case[0])
+        _check_eq(ShootingRules.can_fire_double(squad, foe, los), case[2] == 1, "offered only within half range")
+        shot = ShootingRules.resolve(squad, foe, los, ScriptedDice.new(_misses(2)))
+        _check_eq([shot.get_total_attacks(), shot.get_double_count()], [2, 0], "single shots")
+    # Each model measures its own distance, and other guns fire as ever.
+    var mixed := _typed_squad(&"p1_m", P1, Vector2(10, 10), [rifle, rifle, _typed(WeaponProfile.Type.ASSAULT, 20.0, 3)])
+    mixed.get_living_models()[1].position = Vector2(8, 11)
+    var target := _formation(&"p2_x", P2, [Vector2(20.0 + width, 10)])
+    var result := ShootingRules.resolve(mixed, target, los, ScriptedDice.new(_misses(9)), null, null, true)
+    _check_eq(result.model_results.map(func(m): return m.attacks), [4, 2, 3], "only the near Rifle fires double")
+    _check_eq(WeaponText.bonus_lines(result), PackedStringArray(["Double shots: 1 model within half range"]), "and the report says so")
+
+
+func test_double_shots_give_up_the_charge() -> void:
+    for double in [true, false]:
+        var squad := _typed_squad(&"p1_r", P1, Vector2(10, 16), [_typed(WeaponProfile.Type.RIFLE, 24.0),
+            _typed(WeaponProfile.Type.ASSAULT, 24.0)])
+        var foe := _formation(&"p2_x", P2, [Vector2(18, 16)])
+        var f := _heavy_fixture([squad, foe], _misses(3 if double else 2))
+        _activate_squad(f, squad)
+        _check(f.shooting.has_shots_choice(squad, foe), "the player is asked")
+        _check_eq(f.shooting.order_shot(squad, foe, double), ShootingRules.OrderResult.OK, "it fires")
+        _check(f.shooting.dice.rolls.is_empty(), "with the shots chosen")
+        if f.tm.current_phase == Phase.SHOOTING:
+            _complete_phase(f.activation, f.battle, f.tm)
+        _check_eq(_may_charge(f, squad), not double, "one model firing double holds the whole squad")
+        _check_eq(ChargeRules.validate(squad, foe, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+            ChargeRules.Result.FIRED_DOUBLE if double else ChargeRules.Result.OK, "double: %s" % double)
+        _check_eq(ChargeRules.validate(foe, squad, Phase.CHARGE, true, f.battle.get_squads(), f.tracker),
+            ChargeRules.Result.OK, "it can still be charged")
+        _complete_phase(f.activation, f.battle, f.tm)
+        _check(not squad.fired_double_this_turn, "forgotten next round")
+        _free_heavy_fixture(f)
+    # Out of half range nobody is asked, and nothing is given up.
+    var far := _typed_squad(&"p1_r", P1, Vector2(10, 16), [_typed(WeaponProfile.Type.RIFLE, 24.0)])
+    var enemy := _formation(&"p2_x", P2, [Vector2(28, 16)])
+    var g := _heavy_fixture([far, enemy], _misses(1))
+    _activate_squad(g, far)
+    _check(not g.shooting.has_shots_choice(far, enemy), "no choice")
+    g.shooting.order_shot(far, enemy, true)
+    _check(not far.fired_double_this_turn, "no double shots")
+    _free_heavy_fixture(g)
+
+
+func test_vehicle_fires_double_and_may_charge() -> void:
+    var walker := _unit("armored_walker", P1, Vector2(10, 16))
+    walker.data.models = [walker.data.models[0].duplicate()] as Array[SquadModel]
+    walker.data.models[0].weapon = _typed(WeaponProfile.Type.RIFLE, 24.0, 2)
+    walker = SquadState.new(walker.data, Vector2(10, 16))
+    var foe := _formation(&"p2_x", P2, [Vector2(18, 16)])
+    var f := _heavy_fixture([walker, foe], _misses(4))
+    _check(not f.shooting.has_shots_choice(walker, foe), "nothing to choose")
+    _shoot_then_charge_phase(f, walker, foe)
+    _check(walker.fired_double_this_turn and f.shooting.dice.rolls.is_empty(), "it fired double")
+    _check(_may_charge(f, walker), "and may charge")
+    _free_heavy_fixture(f)
+
+
+func test_heavy_weapon_hits_better_standing_still() -> void:
+    var heavy := _typed(WeaponProfile.Type.HEAVY, 30.0)
+    var squad := _typed_squad(&"p1_h", P1, Vector2(10, 10), [heavy, _typed(WeaponProfile.Type.ASSAULT, 30.0)])
+    var foe := _formation(&"p2_x", P2, [Vector2(20, 10)])
+    var result := ShootingRules.resolve(squad, foe, LineOfSight.new(), ScriptedDice.new([3, 3]))
+    _check_eq(result.model_results.map(func(m): return [m.hit_target, m.hits]), [[3, 1], [4, 0]], "only the Heavy weapon")
+    _check_eq(result.get_steady_count(), 1, "counted")
+    _check("Stood still with a Heavy weapon: +1 to hit" in WeaponText.bonus_lines(result), "and reported")
+    # Any model that moved ends it, whoever it was.
+    squad.get_living_models()[1].movement_used = 0.5
+    result = ShootingRules.resolve(squad, foe, LineOfSight.new(), ScriptedDice.new([3, 3]))
+    _check_eq([result.model_results[0].hit_target, result.get_steady_count()], [4, 0], "one model moved")
+    squad.get_living_models()[1].movement_used = 0.0
+    _check(squad.stood_still(), "still again")
+    squad.exit = SquadState.Exit.FREE
+    _check(not squad.stood_still(), "getting out of a transport is a move")
+    _check_eq(CombatModifiers.hit_target(squad, TerrainPiece.Cover.NONE, foe), 4, "no help in close combat")
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(10, 16))
+    _check(tank.stood_still(), "a vehicle too")
+    tank.turned_this_turn = true
+    _check(not tank.stood_still(), "turning is moving")
+
+
+func test_assault_weapon_helps_the_charge_at_its_target() -> void:
+    var gun := _typed(WeaponProfile.Type.ASSAULT, 18.0)
+    var width := SquadModel.DEFAULT_BASE_RADIUS * 2.0
+    var squad := _typed_squad(&"p1_a", P1, Vector2(10, 16), [gun, _make_weapon(18.0, 1)])
+    # 12.5 apart: Movement 6 + a 6 falls short without the bonus.
+    var foe := _formation(&"p2_x", P2, [Vector2(10.0 + width + 12.5, 16)])
+    var other := _formation(&"p2_y", P2, [Vector2(10.0 + width + 12.5, 19)])
+    var f := _heavy_fixture([squad, foe, other], _misses(2))
+    _check_eq(ChargeRules.max_charge_distance(squad, foe), 12.0, "nothing before it shoots")
+    _shoot_then_charge_phase(f, squad, foe)
+    _check_eq([ChargeRules.assault_bonus(squad, foe), ChargeRules.assault_bonus(squad, other)], [1, 0], "only against the squad shot, hit or not")
+    _check_eq([ChargeRules.max_charge_distance(squad, foe), ChargeRules.max_charge_distance(squad, other)], [13.0, 12.0], "it reaches farther")
+    _check_eq(ChargeRules.valid_targets(squad, f.battle.get_squads(), f.tracker), [foe] as Array[SquadState], "so only that one is offered")
+    f.charge.dice = ScriptedDice.new([6])
+    _check(_activate_squad(f, squad), "it activates")
+    _check_eq(f.charge.declare_charge(squad, foe), ChargeRules.Result.OK, "and charges")
+    var result: ChargeResult = f.charge.last_result
+    _check_eq([result.succeeded, result.assault_bonus, result.distance], [true, 1, 13.0], "the bonus counts")
+    _check(HUD.format_charge_result(result).contains("Assault: +1 counted"), HUD.format_charge_result(result))
+    _free_heavy_fixture(f)
+    # The bonus adds to a war drum's, and is gone the next round.
+    squad = _typed_squad(&"p1_a", P1, Vector2(10, 16), [gun])
+    squad.data.charge_bonus = 1
+    foe = _formation(&"p2_x", P2, [Vector2(20, 16)])
+    f = _heavy_fixture([squad, foe], _misses(1))
+    _shoot_then_charge_phase(f, squad, foe)
+    _check_eq(ChargeRules.charge_distance(squad, 3, foe), 11.0, "6 + 3 + 1 + 1")
+    _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq(ChargeRules.assault_bonus(squad, foe), 0, "next round it is gone")
+    _free_heavy_fixture(f)
+    # Only a model that could fire counts.
+    squad = _typed_squad(&"p1_a", P1, Vector2(10, 16), [_typed(WeaponProfile.Type.ASSAULT, 5.0), _make_weapon(18.0, 1)])
+    foe = _formation(&"p2_x", P2, [Vector2(20, 16)])
+    f = _heavy_fixture([squad, foe], _misses(1))
+    _shoot_then_charge_phase(f, squad, foe)
+    _check_eq(ChargeRules.assault_bonus(squad, foe), 0, "the Assault weapon was out of range")
+    _free_heavy_fixture(f)
+
+
+func test_pistol_adds_an_attack_when_squads_clash() -> void:
+    var pistol := _typed(WeaponProfile.Type.PISTOL, 12.0, 3)
+    for side in ["charged", "was charged", "both", "neither"]:
+        var squad := _typed_squad(&"p1_p", P1, Vector2(10, 10), [pistol, _make_weapon(12.0, 1), pistol])
+        var foe := _formation(&"p2_x", P2, [Vector2(11, 10)])
+        squad.charged_this_turn = side in ["charged", "both"]
+        squad.was_charged_this_turn = side in ["was charged", "both"]
+        # The third model is not near enough to strike, so its Pistol stays silent.
+        var eligible := squad.get_living_models().slice(0, 2)
+        var extra := 0 if side == "neither" else 1
+        var result := AssaultRules.resolve_strike(squad, foe, eligible, ScriptedDice.new(_misses(4 + extra)))
+        _check_eq([result.get_total_attacks(), result.get_pistol_attacks()], [4 + extra, extra], side)
+        _check_eq([result.get_model_total(), result.get_eligible_count(), result.get_ineligible_count()], [3, 2, 1], "models are counted once")
+        if extra:
+            var shot: CombatResult.ModelResult = result.model_results.filter(func(m): return m.is_pistol_attack)[0]
+            _check_eq([shot.weapon, shot.attacks], [pistol, 1], "one attack with the Pistol, however many shots it has")
+            _check("Pistols: 1 extra attack" in WeaponText.bonus_lines(result), "reported")
+    # Strength 5 and AP 2 are the Pistol's: it wounds Toughness 4 on 3+ and its save is 2 worse.
+    var bearer := _typed_squad(&"p1_p", P1, Vector2(10, 10), [pistol])
+    bearer.charged_this_turn = true
+    var target := _formation(&"p2_x", P2, [Vector2(11, 10)])
+    target.data.profile.toughness = 4
+    target.data.profile.armor_save = 4
+    var strike := AssaultRules.resolve_strike(bearer, target, bearer.get_living_models(), ScriptedDice.new([1, 1, 4]))
+    DamageRules.resolve_wounds_and_saves(strike, ScriptedDice.new([3, 5]))
+    _check_eq([strike.model_results[1].wound_target, strike.model_results[1].save_target], [3, 6], "the Pistol's own Strength and AP")
+
+
+func test_pistols_count_in_the_round_of_the_charge_only() -> void:
+    var squad := _typed_squad(&"p1_p", P1, Vector2(10, 16), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    var foe := _typed_squad(&"p2_x", P2, Vector2(14, 16), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    var second := _typed_squad(&"p2_y", P2, Vector2(6, 16), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    var f := _heavy_fixture([squad, foe, second])
+    _complete_phase(f.activation, f.battle, f.tm)
+    f.charge.dice = ScriptedDice.new([6, 6])
+    _check(_activate_squad(f, foe), "the first charger")
+    _check_eq(f.charge.declare_charge(foe, squad), ChargeRules.Result.OK, "charges")
+    _check(squad.was_charged_this_turn and not squad.charged_this_turn and foe.charged_this_turn, "both sides are marked")
+    _check(_activate_squad(f, second), "the second")
+    # Looked at as the charge lands: the last one ends the round here.
+    var extra := []
+    f.charge.charge_resolved.connect(func(_outcome: ChargeResult) -> void:
+        extra.append(AssaultRules.resolve_strike(squad, foe, squad.get_living_models(), ScriptedDice.new(_misses(3))).get_pistol_attacks()))
+    _check_eq(f.charge.declare_charge(second, squad), ChargeRules.Result.OK, "charges the same squad")
+    _check_eq(extra, [1], "charged twice, still one attack")
+    if f.tm.turn_number == 1:
+        _complete_phase(f.activation, f.battle, f.tm)
+    _check_eq(f.tm.turn_number, 2, "the next round")
+    _check(not squad.clashed_this_turn() and not foe.clashed_this_turn(), "the fight goes on without them")
+    _free_heavy_fixture(f)
+    # A charge that falls short adds nothing.
+    squad = _typed_squad(&"p1_p", P1, Vector2(10, 16), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    foe = _typed_squad(&"p2_x", P2, Vector2(21, 16), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    f = _heavy_fixture([squad, foe])
+    _complete_phase(f.activation, f.battle, f.tm)
+    f.charge.dice = ScriptedDice.new([1])
+    _activate_squad(f, squad)
+    f.charge.declare_charge(squad, foe)
+    _check(not squad.clashed_this_turn() and not foe.clashed_this_turn(), "a failed charge is no clash")
+    _free_heavy_fixture(f)
+
+
+## The choice of shots on screen: asked, cancelled, answered by button and by click.
+func test_shots_choice_in_main_scene() -> void:
+    for answer in ["single", "double", "click"]:
+        var main: Main = await _faction_match(SeatSettings.Force.TRUE_SONS, SeatSettings.Force.TRIBES)
+        var squad: SquadState = main.battle.get_squad(&"p1_enclave_warband")
+        var foe: SquadState = main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.get_player() == P2)[0]
+        for other in main.battle.get_squads():
+            if other != squad and other != foe:
+                other.place_formation(Vector2(4.0 if other.get_player() == P1 else 44.0, 3.0))
+        squad.place_formation(Vector2(20, 3))
+        foe.place_formation(Vector2(28, 3))
+        for model in squad.get_living_models():
+            model._definition = model._definition.duplicate()
+            model._definition.weapon = load("res://data/forces/weapons/clan_rifle.tres")
+        _complete_phase(main.activation, main.battle, main.turn_manager)
+        var f := {"activation": main.activation, "battle": main.battle}
+        _check(_activate_squad(f, squad), "it activates")
+        main.selection.select(squad)
+        var panel := main.hud.activation_panel
+        _check(not panel.shots_row.visible, "no buttons before a target is picked")
+        _check_eq(main.shooting_input.target_clicked(foe), ShootingInteraction.Outcome.CONFIRM_REQUIRED, "the click asks")
+        await _settle_hud()
+        for button: Button in [panel.single_button, panel.double_button, panel.action_button]:
+            _check(button.is_visible_in_tree() and main.hud.move_box.get_global_rect().encloses(button.get_global_rect()),
+                "%s: shown whole" % button.text)
+        _check(panel.double_button.text.contains("no charge this round"), "the cost is on the button")
+        _check(_notice(main).contains("cannot charge this round"), "and in the message: %s" % _notice(main))
+        _check(_prompt(main).contains("can't charge this round"), "and in the prompt: %s" % _prompt(main))
+        main.shooting_input.cancel()
+        _check(not panel.shots_row.visible, "cancelled")
+        main.shooting_input.target_clicked(foe)
+        match answer:
+            "single": panel.single_button.pressed.emit()
+            "double": panel.double_button.pressed.emit()
+            "click": main.shooting_input.target_clicked(foe)
+        _drain_main_allocation(main)
+        _check(main.activation.has_activated(squad), "%s: it fired" % answer)
+        _check_eq(squad.fired_double_this_turn, answer != "single", answer)
+        if answer == "double":
+            _complete_phase(main.activation, main.battle, main.turn_manager)
+            _check_eq(main.turn_manager.current_phase, Phase.CHARGE, "the Charge phase")
+            main.selection.select(squad)
+            _check(main.hud.move_box.instruction.text.contains("fired double shots this round: it cannot charge"),
+                "says why: %s" % main.hud.move_box.instruction.text)
+        main.queue_free()
+        await process_frame
+
+
+func test_weapon_types_in_words() -> void:
+    _check_eq([_typed(WeaponProfile.Type.RIFLE, 24.0).name_with_type(), _make_weapon(24.0, 1).name_with_type()],
+        ["Gun 24.0 (Rifle)", "Gun 24.0"], "a name with its type")
+    var guns: Array[WeaponProfile] = [_typed(WeaponProfile.Type.HEAVY, 30.0), _typed(WeaponProfile.Type.PISTOL, 12.0), _make_melee(1)]
+    _check_eq(WeaponText.rules(guns, false).size(), 2, "one line for each type, none for close combat weapons")
+    _check(WeaponText.rules(guns, false)[1].contains("can't charge") and not WeaponText.rules(guns, true)[1].contains("can't charge"),
+        "a vehicle may always charge")
+
+
+func test_computer_weighs_double_shots_and_standing_still() -> void:
+    var main: Main = await _fixed_main()
+    var bot := ObjectiveBot.new()
+    _deploy_all(main)
+    for squad in main.battle.get_squads():
+        squad.place_formation(Vector2(4.0 if squad.get_player() == P1 else 44.0, 3.0))
+    var rifles := _typed_squad(&"p1_r", P1, Vector2(20, 3), [_typed(WeaponProfile.Type.RIFLE, 24.0), _typed(WeaponProfile.Type.RIFLE, 24.0)])
+    var foe := _formation(&"p2_z", P2, [Vector2(28, 3), Vector2(28, 4), Vector2(28, 5), Vector2(29, 3), Vector2(29, 4)])
+    var gun := rifles.get_leader().get_ranged_weapons()[0]
+    var single := bot.ranged_damage(main, rifles, gun, foe, false)
+    _near(bot.ranged_damage(main, rifles, gun, foe), single * 2.0, "double shots, double the wounds")
+    var heavy := _typed_squad(&"p1_h", P1, Vector2(20, 3), [_typed(WeaponProfile.Type.HEAVY, 30.0)])
+    var still := bot.ranged_damage(main, heavy, heavy.get_leader().get_ranged_weapons()[0], foe)
+    heavy.get_leader().movement_used = 1.0
+    _near(still, bot.ranged_damage(main, heavy, heavy.get_leader().get_ranged_weapons()[0], foe) * 4.0 / 3.0, "a third more hits standing still")
+    var pistols := _typed_squad(&"p1_p", P1, Vector2(20, 3), [_typed(WeaponProfile.Type.PISTOL, 12.0)])
+    _check(bot.melee_damage(main, pistols, foe, true) > bot.melee_damage(main, pistols, foe), "a Pistol counts when it charges")
+    _check(bot.melee_damage(main, pistols, foe, false, true) > bot.melee_damage(main, pistols, foe), "and when it is charged")
+    main.queue_free()
+    await process_frame
+
+
+## A turn cut short by a friendly hull never ends a hair inside it.
+func test_turns_beside_a_friend_leave_no_overlap() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 3
+    var stopped := 0
+    for i in 300:
+        var at := Vector2(rng.randf_range(10, 38), rng.randf_range(8, 24))
+        var speeder := _vehicle(SPEEDER_HUNTER, &"p1_a", P1, at, rng.randf_range(0, 360))
+        var friend := _vehicle(SPEEDER_HUNTER, &"p1_b", P1, at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.5, 2.4), rng.randf_range(0, 360))
+        var squads: Array[SquadState] = [speeder, friend]
+        if not ModelPlacement.find_overlaps(squads).is_empty():
+            continue
+        var asked := rng.randf_range(-180, 180)
+        var turn := HullTurn.on_the_spot(speeder, asked, squads, null, Vector2(48, 32))
+        stopped += 0 if turn.is_complete else 1
+        speeder.facing_degrees = fposmod(speeder.facing_degrees + turn.degrees, 360.0)
+        _check(ModelPlacement.find_overlaps(squads).is_empty(), "turn %d of %.1f degrees" % [i, asked])
+    _check(stopped > 20, "enough of them were stopped: %d" % stopped)

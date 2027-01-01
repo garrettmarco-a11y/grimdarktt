@@ -65,6 +65,7 @@ var _turn_manager: TurnManager
 var _movement: MovementController
 var _activation_ref: ActivationController
 var _shooting_ref: ShootingController
+var _shooting_input: ShootingInteraction
 var _selection: SelectionManager
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
@@ -456,6 +457,8 @@ func bind_shooting(shooting: ShootingController) -> void:
 
 ## Feedback for a click on an enemy squad in the Shooting phase.
 func bind_shooting_input(input: ShootingInteraction) -> void:
+    _shooting_input = input
+    activation_panel.bind_shooting_input(input)
     input.pending_changed.connect(_on_pending_shot_changed)
     input.activation_refused.connect(_on_shot_activation_refused)
     input.weapon_choice_required.connect(func(firing: SquadState) -> void:
@@ -465,6 +468,10 @@ func bind_shooting_input(input: ShootingInteraction) -> void:
 func _on_pending_shot_changed(firing: SquadState, target: SquadState) -> void:
     if target == null:
         _preview("Shot cancelled")
+        return
+    if _shooting_input.is_asking_shots():
+        _preview("Double shots at %s? %s then cannot charge this round.\nRight-click it again for double shots, elsewhere to cancel"
+            % [target.data.display_name, firing.data.display_name])
         return
     _preview(("%s: no model can hit %s from here (out of range or unable to fire).\nRight-click it again to shoot anyway "
         + "(spends the activation); right-click elsewhere to cancel") % [firing.data.display_name, target.data.display_name])
@@ -489,6 +496,8 @@ static func activation_refusal_text(squad: SquadState, result: ActivationControl
         ActivationController.Result.NOT_ELIGIBLE:
             if verb == "charge" and ChargeRules.is_held_by_heavy_fire(squad):
                 return heavy_fire_text(squad)
+            if verb == "charge" and ChargeRules.is_held_by_double_fire(squad):
+                return double_fire_text(squad)
             if verb == "charge" and ChargeRules.is_held_by_transport(squad):
                 return transport_text(squad)
             if squad.transport:
@@ -504,6 +513,10 @@ static func possessive(name_text: String) -> String:
 
 static func heavy_fire_text(squad: SquadState) -> String:
     return "%s fired a Heavy weapon this round: it cannot charge" % squad.data.display_name
+
+
+static func double_fire_text(squad: SquadState) -> String:
+    return "%s fired double shots this round: it cannot charge" % squad.data.display_name
 
 
 ## Why `squad` cannot charge because of a transport.
@@ -531,6 +544,7 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
         aura: SquadState = null) -> String:
     var lines := PackedStringArray()
     var total := plan.positions.size()
+    var bonus := charger.data.charge_bonus + ChargeRules.assault_bonus(charger, target)
     if charger.is_vehicle() and not VehicleRules.is_agile(charger):
         lines.append("Preview: charge on %s, reach at most %.1f, %.1f of it spent turning; the D6 decides" % [
             target.data.display_name, plan.distance, plan.mover_plan.turn_cost])
@@ -539,7 +553,9 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
     else:
         lines.append("Preview: charge on %s, reach at most %.1f (M %.1f + 6%s); the D6 decides" % [target.data.display_name,
             plan.distance, MovementRules.allowance_for(charger.data),
-            " + %d" % charger.data.charge_bonus if charger.data.charge_bonus > 0 else ""])
+            " + %d" % bonus if bonus > 0 else ""])
+    if ChargeRules.assault_bonus(charger, target) > 0:
+        lines.append("Assault: +1, as it shot this squad")
     if plan.succeeds():
         lines.append("At most %d of %d models would reach base contact" % [plan.models_in_contact(), total])
     else:
@@ -645,6 +661,8 @@ static func format_charge_result(result: ChargeResult) -> String:
         lines.append("%s rolls %d: up to %s" % ["Aura of %s" % result.aura.data.display_name if result.aura else "Speed Burst", result.roll, String.num(result.distance, 1)])
     else:
         lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
+    if result.assault_bonus > 0:
+        lines.append("Assault: +%d counted, as it shot this squad" % result.assault_bonus)
     if result.turn_cost > 0.0:
         lines.append("%.1f of that spent turning" % result.turn_cost)
     if result.turn_blocked and not result.succeeded:
@@ -689,6 +707,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             text = "%s %s out of combat this round: it cannot charge" % [charger.data.display_name, VehicleText.moved(charger)]
         ChargeRules.Result.FIRED_HEAVY:
             text = heavy_fire_text(charger)
+        ChargeRules.Result.FIRED_DOUBLE:
+            text = double_fire_text(charger)
         ChargeRules.Result.LEFT_TRANSPORT:
             text = transport_text(charger)
     _refuse(text)
@@ -1047,12 +1067,13 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
         var removed := attack.get_casualties().size()
         lines.append("%s. %s." % ["No models removed" if removed == 0 else "%d model%s removed" % [removed,
             "" if removed == 1 else "s"], target_status_text(attack)])
+    lines.append_array(WeaponText.bonus_lines(attack))
     if attack.warded_by:
         lines.append(AbilityText.ward(attack))
     if attack.has_extra_damage() and not attack.allocations.is_empty():
         lines.append(damage_line(attack))
     if attack.get_eligible_count() > 0 and attack.get_ineligible_count() > 0:
-        lines.append("%d of %d models %s (%s)" % [attack.get_eligible_count(), attack.model_results.size(),
+        lines.append("%d of %d models %s (%s)" % [attack.get_eligible_count(), attack.get_model_total(),
             "fought" if melee else "fired", ineligibility_summary(attack)])
     if FactionText.lost_on_foot(attack.target_squad):
         lines.append(FactionText.commander_lost(attack.target_squad))
@@ -1079,10 +1100,12 @@ static func model_lines(result: CombatResult) -> PackedStringArray:
     for model in result.model_results:
         if not model.is_eligible():
             lines.append("%s: %s" % [model.model_name, eligibility_text(model.eligibility)])
-        elif model.hits == 0:
-            lines.append("%s: %d/%d hit" % [model.model_name, model.hits, model.rolls.size()])
+            continue
+        var who := model.model_name + (" (Pistol)" if model.is_pistol_attack else "")
+        if model.hits == 0:
+            lines.append("%s: %d/%d hit" % [who, model.hits, model.rolls.size()])
         else:
-            lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [model.model_name, model.hits,
+            lines.append("%s: %d/%d hit, %d wnd (%d+), %d saved (%s)" % [who, model.hits,
                 model.rolls.size(), model.wounds, model.wound_target, model.saves, save_text(model.save_target)])
             if model.rending_wounds > 0:
                 lines[-1] += ", %d Rending (%s)" % [model.rending_wounds, save_text(model.rending_save_target)]
@@ -1105,6 +1128,7 @@ static func format_combat_result(result: CombatResult) -> String:
     else:
         lines.append(fired_line(result))
     lines.append("Attacks %d: %d hit, %d miss" % [result.get_total_attacks(), result.get_hits(), result.get_misses()])
+    lines.append_array(WeaponText.bonus_lines(result))
     lines.append("Wounds %d%s: %d saved, %d unsaved" % [result.get_wounds(), rending_note(result), result.get_saves(),
         result.get_unsaved_wounds()])
     if result.warded_by:
@@ -1154,6 +1178,7 @@ static func format_shot_without_hits(result: CombatResult) -> String:
         lines.append("No hits — %d %s missed" % [shots, "shot" if shots == 1 else "shots"])
         lines.append(target_line(result))
         lines.append(fired_line(result))
+        lines.append_array(WeaponText.bonus_lines(result))
     lines.append(target_status_text(result))
     return "\n".join(lines)
 

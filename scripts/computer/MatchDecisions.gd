@@ -392,9 +392,13 @@ func _shoot_options(state: SquadState) -> Array[Dictionary]:
         for weapon in weapons:
             if not ShootingRules.can_bear(state, target, weapon):
                 continue
-            options.append({"type": "shoot", "target": target, "weapon": weapon,
+            var option := {"type": "shoot", "target": target, "weapon": weapon,
                 "in_range": ShootingRules.shot_outlook(state, target, _game.shooting.line_of_sight, weapon) \
-                    == ShootingRules.ShotOutlook.CAN_FIRE})
+                    == ShootingRules.ShotOutlook.CAN_FIRE}
+            if _game.shooting.has_shots_choice(state, target, weapon):
+                options.append(option.merged({"double": true}))
+                option["double"] = false
+            options.append(option)
     return options
 
 
@@ -435,7 +439,8 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
         "shoot":
             if not _game.shooting.select_weapon(state, option.weapon):
                 return "the weapon could not be chosen"
-            return _refusal(ShootingRules.OrderResult, _game.shooting.order_shot(state, option.target))
+            return _refusal(ShootingRules.OrderResult, _game.shooting.order_shot(state, option.target,
+                option.get("double", false)))
         "ability":
             return "" if _game.abilities.apply(option.use) else "the ability could not be used"
         "strategist":

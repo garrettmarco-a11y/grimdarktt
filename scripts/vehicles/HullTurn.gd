@@ -17,6 +17,8 @@ const BISECTION_STEPS := 24
 ## Rounding allowance for a gap, in board units, well within
 ## ModelPlacement.CONTACT_TOLERANCE.
 const NOISE := 0.000002
+## A turn that stops at a friendly model stops this many degrees sooner.
+const BACK_OFF := 0.0005
 ## A turn smaller than this, in degrees, is no turn.
 const SMALLEST := 1.0
 
@@ -102,7 +104,8 @@ static func clear_of(shape: Footprint, at: Vector2, degrees: float, friends: Arr
                 blocked = middle
             else:
                 clear = middle
-        return clear
+        # Not at the very limit, where rounding could make it an overlap.
+        return move_toward(clear, 0.0, BACK_OFF)
     return 0.0
 
 

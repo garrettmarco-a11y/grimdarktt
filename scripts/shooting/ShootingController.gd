@@ -171,8 +171,9 @@ func get_wounds_left() -> int:
 ## refused without spending the activation. Otherwise a valid order always
 ## resolves and spends the activation, even if no model can fire (e.g. out of
 ## range); if wounds go unsaved the activation ends once the defender has
-## allocated them.
-func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderResult:
+## allocated them. With `double_shots`, its Rifles within half range fire twice;
+## they do so anyway if that costs the squad nothing (has_shots_choice).
+func order_shot(firing: SquadState, target: SquadState, double_shots := false) -> ShootingRules.OrderResult:
     var result := ShootingRules.OrderResult.ALLOCATION_PENDING if allocator.is_pending() else \
         _check_target(firing, target, _turn_manager.current_phase, _activation.is_active_squad(firing))
     if result != ShootingRules.OrderResult.OK:
@@ -183,15 +184,28 @@ func order_shot(firing: SquadState, target: SquadState) -> ShootingRules.OrderRe
         target_marked.emit(firing, target)
         _activation.end_activation()
         return result
-    var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing))
+    var outcome := ShootingRules.resolve(firing, target, line_of_sight, dice, terrain, get_selected_weapon(firing),
+        double_shots or not has_shots_choice(firing, target))
     DamageRules.resolve_wounds_and_saves(outcome, dice)
     if _fires_every_gun(firing):
         firing.fired_guns.append(get_selected_weapon(firing))
-    if outcome.used_heavy_weapon():
+    if outcome.used_type(WeaponProfile.Type.HEAVY):
         firing.fired_heavy_this_turn = true
+    if outcome.get_double_count() > 0:
+        firing.fired_double_this_turn = true
+    if outcome.used_type(WeaponProfile.Type.ASSAULT) and target.squad_id not in firing.assaulted_this_turn:
+        firing.assaulted_this_turn.append(target.squad_id)
     shot_rolled.emit(outcome)
     allocator.begin(outcome)
     return result
+
+
+## True if the player must choose between single and double shots before `firing`
+## shoots `target`, with `weapon` or the one selected: some model could fire double,
+## and the squad would give up a charge it could still make this round.
+func has_shots_choice(firing: SquadState, target: SquadState, weapon: WeaponProfile = null) -> bool:
+    return firing != null and target != null and not firing.is_vehicle() and not ChargeRules.is_held_by_transport(firing) \
+        and ShootingRules.can_fire_double(firing, target, line_of_sight, weapon if weapon else get_selected_weapon(firing))
 
 
 ## Whether order_shot would accept `firing` shooting at `target` if `firing`
@@ -319,6 +333,9 @@ func _has_use(state: SquadState) -> bool:
 func _on_turn_started(_turn: int) -> void:
     for state in _battle.get_all_squads():
         state.fired_heavy_this_turn = false
+        state.fired_double_this_turn = false
+        state.assaulted_this_turn.clear()
+        state.was_charged_this_turn = false
         state.charged_this_turn = false
         state.fired_guns.clear()
         state.is_marked = false

@@ -34,7 +34,7 @@ script = ExtResource("5_option")
 option_id = &"saber"
 option_name = "Saber"
 kind = 1
-cost = 10
+cost = 5
 melee_weapon = ExtResource("w_saber")
 
 [sub_resource type="Resource" id="Option_enclave_warband_momentum"]
@@ -59,7 +59,7 @@ script = ExtResource("5_option")
 option_id = &"saber"
 option_name = "Saber"
 kind = 1
-cost = 10
+cost = 5
 melee_weapon = ExtResource("w_saber")
 
 [sub_resource type="Resource" id="Option_dust_riders_momentum"]
@@ -81,7 +81,7 @@ base_cost = 70
 script = ExtResource("3_unit")
 squad = ExtResource("s_elite_alter_frame")
 type = 2
-base_cost = 140
+base_cost = 130
 
 [sub_resource type="Resource" id="Unit_linked_cyborg"]
 script = ExtResource("3_unit")
@@ -93,7 +93,7 @@ base_cost = 110
 script = ExtResource("3_unit")
 squad = ExtResource("s_blade_frame")
 type = 3
-base_cost = 130
+base_cost = 125
 max_in_army = 1
 
 [sub_resource type="Resource" id="Unit_long_range_frame"]
@@ -114,8 +114,8 @@ max_in_army = 1
 script = ExtResource("3_unit")
 squad = ExtResource("s_enclave_warband")
 type = 1
-base_cost = 100
-extra_model_cost = 12
+base_cost = 95
+extra_model_cost = 11
 max_models = 12
 options = Array[ExtResource("5_option")]([SubResource("Option_enclave_warband_rail_rifle"), SubResource("Option_enclave_warband_saber"), SubResource("Option_enclave_warband_momentum")])
 
@@ -180,7 +180,7 @@ units = Array[Dictionary]([{
 "options": ["momentum", "rail_rifle"],
 "unit": "enclave_warband"
 }, {
-"models": 10,
+"models": 12,
 "unit": "enclave_warband"
 }])
 
@@ -196,7 +196,7 @@ units = Array[Dictionary]([{
 "models": 1,
 "unit": "elite_alter_frame"
 }, {
-"models": 8,
+"models": 9,
 "unit": "enclave_warband"
 }])
 
@@ -215,7 +215,7 @@ units = Array[Dictionary]([{
 "models": 1,
 "unit": "long_range_frame"
 }, {
-"models": 9,
+"models": 10,
 "options": ["rail_rifle"],
 "unit": "enclave_warband"
 }])
@@ -238,7 +238,7 @@ units = Array[Dictionary]([{
 "models": 1,
 "unit": "long_range_frame"
 }, {
-"models": 10,
+"models": 12,
 "options": ["rail_rifle"],
 "unit": "enclave_warband"
 }])

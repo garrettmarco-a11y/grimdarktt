@@ -45,7 +45,7 @@ script = ExtResource("5_option")
 option_id = &"power_baton"
 option_name = "Power baton"
 kind = 1
-cost = 10
+cost = 5
 melee_weapon = ExtResource("w_power_baton")
 
 [sub_resource type="Resource" id="Option_compliance_troopers_targeting_link"]
@@ -70,7 +70,7 @@ script = ExtResource("5_option")
 option_id = &"power_baton"
 option_name = "Power baton"
 kind = 1
-cost = 10
+cost = 5
 melee_weapon = ExtResource("w_power_baton")
 
 [sub_resource type="Resource" id="Option_suppression_team_targeting_link"]
@@ -86,13 +86,13 @@ ignores_light_cover = true
 script = ExtResource("3_unit")
 squad = ExtResource("s_kill_team_officer")
 type = 0
-base_cost = 90
+base_cost = 85
 
 [sub_resource type="Resource" id="Unit_elite_iso_frame"]
 script = ExtResource("3_unit")
 squad = ExtResource("s_elite_iso_frame")
 type = 2
-base_cost = 100
+base_cost = 95
 options = Array[ExtResource("5_option")]([SubResource("Option_elite_iso_frame_rotary_cannon"), SubResource("Option_elite_iso_frame_plasma_gun")])
 roles = 1
 role_name = "gun"
@@ -107,8 +107,8 @@ base_cost = 140
 script = ExtResource("3_unit")
 squad = ExtResource("s_compliance_troopers")
 type = 1
-base_cost = 65
-extra_model_cost = 20
+base_cost = 60
+extra_model_cost = 19
 max_models = 5
 options = Array[ExtResource("5_option")]([SubResource("Option_compliance_troopers_plasma_carbine"), SubResource("Option_compliance_troopers_power_baton"), SubResource("Option_compliance_troopers_targeting_link")])
 
