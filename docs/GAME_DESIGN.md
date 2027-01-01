@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.67 |
+| **Version** | 0.69 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2314,6 +2314,23 @@ rules outcomes.
     separately.
   - `MatchSounds` chooses the sounds and `SoundPlayer` plays them. Sources:
     `assets/sfx/README.md`.
+- **Attack animations:** who attacks whom, and what came of it, shown on the battlefield in
+  both views. They change no rule, nothing waits for them, and they keep time with the dice
+  and the sounds.
+  - **Shots:** one for each attack die, from the model that fires, looking like its kind of
+    weapon (`WeaponProfile.sound`). Hits land on the target; misses fly past it. Which model
+    a shot is drawn towards says nothing about who takes the wound.
+  - **Close combat:** each figure that attacks steps towards its enemy and back, with an arc
+    where it strikes.
+  - **Once the Saves dice settle:** a pale arc for each wound that armor stops, a red flash on
+    a model that loses a wound, and models that fall fade away where they stood. Losses the
+    defender still has to place show as they are placed.
+  - **In words over the target:** "Missed", "No wounds", "Saved", "Warded", or what it lost
+    ("1 wound", "3 lost", "Destroyed"), underlined in its player's color. A fight's attacks on
+    one squad count together.
+  - **Explosions** spread to their real blast radius. A wreck that does not explode gets a
+    small burst.
+  - `AttackEffects` draws them, with random numbers of its own.
 - **Scenario selection:** the application opens on a scenario-selection screen
   (`scenes/core/ScenarioSelect.tscn`).
   - **Scenario cards:** one per scenario, showing its name, a short description, how
@@ -2794,10 +2811,11 @@ Milestones in the order they were delivered, all merged into `main` (PR #91, `e6
 | Sound effects, second step | Sounds for squads on the move (PR #90) |
 | Unit art, first step | Every unit drawn from above or as a symbol, with a View button (PR #91) |
 | Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder (in review) |
+| Attack animations | Shots, strikes, saves and losses on the battlefield, with the result in words (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 829 tests, 0 failed, with both steps of the unit art.
+**Test suite:** 832 tests, 0 failed, with the attack animations.
 
 ## 16. Remaining Design and Development Work
 
@@ -2940,6 +2958,9 @@ Requirements for the unit art approved on January 1, 2027, in two steps
 | 1 | Every unit on the battlefield in both views, the View button, figures that turn | Built (PR #91) |
 | 2 | Special weapons on the models that carry them; unit pictures in the squad panel and the army builder | Built (in review) |
 
+The attack animations ([section 13](#13-user-interface)) followed on the same day, asked for
+by Garrett to make attacks clearer: built (in review).
+
 ### Phase 4: Tactics
 
 Taken up before phase 2, which waits for playtests. Requirements approved on January 1, 2027,
@@ -3049,3 +3070,4 @@ so whether to build it is asked again after the first three.
 | 0.65 | January 1, 2027 | Sound effects (in review), second step: squads are heard as they move, with seven sounds: marching, charging, galloping, many legs, heavy steps, engines and speeders. No rules change. |
 | 0.66 | January 1, 2027 | Unit art, first step: every unit is drawn as a figure seen from above or as a white symbol, and a View button and the V key switch between the two. Figures on foot turn to what they do, for looks only. Records PRs #89 and #90 as merged. No rules change, and matches play as before. |
 | 0.67 | January 1, 2027 | Unit art (in review), second step: models show the special weapons they carry, with a white dot in the tactical view, and the squad box and the army builder show pictures of units. Records PR #91 as merged. No rules change. |
+| 0.69 | January 1, 2027 | Attack animations (in review): a shot for each attack die, figures that step in to strike, marks for saves, wounds and fallen models, explosions at their real size, and the result in words over the target. They keep time with the dice and the sounds. Version 0.68 is the hover and friendly movement change (PR #93), reviewed separately. No rules change, and matches play as before. |
