@@ -41,3 +41,7 @@ class_name SquadData
 @export var ignores_light_cover := false
 ## Added to its Strength in close combat in a round when it charged (momentum).
 @export var charge_strength := 0
+## How many models each of its models counts as for objectives, and nothing else.
+@export var objective_count := 1
+## How far ahead of its player's deployment zone it may deploy (DeploymentRules.zone_for_squad).
+@export var forward_deployment := 0.0

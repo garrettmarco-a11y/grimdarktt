@@ -15911,6 +15911,8 @@ func _unit(file: String, player: int, at: Vector2, facing := 0.0) -> SquadState:
 
 func test_hto_and_true_sons_match_the_approved_tables() -> void:
     _check_eq(_roster_line("compliance_troopers"), [[6.0, 4, 3, 1, 4, 6], 3, 1, 0.5], "Compliance Troopers")
+    _check_eq(_roster_line("recon_team"), [[7.0, 4, 3, 1, 5, 6], 3, 1, 0.5], "Recon Team")
+    _check_eq(_arms("recon_team"), ["Compliance carbine", "Shock baton"], "the Troopers' arms")
     _check_eq(_roster_line("suppression_team"), [[4.0, 4, 3, 2, 4, 6], 3, 1, 0.75], "Suppression Team")
     _check_eq(_roster_line("enclave_warband"), [[7.0, 5, 3, 1, 5, 6], 8, 1, 0.5], "Enclave Warband")
     _check_eq(_roster_line("dust_riders"), [[10.0, 4, 3, 2, 5, 6], 3, 1, 0.75], "Dust Riders")
@@ -16174,7 +16176,7 @@ func test_frames_in_the_panels() -> void:
     frame.place_formation(Vector2(10, 16))
     troopers.place_formation(Vector2(14, 16))
     main.selection.select(troopers)
-    _check_eq([info.leadership_value.text, info.rule_label.text], ["8", "Command Net: +1 Leadership within 6 of a commander (active)"],
+    _check_eq([info.leadership_value.text, info.rule_label.text], ["8", "Command Net: +1 Leadership within 6 of a commander (active)\nHolds ground: each model counts as 2 for objectives"],
         "in reach")
     frame.place_formation(Vector2(4, 4))
     _check_eq([info.leadership_value.text, info.rule_label.text.ends_with("(active)")], ["7", false], "the panel follows the Frame")
@@ -16494,7 +16496,7 @@ func test_army_units_match_the_approved_table() -> void:
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 110, 18, 6, 8],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 55, 20, 3, 5],
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
-        "compliance_troopers": [UnitType.TROOP, 60, 19, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
+        "compliance_troopers": [UnitType.TROOP, 60, 19, 3, 5], "recon_team": [UnitType.TROOP, 45, 14, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
         "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 95, 11, 8, 12],
         "hto_tank": [UnitType.SUPPORT, 175, 0, 1, 1], "speeder": [UnitType.SUPPORT, 80, 0, 1, 1],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
@@ -16944,7 +16946,7 @@ func test_every_option_reaches_the_squad() -> void:
         "acid_mortars": 5, "power_baton": 5, "saber": 5, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
     for key: String in costs:
         _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") or key.begins_with("speeder") else other_costs.get(key.get_slice(" ", 1), 10), key)
-    _check_eq(costs.size(), 43, "all counted")
+    _check_eq(costs.size(), 46, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
     _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
@@ -21269,3 +21271,76 @@ func test_campaign_match_from_start_to_refit() -> void:
     screen.queue_free()
     await process_frame
     DirAccess.remove_absolute(CampaignStore.path)
+
+
+# --- HTO's second Troop, and Troopers that count double ---
+
+func test_troopers_count_double_for_objectives_only() -> void:
+    var objective := _objective(&"a", Vector2(20, 10))
+    var troopers := _unit("compliance_troopers", P1, Vector2(19, 10))
+    var levy := _unit("tribal_levy", P2, Vector2(21.5, 10))
+    levy.place_formation(Vector2(40, 25))
+    for i in 5:
+        levy.get_models()[i].position = Vector2(20.5 + 0.4 * i, 11)
+    var battle := _battle_of([troopers, levy])
+    _check_eq(ObjectiveRules.presence(objective, battle), {P1: 6, P2: 5}, "three count as six")
+    _check_eq(ObjectiveRules.resolve(ObjectiveRules.presence(objective, battle)).player, P1, "and hold it against five")
+    _check_eq([troopers.get_counted_models(), troopers.get_model_count()], [3, 3], "but are three in close combat")
+    troopers.morale_status = SquadState.MoraleStatus.BROKEN
+    _check_eq(ObjectiveRules.presence(objective, battle)[P1], 0, "none if Broken")
+    for unit in ["recon_team", "suppression_team", "kill_team_officer", "tribal_levy"]:
+        var other := _unit(unit, P1, Vector2(20, 10))
+        _check_eq(other.get_objective_models(), other.get_model_count(), "%s: one each" % unit)
+
+
+func test_forward_deployment_zone() -> void:
+    var scouts := _unit("recon_team", P1, Vector2(4, 4))
+    var others := _unit("compliance_troopers", P1, Vector2(4, 4))
+    var left := Rect2(0, 0, 8, 32)
+    var right := Rect2(40, 0, 8, 32)
+    var zone := func(squad: SquadState, own: Rect2, enemy: Rect2) -> Rect2: return DeploymentRules.zone_for_squad(squad, own, enemy)
+    _check_eq(zone.call(others, left, right), left, "other squads stay in their zone")
+    _check_eq([zone.call(scouts, left, right), zone.call(scouts, right, left)], [Rect2(0, 0, 16, 32), Rect2(32, 0, 16, 32)], "8 ahead, on either side")
+    var top := Rect2(0, 0, 48, 6)
+    var bottom := Rect2(0, 26, 48, 6)
+    _check_eq([zone.call(scouts, top, bottom), zone.call(scouts, bottom, top)], [Rect2(0, 0, 48, 14), Rect2(0, 18, 48, 14)], "up and down")
+    _check_eq(zone.call(scouts, Rect2(0, 0, 14, 14), Rect2(34, 18, 14, 14)), Rect2(0, 0, 22, 22), "and both ways from a corner")
+    for path in ALL_SCENARIOS:
+        var scenario: ScenarioData = load(path)
+        var one: Rect2 = zone.call(scouts, scenario.player_one_zone, scenario.player_two_zone)
+        var two: Rect2 = zone.call(scouts, scenario.player_two_zone, scenario.player_one_zone)
+        _check(not one.intersects(two) and Rect2(0, 0, 48, 32).encloses(one) and Rect2(0, 0, 48, 32).encloses(two), "%s: on the board and apart" % path)
+
+
+func test_scouts_are_placed_ahead_in_a_match() -> void:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(ALL_SCENARIOS[0])
+    main.seats = SeatSettings.new()
+    main.seats.set_force(P1, SeatSettings.Force.HTO)
+    main.seats.set_force(P2, SeatSettings.Force.HTO)
+    for player in [P1, P2]:
+        main.seats.set_army(player, _army(&"hto", [["kill_team_officer", 3], ["compliance_troopers", 3], ["recon_team", 3]]))
+    root.add_child(main)
+    await process_frame
+    while main.deployment.current_player != P1:
+        main.deployment.place(Vector2(44, 4 + 6 * main.deployment.get_deployed().size()))
+    var scouts: SquadState = main.deployment.get_pending(P1).filter(func(s: SquadState) -> bool: return s.data.forward_deployment > 0.0)[0]
+    var troopers: SquadState = main.deployment.get_pending(P1).filter(func(s: SquadState) -> bool: return s.data.objective_count > 1)[0]
+    main.deployment.select_squad(troopers)
+    _check_eq(main.deployment.check(Vector2(13, 3)), DeploymentRules.Result.OUTSIDE_ZONE, "Troopers stay behind")
+    _check_eq(main.hud.deployment_panel.facing_label.text.split("Zone: ")[1], "x 0-8, y 0-32", "their zone in words")
+    main.deployment.select_squad(scouts)
+    _check_eq(main.hud.deployment_panel.facing_label.text.split("Zone: ")[1], "x 0-16, y 0-32", "the scouts' zone")
+    _check_eq(main.deployment.check(Vector2(17, 3)), DeploymentRules.Result.OUTSIDE_ZONE, "no further than 8 ahead")
+    _check_eq(main.deployment.check(Vector2(13, 3)), DeploymentRules.Result.OK, "scouts may stand there")
+    main.deployment.place(Vector2(13, 3))
+    _check(main.battle.get_squad(scouts.squad_id) != null, "placed")
+    main.queue_free()
+    await process_frame
+
+
+func test_new_hto_rules_are_explained() -> void:
+    var line := func(unit: String) -> String: return FactionText.traits_line(_unit(unit, P1, Vector2(10, 10)))
+    _check(line.call("compliance_troopers").contains("each model counts as 2 for objectives"), "Troopers")
+    _check(line.call("recon_team").contains("may deploy up to 8 ahead of your zone"), "scouts")
+    _check(not line.call("suppression_team").contains("objectives"), "no one else")

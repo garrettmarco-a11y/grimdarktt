@@ -60,7 +60,7 @@ const ROAD := [
 const STARTING := {
     &"tribes": [{"unit": "lone_hero", "options": ["killer"]}, {"unit": "tribal_levy"}, {"unit": "tribal_levy"}],
     &"alchemists": [{"unit": "command_squad", "options": ["surgeon", "warden"]}, {"unit": "pressure_born"}, {"unit": "chrysalids"}],
-    &"hto": [{"unit": "kill_team_officer"}, {"unit": "compliance_troopers"}, {"unit": "compliance_troopers"}, {"unit": "compliance_troopers"}],
+    &"hto": [{"unit": "kill_team_officer"}, {"unit": "compliance_troopers"}, {"unit": "compliance_troopers"}, {"unit": "recon_team"}],
     &"true_sons": [{"unit": "linked_cyborg"}, {"unit": "enclave_warband"}, {"unit": "dust_riders"}],
 }
 ## The squads on offer after each of the first four matches, two at a time.

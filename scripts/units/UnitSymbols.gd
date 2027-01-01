@@ -36,6 +36,9 @@ func symbol(u: String) -> void:
     match u:
         "compliance_troopers", "line_squad":
             white([0, 0.58, -0.45, 0.25, -0.45, -0.45, 0.45, -0.45, 0.45, 0.25])
+        "recon_team":  # the Troopers' shield, open
+            white([0, 0.58, -0.45, 0.25, -0.45, -0.45, 0.45, -0.45, 0.45, 0.25])
+            fill([0, 0.3, -0.22, 0.12, -0.22, -0.22, 0.22, -0.22, 0.22, 0.12], DARK)
         "suppression_team", "support_squad":
             for y in [-0.34, 0, 0.34]:
                 white([-0.5, y - 0.11, 0.35, y - 0.11, 0.55, y, 0.35, y + 0.11, -0.5, y + 0.11])

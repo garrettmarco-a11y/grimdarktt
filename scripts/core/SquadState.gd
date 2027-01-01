@@ -463,10 +463,23 @@ func get_model_count() -> int:
     return get_living_models().size()
 
 
-## How many models `model` counts as, for objectives and combat scoring: one,
+## How many models `model` counts as, for outnumbering and combat scoring: one,
 ## or a vehicle's remaining wounds if its type says so.
 func get_counted_models_of(model: ModelState) -> int:
     return model.wounds_remaining if _data and _data.vehicle and _data.vehicle.counts_as_wounds else 1
+
+
+## How many models `model` counts as for objectives: as above, times
+## SquadData.objective_count.
+func get_objective_models_of(model: ModelState) -> int:
+    return get_counted_models_of(model) * (_data.objective_count if _data else 1)
+
+
+func get_objective_models() -> int:
+    var total := 0
+    for model in get_living_models():
+        total += get_objective_models_of(model)
+    return total
 
 
 ## How many models the squad counts as now (see get_counted_models_of).

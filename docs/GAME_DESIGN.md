@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.71 |
+| **Version** | 0.72 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -350,6 +350,7 @@ wound, front and rear. The walker does not adapt.
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Compliance Troopers (three squads) | 3 | 6 | 4+ | 3 | 1 | 4+ | 6 (7 with leader) | Compliance carbine; Shock baton |
+| Recon Team | 3 | 7 | 4+ | 3 | 1 | 5+ | 6 (7 with leader) | Compliance carbine; Shock baton |
 | Suppression Team | 3, larger bases | 4 | 4+ | 3 | 2 | 4+ | 6 (7 with leader) | Suppression gun; Shock baton |
 | Kill-Team Officer | 3 | 6 | 3+ | 3 | 2 | 4+ | 7 (8 with leader) | Heavy carbine; Power baton (officer), Shock baton (others) |
 | Elite ISO Frame | 1, base radius 1.0 | 7 | 4+ | 5 | 3 | 3+ front, 4+ rear | none | Rotary cannon or Plasma gun, chosen in the army builder; Frame fist (Stomp without it) |
@@ -367,6 +368,11 @@ wound, front and rear. The walker does not adapt.
 | Breach cannon | 24 | 7 | -2 | 1 | 1 |
 | Heavy carbine | 18 | 4 | -1 | 2 | 1 |
 | Power baton | Melee | 4 | -1 | 3 | 1 |
+
+*Hold ground:* each Compliance Trooper counts as two models for objectives
+([section 12](#12-objectives-and-victory-conditions)). *Recon Teams* deploy ahead of their
+zone ([section 4](#deployment)). Both rules were chosen on January 1, 2027 to help HTO hold
+ground with few models.
 
 *Command Net:* the ISO Frame and the Kill-Team Officer are commanders.
 
@@ -505,6 +511,7 @@ a saved army that fitted its match size still does.
 | Elite ISO Frame | Elite | 1 | 95 | |
 | ISO Frame | HQ | 1 | 140 | |
 | Compliance Troopers | Troop | 3 to 5 | 60 | 19 |
+| Recon Team | Troop | 3 to 5 | 45 | 14 |
 | Tank | Support | 1 | 175 | |
 | Suppression Team | Support | 3 to 4 | 100 | 32 |
 | Linked Cyborg | HQ | 1 | 110 | |
@@ -536,7 +543,7 @@ a saved army that fitted its match size still does.
 | Acid mortars | Acid Gardeners, the whole squad | 5 |
 | Hooked talons | Alchemist leaders | 10 |
 | Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 10 |
-| Plasma carbine | Compliance Troopers, one model | 5 |
+| Plasma carbine | Compliance Troopers or Recon Team, one model | 5 |
 | Breach cannons | Suppression Team, the whole squad | 5 |
 | Power baton | HTO leaders | 5 |
 | Targeting link: the squad's shooting ignores light cover | HTO leaders | 10 |
@@ -999,6 +1006,9 @@ The initial scenario uses a five-round limit. The round limit is configurable.
   the battlefield. Normal base collision and impassable terrain apply.
 - All squads must be placed before round 1 begins. No squad may activate during
   deployment.
+- **Forward deployment:** a Recon Team may also be placed up to 8 ahead of its zone, towards
+  the opponent's, or both ways where the armies start in corners. It stays out of the
+  opponent's zone; nothing else keeps it from the enemy.
 - Once deployment is complete, round 1 begins with the roll for
   priority, so nobody knows who acts first while placing squads.
 
@@ -2017,7 +2027,8 @@ has a radius of 3.0 game units.
 - Broken models do not count.
 - Engaged models still count.
 - Every model counts as one, except a vehicle, which counts as as many models as
-  it has wounds left.
+  it has wounds left, and a **Compliance Trooper, which counts as two**. That is for
+  objectives only: in close combat each is one.
 
 Control is determined by presence:
 
@@ -2326,7 +2337,7 @@ next. A match itself plays by the ordinary rules.
 |---|---|---|---|---|---|
 | Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Tribal Levy | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
 | Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Pressure-Born | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
-| HTO | Kill-Team Officer, three Compliance Troopers | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
+| HTO | Kill-Team Officer, two Compliance Troopers, Recon Team | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
 | True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Enclave Warband or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
 
 **First numbers, not tuned.** In 48 campaigns with the computer in both seats, twelve for each
@@ -2334,7 +2345,8 @@ faction, the company won 21 of the last matches, drew 4 and lost 23, and won 9 o
 the first match. It reached match 5 with 7 or 8 squads at 99% strength and 125 salvage unspent, so
 salvage is probably too generous. HTO won only 5 of its 36
 matches from the third on, but 15 of 36 in twelve more campaigns: behind, by less than it first
-looked.
+looked. With its two new rules, and a Recon Team in place of its third Trooper squad, it won 49, drew
+18 and lost 53 of 120 campaign matches. With the Recon Team on top of all three it won 71.
 
 **Saving.** There is one campaign at a time, saved after every step and as soon as a match
 ends, so its rolls cannot be made again. A match left early starts again from the beginning
@@ -2887,11 +2899,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | Unit art, second step | Special weapons on the models that carry them, and unit pictures in the squad box and the army builder (PR #92) |
 | Attack animations | Shots, strikes, saves and losses on the battlefield, with the result in words (PR #94) |
 | Bike engines | The Dust Riders sound like bikes (PR #95) |
-| Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving |
+| Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving (PR #96) |
+| HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 852 tests, 0 failed, with the campaign's first step.
+**Test suite:** 856 tests, 0 failed, with HTO's second Troop.
 
 ## 16. Remaining Design and Development Work
 
@@ -3156,3 +3169,4 @@ so whether to build it is asked again after the first three.
 | 0.69 | January 1, 2027 | Attack animations (in review): a shot for each attack die, figures that step in to strike, marks for saves, wounds and fallen models, explosions at their real size, and the result in words over the target. They keep time with the dice and the sounds. Records PR #93 as merged. No rules change, and matches play as before. |
 | 0.70 | January 1, 2027 | The Dust Riders ride bikes, so bike engines replace their gallop (in review). Records PR #94 as merged. No rules change. |
 | 0.71 | January 1, 2027 | The campaign (in review), first of four steps: five linked matches on a branching road, a company that starts small, gains one of two squads after each match and carries its losses, salvage for replacements and upgrades, and saving between matches. Records PR #95 as merged. Ordinary matches play as before. |
+| 0.72 | January 1, 2027 | HTO (in review): a second Troop unit, the Recon Team, which may deploy up to 8 ahead of its zone, and Compliance Troopers count as two models each for objectives. HTO starts a campaign with a Recon Team in place of its third Trooper squad, and three of its ready-made armies field one. |

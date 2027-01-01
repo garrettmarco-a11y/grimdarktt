@@ -109,6 +109,12 @@ func zone_for(player: int) -> Rect2:
     return _zones.get(player, Rect2())
 
 
+## Where `squad` itself may deploy: its player's zone, or more.
+func zone_for_squad(squad: SquadState) -> Rect2:
+    var player := squad.get_player()
+    return DeploymentRules.zone_for_squad(squad, zone_for(player), zone_for(TurnManager.other_player(player)))
+
+
 ## The squad the current player is placing, or null.
 func get_current_squad() -> SquadState:
     if not is_deploying():
@@ -206,7 +212,7 @@ func flagged_models(point: Vector2) -> Dictionary:
     var squad := get_current_squad()
     if squad == null:
         return {}
-    return DeploymentRules.flagged_models(squad, point, zone_for(current_player), _board_size, _terrain,
+    return DeploymentRules.flagged_models(squad, point, zone_for_squad(squad), _board_size, _terrain,
         _battle.get_squads(), get_rotation_steps(current_player))
 
 
@@ -216,7 +222,7 @@ func check(point: Vector2) -> DeploymentRules.Result:
     var squad := get_current_squad()
     if squad == null:
         return DeploymentRules.Result.NOT_DEPLOYING
-    return DeploymentRules.check_placement(squad, point, zone_for(current_player), _board_size, _terrain,
+    return DeploymentRules.check_placement(squad, point, zone_for_squad(squad), _board_size, _terrain,
         _battle.get_squads(), get_rotation_steps(current_player))
 
 
