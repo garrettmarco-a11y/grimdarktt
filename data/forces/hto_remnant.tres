@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=41 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=45 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
@@ -8,11 +8,13 @@
 [ext_resource type="Resource" path="res://data/forces/weapons/rotary_cannon.tres" id="w_rotary_cannon"]
 [ext_resource type="Resource" path="res://data/forces/weapons/plasma_gun.tres" id="w_plasma_gun"]
 [ext_resource type="Resource" path="res://data/forces/weapons/plasma_carbine.tres" id="w_plasma_carbine"]
+[ext_resource type="Resource" path="res://data/forces/weapons/marksman_rifle.tres" id="w_marksman_rifle"]
 [ext_resource type="Resource" path="res://data/forces/weapons/power_baton.tres" id="w_power_baton"]
 [ext_resource type="Resource" path="res://data/forces/weapons/breach_cannon.tres" id="w_breach_cannon"]
 [ext_resource type="Resource" path="res://data/forces/kill_team_officer.tres" id="s_kill_team_officer"]
 [ext_resource type="Resource" path="res://data/forces/elite_iso_frame.tres" id="s_elite_iso_frame"]
 [ext_resource type="Resource" path="res://data/forces/compliance_troopers.tres" id="s_compliance_troopers"]
+[ext_resource type="Resource" path="res://data/forces/recon_team.tres" id="s_recon_team"]
 [ext_resource type="Resource" path="res://data/forces/suppression_team.tres" id="s_suppression_team"]
 [ext_resource type="Resource" path="res://data/forces/iso_frame.tres" id="s_iso_frame"]
 [ext_resource type="Resource" path="res://data/forces/armored_carrier.tres" id="s_armored_carrier"]
@@ -112,6 +114,22 @@ extra_model_cost = 19
 max_models = 5
 options = Array[ExtResource("5_option")]([SubResource("Option_compliance_troopers_plasma_carbine"), SubResource("Option_compliance_troopers_power_baton"), SubResource("Option_compliance_troopers_targeting_link")])
 
+[sub_resource type="Resource" id="Option_recon_team_marksman_rifle"]
+script = ExtResource("5_option")
+option_id = &"marksman_rifle"
+option_name = "Marksman rifle"
+cost = 10
+weapon = ExtResource("w_marksman_rifle")
+
+[sub_resource type="Resource" id="Unit_recon_team"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_recon_team")
+type = 1
+base_cost = 45
+extra_model_cost = 14
+max_models = 5
+options = Array[ExtResource("5_option")]([SubResource("Option_compliance_troopers_plasma_carbine"), SubResource("Option_recon_team_marksman_rifle"), SubResource("Option_compliance_troopers_power_baton"), SubResource("Option_compliance_troopers_targeting_link")])
+
 [sub_resource type="Resource" id="Unit_suppression_team"]
 script = ExtResource("3_unit")
 squad = ExtResource("s_suppression_team")
@@ -189,9 +207,9 @@ units = Array[Dictionary]([{
 "options": ["plasma_carbine"],
 "unit": "compliance_troopers"
 }, {
-"models": 4,
+"models": 5,
 "options": ["plasma_carbine"],
-"unit": "compliance_troopers"
+"unit": "recon_team"
 }, {
 "models": 4,
 "unit": "suppression_team"
@@ -214,9 +232,9 @@ units = Array[Dictionary]([{
 "options": ["plasma_carbine"],
 "unit": "compliance_troopers"
 }, {
-"models": 3,
+"models": 4,
 "options": ["plasma_carbine"],
-"unit": "compliance_troopers"
+"unit": "recon_team"
 }])
 
 [sub_resource type="Resource" id="Army_4"]
@@ -240,9 +258,9 @@ units = Array[Dictionary]([{
 "options": ["plasma_carbine"],
 "unit": "compliance_troopers"
 }, {
-"models": 3,
+"models": 5,
 "options": ["plasma_carbine"],
-"unit": "compliance_troopers"
+"unit": "recon_team"
 }])
 
 [sub_resource type="Resource" id="Army_5"]
@@ -345,7 +363,7 @@ script = ExtResource("1_force")
 force_name = "HTO Remnant"
 faction_id = &"hto"
 tactics = Array[int]([20, 21])
-units = Array[ExtResource("3_unit")]([SubResource("Unit_kill_team_officer"), SubResource("Unit_elite_iso_frame"), SubResource("Unit_iso_frame"), SubResource("Unit_compliance_troopers"), SubResource("Unit_suppression_team"), SubResource("Unit_hto_tank")])
+units = Array[ExtResource("3_unit")]([SubResource("Unit_kill_team_officer"), SubResource("Unit_elite_iso_frame"), SubResource("Unit_iso_frame"), SubResource("Unit_compliance_troopers"), SubResource("Unit_recon_team"), SubResource("Unit_suppression_team"), SubResource("Unit_hto_tank")])
 least_slots = Array[int]([1, 2, 0, 0])
 most_slots = Array[int]([2, 4, 2, 2])
 transport = SubResource("Transport")

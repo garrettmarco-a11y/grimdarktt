@@ -54,7 +54,7 @@ static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Di
                 if model.get_footprint().gap_to_point(model.position, objective.position) \
                         <= objective.control_radius + ModelPlacement.CONTACT_TOLERANCE:
                     # A walker counts as its remaining wounds.
-                    present[squad.get_player()] += model.wounds_remaining if squad.is_vehicle() else 1
+                    present[squad.get_player()] += model.wounds_remaining if squad.is_vehicle() else squad.data.objective_count
         for player in expected:
             if present[player] > present[TurnManager.other_player(player)]:
                 expected[player] += 1

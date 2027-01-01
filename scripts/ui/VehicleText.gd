@@ -147,6 +147,8 @@ static func transport_refusal(squad: SquadState, result: TransportRules.Result) 
             return "Nobody can get in while an enemy touches it"
         TransportRules.Result.SAME_ROUND:
             return "%s got out this round: it cannot get in again" % squad_name
+        TransportRules.Result.NEVER_RIDES:
+            return "%s never rides in a transport" % squad_name
         TransportRules.Result.NO_ROOM:
             return "There is no room for all of %s to get out" % squad_name
     return "%s cannot do that now" % squad_name

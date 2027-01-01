@@ -24,6 +24,8 @@ class_name DeploymentRules
 ##   - Every squad starts facing the opponent's deployment zone: from the centre
 ##     of its own zone towards the centre of theirs, to the nearest rotation
 ##     step (default_steps). Its player may rotate it as usual.
+##   - A squad with forward deployment (SquadData.forward_deployment) may also be
+##     placed that far ahead of its zone, towards the opponent's (zone_for_squad).
 
 enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
 
@@ -32,6 +34,18 @@ enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLA
 const ROTATION_STEP_DEGREES := 15
 ## Rotation steps in a full turn.
 const STEPS_PER_TURN := 360 / ROTATION_STEP_DEGREES
+
+
+## Where `squad` may deploy, given both zones: its own, and for a squad with
+## forward deployment the ground ahead of it too. Ahead is every side on which
+## the whole enemy zone lies, so both of them where armies start in corners.
+static func zone_for_squad(squad: SquadState, own_zone: Rect2, enemy_zone: Rect2) -> Rect2:
+    var ahead := squad.data.forward_deployment if squad and squad.data else 0.0
+    if ahead <= 0.0:
+        return own_zone
+    return own_zone.grow_individual(
+        ahead if enemy_zone.end.x <= own_zone.position.x else 0.0, ahead if enemy_zone.end.y <= own_zone.position.y else 0.0,
+        ahead if enemy_zone.position.x >= own_zone.end.x else 0.0, ahead if enemy_zone.position.y >= own_zone.end.y else 0.0)
 
 
 ## `steps` rotation steps reduced to one turn: 0 to STEPS_PER_TURN - 1.

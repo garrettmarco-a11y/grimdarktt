@@ -41,6 +41,11 @@ func special_gun() -> bool:
                 bar(0.05, 0.38, 0.95, 0.26, 0.27, PALE.darkened(0.25))
                 bar(0.25, 0.35, 0.9, 0.265, 0.11, TEAL, false)
                 ball(1.05, 0.25, 0.13, TEAL)
+            &"marksman_rifle":
+                bar(-0.05, 0.36, 1.3, 0.2, 0.12, GUN)
+                bar(0.92, 0.25, 1.33, 0.197, 0.16, STEEL)
+                bar(0.2, 0.25, 0.6, 0.2, 0.11, PALE.darkened(0.2))
+                ball(0.62, 0.2, 0.07, TEAL)
             &"breach_cannons":
                 bar(-0.1, 0.32, 0.85, 0.24, 0.46, GUN)
                 bar(0.68, 0.255, 0.95, 0.235, 0.54, STEEL)
@@ -174,6 +179,18 @@ func _figure(u: String, pc: Color, i: int) -> void:
             if u == "kill_team_officer" and i == 0:
                 bar(-0.2, 0, 0.16, 0, 0.08, pc, false)
             visor(0.2, TEAL if u in ["compliance_troopers", "kill_team_officer"] else Color(0.9, 0.7, 0.25))
+        "recon_team":
+            # Lighter than a Trooper: a short cape, one plate and a sensor mast.
+            poly([-0.05, -0.5, -0.66, -0.34, -0.5, 0, -0.66, 0.34, -0.05, 0.5], [Color(0.4, 0.42, 0.38), Color(0.46, 0.44, 0.36), Color(0.36, 0.4, 0.4)][i % 3])
+            if not special_gun():
+                bar(0.1, 0.32, 1.05, 0.22, 0.12, GUN)
+            special_blade()
+            oval(0.0, 0, 0.24, 0.58, PALE.darkened(0.12))
+            block(-0.2, -0.64, 0.16, -0.42, pc)
+            bar(-0.3, -0.2, -0.3, -0.72, 0.07, STEEL)
+            ball(-0.3, -0.72, 0.08, TEAL)
+            ball(0.05, 0, 0.25, PALE.lightened(0.2))
+            visor(0.2, TEAL, 0.15)
         "suppression_team", "support_squad":
             var w := PALE if u == "suppression_team" else Color(0.5, 0.53, 0.52)
             special_blade()

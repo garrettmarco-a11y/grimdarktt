@@ -5,7 +5,7 @@ class_name UnitArt
 
 ## Every unit that has drawings, by SquadData.art.
 const UNITS: Array[StringName] = [
-    &"compliance_troopers", &"suppression_team", &"kill_team_officer", &"iso_frame", &"elite_iso_frame",
+    &"compliance_troopers", &"recon_team", &"suppression_team", &"kill_team_officer", &"iso_frame", &"elite_iso_frame",
     &"armored_carrier", &"hto_tank",
     &"enclave_warband", &"dust_riders", &"frame_crew", &"linked_cyborg", &"alter_frame", &"elite_alter_frame",
     &"blade_frame", &"long_range_frame", &"speeder_harasser", &"speeder_hunter", &"raider_truck",

@@ -176,6 +176,7 @@ func _deploy_options() -> Array[Dictionary]:
         pending.push_front(transports[0])
     var is_tight := room > zone.get_area() * TIGHT_ZONE
     for state in pending:
+        zone = _game.deployment.zone_for_squad(state)
         for i in (0 if is_tight else DEPLOY_TRIES):
             var at := Vector2(sampler.randf_range(zone.position.x, zone.end.x),
                 sampler.randf_range(zone.position.y, zone.end.y))

@@ -70,6 +70,10 @@ func _draw() -> void:
         if player == _deployment.current_player:
             draw_rect(rect, Color(SquadToken.PLAYER_COLORS[player], 0.9), false, 2.0)
     var squad := _deployment.get_current_squad()
+    if squad and _deployment.zone_for_squad(squad) != _deployment.zone_for(_deployment.current_player):
+        var wide := _deployment.zone_for_squad(squad)
+        draw_dashed_rect(Rect2(board.units_to_pixels(wide.position), wide.size * board.pixels_per_unit),
+            Color(SquadToken.PLAYER_COLORS[_deployment.current_player], 0.9))
     var mouse := get_local_mouse_position()
     if squad == null or seats.is_computer(_deployment.current_player) or not board.get_board_rect().has_point(mouse):
         return
@@ -101,3 +105,10 @@ func _draw() -> void:
     var side := direction.orthogonal() * 0.35 * board.pixels_per_unit
     var back := tip - direction * 0.5 * board.pixels_per_unit
     draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), FACING_COLOR)
+
+
+## The edge of where a squad with forward deployment may stand.
+func draw_dashed_rect(rect: Rect2, color: Color) -> void:
+    var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+    for i in 4:
+        draw_dashed_line(corners[i], corners[(i + 1) % 4], color, 2.0, 8.0)
