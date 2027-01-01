@@ -4,9 +4,11 @@ class_name ModelPlacement
 ## edges, impassable terrain, swept movement and whole-layout validation.
 ##
 ## Rules (approved by the project lead):
-##   - Every model has a circular base (SquadModel.base_radius). The bases of
-##     two living models, of any squads, may touch but never overlap: centres
-##     closer than the sum of the radii (less EPSILON) is an overlap.
+##   - Every model has a circular base (SquadModel.base_radius), or a vehicle's
+##     hull (SquadModel.hull_size, see Footprint). The bases of two
+##     living models, of any squads, may touch but never overlap: centres of
+##     two circular bases closer than the sum of the radii (less
+##     CONTACT_TOLERANCE) is an overlap.
 ##   - A base must lie entirely on the battlefield.
 ##   - A base may touch but not overlap an impassable_area. Footprints and
 ##     line-of-sight geometry never obstruct bases.
@@ -42,7 +44,12 @@ static func in_base_contact(a: Vector2, a_radius: float, b: Vector2, b_radius: f
 
 ## True if two living models are in base-to-base contact.
 static func models_in_contact(a: ModelState, b: ModelState) -> bool:
-    return in_base_contact(a.position, a.get_base_radius(), b.position, b.get_base_radius())
+    return a.get_footprint().touches(a.position, b.get_footprint(), b.position)
+
+
+## The gap between two living models, edge to edge.
+static func model_gap(a: ModelState, b: ModelState) -> float:
+    return a.get_footprint().gap(a.position, b.get_footprint(), b.position)
 
 
 ## True if two bases overlap (touching is allowed).
@@ -74,7 +81,7 @@ static func find_overlaps(squads: Array[SquadState]) -> Array:
         for j in range(i + 1, placed.size()):
             var a: ModelState = placed[i][1]
             var b: ModelState = placed[j][1]
-            if bases_overlap(a.position, a.get_base_radius(), b.position, b.get_base_radius()):
+            if a.get_footprint().overlaps(a.position, b.get_footprint(), b.position):
                 overlaps.append([placed[i][0], a, placed[j][0], b])
     return overlaps
 
@@ -86,11 +93,11 @@ static func layout_errors(squads: Array[SquadState], board_size: Vector2, terrai
     var errors := PackedStringArray()
     for entry in _living(squads):
         var model: ModelState = entry[1]
-        var radius := model.get_base_radius()
-        if not base_on_board(model.position, radius, board_size):
+        var shape := model.get_footprint()
+        if not shape.is_on_board(model.position, board_size):
             errors.append("%s is not entirely on the battlefield" % describe(entry[0], model))
         var ground := TerrainRules.for_squad(entry[0], terrain)
-        if ground and ground.base_crosses_impassable(model.position, model.position, radius):
+        if ground and ground.is_impassable_for(shape, model.position, model.position):
             errors.append("%s overlaps impassable terrain" % describe(entry[0], model))
     for pair in find_overlaps(squads):
         errors.append("%s overlaps %s" % [describe(pair[0], pair[1]), describe(pair[2], pair[3])])

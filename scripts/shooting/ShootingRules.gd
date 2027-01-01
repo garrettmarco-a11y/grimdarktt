@@ -121,25 +121,25 @@ static func in_range(weapon: WeaponProfile, distance: float) -> bool:
     return distance <= weapon.range + EPSILON
 
 
-## The target's living model bases as [position, base radius], or its anchor
-## (radius 0) if it lists none. Used for shooting range and line of sight.
+## The target's living model bases as [position, Footprint], or its anchor
+## (a point) if it lists none. Used for shooting range and line of sight.
 static func target_bases(target: SquadState) -> Array:
     var bases := []
     for model in target.get_living_models():
-        bases.append([target.get_model_position(model), model.get_base_radius()])
+        bases.append([target.get_model_position(model), model.get_footprint()])
     if bases.is_empty():
-        bases.append([target.board_position, 0.0])
+        bases.append([target.board_position, Footprint.circle(0.0)])
     return bases
 
 
 ## The base `model` of `firing` shoots from: its own, or its transport's.
-static func firing_radius(firing: SquadState, model: ModelState) -> float:
-    return firing.transport.get_leader().get_base_radius() if firing.transport else model.get_base_radius()
+static func firing_base(firing: SquadState, model: ModelState) -> Footprint:
+    return firing.transport.get_leader().get_footprint() if firing.transport else model.get_footprint()
 
 
-## Shortest distance between two circular bases (0 if they touch or overlap).
-static func edge_distance(a: Vector2, a_radius: float, b: Vector2, b_radius: float) -> float:
-    return maxf(a.distance_to(b) - a_radius - b_radius, 0.0)
+## Shortest distance between two bases (0 if they touch or overlap).
+static func edge_distance(a: Vector2, a_shape: Footprint, b: Vector2, b_shape: Footprint) -> float:
+    return maxf(a_shape.gap(a, b_shape, b), 0.0)
 
 
 ## Board positions of the target's living models, or its anchor if it lists none.
@@ -152,18 +152,18 @@ static func target_points(target: SquadState) -> Array[Vector2]:
     return points
 
 
-## Checks whether a model with `weapon`, its base of `base_radius` centred at
-## `position`, can fire at `targets` ([position, base radius] per target base,
+## Checks whether a model with `weapon`, its base `shape` centred at
+## `position`, can fire at `targets` ([position, Footprint] per target base,
 ## as from target_bases). Fills the result's eligibility and its base-edge
 ## distance to the nearest target base; rolls nothing. `firing`, its squad, is
 ## needed only for a vehicle's blind arc.
-static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, base_radius: float,
+static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, shape: Footprint,
         targets: Array, los: LineOfSight, firing: SquadState = null) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
     result.model_name = model_name
     result.weapon = weapon
     for base in targets:
-        result.distance = minf(result.distance, edge_distance(position, base_radius, base[0], base[1]))
+        result.distance = minf(result.distance, edge_distance(position, shape, base[0], base[1]))
     if not is_ranged_weapon(weapon):
         result.eligibility = CombatResult.Eligibility.NO_RANGED_WEAPON
         return result
@@ -174,7 +174,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
         if firing and VehicleRules.is_in_blind_arc(firing, point, weapon):
             continue
         any_in_arc = true
-        if in_range(weapon, edge_distance(position, base_radius, point, base[1])):
+        if in_range(weapon, edge_distance(position, shape, point, base[1])):
             any_in_range = true
             if los.has_line_of_sight(position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
@@ -234,7 +234,7 @@ static func shot_outlook(firing: SquadState, target: SquadState, los: LineOfSigh
     var range_only := false
     for model in firing.get_living_models():
         var model_result := evaluate_model(model.get_model_name(), model.get_weapon_for(weapon_choice),
-            firing.get_model_position(model), firing_radius(firing, model), targets, los, firing)
+            firing.get_model_position(model), firing_base(firing, model), targets, los, firing)
         if model_result.is_eligible():
             return ShotOutlook.CAN_FIRE
         if model_result.eligibility == CombatResult.Eligibility.OUT_OF_RANGE:
@@ -252,7 +252,7 @@ static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSigh
         return zones
     var targets := target_bases(target)
     for model in firing.get_living_models():
-        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, firing_radius(firing, model), targets,
+        if evaluate_model("", model.get_weapon_for(weapon_choice), model.position, firing_base(firing, model), targets,
                 los, firing).is_eligible():
             var zone := VehicleRules.zone_facing(target, model.position)
             zones[zone] = zones.get(zone, 0) + 1
@@ -278,7 +278,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     for model in firing.get_living_models():
         var weapon := model.get_weapon_for(weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
-            firing.get_model_position(model), firing_radius(firing, model), targets, los, firing)
+            firing.get_model_position(model), firing_base(firing, model), targets, los, firing)
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():

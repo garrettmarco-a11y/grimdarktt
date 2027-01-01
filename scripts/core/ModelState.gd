@@ -48,19 +48,37 @@ var has_charged := false
 
 var _model_id: int
 var _definition: SquadModel
+var _footprint: Footprint
 
 
 func _init(id: int, model_definition: SquadModel, wounds: int, start_position: Vector2) -> void:
     _model_id = id
     _definition = model_definition
+    _footprint = model_definition.get_footprint() if model_definition else Footprint.circle(SquadModel.DEFAULT_BASE_RADIUS)
     wounds_remaining = wounds
     position = start_position
     turn_start_position = start_position
 
 
-## Radius of the model's circular base, in board units.
+## The ground the model takes up, the way it faces now. Everything that measures
+## from its edge uses this.
+func get_footprint() -> Footprint:
+    return _footprint
+
+
+## The same, if the model faced `degrees`.
+func get_footprint_facing(degrees: float) -> Footprint:
+    return _footprint.facing(degrees)
+
+
+## Turns the model's hull, if it has one. Set by its SquadState.
+func face(degrees: float) -> void:
+    _footprint = _footprint.facing(degrees)
+
+
+## Radius of the model's circular base, in board units (a hull's corners).
 func get_base_radius() -> float:
-    return _definition.base_radius if _definition else SquadModel.DEFAULT_BASE_RADIUS
+    return _footprint.radius
 
 
 ## The model's formation slot: where it stands relative to the squad's other

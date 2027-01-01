@@ -110,7 +110,11 @@ var fired_guns: Array[WeaponProfile] = []
 ## slots to it, so an ordinary squad keeps its deployed orientation when it
 ## moves (SquadMover.assign_slots). A vehicle's changes whenever it turns, and
 ## decides its armor zones and firing arc (VehicleRules).
-var facing_degrees := 0.0
+var facing_degrees := 0.0:
+    set(value):
+        facing_degrees = value
+        for model in _models:
+            model.face(value)
 ## A vehicle's system damage; null for an ordinary squad.
 var systems: VehicleSystems
 ## Vehicles only, reset at each turn start: the vehicle moved out of an

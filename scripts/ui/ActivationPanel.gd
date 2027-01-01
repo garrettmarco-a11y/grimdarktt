@@ -7,6 +7,10 @@ class_name ActivationPanel
 ## ActivationController and MoraleController; it never changes game state
 ## itself. The ActionPrompt says what to do.
 
+## The mouse is over a turn button: where that turn would leave the vehicle; null
+## once it is not.
+signal turn_previewed(turn: HullTurn.Sweep)
+
 var action_button: Button
 var regroup_button: Button
 
@@ -108,7 +112,14 @@ func bind_vehicle_orders(orders: MovementDragInteraction) -> void:
         button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         button.set_meta("degrees", degrees)
         button.set_meta("key", spec[1])
-        button.pressed.connect(func() -> void: _vehicle_orders.turn(_vehicle_to_order(), degrees))
+        button.pressed.connect(func() -> void: 
+            _vehicle_orders.turn(_vehicle_to_order(), degrees)
+            var state := _vehicle_to_order()
+            turn_previewed.emit(_vehicle_orders.possible_turn(state, degrees) if state else null))
+        button.mouse_entered.connect(func() -> void:
+            var state := _vehicle_to_order()
+            turn_previewed.emit(_vehicle_orders.possible_turn(state, degrees) if state else null))
+        button.mouse_exited.connect(func() -> void: turn_previewed.emit(null))
         turn_row.add_child(button)
         turn_buttons.append(button)
     reverse_button = UiTheme.button("Reverse (R)")
@@ -176,7 +187,13 @@ func _refresh_vehicle_box() -> void:
             VehicleRules.turn_cost(state, degrees), button.get_meta("key")]
         if free:
             button.tooltip_text = "Turn %d° on the spot, free (%s)" % [absi(degrees), button.get_meta("key")]
-        button.disabled = MovementRules.validate_turn(state, degrees, TurnManager.Phase.MOVEMENT) != MovementRules.Result.OK
+        var result := _vehicle_orders.check_turn(state, degrees)
+        button.disabled = result != MovementRules.Result.OK
+        if result == MovementRules.Result.TURN_BLOCKED:
+            button.tooltip_text = "Something is in the way of its hull (%s)" % button.get_meta("key")
+        elif result == MovementRules.Result.OK and not _vehicle_orders.possible_turn(state, degrees).is_complete:
+            button.tooltip_text = "Turn %d° on the spot, as far as its hull can (%s)" % [
+                roundi(absf(_vehicle_orders.possible_turn(state, degrees).degrees)), button.get_meta("key")]
     reverse_button.visible = VehicleRules.can_reverse(state)
     reverse_button.disabled = VehicleRules.is_immobile(state)
     reverse_button.set_pressed_no_signal(_vehicle_orders.is_reversing(state))

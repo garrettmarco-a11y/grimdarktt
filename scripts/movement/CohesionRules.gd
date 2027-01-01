@@ -18,7 +18,7 @@ const EPSILON := 0.001
 
 
 static func are_linked(a: ModelState, b: ModelState) -> bool:
-    return a.position.distance_to(b.position) - a.get_base_radius() - b.get_base_radius() <= MAX_GAP + EPSILON
+    return ModelPlacement.model_gap(a, b) <= MAX_GAP + EPSILON
 
 
 ## The squad's living models split into connected groups; the leader's group

@@ -139,12 +139,12 @@ func cover_at(point: Vector2) -> TerrainPiece.Cover:
     return cover
 
 
-## Cover for a model at `to` from a shot fired from `from` by a model whose base
-## has `radius`: the best of that of the footprint it stands in (cover_at) and
+## Cover for a model at `to` from a shot fired from `from` by a model with base
+## `shape`: the best of that of the footprint it stands in (cover_at) and
 ## those of the pieces the shot crosses on its way that cover what is behind
 ## them. A piece the shooter stands in, or whose edge is within `reach` of its
 ## base, covers nobody behind it: the shooter fires over it.
-func cover_from(from: Vector2, to: Vector2, radius: float, reach: float) -> TerrainPiece.Cover:
+func cover_from(from: Vector2, to: Vector2, shape: Footprint, reach: float) -> TerrainPiece.Cover:
     var best := cover_at(to)
     var path := Rect2(from, Vector2.ZERO).expand(to)
     for placed in _placed:
@@ -155,7 +155,7 @@ func cover_from(from: Vector2, to: Vector2, radius: float, reach: float) -> Terr
         if TerrainGeometry.interior_intervals(from, to, placed.footprint).is_empty() \
                 or TerrainGeometry.contains_point(placed.footprint, from):
             continue
-        if TerrainGeometry.distance_to_polygon(from, placed.footprint) > radius + reach + TerrainGeometry.EPSILON:
+        if shape.gap_to_polygon(from, placed.footprint) > reach + TerrainGeometry.EPSILON:
             best = piece.cover
     return best
 
@@ -208,6 +208,26 @@ func base_crosses_impassable(from: Vector2, to: Vector2, radius: float,
                 and TerrainGeometry.swept_circle_overlaps(from, to, radius, placed.impassable_area, tolerance):
             return true
     return false
+
+
+## The same for a base or hull of any `shape`.
+func is_impassable_for(shape: Footprint, from: Vector2, to: Vector2,
+        tolerance := ModelPlacement.CONTACT_TOLERANCE) -> bool:
+    if shape.is_round():
+        return base_crosses_impassable(from, to, shape.radius, tolerance)
+    var swept := shape.path_bounds(from, to)
+    return _placed.any(func(placed: Placed) -> bool:
+        return placed.impassable_bounds.intersects(swept, true) \
+            and shape.sweeps_polygon(from, to, placed.impassable_area, tolerance))
+
+
+## The impassable areas that may reach into `box`.
+func impassable_near(box: Rect2) -> Array[PackedVector2Array]:
+    var areas: Array[PackedVector2Array] = []
+    for placed in _placed:
+        if placed.impassable_area.size() >= 3 and placed.impassable_bounds.intersects(box, true):
+            areas.append(placed.impassable_area)
+    return areas
 
 
 ## The point on any impassable_area's boundary nearest `point`, or null if

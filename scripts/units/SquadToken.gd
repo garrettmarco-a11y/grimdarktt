@@ -35,6 +35,8 @@ const FACING_COLOR := Color(1.0, 1.0, 1.0, 0.9)
 const REAR_COLOR := Color(0.05, 0.05, 0.06, 0.8)
 ## Extra click margin around each base, in pixels.
 const CLICK_MARGIN := 2.0
+## Points an arc along a hull's edge is drawn with.
+const ARC_POINTS := 32
 
 ## Activation display states, pushed in by SquadLayer:
 ##   READY        available: it still has an activation it can use this phase
@@ -97,6 +99,8 @@ var model_offsets: Array[Vector2] = []:
 var facing_degrees := 0.0:
     set(value):
         facing_degrees = value
+        if hull:
+            hull = hull.facing(value)
         queue_redraw()
 ## The living model the hovered wound-allocation option names (its model_id),
 ## or -1. A temporary marker of its own: it changes no other display flag, so
@@ -110,6 +114,13 @@ var model_radii: Array[float] = []:
     set(value):
         model_radii = value
         queue_redraw()
+## The shape of a vehicle's hull, and how many pixels a board unit is; null for a
+## squad on round bases. Set by SquadLayer.
+var hull: Footprint:
+    set(value):
+        hull = value
+        queue_redraw()
+var pixels_per_unit := 1.0
 ## Pixel position of the squad's authoritative board position.
 var target_position := Vector2.ZERO:
     set(value):
@@ -197,6 +208,9 @@ func get_player() -> int:
 ## True if `local_point` (in this token's local pixels) is on one of the
 ## squad's model bases as drawn.
 func contains_local_point(local_point: Vector2) -> bool:
+    if hull:
+        return not _shown_offsets.is_empty() \
+            and hull.gap_to_point(_shown_offsets[0] / pixels_per_unit, local_point / pixels_per_unit) * pixels_per_unit <= CLICK_MARGIN
     for i in _shown_offsets.size():
         if local_point.distance_to(_shown_offsets[i]) <= _radius_of(i) + CLICK_MARGIN:
             return true
@@ -206,8 +220,13 @@ func contains_local_point(local_point: Vector2) -> bool:
 ## Draws a vehicle's front as an arrowhead and its rear armor zone as a dark
 ## band on the base of `base_radius` pixels at `centre`. Shared by everything
 ## that shows a vehicle or where one would stand.
-static func draw_vehicle_facing(canvas: CanvasItem, centre: Vector2, base_radius: float, facing: float,
+static func draw_vehicle_facing(canvas: CanvasItem, centre: Vector2, shape: Footprint, pixels: float, facing: float,
         rear_arc: float) -> void:
+    shape = shape.facing(facing)
+    if not shape.is_round():
+        _draw_hull_facing(canvas, centre, shape, pixels, facing, rear_arc)
+        return
+    var base_radius := shape.radius * pixels
     var forward := Vector2.from_angle(deg_to_rad(facing))
     var side := forward.orthogonal() * base_radius * 0.38
     canvas.draw_colored_polygon(PackedVector2Array([centre + forward * base_radius * 0.92,
@@ -215,6 +234,70 @@ static func draw_vehicle_facing(canvas: CanvasItem, centre: Vector2, base_radius
     var behind := deg_to_rad(facing + 180.0)
     var half := deg_to_rad(rear_arc / 2.0)
     canvas.draw_arc(centre, base_radius - 3.5, behind - half, behind + half, 24, REAR_COLOR, 7.0)
+
+
+static func _draw_hull_facing(canvas: CanvasItem, centre: Vector2, shape: Footprint, pixels: float, facing: float,
+        rear_arc: float) -> void:
+    var forward := Vector2.from_angle(deg_to_rad(facing))
+    var nose := shape.front_reach() * pixels
+    var width := shape.inner_reach() * pixels
+    var side := forward.orthogonal() * width * 0.5
+    canvas.draw_colored_polygon(PackedVector2Array([centre + forward * (nose - 4.0),
+        centre + forward * (nose - 4.0 - width * 0.6) + side, centre + forward * (nose - 4.0 - width * 0.6) - side]), FACING_COLOR)
+    canvas.draw_polyline(edge_arc(centre, shape, pixels, -3.5, facing + 180.0, rear_arc), REAR_COLOR, 7.0)
+
+
+## The part of a base's edge, `margin` pixels outside it, in the arc of `width`
+## degrees round the direction `middle` (degrees), in pixels.
+static func edge_arc(centre: Vector2, shape: Footprint, pixels: float, margin: float, middle: float, width: float) -> PackedVector2Array:
+    var line := PackedVector2Array()
+    var edge := shape.grown(margin / pixels)
+    for i in ARC_POINTS + 1:
+        var towards := deg_to_rad(middle + width * (float(i) / ARC_POINTS - 0.5))
+        line.append(centre + Vector2.from_angle(towards) * edge.edge_towards(towards) * pixels)
+    return line
+
+
+## A ring round a base, `margin` pixels outside it. Shared by everything that
+## marks a model.
+static func draw_ring(canvas: CanvasItem, centre: Vector2, shape: Footprint, pixels: float, margin: float, color: Color,
+        width: float) -> void:
+    if shape.is_round():
+        canvas.draw_circle(centre, shape.radius * pixels + margin, color, false, width)
+        return
+    var line := shape.outline(centre, pixels, margin)
+    line.append(line[0])
+    canvas.draw_polyline(line, color, width)
+
+
+## The same in `dashes` dashes.
+static func draw_dashed_ring(canvas: CanvasItem, centre: Vector2, shape: Footprint, pixels: float, margin: float, color: Color,
+        width: float, dashes: int) -> void:
+    if shape.is_round():
+        var step := TAU / dashes
+        for i in dashes:
+            canvas.draw_arc(centre, shape.radius * pixels + margin, i * step, (i + 0.5) * step, 4, color, width)
+        return
+    var line := shape.outline(centre, pixels, margin)
+    line.append(line[0])
+    var length := 0.0
+    for i in line.size() - 1:
+        length += line[i].distance_to(line[i + 1])
+    var dash := length / dashes / 2.0
+    for i in line.size() - 1:
+        # Long sides are dashed one by one; the short pieces round a corner are drawn whole.
+        if line[i].distance_to(line[i + 1]) > dash * 2.0:
+            canvas.draw_dashed_line(line[i], line[i + 1], color, width, dash)
+        else:
+            canvas.draw_line(line[i], line[i + 1], color, width)
+
+
+## A filled base.
+static func draw_base(canvas: CanvasItem, centre: Vector2, shape: Footprint, pixels: float, margin: float, color: Color) -> void:
+    if shape.is_round():
+        canvas.draw_circle(centre, shape.radius * pixels + margin, color)
+    else:
+        canvas.draw_colored_polygon(shape.outline(centre, pixels, margin), color)
 
 
 func _radius_of(i: int) -> float:
@@ -225,46 +308,54 @@ func _draw() -> void:
     var color: Color = PLAYER_COLORS.get(get_player(), NEUTRAL_COLOR)
     if is_dimmed():
         color = color.lerp(NEUTRAL_COLOR, 0.6).darkened(0.35)
-    for i in _shown_offsets.size():
+    for i in (0 if hull else _shown_offsets.size()):
         var r := _radius_of(i)
         draw_circle(_shown_offsets[i], r, color.darkened(0.45))
         draw_circle(_shown_offsets[i], maxf(r - 2.0, 1.0), color)
     if _shown_offsets.is_empty():
         return
     var leader := _shown_offsets[0]
+    var shape := hull if hull else Footprint.circle(radius / pixels_per_unit)
+    if hull:
+        draw_base(self, leader, hull, pixels_per_unit, 0.0, color.darkened(0.45))
+        draw_base(self, leader, hull, pixels_per_unit, -2.0, color)
     if state and state.is_vehicle():
-        draw_vehicle_facing(self, leader, radius, facing_degrees, state.data.vehicle.rear_arc_degrees)
+        draw_vehicle_facing(self, leader, shape, pixels_per_unit, facing_degrees, state.data.vehicle.rear_arc_degrees)
     if state and state.passengers:
         # How many models are inside.
         var font := ThemeDB.fallback_font
         draw_circle(leader, radius * 0.46, Color(0.08, 0.08, 0.09, 0.9))
         draw_string(font, leader + Vector2(-radius, 5.0), str(state.passengers.get_model_count()),
             HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 15, Color.WHITE)
-    draw_circle(leader, maxf(radius - 4.0, 1.0), color.lightened(0.35), false, 2.0)
-    for ring in selection_highlights():
+    draw_ring(self, leader, shape, pixels_per_unit, maxf(-4.0, 1.0 - radius), color.lightened(0.35), 2.0)
+    if hull and selected:
+        draw_ring(self, leader, hull, pixels_per_unit, SELECTION_MARGIN, SELECTION_COLOR, 2.0)
+    for ring in ([] if hull else selection_highlights()):
         draw_circle(ring[0], ring[1], SELECTION_COLOR, false, 2.0)
     var hover := hover_highlight()
     if not hover.is_empty():
         # Inside the selection ring's radius, so both show on a selected squad.
-        draw_circle(hover[0], hover[1], HOVER_COLOR, false, 3.0)
+        if hull:
+            draw_ring(self, leader, hull, pixels_per_unit, HOVER_MARGIN, HOVER_COLOR, 3.0)
+        else:
+            draw_circle(hover[0], hover[1], HOVER_COLOR, false, 3.0)
     if activation_display == ActivationDisplay.ACTIVE:
-        draw_circle(leader, radius + LEADER_RING_MARGIN, ACTIVE_COLOR, false, 2.0)
+        draw_ring(self, leader, shape, pixels_per_unit, LEADER_RING_MARGIN, ACTIVE_COLOR, 2.0)
     elif activation_display == ActivationDisplay.ENGAGED:
         # Committed to an engagement: unavailable until the Assault phase.
-        for i in 8:
-            var from := TAU * i / 8.0
-            draw_arc(leader, radius + LEADER_RING_MARGIN, from, from + TAU / 16.0, 4, ENGAGED_COLOR, 2.0)
+        draw_dashed_ring(self, leader, shape, pixels_per_unit, LEADER_RING_MARGIN, ENGAGED_COLOR, 2.0, 8)
     if state and state.is_marked:
         # Four ticks closing in on the leader: attacks on the squad hit more easily.
         for i in 4:
             var towards := Vector2.from_angle(TAU * i / 4.0 + PI / 4.0)
-            draw_line(leader + towards * (radius + 9.0), leader + towards * (radius + 1.0), MARK_COLOR, 3.0)
+            var edge := shape.edge_towards(towards.angle()) * pixels_per_unit
+            draw_line(leader + towards * (edge + 9.0), leader + towards * (edge + 1.0), MARK_COLOR, 3.0)
     if state and state.is_linked:
         # Three short arcs round a linked Frame: it rerolls hit rolls of 1.
         for i in 3:
             draw_arc(leader, radius + 7.0, TAU * i / 3.0, TAU * i / 3.0 + 1.0, 10, LINK_COLOR, 3.0)
     if morale_status == SquadState.MoraleStatus.SHAKEN:
-        draw_arc(leader, radius + 2.0, PI, TAU, 16, SHAKEN_COLOR, 4.0)
+        draw_arc(leader, radius + 2.0, PI, TAU, 16, SHAKEN_COLOR, 4.0)  # never a vehicle, which tests no morale
     elif morale_status == SquadState.MoraleStatus.BROKEN:
         var r := radius * 0.7
         draw_line(leader + Vector2(-r, -r), leader + Vector2(r, r), BROKEN_COLOR, 3.0)

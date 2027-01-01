@@ -391,7 +391,9 @@ func bind_movement(movement: MovementController) -> void:
     movement.turn_rejected.connect(func(state: SquadState, degrees: float, result: MovementRules.Result) -> void:
         _refuse("Not enough movement to turn that far: %.1f > %.1f left" % [
             VehicleRules.turn_cost(state, degrees), state.get_remaining_movement()] \
-            if result == MovementRules.Result.OUT_OF_RANGE else "%s cannot turn now" % state.data.display_name))
+            if result == MovementRules.Result.OUT_OF_RANGE \
+            else "Something is in the way of %s's hull: it cannot turn that way" % state.data.display_name \
+            if result == MovementRules.Result.TURN_BLOCKED else "%s cannot turn now" % state.data.display_name))
     movement.repaired.connect(func(state: SquadState, system: VehicleSystems.System) -> void:
         _report_more("%s: movement" % state.data.display_name,
             "%s repairs its %s: it stands still this round and cannot charge, but may shoot" % [
@@ -421,6 +423,8 @@ func _move_key(state: SquadState) -> String:
 func _on_turned(state: SquadState, degrees: float) -> void:
     var line := ("%s turns %d°, free (%.1f left)" if VehicleRules.is_agile(state) else "%s turns %d° (%.1f left)") % [
         state.data.display_name, roundi(absf(degrees)), state.get_remaining_movement()]
+    if _movement and _movement.last_turn and not _movement.last_turn.is_complete:
+        line += ", stopped by what is beside it"
     var entry := results.latest()
     if entry and entry.key == _move_key(state) and entry.lines[-1].begins_with("%s turns " % state.data.display_name):
         entry.lines[-1] = line
@@ -529,7 +533,9 @@ static func format_charge_preview(charger: SquadState, target: SquadState, plan:
     var total := plan.positions.size()
     if charger.is_vehicle() and not VehicleRules.is_agile(charger):
         lines.append("Preview: charge on %s, reach at most %.1f, %.1f of it spent turning; the D6 decides" % [
-            target.data.display_name, plan.distance, minf(ChargeRules.turn_cost_towards(charger, target), plan.distance)])
+            target.data.display_name, plan.distance, plan.mover_plan.turn_cost])
+        if plan.mover_plan.turn_blocked and not plan.succeeds():
+            lines.append("Its hull cannot turn all the way: something is in the way")
     else:
         lines.append("Preview: charge on %s, reach at most %.1f (M %.1f + 6%s); the D6 decides" % [target.data.display_name,
             plan.distance, MovementRules.allowance_for(charger.data),
@@ -641,6 +647,8 @@ static func format_charge_result(result: ChargeResult) -> String:
         lines.append("Rolled %d: up to %s" % [result.roll, String.num(result.distance, 1)])
     if result.turn_cost > 0.0:
         lines.append("%.1f of that spent turning" % result.turn_cost)
+    if result.turn_blocked and not result.succeeded:
+        lines.append("Its hull could not turn all the way: something is in the way")
     if result.succeeded:
         lines.append("Contact: %d model%s engaged" % [result.models_in_contact, "" if result.models_in_contact == 1 else "s"])
     else:
@@ -886,6 +894,8 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
             return "Path blocked by an enemy model"
         MovementRules.Result.ENDS_ON_FRIEND:
             return "Cannot end on a friendly model"
+        MovementRules.Result.TURN_BLOCKED:
+            return turn_blocked_text(state, destination, reverse)
         MovementRules.Result.IMMOBILE:
             return "%s cannot move: its %s beyond repair (it can still turn: Q/E)" % [state.data.display_name,
                 VehicleText.drive_is(state)]
@@ -896,6 +906,14 @@ func move_rejection_text(state: SquadState, destination: Vector2, result: Moveme
         MovementRules.Result.TOO_CLOSE_TO_ENEMY:
             return "Must end more than %s from the enemy" % String.num(MovementRules.ENEMY_GAP).trim_suffix(".0")
     return ""
+
+
+## Why vehicle `state` cannot turn before driving to `destination`.
+func turn_blocked_text(state: SquadState, destination: Vector2, reverse: bool) -> String:
+    var turn := MovementRules.turn_before(state, destination, _movement.get_squads(), _movement.terrain,
+        _movement.board_size, reverse) if _movement else null
+    return "%s cannot turn that way: %s is in the way" % [state.data.display_name,
+        "an enemy" if turn and turn.blocker.is_finite() else "terrain or the edge of the battlefield"]
 
 
 ## Feedback while dragging a squad in the Movement phase.

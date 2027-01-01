@@ -17,6 +17,8 @@ var aura: SquadState
 var distance := 0.0
 ## How much of `distance` a vehicle spent on turning.
 var turn_cost := 0.0
+## True if something in the way of a vehicle's hull stopped its turn.
+var turn_blocked := false
 var succeeded := false
 ## Charging models that ended in base contact with the target squad.
 var models_in_contact := 0

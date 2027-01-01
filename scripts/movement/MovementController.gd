@@ -26,6 +26,8 @@ var board_size := Vector2.ZERO
 var activation: ActivationController
 ## Battlefield terrain for difficult and impassable movement; none if null.
 var terrain: TerrainMap
+## How far the vehicle turned on the last accepted order_turn.
+var last_turn: HullTurn.Sweep
 ## How the models moved on the last accepted order.
 var last_plan: SquadMover.Plan
 
@@ -46,6 +48,8 @@ class MovePreview:
     var turn_cost := 0.0
     ## A vehicle driving backward.
     var reverse := false
+    ## TURN_BLOCKED only: how far the vehicle could turn, and what stops it.
+    var blocked_turn: HullTurn.Sweep
     ## TOO_CLOSE_TO_ENEMY only: model_id -> the final position at which that
     ## model would end within MovementRules.ENEMY_GAP of an enemy model.
     var too_close := {}
@@ -121,8 +125,7 @@ func order_move(state: SquadState, destination: Vector2, reverse := false) -> Mo
     if state.is_vehicle():
         state.facing_degrees = last_plan.facing
         if ChargeRules.in_enemy_contact(state, _battle.get_squads()):
-            state.left_combat_this_turn = not state.data.vehicle.has_breakaway
-            state.broke_away_this_turn = state.data.vehicle.has_breakaway
+            _leave_combat(state)
     # An Agile vehicle that has moved its full distance may still turn.
     state.apply_model_moves(last_plan.moves, leader_left <= MovementRules.EPSILON and not VehicleRules.is_agile(state))
     _check_layout()
@@ -131,27 +134,53 @@ func order_move(state: SquadState, destination: Vector2, reverse := false) -> Mo
 
 
 ## Orders vehicle `state` to turn on the spot by `degrees` (clockwise on screen
-## positive), paid for from its Movement.
+## positive), paid for from its Movement. It turns only as far as its hull can.
 func order_turn(state: SquadState, degrees: float) -> MovementRules.Result:
-    var result := MovementRules.validate_turn(state, degrees, _turn_manager.current_phase,
-        activation == null or activation.is_active_squad(state))
+    var result := check_turn(state, degrees, activation == null or activation.is_active_squad(state))
     if result != MovementRules.Result.OK:
         turn_rejected.emit(state, degrees, result)
         return result
+    last_turn = possible_turn(state, degrees)
+    degrees = last_turn.degrees
+    var was_engaged := ChargeRules.in_enemy_contact(state, _battle.get_squads())
     var leader := state.get_leader()
     var cost := VehicleRules.turn_cost(state, degrees)
     var left := state.get_remaining_movement() - cost
     state.facing_degrees = fposmod(state.facing_degrees + degrees, 360.0)
     state.turned_this_turn = true
+    if was_engaged and not ChargeRules.in_enemy_contact(state, _battle.get_squads()):
+        _leave_combat(state)
     state.apply_model_moves({leader.model_id: [leader.position, cost]},
         left <= MovementRules.EPSILON and not VehicleRules.is_agile(state))
     turned.emit(state, degrees)
     return result
 
 
+## The verdict order_turn would give now, without giving the order.
+func check_turn(state: SquadState, degrees: float, is_activated := true) -> MovementRules.Result:
+    var result := MovementRules.validate_turn(state, degrees,
+        _turn_manager.current_phase if _turn_manager else TurnManager.Phase.MOVEMENT, is_activated)
+    if result == MovementRules.Result.OK and absf(possible_turn(state, degrees).degrees) < minf(HullTurn.SMALLEST, absf(degrees)):
+        return MovementRules.Result.TURN_BLOCKED
+    return result
+
+
+## How far vehicle `state` could turn on the spot by `degrees` before its hull
+## touches something.
+func possible_turn(state: SquadState, degrees: float) -> HullTurn.Sweep:
+    return HullTurn.on_the_spot(state, degrees, get_squads(), terrain, board_size)
+
+
+## Vehicle `state` has moved or turned out of close combat.
+func _leave_combat(state: SquadState) -> void:
+    state.left_combat_this_turn = not state.data.vehicle.has_breakaway
+    state.broke_away_this_turn = state.data.vehicle.has_breakaway
+
+
 ## The squads on the battlefield. For display.
 func get_squads() -> Array[SquadState]:
-    return _battle.get_squads()
+    var none: Array[SquadState] = []
+    return _battle.get_squads() if _battle else none
 
 
 ## True if vehicle `state`, activated, could repair something now.
@@ -229,6 +258,8 @@ func preview_move(state: SquadState, destination: Vector2, reverse := false) -> 
     preview.result = MovementRules.validate(state, destination,
         _turn_manager.current_phase if _turn_manager else TurnManager.Phase.MOVEMENT, board_size, true, terrain,
         _battle.get_squads() if _battle else [], reverse)
+    if preview.result == MovementRules.Result.TURN_BLOCKED:
+        preview.blocked_turn = MovementRules.turn_before(state, destination, get_squads(), terrain, board_size, reverse)
     if preview.result != MovementRules.Result.OK:
         return preview
     preview.cost = order_cost(state, destination, reverse)
@@ -287,7 +318,7 @@ func _plan_signature(state: SquadState, destination: Vector2, reverse: bool) -> 
 ## The models of `state` that would end within MovementRules.ENEMY_GAP of an
 ## enemy model if `plan` were applied.
 func _ends_near_enemy(state: SquadState, plan: SquadMover.Plan) -> Array[ModelState]:
-    return MovementRules.ends_near_enemy(state, plan.moves, _battle.get_squads())
+    return MovementRules.ends_near_enemy(state, plan.moves, _battle.get_squads(), plan.facing)
 
 
 ## Allowance the leader would spend on a move to `destination`, for feedback.

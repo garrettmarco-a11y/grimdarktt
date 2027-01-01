@@ -1266,26 +1266,26 @@ func test_placeholder_weapons_differ() -> void:
     _check_eq(line.models[3].weapon, heavy, "models reference shared weapon profiles")
 
 
-## Target bases for ShootingRules.evaluate_model: [position, radius] per point.
+## Target bases for ShootingRules.evaluate_model: [position, Footprint] per point.
 func _bases(points: Array, radius := 0.5) -> Array:
-    return points.map(func(p: Vector2) -> Array: return [p, radius])
+    return points.map(func(p: Vector2) -> Array: return [p, Footprint.circle(radius)])
 
 
 func test_model_eligibility_reasons() -> void:
     var los := LineOfSight.new()
     var targets := _bases([Vector2(20.0, 10.0)])
     var gun := _make_weapon(12.0, 1)
-    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), 0.5, targets, los)
+    var r := ShootingRules.evaluate_model("A", gun, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "weapon, range and line of sight: can fire")
     _check_eq(r.distance, 9.0, "base-edge distance to target: 10 between centres less two 0.5 radii")
-    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("B", gun, Vector2(5.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.OUT_OF_RANGE, "14 edge to edge > 12: out of range")
-    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("C", null, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "no weapon")
-    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("D", _make_weapon(0.0, 1), Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_RANGED_WEAPON, "range 0 is not a ranged weapon")
     los.add_blocker(Rect2(14.0, 8.0, 2.0, 4.0))
-    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), 0.5, targets, los)
+    r = ShootingRules.evaluate_model("E", gun, Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.NO_LINE_OF_SIGHT, "blocked: no line of sight")
 
 
@@ -1296,9 +1296,9 @@ func test_range_boundaries() -> void:
     _check(not ShootingRules.in_range(gun, 12.01), "beyond maximum range")
     var los := LineOfSight.new()
     # Base edge to base edge: centres 13 apart, two 0.5 bases, 12 between them.
-    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.0, 1.0)]), los).eligibility,
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), Footprint.circle(0.5), _bases([Vector2(14.0, 1.0)]), los).eligibility,
         CombatResult.Eligibility.ELIGIBLE, "bases exactly 12 apart: in range")
-    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), 0.5, _bases([Vector2(14.01, 1.0)]), los).eligibility,
+    _check_eq(ShootingRules.evaluate_model("A", gun, Vector2(1.0, 1.0), Footprint.circle(0.5), _bases([Vector2(14.01, 1.0)]), los).eligibility,
         CombatResult.Eligibility.OUT_OF_RANGE, "bases 12.01 apart: out of range")
 
 
@@ -1317,7 +1317,7 @@ func test_line_of_sight_to_any_target_model() -> void:
     var los := LineOfSight.new()
     los.add_blocker(Rect2(14.0, 9.0, 2.0, 2.0))
     var targets := _bases([Vector2(20.0, 10.0), Vector2(20.0, 14.0)])
-    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), 0.5, targets, los)
+    var r := ShootingRules.evaluate_model("A", _make_weapon(12.0, 1), Vector2(10.0, 10.0), Footprint.circle(0.5), targets, los)
     _check_eq(r.eligibility, CombatResult.Eligibility.ELIGIBLE, "a visible target model in range is enough")
 
 
@@ -4717,11 +4717,12 @@ func test_move_must_end_more_than_1_from_the_enemy() -> void:
         "ending 1.0005 away is still within the rounding tolerance (EPSILON 0.001)")
     _check_eq(_gap_order(1.01), MovementRules.Result.OK, "ending 1.01 away is allowed")
     _check_eq(_gap_order(3.0), MovementRules.Result.OK, "ending further away is allowed")
-    _check(MovementRules.near_enemy(_formation(&"p1_x", P1, [Vector2.ZERO]), Vector2(10.0, 10.0), 0.5,
+    _check(MovementRules.near_enemy(_formation(&"p1_x", P1, [Vector2.ZERO]), Vector2(10.0, 10.0), Footprint.circle(0.5),
         [_formation(&"p2_y", P2, [Vector2(10.0, 12.0)])]), "near_enemy: 1 edge to edge is near")
     # The edge-to-edge distance counts, whatever the base sizes.
     var big := _formation(&"p2_big", P2, [Vector2(20.0, 10.0)])
     big.data.models[0].base_radius = 1.5
+    big = SquadState.new(big.data, Vector2(20.0, 10.0))
     var mover := _formation(&"p1_a", P1, [Vector2(10.0, 10.0)])
     var f := _terrain_move_fixture([mover, big], null, 12.0)
     _check_eq(f.movement.order_move(mover, Vector2(17.5, 10.0)), MovementRules.Result.TOO_CLOSE_TO_ENEMY,
@@ -7414,14 +7415,14 @@ func test_objective_circles_overlap_rejected_tangent_accepted() -> void:
 
 func test_objective_range_uses_the_whole_base() -> void:
     var objective := _objective(&"a", Vector2(20.0, 20.0))
-    _check(ObjectiveRules.in_range(objective, Vector2(23.5, 20.0), 0.5), "base exactly touching the radius counts")
-    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 16.5), 0.5), "touching from another direction")
-    _check(ObjectiveRules.in_range(objective, Vector2(23.3, 20.0), 0.5), "centre outside, part of the base inside")
-    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 20.0), 0.5), "base on the centre")
-    _check(not ObjectiveRules.in_range(objective, Vector2(23.502, 20.0), 0.5), "base 0.002 beyond the radius: out")
-    _check(not ObjectiveRules.in_range(objective, Vector2(24.0, 20.0), 0.5), "base a half-unit beyond: out")
+    _check(ObjectiveRules.in_range(objective, Vector2(23.5, 20.0), Footprint.circle(0.5)), "base exactly touching the radius counts")
+    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 16.5), Footprint.circle(0.5)), "touching from another direction")
+    _check(ObjectiveRules.in_range(objective, Vector2(23.3, 20.0), Footprint.circle(0.5)), "centre outside, part of the base inside")
+    _check(ObjectiveRules.in_range(objective, Vector2(20.0, 20.0), Footprint.circle(0.5)), "base on the centre")
+    _check(not ObjectiveRules.in_range(objective, Vector2(23.502, 20.0), Footprint.circle(0.5)), "base 0.002 beyond the radius: out")
+    _check(not ObjectiveRules.in_range(objective, Vector2(24.0, 20.0), Footprint.circle(0.5)), "base a half-unit beyond: out")
     var diagonal := Vector2(20.0, 20.0) + Vector2(1.0, 1.0).normalized() * 4.0
-    _check(ObjectiveRules.in_range(objective, diagonal, 1.0), "a larger base touching diagonally counts")
+    _check(ObjectiveRules.in_range(objective, diagonal, Footprint.circle(1.0)), "a larger base touching diagonally counts")
     # Through presence, with real models.
     var battle := _battle_of([_squad_at(&"p1_a", P1, [Vector2(23.5, 20.0), Vector2(20.0, 23.3), Vector2(23.6, 18.0)])])
     _check_eq(ObjectiveRules.presence(objective, battle), {P1: 2, P2: 0}, "touching and partly inside count; beyond does not")
@@ -7533,7 +7534,7 @@ func test_objectives_in_main_scene() -> void:
                 "%s clear of the %s footprint" % [objective.display_name, placed.piece.terrain_name])
         for squad in main.battle.get_squads():
             for model in squad.get_living_models():
-                _check(not ObjectiveRules.in_range(objective, model.position, model.get_base_radius()),
+                _check(not ObjectiveRules.in_range(objective, model.position, model.get_footprint()),
                     "%s clear of %s's starting bases" % [objective.display_name, squad.squad_id])
     # Drawn above the terrain, beneath the movement overlay and the squads.
     var layer: ObjectiveLayer = main.get_node("GameBoard/ObjectiveLayer")
@@ -12405,13 +12406,13 @@ func test_the_final_step_checks_the_jump_onto_its_target() -> void:
     var squad := _placed_squad(&"line", P1, [Vector2(1.0, 1.0), Vector2(2.1, 1.0)])
     var mover := SquadMover._Mover.new()
     mover.model = squad.get_leader()
-    mover.radius = 0.5
+    mover.shape = Footprint.circle(0.5)
     mover.position = Vector2(1.0, 1.0)
     mover.target = Vector2(1.1 + 1.6 * tolerance, 1.0)
     mover.budget = 5.0
     var mate := SquadMover._Mover.new()
     mate.model = squad.get_model(1)
-    mate.radius = 0.5
+    mate.shape = Footprint.circle(0.5)
     mate.position = Vector2(2.1, 1.0)
     var step := Vector2(0.1 + 0.8 * tolerance, 0.0)
     SquadMover._try(mover, step, [mover, mate], [mate], [], null, Vector2(48.0, 32.0), true)
@@ -13236,8 +13237,8 @@ func test_vehicle_cannot_shoot_behind_itself() -> void:
     var both := _make_shooter(&"p2_both", P2, Vector2(10, 16), [["B", null, Vector2.ZERO], ["A", null, Vector2(30, 0)]])
     battle.add_squad(both)
     _check_eq(verdict.call(both), ShootingRules.OrderResult.OK, "one model in its arc is enough")
-    var result := ShootingRules.evaluate_model("w", walker.get_leader().get_weapon(), walker.board_position, 1.25,
-        [[Vector2(10, 16), 0.5], [Vector2(46, 16), 0.5]], LineOfSight.new(), walker)
+    var result := ShootingRules.evaluate_model("w", walker.get_leader().get_weapon(), walker.board_position,
+        walker.get_leader().get_footprint(), _bases([Vector2(10, 16), Vector2(46, 16)]), LineOfSight.new(), walker)
     _check_eq(result.eligibility, CombatResult.Eligibility.OUT_OF_RANGE,
         "the near model behind it does not bring the far one into range")
 
@@ -17032,11 +17033,11 @@ func test_tank_and_speeder_have_the_approved_numbers() -> void:
     var numbers := func(type: SquadData) -> Array:
         var p := type.profile
         var v := type.vehicle
-        return [type.models[0].base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save,
+        return [type.models[0].hull_size, type.models[0].base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save,
             v.blast_radius, v.degrees_per_unit, v.rear_arc_degrees, v.blind_arc_degrees]
-    _check_eq(numbers.call(TANK), [1.75, 5.0, 4, 7, 8, 2, 5, 4.0, 45.0, 120.0, 0.0], "tank")
+    _check_eq(numbers.call(TANK), [Vector2(4, 2.5), 0.5, 5.0, 4, 7, 8, 2, 5, 4.0, 45.0, 120.0, 0.0], "tank")
     for speeder in [SPEEDER_HUNTER, SPEEDER_HARASSER]:
-        _check_eq(numbers.call(speeder), [1.0, 12.0, 4, 5, 4, 4, 5, 2.0, 90.0, 120.0, 120.0], "speeder")
+        _check_eq(numbers.call(speeder), [Vector2(2.5, 1.3), 0.3, 12.0, 4, 5, 4, 4, 5, 2.0, 90.0, 120.0, 120.0], "speeder")
     var guns := func(w: WeaponProfile) -> Array: return _weapon_stats(w) + [w.damage, w.front_arc_degrees]
     _check_eq(guns.call(TANK.models[0].weapon), ["Battle cannon", 30.0, 2, 8, 3, 3, 0.0], "turret gun")
     _check_eq(guns.call(TANK.models[0].alternate_weapons[0]), ["Hull gun", 18.0, 4, 4, 0, 1, 120.0], "hull gun")
@@ -17511,8 +17512,8 @@ func test_transport_numbers() -> void:
     var p := TRANSPORT.profile
     var v := TRANSPORT.vehicle
     var model := TRANSPORT.models[0]
-    _check_eq([model.base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save, v.blast_radius],
-        [1.5, 8.0, 4, 6, 6, 4, 5, 3.0], "body")
+    _check_eq([model.hull_size, model.base_radius, p.movement, p.quality, p.toughness, p.wounds, p.armor_save, v.rear_armor_save, v.blast_radius],
+        [Vector2(3.5, 2.1), 0.4, 8.0, 4, 6, 6, 4, 5, 3.0], "body")
     _check_eq([v.degrees_per_unit, v.can_reverse, v.skims, v.is_ruin_walker, v.drive_name, v.counts_as_wounds],
         [45.0, true, false, false, "Drive", true], "drive")
     _check_eq([v.capacity, v.is_open_top, v.rear_arc_degrees, v.blind_arc_degrees], [10, false, 120.0, 120.0], "carrying and arcs")
@@ -17559,8 +17560,9 @@ func test_getting_in_ends_the_activation_and_leaves_the_battlefield() -> void:
 
 
 func test_every_model_must_be_within_3_to_get_in() -> void:
-    for case in [[Vector2(20, 21.0), TransportRules.Result.OK], [Vector2(20, 21.01), TransportRules.Result.TOO_FAR]]:
-        var squad := _formation(&"p1_s", P1, [Vector2(20, 19), Vector2(20, 20), case[0]])
+    for case in [[Vector2(20, 20.55), TransportRules.Result.OK], [Vector2(20, 20.56), TransportRules.Result.TOO_FAR]]:
+        # The transport's side is 1.05 from its centre.
+        var squad := _formation(&"p1_s", P1, [Vector2(20, 18.5), Vector2(20, 19.5), case[0]])
         var f := _transport_fixture(squad, [], false)
         f.activation.activate(squad)
         _check_eq(f.transports.check_getting_in(squad, f.transport), case[1], "last model at %s" % case[0])
@@ -17594,7 +17596,7 @@ func test_getting_out_of_a_transport_that_has_not_moved() -> void:
     _check(CohesionRules.is_coherent(squad), "in cohesion")
     _check_eq(ModelPlacement.layout_errors(f.battle.get_squads(), Vector2(48, 32)), PackedStringArray(), "nobody overlaps")
     for model in squad.get_living_models():
-        _check(model.position.distance_to(Vector2(20, 16)) <= 1.5 + 0.5 + 3.0 + 0.001, "within 3: %s" % model.position)
+        _check(ModelPlacement.model_gap(model, f.transport.get_leader()) <= 3.0 + 0.001, "within 3: %s" % model.position)
     _check(squad.board_position.x > 24.0, "on the side asked for: %s" % squad.board_position)
     _near(squad.get_remaining_movement(), squad.data.profile.movement, "with its whole move")
     var from := squad.board_position
@@ -18272,3 +18274,276 @@ func test_playtest_bot_plays_with_faction_tank_and_speeders() -> void:
     var record: Dictionary = await bot.play(self, scenario, "test", "objective", "aggressive", 1, false, [3, 4], "Standard")
     _check_eq(record.problem, "", "nothing goes wrong")
     _check(record.models_left.has("p1_hto_tank") and record.models_left.has("p2_speeder_2"), "all are fielded")
+
+
+# --- Vehicle hulls (Footprint, HullTurn) ---
+
+func _block(area: PackedVector2Array) -> TerrainPiece:
+    return _piece(area, area, TerrainPiece.Cover.NONE, false, area)
+
+
+func test_only_driven_vehicles_have_hulls() -> void:
+    var hulls := {"tank": Vector2(4, 2.5), "hto_tank": Vector2(4, 2.5), "speeder_hunter": Vector2(2.5, 1.3),
+        "speeder_harasser": Vector2(2.5, 1.3)}
+    for name in ["transport", "armored_carrier", "raider_truck", "grown_hull", "war_wagon"]:
+        hulls[name] = Vector2(3.5, 2.1)
+    for file in DirAccess.get_files_at("res://data/forces"):
+        var type := load("res://data/forces/%s" % file.trim_suffix(".remap")) as SquadData
+        if type == null:
+            continue
+        for model in type.models:
+            _check_eq(model.hull_size, hulls.get(file.get_basename(), Vector2.ZERO), "%s: hull" % file)
+
+
+func test_hull_edges_and_corners() -> void:
+    var tank := Footprint.hull(Vector2(4, 2.5), 0.5, 0.0)
+    _near(tank.gap_to_point(Vector2(10, 10), Vector2(13, 10)), 1.0, "ahead, from the front edge")
+    _near(tank.gap_to_point(Vector2(10, 10), Vector2(10, 12.25)), 1.0, "beside, from the side")
+    _near(tank.gap_to_point(Vector2(10, 10), Vector2(12, 11.25)), sqrt(0.5) - 0.5, "the corner is rounded off")
+    _near(tank.reach(), 2.177, "its furthest point")
+    _near(tank.facing(90.0).gap_to_point(Vector2(10, 10), Vector2(10, 13)), 1.0, "turned, its front reaches down")
+    var trooper := Footprint.circle(0.5)
+    _check(tank.touches(Vector2(10, 10), trooper, Vector2(10, 11.75)) and not tank.overlaps(Vector2(10, 10), trooper, Vector2(10, 11.75)),
+        "a trooper touches its side")
+    _check(tank.overlaps(Vector2(10, 10), trooper, Vector2(10, 11.7)), "and overlaps it any closer")
+    _check(tank.overlaps(Vector2(10, 10), Footprint.hull(Vector2(1, 0.8), 0.2, 30.0), Vector2(10, 10)), "a hull inside another overlaps it")
+    _near(tank.gap(Vector2(10, 10), tank.facing(90.0), Vector2(14, 10)), 0.75, "two hulls")
+    # A gap a little wider than the tank lets it through, but not sideways on.
+    var walls := TerrainMap.new()
+    for y in [0.0, 12.6]:
+        walls.add(_block(_rect_poly(20.0, y, 22.0, y + 10.0)))
+    _check(not walls.is_impassable_for(tank, Vector2(16, 11.3), Vector2(26, 11.3)), "lengthways through a gap of 2.6")
+    _check(walls.is_impassable_for(tank, Vector2(16, 11.4), Vector2(26, 11.4)), "but not off the middle")
+    _check(walls.is_impassable_for(tank.facing(90.0), Vector2(16, 11.3), Vector2(26, 11.3)), "nor sideways on")
+    _check(tank.is_on_board(Vector2(2, 1.25), Vector2(48, 32)) and not tank.facing(90.0).is_on_board(Vector2(2, 1.25), Vector2(48, 32)),
+        "all of it must be on the battlefield")
+
+
+## Every way of measuring a gap against points sampled along the outlines.
+func test_hull_gaps_match_their_outlines() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 7
+    var shapes: Array[Footprint] = [Footprint.circle(0.5), Footprint.circle(1.25), Footprint.hull(Vector2(4, 2.5), 0.5, 0.0),
+        Footprint.hull(Vector2(3.5, 2.1), 0.4, 0.0), Footprint.hull(Vector2(2.5, 1.3), 0.3, 0.0)]
+    var bad := 0
+    for i in 400:
+        var a := shapes[rng.randi() % 5].facing(rng.randf() * 360.0)
+        var b := shapes[rng.randi() % 5].facing(rng.randf() * 360.0)
+        var at := Vector2(rng.randf_range(20, 26), rng.randf_range(10, 16))
+        var other := Vector2(rng.randf_range(20, 26), rng.randf_range(10, 16))
+        var gap := a.gap(at, b, other)
+        if absf(gap - b.gap(other, a, at)) > 0.00001:
+            bad += 1  # the same both ways
+        var nearest := INF
+        for point in b.outline(other):
+            nearest = minf(nearest, a.gap_to_point(at, point))
+        for point in a.outline(at):
+            nearest = minf(nearest, b.gap_to_point(other, point))
+        if (gap > 0.0 and absf(nearest - gap) > 0.03) or (gap < -0.03 and nearest > 0.0 and at.distance_to(other) > 1.0):
+            bad += 1
+        # Along a path: never more than at any point of it, and as little as at one.
+        var to := at + Vector2.from_angle(rng.randf() * TAU) * 3.0
+        var least := INF
+        for j in 61:
+            least = minf(least, a.gap(at.lerp(to, j / 60.0), b, other))
+        var swept := a.path_gap(at, to, b, other)
+        if swept > least + 0.00001 or (swept > 0.0 and least - swept > 0.03):
+            bad += 1
+        var towards := rng.randf() * TAU
+        if absf(a.gap_to_point(at, at + Vector2.from_angle(towards) * a.edge_towards(towards))) > 0.00001:
+            bad += 1
+    _check_eq(bad, 0, "wrong gaps")
+
+
+## A turn is free all the way it goes, and blocked just beyond.
+func test_hull_turns_stop_exactly_at_contact() -> void:
+    var rng := RandomNumberGenerator.new()
+    rng.seed = 11
+    var wall := _rect_poly(24.0, 14.0, 26.0, 18.0)
+    var terrain := TerrainMap.new()
+    terrain.add(_block(wall))
+    var bad := 0
+    var blocked := 0
+    for i in 300:
+        var shape := Footprint.hull(Vector2(4, 2.5), 0.5, rng.randf() * 360.0)
+        var at := Vector2(rng.randf_range(20, 24), rng.randf_range(12, 20)) if i % 3 else Vector2(rng.randf_range(20, 24), rng.randf_range(1.3, 2.3))
+        var solid := [at + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(1.8, 2.9), Footprint.circle(0.5)]
+        var is_clear := func(turned: Footprint) -> bool: return turned.is_on_board(at, Vector2(48, 32)) \
+            and not turned.overlaps(at, solid[1], solid[0]) and not terrain.is_impassable_for(turned, at, at)
+        if not is_clear.call(shape):
+            continue
+        var asked := rng.randf_range(-180.0, 180.0)
+        var turn := HullTurn.sweep(shape, at, asked, [solid], terrain, Vector2(48, 32))
+        var facing := rad_to_deg(shape.angle)
+        for j in 101:
+            if not is_clear.call(shape.facing(facing + turn.degrees * j / 100.0)):
+                bad += 1
+                break
+        if turn.is_complete != (turn.degrees == asked):
+            bad += 1
+        if not turn.is_complete:
+            blocked += 1
+            if is_clear.call(shape.facing(facing + turn.degrees + signf(asked) * 0.05)):
+                bad += 1
+    _check_eq(bad, 0, "wrong turns")
+    _check(blocked > 40, "many were blocked: %d" % blocked)
+
+
+func test_turn_on_the_spot_stops_short_of_an_enemy() -> void:
+    # The trooper stands off the tank's rear left; turning clockwise brings the corner round to it.
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    var foe := _formation(&"p2_a", P2, [Vector2(20.6, 18.0)])
+    var f := _walker_fixture([tank, foe])
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_turn(tank, 90.0), MovementRules.Result.OK, "it turns as far as it can")
+    _check(tank.facing_degrees > 1.0 and tank.facing_degrees < 60.0, "not all the way: %s" % tank.facing_degrees)
+    _near(tank.movement_used, tank.facing_degrees / 45.0, "it pays for what it turned")
+    _check(not f.movement.last_turn.is_complete and f.movement.last_turn.blocker == Vector2(20.6, 18.0), "and knows what stopped it")
+    _check(not ChargeRules.in_enemy_contact(tank, f.battle.get_squads()), "turning starts no close combat")
+    _check(ModelPlacement.model_gap(tank.get_leader(), foe.get_leader()) < 0.002, "though it all but touches")
+    _check_eq(f.movement.order_turn(tank, 45.0), MovementRules.Result.TURN_BLOCKED, "no further")
+    _check_eq(f.movement.order_turn(tank, -15.0), MovementRules.Result.OK, "but back again")
+    _check_eq(f.movement.order_move(tank, Vector2(20, 19), false), MovementRules.Result.TURN_BLOCKED, "nor may it turn that way to drive")
+    var preview = f.movement.preview_move(tank, Vector2(20, 19))
+    _check(preview.blocked_turn != null and preview.blocked_turn.blocker == Vector2(20.6, 18.0), "the preview shows why")
+    _free_battle_fixture(f)
+
+
+func test_turn_stops_at_walls_and_the_edge_of_the_battlefield() -> void:
+    var wall := _rect_poly(18.0, 17.5, 22.0, 19.0)
+    for case in ["wall", "edge"]:
+        var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16) if case == "wall" else Vector2(20, 30.6))
+        var f := _walker_fixture([tank, _formation(&"p2_a", P2, [Vector2(40, 5)])])
+        f.movement.board_size = Vector2(48, 32)
+        if case == "wall":
+            f.movement.terrain = TerrainMap.new()
+            f.movement.terrain.add(_block(wall))
+        f.activation.activate(tank)
+        _check_eq(f.movement.order_turn(tank, 90.0), MovementRules.Result.OK, "%s: some of it" % case)
+        _check(tank.facing_degrees > 1.0 and tank.facing_degrees < 45.0, "%s: %s" % [case, tank.facing_degrees])
+        _check_eq(ModelPlacement.layout_errors(f.battle.get_squads(), Vector2(48, 32), f.movement.terrain), PackedStringArray(),
+            "%s: it stands clear" % case)
+        _free_battle_fixture(f)
+
+
+func test_hull_swings_through_friends_but_does_not_end_on_them() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    var mate := _formation(&"p1_a", P1, [Vector2(20.0, 18.0)])
+    var f := _walker_fixture([tank, mate, _formation(&"p2_a", P2, [Vector2(40, 5)])])
+    f.activation.activate(tank)
+    f.movement.order_turn(tank, 90.0)
+    _check(tank.facing_degrees > 1.0 and tank.facing_degrees < 80.0, "it stops short of ending on it: %s" % tank.facing_degrees)
+    _check(_no_overlaps([tank, mate]), "clear of it")
+    _free_battle_fixture(f)
+    tank = _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    f = _walker_fixture([tank, mate, _formation(&"p2_a", P2, [Vector2(40, 5)])])
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_turn(tank, 180.0), MovementRules.Result.OK, "right round")
+    _near(tank.facing_degrees, 180.0, "past it")
+    _free_battle_fixture(f)
+    # Before a drive it may be over them, as long as it ends clear.
+    tank = _vehicle(SPEEDER_HUNTER, &"p1_t", P1, Vector2(20, 16))
+    mate = _formation(&"p1_a", P1, [Vector2(20.0, 17.3)])
+    f = _walker_fixture([tank, mate, _formation(&"p2_a", P2, [Vector2(40, 5)])])
+    f.activation.activate(tank)
+    _check_eq(f.movement.order_move(tank, Vector2(20, 22)), MovementRules.Result.OK, "over it and on")
+    _check_eq(tank.board_position, Vector2(20, 22), "there")
+    _free_battle_fixture(f)
+
+
+func test_troops_beside_a_tank_hold_its_turn() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    var foe := _formation(&"p2_a", P2, [Vector2(20, 17.75)])
+    var f := _walker_fixture([tank, foe])
+    f.activation.activate(tank)
+    _check(ChargeRules.in_enemy_contact(tank, f.battle.get_squads()), "in contact")
+    for degrees in [45.0, -45.0]:
+        _check_eq(f.movement.order_turn(tank, degrees), MovementRules.Result.TURN_BLOCKED, "it cannot turn by %s" % degrees)
+    _check_eq(f.movement.order_move(tank, Vector2(20, 12)), MovementRules.Result.TURN_BLOCKED, "nor turn to drive")
+    _check_eq(f.movement.order_move(tank, Vector2(24, 16)), MovementRules.Result.OK, "but it drives straight out")
+    _check(tank.left_combat_this_turn, "which leaves the combat")
+    _free_battle_fixture(f)
+
+
+## A trooper at a corner: turning away from it breaks contact, as driving off does.
+func test_turning_out_of_contact_leaves_the_combat() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    var foe := _formation(&"p2_a", P2, [Vector2(21.5, 17.75)])
+    var f := _walker_fixture([tank, foe])
+    f.activation.activate(tank)
+    _check(ChargeRules.in_enemy_contact(tank, f.battle.get_squads()), "in contact")
+    _check_eq(f.movement.order_turn(tank, -45.0), MovementRules.Result.OK, "it turns away")
+    _check(not ChargeRules.in_enemy_contact(tank, f.battle.get_squads()) and tank.left_combat_this_turn,
+        "out of contact, so it has left the combat")
+    _free_battle_fixture(f)
+
+
+func test_charging_hull_blocked_while_turning() -> void:
+    # The target is straight below; another enemy stands where the corner must pass.
+    for case in ["blocked", "clear", "touches"]:
+        var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+        var target := _formation(&"p2_t", P2, [Vector2(20, 20) if case != "touches" else Vector2(20.4, 18.0)])
+        var squads := [tank, target]
+        var guard := _formation(&"p2_g", P2, [Vector2(20.7, 18.0)])
+        if case == "blocked":
+            squads.append(guard)
+        var plan := ChargePlan.compute(tank, target, 11.0, squads, null, Vector2(48, 32))
+        _check_eq(plan.succeeds(), case != "blocked", "%s: contact" % case)
+        _check_eq(plan.mover_plan.turn_blocked, case == "blocked" or case == "touches", "%s: turn" % case)
+        if case != "clear":
+            _check_eq(plan.positions[0], Vector2(20, 16), "%s: it stays where it is" % case)
+        if case == "blocked":
+            tank.facing_degrees = plan.mover_plan.facing
+            _check(not ModelPlacement.models_in_contact(tank.get_leader(), guard.get_leader()), "it never touches the other enemy")
+
+
+## Its front reaches further than its sides: the way there is measured as it
+## will stand.
+func test_charge_reach_is_measured_from_the_turned_hull() -> void:
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 5))
+    var target := _formation(&"p2_t", P2, [Vector2(20, 5 + 2.0 + 0.5 + 9.0)])
+    _near(ChargeRules.gap_once_turned(tank, target), 9.0, "from its front")
+    _near(ChargeRules.closest_edge_distance(tank, target), 9.75, "not from its side")
+    var squads := [tank, target]
+    _check_eq(ChargeRules.validate(tank, target, Phase.CHARGE, true, squads, null), ChargeRules.Result.OK,
+        "9 and a quarter turn (2) make 11: just in reach")
+    _check(ChargePlan.compute(tank, target, 11.0, squads, null, Vector2(48, 32)).succeeds(), "and it gets there")
+
+
+func test_hull_counts_for_objectives_blasts_and_deployment() -> void:
+    var objective := ObjectiveSetup.new()
+    objective.position = Vector2(20, 20)
+    objective.control_radius = 3.0
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(15, 20))
+    var hull := tank.get_leader()
+    _check(ObjectiveRules.in_range(objective, hull.position, hull.get_footprint()), "its front reaches the objective")
+    _check_eq(ExplosionRules.models_within(tank, Vector2(20, 20), 3.0).size(), 1, "and a blast")
+    tank.facing_degrees = 90.0
+    _check(not ObjectiveRules.in_range(objective, hull.position, hull.get_footprint()), "side on it does not")
+    _check(ExplosionRules.models_within(tank, Vector2(20, 20), 3.0).is_empty(), "nor the blast")
+    var zone := Rect2(0, 0, 8, 32)
+    _check_eq(DeploymentRules.check_placement(tank, Vector2(6, 10), zone, Vector2(48, 32), null, [], 0),
+        DeploymentRules.Result.OK, "it may touch the edge of its zone")
+    _check_eq(DeploymentRules.check_placement(tank, Vector2(6.5, 10), zone, Vector2(48, 32), null, [], 0),
+        DeploymentRules.Result.OUTSIDE_ZONE, "all of it must be inside")
+    _check_eq(DeploymentRules.check_placement(tank, Vector2(6.5, 10), zone, Vector2(48, 32), null, [], 6),
+        DeploymentRules.Result.OK, "turned, it is")
+
+
+func test_hull_is_drawn_and_clicked_at_its_true_shape() -> void:
+    var board := GameBoard.new()
+    var layer := SquadLayer.new()
+    board.add_child(layer)
+    root.add_child(board)
+    var battle := BattleState.new()
+    var tank := _vehicle(TANK, &"p1_t", P1, Vector2(20, 16))
+    battle.add_squad(tank)
+    layer.bind_battle(battle)
+    var token := layer.get_token(&"p1_t")
+    var px := board.pixels_per_unit
+    _check(token.contains_local_point(Vector2(1.9, 0) * px) and not token.contains_local_point(Vector2(0, 1.6) * px), "facing right")
+    tank.facing_degrees = 90.0
+    layer._sync_token_position(tank)
+    _check(token.contains_local_point(Vector2(0, 1.9) * px) and not token.contains_local_point(Vector2(1.6, 0) * px), "and turned")
+    board.queue_free()
+    await process_frame

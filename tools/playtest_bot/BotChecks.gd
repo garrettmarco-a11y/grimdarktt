@@ -30,7 +30,7 @@ static func movement_gap(game: Main, state: SquadState) -> PackedStringArray:
             if other.get_player() == state.get_player():
                 continue
             for enemy in other.get_living_models():
-                var gap := model.position.distance_to(enemy.position) - model.get_base_radius() - enemy.get_base_radius()
+                var gap := ModelPlacement.model_gap(model, enemy)
                 if gap <= MovementRules.ENEMY_GAP:
                     problems.append("%s ended a move %.3f from %s" % [ModelPlacement.describe(state, model), gap,
                         ModelPlacement.describe(other, enemy)])
@@ -47,8 +47,8 @@ static func round_score(game: Main, score: VictoryRules.RoundScore, previous: Di
             if squad.morale_status == SquadState.MoraleStatus.BROKEN:
                 continue
             for model in squad.get_living_models():
-                if model.position.distance_to(objective.position) \
-                        <= objective.control_radius + model.get_base_radius() + ModelPlacement.CONTACT_TOLERANCE:
+                if model.get_footprint().gap_to_point(model.position, objective.position) \
+                        <= objective.control_radius + ModelPlacement.CONTACT_TOLERANCE:
                     # A walker counts as its remaining wounds.
                     present[squad.get_player()] += model.wounds_remaining if squad.is_vehicle() else 1
         for player in expected:

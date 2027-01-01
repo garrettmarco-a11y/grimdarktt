@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.55 |
+| **Version** | 0.56 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | December 31, 2026 |
 | **Engine** | Godot 4.7.2 |
@@ -74,8 +74,11 @@ Core design priorities:
 - The initial battlefield is 48 × 32 game units, with the origin at the top-left.
 - Coordinates are continuous 2D. The grid drawn on the battlefield is a visual
   aid only and never constrains movement or positioning.
-- Each model has a circular base. Standard bases have a radius of 0.5 game
-  units; some models use larger bases (the Support Squad's are 0.75).
+- Each model has a circular base, except the driven vehicles. Standard bases have a
+  radius of 0.5 game units; some models use larger bases (the Support Squad's are 0.75).
+- Driven vehicles (tanks, transports and speeders) stand on their
+  [hull](#hulls-of-the-driven-vehicles): a box with rounded corners that turns with them.
+  Wherever these rules speak of a model's base or its edge, a hull counts the same way.
 - Models may not overlap. Exact base-to-base contact is legal.
 - Board boundaries and impassable terrain must respect the full base footprint.
 - Individual model positions are authoritative.
@@ -85,6 +88,9 @@ Core design priorities:
 
 - **Base radius:** 0.5 is the default (`SquadModel.base_radius`); a model definition
   can override it, as the Support Squad's larger bases (radius 0.75) do.
+- **Footprints:** every distance from an edge goes through one class, `Footprint`
+  (`scripts/movement/`), for circles and hulls alike. `SquadModel.hull_size` makes a hull;
+  its `base_radius` is then the radius of the corners.
 - **Contact tolerance:** a tolerance of 0.00001 game units only absorbs
   floating-point rounding in overlap checks.
 - **Engagement contact:** bases count as in contact for engagements when their edges
@@ -661,6 +667,9 @@ The explosion:
 A squad inside a destroyed transport follows
 [its own rules](#the-tank-the-speeder-and-the-transport).
 
+Reach is measured from the centre of the destroyed vehicle, whatever its shape, to any
+part of the other model's base or hull.
+
 **Repair.** In its Movement activation, a vehicle with major damage may repair
 one system instead of moving. It always works. That round it cannot move, turn
 or charge, but it may shoot.
@@ -711,11 +720,11 @@ Stomp, no morale tests, and counting as its remaining wounds.
 the factions' own [transports](#the-factions-transports), tank and speeder are built on them.
 The numbers are starting points.
 
-| Unit | Base radius | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
+| Unit | Hull | M | Q | T | W | Sv front | Sv rear | Turns per 1 M | Blast | Weapons |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Tank | 1.75 | 5 | 4+ | 7 | 8 | 2+ | 5+ | 45° | 4 | Battle cannon and Hull gun; Tank ram |
-| Speeder | 1.0 | 12 | 4+ | 5 | 4 | 4+ | 5+ | 90° | 2 | Lance or Twin repeater; Speeder ram |
-| Transport | 1.5 | 8 | 4+ | 6 | 6 | 4+ | 5+ | 45° | 3 | Light autogun; Transport ram |
+| Tank | 4.0 × 2.5 | 5 | 4+ | 7 | 8 | 2+ | 5+ | 45° | 4 | Battle cannon and Hull gun; Tank ram |
+| Speeder | 2.5 × 1.3 | 12 | 4+ | 5 | 4 | 4+ | 5+ | 90° | 2 | Lance or Twin repeater; Speeder ram |
+| Transport | 3.5 × 2.1 | 8 | 4+ | 6 | 6 | 4+ | 5+ | 45° | 3 | Light autogun; Transport ram |
 
 | Weapon | Range | S | AP | Attacks | D | Fires |
 |---|---|---|---|---|---|---|
@@ -777,6 +786,36 @@ get in. Distances are measured from the transport's edge to the model's edge.
   explodes after an ordinary severity roll, the blast does not hit them. A catastrophic
   destruction kills everyone inside.
 
+#### Hulls of the driven vehicles
+
+**Status: In review.** Approved on December 31, 2026. Walkers, Frames and infantry keep their
+round bases.
+
+| Vehicle | Length × width | Corner radius |
+|---|---|---|
+| Tank, HTO's Tank | 4.0 × 2.5 | 0.5 |
+| Transport and the factions' four | 3.5 × 2.1 | 0.4 |
+| Speeder, the True Sons' Speeder | 2.5 × 1.3 | 0.3 |
+
+- **From the hull's nearest edge:** shooting range, contact, the distance to keep from enemies,
+  objectives, and getting in and out of a transport.
+- **From its centre:** front and rear armor, the arcs of its guns, line of sight and cover, and
+  the reach of its own explosion. Another vehicle is caught in a blast if any part of its hull
+  is within reach.
+- **Driving:** the whole hull must fit all along the path, forward or in reverse. When it is
+  placed, the whole hull must be on the battlefield and in the deployment zone.
+- **Turning:** a turn stops at whatever the hull touches: an enemy, impassable terrain or the
+  edge of the battlefield. It pays only for the angle it turned.
+  - On the spot, it turns as far as it can. A move that needs a turn it cannot finish is
+    refused before it starts.
+  - It stops just short of an enemy it is not touching: turning alone never starts close
+    combat. Turning out of contact with every enemy counts as driving out of the combat.
+  - The hull may swing through friendly models, but not end on one.
+- **Charging:** if anything but the target stops the turn, the vehicle stays there and the
+  charge fails. If its hull meets the target while it turns, the charge succeeds.
+- **Held by troops:** enemies touching a vehicle can stop it turning. It must then drive
+  straight ahead or reverse, and if both ways are blocked it is stuck.
+
 #### The factions' transports
 
 **Status: Implemented.** Approved on December 31, 2026. Each is the transport above, but with
@@ -819,6 +858,9 @@ are Support units.
   `TerrainMap.vehicle_view` gives each kind of vehicle its own view of the terrain.
   `ShootingController` keeps the tank's activation open for its second gun, and
   `SquadState.fired_guns` records what it has fired.
+- **Hulls:** `HullTurn` (`scripts/vehicles/`) finds how far a hull can turn and what stops it.
+  `MovementController.possible_turn` gives it to the buttons, the preview and the computer,
+  which is offered only turns that are possible.
 - **Data:** `SquadData.vehicle` holds the type (`VehicleProfile`); it is empty
   for every other squad. The walker is `data/forces/armored_walker.tres`.
 - **Rules:** `VehicleRules` (turning, zones, saves), `SystemDamageRules` (the
@@ -2106,7 +2148,8 @@ rules outcomes.
 [section 3](#vehicles-the-armored-walker).
 
 - **Facing:** an arrow on the token points to its front, and a dark band marks
-  its rear.
+  its rear. The driven vehicles are drawn as their hull, at its true shape and size.
+  Selection, hover and target outlines follow it, and a click anywhere on it selects it.
 - **Moving:** the outline shows where it can get to with turning paid for.
   Dragging previews the turn, the path, and the movement each uses.
 - **Reversing:** a Reverse button, or R, has the next move of a tank or a speeder go
@@ -2116,7 +2159,10 @@ rules outcomes.
   out to its range. For a tank it is the gun that fires next; the weapon button changes
   which goes first.
 - **Turning on the spot:** in Movement, Q and E turn it 15° and Shift+Q and
-  Shift+E 90°, as do four buttons in the "Your move" box. It happens at once.
+  Shift+E 90°, as do four buttons in the "Your move" box. It happens at once. Hovering over a button
+  shows where the turn would leave the vehicle.
+- **A turn that is blocked:** the preview draws the hull in red where it would stop, with a
+  red ring round a model in its way, and "Your move" says why.
 - **Repair:** the "Your move" box has a button for each system with major
   damage, only in Movement and only before it has moved.
 - **Zone struck:** shooting and charge previews mark the zone that would be
@@ -2500,3 +2546,4 @@ install. It changes no rules. Where it will be hosted is not chosen.
 | 0.53 | December 31, 2026 | HTO's Tank and the True Sons' Speeder (in review), as Support units. Eight new ready-made armies bring vehicles, so the computer fields them too. Costs after computer matches: the Tank 175 (planned 190), the Speeder 80 (90) and the Raider Truck 65 (75). |
 | 0.54 | December 31, 2026 | The Web build runs well enough for testers (PR #79, in review), with no rule changes: the computer's hard choices come several times sooner, large squads' moves no longer hold the game up, and the music no longer breaks up in a browser. |
 | 0.55 | December 31, 2026 | Every squad starts deployment facing the opponent's zone, as vehicles already did, so Player 2 no longer has to turn theirs by 180° (in review). Formations are turned, not mirrored, and may still be rotated. |
+| 0.56 | December 31, 2026 | Boxier vehicles (in review): the tanks, transports and speeders stand on a box with rounded corners, drawn at its true size, instead of a round base. Distances run from the hull's nearest edge, and a turn stops at whatever the hull touches. Walkers, Frames and infantry are unchanged, and matches without driven vehicles play exactly as before. |

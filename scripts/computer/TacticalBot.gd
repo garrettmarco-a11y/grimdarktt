@@ -165,7 +165,7 @@ func charge_score(_game: Main, _squad: SquadState, _target: SquadState) -> float
 func wants_out(game: Main, squad: SquadState) -> bool:
     var transport := squad.transport
     var from := transport.board_position
-    var near := transport.get_leader().get_base_radius() + TransportRules.REACH \
+    var near := transport.get_leader().get_footprint().front_reach() + TransportRules.REACH \
         + MovementRules.allowance_for(squad.data) * EXIT_MOVES
     return VehicleRules.is_immobile(transport) or transport.get_leader().wounds_remaining <= EXIT_WOUNDS \
         or game.objectives.any(func(o: ObjectiveSetup) -> bool: return from.distance_to(o.position) <= near) \
@@ -184,7 +184,7 @@ func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target
     var total := 0.0
     for model in firing.get_living_models():
         var fired := model.get_weapon_for(weapon)
-        if ShootingRules.evaluate_model("", fired, model.position, model.get_base_radius(), bases,
+        if ShootingRules.evaluate_model("", fired, model.position, model.get_footprint(), bases,
                 game.shooting.line_of_sight, firing).is_eligible():
             total += _expected_wounds(firing, fired, target, model.position, cover)
     return minf(total, _wounds_left(target))

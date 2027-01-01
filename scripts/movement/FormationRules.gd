@@ -47,6 +47,12 @@ static func spacing_for(base_radius: float) -> float:
     return base_radius * 2.0 + SPACING - SMALL_BASE_RADIUS * 2.0
 
 
+## The ground one model takes in a formation: its base, and the gap to the next.
+static func room_for(shape: Footprint) -> float:
+    var room := shape.size() + Vector2.ONE * (SPACING - SMALL_BASE_RADIUS * 2.0)
+    return room.x * room.y
+
+
 ## True if every model of `squad` stands on a standard small base.
 static func is_small_base(squad: SquadData) -> bool:
     return not squad.models.is_empty() and squad.models.all(func(m: SquadModel) -> bool:

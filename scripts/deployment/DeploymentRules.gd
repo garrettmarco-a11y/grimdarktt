@@ -92,24 +92,24 @@ static func flagged_models(squad: SquadState, anchor: Vector2, zone: Rect2, boar
     for key in positions:
         var model: ModelState = key
         var at: Vector2 = positions[model]
-        var radius := model.get_base_radius()
-        if not base_in_zone(at, radius, zone):
+        var shape := model.get_footprint_facing(facing_degrees(rotation_steps))
+        if not base_in_zone(at, shape, zone):
             flagged[model] = Result.OUTSIDE_ZONE
-        elif not ModelPlacement.base_on_board(at, radius, board_size):
+        elif not shape.is_on_board(at, board_size):
             flagged[model] = Result.OFF_BOARD
-        elif _overlaps_placed(squad, at, radius, placed):
+        elif _overlaps_placed(squad, at, shape, placed):
             flagged[model] = Result.OVERLAPS_MODEL
-        elif terrain and terrain.base_crosses_impassable(at, at, radius):
+        elif terrain and terrain.is_impassable_for(shape, at, at):
             flagged[model] = Result.IMPASSABLE
     return flagged
 
 
-static func _overlaps_placed(squad: SquadState, at: Vector2, radius: float, placed: Array) -> bool:
+static func _overlaps_placed(squad: SquadState, at: Vector2, shape: Footprint, placed: Array) -> bool:
     for other in placed:
         if other == squad:
             continue
         for model in other.get_living_models():
-            if ModelPlacement.bases_overlap(at, radius, model.position, model.get_base_radius()):
+            if shape.overlaps(at, model.get_footprint(), model.position):
                 return true
     return false
 
@@ -122,36 +122,36 @@ static func check_placement(squad: SquadState, anchor: Vector2, zone: Rect2, boa
         terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Result:
     terrain = TerrainRules.for_squad(squad, terrain)
     var positions := formation_positions(squad, anchor, rotation_steps)
+    var facing := facing_degrees(rotation_steps)
     for model in positions:
-        if not base_in_zone(positions[model], model.get_base_radius(), zone):
+        if not base_in_zone(positions[model], model.get_footprint_facing(facing), zone):
             return Result.OUTSIDE_ZONE
     for model in positions:
-        if not ModelPlacement.base_on_board(positions[model], model.get_base_radius(), board_size):
+        if not model.get_footprint_facing(facing).is_on_board(positions[model], board_size):
             return Result.OFF_BOARD
     var models: Array = positions.keys()
     for i in models.size():
         var a: ModelState = models[i]
+        var shape := a.get_footprint_facing(facing)
         for j in range(i + 1, models.size()):
             var b: ModelState = models[j]
-            if ModelPlacement.bases_overlap(positions[a], a.get_base_radius(), positions[b], b.get_base_radius()):
+            if shape.overlaps(positions[a], b.get_footprint_facing(facing), positions[b]):
                 return Result.OVERLAPS_MODEL
         for other in placed:
             if other == squad:
                 continue
             for model in other.get_living_models():
-                if ModelPlacement.bases_overlap(positions[a], a.get_base_radius(), model.position, model.get_base_radius()):
+                if shape.overlaps(positions[a], model.get_footprint(), model.position):
                     return Result.OVERLAPS_MODEL
-        if terrain and terrain.base_crosses_impassable(positions[a], positions[a], a.get_base_radius()):
+        if terrain and terrain.is_impassable_for(shape, positions[a], positions[a]):
             return Result.IMPASSABLE
     return Result.OK
 
 
-## True if a base of `radius` at `center` lies wholly inside `zone` (edges
+## True if a base of this `shape` at `center` lies wholly inside `zone` (edges
 ## included, within ModelPlacement.CONTACT_TOLERANCE).
-static func base_in_zone(center: Vector2, radius: float, zone: Rect2) -> bool:
-    var tolerance := ModelPlacement.CONTACT_TOLERANCE
-    return center.x - radius >= zone.position.x - tolerance and center.x + radius <= zone.end.x + tolerance \
-        and center.y - radius >= zone.position.y - tolerance and center.y + radius <= zone.end.y + tolerance
+static func base_in_zone(center: Vector2, shape: Footprint, zone: Rect2) -> bool:
+    return shape.is_within(center, zone)
 
 
 ## Why `scenario`'s deployment cannot be used on a battlefield of `board_size`;
