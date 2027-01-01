@@ -38,6 +38,7 @@ formation_offset = Vector2(0, 1.2)
 script = ExtResource("1_squad")
 squad_id = &"council_of_elders"
 display_name = "Council of Elders"
+art = &"council_of_elders"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
 rules = ExtResource("r_last_tribe_standing")

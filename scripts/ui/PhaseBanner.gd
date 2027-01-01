@@ -2,7 +2,7 @@ extends Control
 class_name PhaseBanner
 ## The strip above the battlefield: the round and who acts first in it, all six
 ## phases with the current one lit, and the score as of the last scoring
-## checkpoint (never live control). The HUD adds the speed and Menu buttons to
+## checkpoint (never live control). The HUD adds the speed, view, volume and Menu buttons to
 ## `right_side`.
 
 var round_label: Label
@@ -39,8 +39,8 @@ func _init() -> void:
     first_label = _line(HORIZONTAL_ALIGNMENT_LEFT, UiTheme.SMALL, UiTheme.DIM_TEXT)
     names.add_child(first_label)
     for box in [_lit, _unlit]:
-        box.content_margin_left = 13.0
-        box.content_margin_right = 13.0
+        box.content_margin_left = 6.0
+        box.content_margin_right = 6.0
     for phase in TurnManager.Phase.values():
         var chip := _line(HORIZONTAL_ALIGNMENT_CENTER, 17, UiTheme.DIM_TEXT, UiTheme.HEADING_FONT)
         chip.text = TurnManager.phase_to_string(phase)
@@ -51,7 +51,7 @@ func _init() -> void:
     right_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
     right_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     right_side.alignment = BoxContainer.ALIGNMENT_END
-    right_side.add_theme_constant_override("separation", 8)
+    right_side.add_theme_constant_override("separation", 5)
     row.add_child(right_side)
     var score := HBoxContainer.new()
     score.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -26,6 +26,7 @@ base_radius = 1.0
 script = ExtResource("1_squad")
 squad_id = &"perfected_body"
 display_name = "Perfected Body"
+art = &"perfected_body"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 rules = ExtResource("r_bioadaptation")

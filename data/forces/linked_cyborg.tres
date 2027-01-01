@@ -28,6 +28,7 @@ formation_offset = Vector2(0, 0)
 script = ExtResource("1_squad")
 squad_id = &"linked_cyborg"
 display_name = "Linked Cyborg"
+art = &"linked_cyborg"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 rules = ExtResource("r_dust_born")

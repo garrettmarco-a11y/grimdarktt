@@ -45,6 +45,7 @@ base_radius = 0.75
 script = ExtResource("1_squad")
 squad_id = &"suppression_team"
 display_name = "Suppression Team"
+art = &"suppression_team"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
 rules = ExtResource("r_command_net")

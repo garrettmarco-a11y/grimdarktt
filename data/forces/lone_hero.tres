@@ -27,6 +27,7 @@ formation_offset = Vector2(0, 0)
 script = ExtResource("1_squad")
 squad_id = &"lone_hero"
 display_name = "Lone Hero"
+art = &"lone_hero"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
 rules = ExtResource("r_last_tribe_standing")

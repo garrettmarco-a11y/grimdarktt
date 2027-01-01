@@ -51,7 +51,8 @@ developed and tested with Godot 4.7.2.
    the bottom left, makes and saves armies of your own.
 
 In a match with a computer, the speed button in the strip above the battlefield sets its
-pace. **Menu**, at the right end of that strip, leaves the match at any time.
+pace. **View**, or the V key, switches the units between figures seen from above and
+white symbols. **Menu**, at the right end of that strip, leaves the match at any time.
 
 After a game ends, **Rematch** starts a fresh match of the same scenario, and
 **Choose scenario** returns to the selection screen. For development,

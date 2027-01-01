@@ -41,6 +41,7 @@ formation_offset = Vector2(0, 1.2)
 script = ExtResource("1_squad")
 squad_id = &"frame_crew"
 display_name = "Frame Crew"
+art = &"frame_crew"
 profile = SubResource("Resource_profile")
 models = Array[ExtResource("3_model")]([SubResource("Resource_model_0"), SubResource("Resource_model_1"), SubResource("Resource_model_2")])
 rules = ExtResource("r_dust_born")

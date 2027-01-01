@@ -42,6 +42,16 @@ const DRAG_THRESHOLD := 8.0
 
 @export var token_scene: PackedScene = preload("res://scenes/units/SquadToken.tscn")
 
+## Keeps the drawings of the units in this match.
+var atlas := UnitAtlas.new()
+## Symbols (the tactical view) instead of figures (the art view).
+var is_tactical := false:
+    set(value):
+        if value == is_tactical:
+            return
+        is_tactical = value
+        get_tokens().map(_update_looks)
+
 var _tokens: Dictionary = {}
 ## The squad under the current left press, while the button is held.
 var _press_state: SquadState
@@ -52,6 +62,22 @@ var _press_board := Vector2.ZERO
 var _dragging := false
 ## A double-click waiting for its release (dropped if it becomes a drag).
 var _double_pending := false
+
+
+func _ready() -> void:
+    add_child(atlas)
+    get_viewport().size_changed.connect(_fit_atlas)
+    _fit_atlas()
+
+
+## Draws the units anew for the size they now have on the screen.
+func _fit_atlas() -> void:
+    if not is_inside_tree():
+        return
+    var board := get_parent() as GameBoard
+    var on_screen := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+    atlas.set_density((board.pixels_per_unit if board else 1.0) * on_screen.get_scale().x)
+    get_tokens().map(func(token: SquadToken) -> void: token.queue_redraw())
 
 
 ## True while a drag is in progress.
@@ -99,6 +125,32 @@ func token_at(local_point: Vector2) -> SquadToken:
     return null
 
 
+## Turns the figures of `squad` towards `target`. Display only, and not for a
+## vehicle, which turns by the rules alone.
+func turn_figures(squad: SquadState, target: SquadState) -> void:
+    var token := get_token(squad.squad_id)
+    var between := target.board_position - squad.board_position
+    if token and not squad.is_vehicle() and between != Vector2.ZERO:
+        token.figure_degrees = rad_to_deg(between.angle())
+
+
+## Turns both sides of an attack in close combat towards each other.
+func face_off(result: CombatResult) -> void:
+    turn_figures(result.attacker_squad, result.target_squad)
+    turn_figures(result.target_squad, result.attacker_squad)
+
+
+## How each living model of the token's squad looks now.
+func _update_looks(token: SquadToken) -> void:
+    var looks: Array[UnitArt.Look] = []
+    for model in token.state.get_living_models():
+        var look := UnitArt.look_of(token.state, model, is_tactical)
+        if look == null:
+            return
+        looks.append(atlas.keep(look))
+    token.looks = looks
+
+
 ## Shows `selected` as selected and every other squad as not selected.
 func show_selection(selected: SquadState) -> void:
     for token in get_tokens():
@@ -116,6 +168,8 @@ func _add_token(state: SquadState) -> void:
     var token := token_scene.instantiate() as SquadToken
     token.name = String(state.squad_id)
     token.state = state
+    token.atlas = atlas
+    token.figure_degrees = state.facing_degrees
     _tokens[state.squad_id] = token
     add_child(token)
     state.position_changed.connect(_sync_token_position)
@@ -150,6 +204,9 @@ func _sync_token_position(state: SquadState) -> void:
     var token: SquadToken = _tokens.get(state.squad_id)
     var board := get_parent() as GameBoard
     if token and board:
+        var moved := board.units_to_pixels(state.board_position) - token.target_position
+        if token.looks and not moved.is_zero_approx():
+            token.figure_degrees = rad_to_deg(moved.angle())
         token.target_position = board.units_to_pixels(state.board_position)
         token.model_offsets = _model_offsets(state, board)
         token.facing_degrees = state.facing_degrees
@@ -174,6 +231,7 @@ func _sync_token_models(state: SquadState) -> void:
     token.hull = leader.get_footprint() if leader and not leader.get_footprint().is_round() else null
     if leader:
         token.radius = leader.get_footprint().inner_reach() * board.pixels_per_unit
+    _update_looks(token)
     token.snap_to_target()
 
 
