@@ -47,8 +47,8 @@ developed and tested with Godot 4.7.2.
    each seat and with which army, then click **Start Match**. **Army builder**, at
    the bottom left, makes and saves armies of your own.
 
-In a match with a computer, the button in the top left corner sets its speed.
-**Leave match**, beside it, returns to the selection screen at any time.
+In a match with a computer, the speed button in the strip above the battlefield sets its
+pace. **Menu**, at the right end of that strip, leaves the match at any time.
 
 After a game ends, **Rematch** starts a fresh match of the same scenario, and
 **Choose scenario** returns to the selection screen. For development,
@@ -80,7 +80,7 @@ Round 1 begins once every squad is placed. In play:
   maximum-reach preview and the second charges (rolling the D6);
 - the Weapon button of a squad with a choice of weapons chooses which weapon it fires.
 
-The line under the battlefield always says what you can do next and how.
+"Your move" always says what you can do next and how.
 
 ## Running tests
 
@@ -120,7 +120,7 @@ checkout. The second runs the native GDScript test suite in
   scenario; `core/OffsetFront.tscn` plays Offset Front; `ui/`, `units/`).
 - `scripts/`: game logic, grouped by system (`core/`, `movement/`, `shooting/`,
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
-  `computer/`, `resources/`, `ui/`, `units/`).
+  `computer/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
   - `scenarios/fixed_scenario.tres` and `scenarios/offset_front.tres`, the
     playable scenarios;
