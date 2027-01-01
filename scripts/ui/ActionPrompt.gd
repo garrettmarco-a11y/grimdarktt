@@ -170,6 +170,9 @@ func gather() -> Dictionary:
             facts["agile"] = VehicleRules.is_agile(squad)
             facts["can_reverse"] = VehicleRules.can_reverse(squad)
             facts["reversing"] = _movement_drag != null and _movement_drag.is_reversing(squad)
+            if VehicleRules.is_immobile(squad):
+                facts["broken_drive"] = VehicleText.drive_is(squad)
+                facts["can_turn"] = _movement_drag != null and _can_turn(squad)
             if active == null and not facts.has("refusal") and _movement_drag \
                     and _movement_drag.refusal(squad) == MovementDragInteraction.Refusal.RALLY_FIRST:
                 facts["rally_first"] = true
@@ -192,6 +195,14 @@ func gather() -> Dictionary:
             if _charge_input and _charge_input.has_pending():
                 facts["pending_target"] = _owned_name(_charge_input.get_pending_target())
     return facts
+
+
+## True if one of the turn buttons would turn vehicle `squad`, even part of the way.
+func _can_turn(squad: SquadState) -> bool:
+    for degrees in [-90, -15, 15, 90]:
+        if _movement_drag.check_turn(squad, degrees) == MovementRules.Result.OK:
+            return true
+    return false
 
 
 ## "Player 2's Line Squad": both forces use the same squad names.
@@ -293,6 +304,9 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
             if facts.get("rally_first", false):
                 return "It is Broken: press Activate to take its rally test, then drag it to move."
             var left: String = " %s movement left." % facts.movement_left if facts.has("movement_left") else ""
+            if facts.has("broken_drive"):
+                return "It cannot move: its %s beyond repair. %s" % [facts.broken_drive,
+                    "Q/E turn it on the spot." if facts.get("can_turn", false) else "It cannot turn now either."]
             if facts.get("agile", false):
                 return "Drag it to move it any way; Q/E turn it, free." + left
             if facts.get("reversing", false):
@@ -316,6 +330,9 @@ static func _instruction(facts: Dictionary, phase: int) -> String:
             if facts.get("no_target", false):
                 return "It has no enemy squad it can %s. %s" % ["mark" if facts.get("marks", false) else "shoot", "End its activation." if active
                     else "Select another squad, or Activate then End to hold."]
+            # A click is refused until the first gun is chosen (ShootingInteraction).
+            if facts.has("gun") and facts.get("needs_weapon", false):
+                return "Press Choose weapon below until it shows the gun to fire first, then right-click a ringed enemy squad."
             if facts.has("gun"):
                 return "Right-click a ringed enemy squad to fire its %s%s." % [facts.gun.to_lower(),
                     ", then its other gun" if facts.get("guns_left", 1) > 1
