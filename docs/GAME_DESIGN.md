@@ -2332,7 +2332,9 @@ next. A match itself plays by the ordinary rules.
 **First numbers, not tuned.** In 48 campaigns with the computer in both seats, twelve for each
 faction, the company won 21 of the last matches, drew 4 and lost 23, and won 9 of 18 after losing
 the first match. It reached match 5 with 7 or 8 squads at 99% strength and 125 salvage unspent, so
-salvage is probably too generous. HTO won only 5 of its 36 matches from the third on.
+salvage is probably too generous. HTO won only 5 of its 36
+matches from the third on, but 15 of 36 in twelve more campaigns: behind, by less than it first
+looked.
 
 **Saving.** There is one campaign at a time, saved after every step and as soon as a match
 ends, so its rolls cannot be made again. A match left early starts again from the beginning
