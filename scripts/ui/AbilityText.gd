@@ -47,6 +47,8 @@ static func lines(state: SquadState) -> PackedStringArray:
         found.append("Holds ground: each model counts as %d for objectives" % state.data.objective_count)
     if state.data.forward_deployment > 0.0:
         found.append("Forward deployment: may deploy up to %d ahead of your zone" % roundi(state.data.forward_deployment))
+    if state.data.never_rides:
+        found.append("On foot: never rides in a transport")
     if state.data.adaptation_bonus > 0:
         found.append("Deeper adaptation: its armor save improves by %d more" % state.data.adaptation_bonus)
     return found

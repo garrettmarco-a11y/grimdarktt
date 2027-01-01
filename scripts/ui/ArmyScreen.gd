@@ -474,7 +474,8 @@ func _refresh_options() -> void:
             var label := UiTheme.label()
             label.text = line
             options_rows.add_child(label)
-        if faction.transport and (entry.squad.vehicle == null or army.has_transport(chosen)):
+        var may_ride := entry.squad.vehicle == null and not entry.squad.never_rides
+        if faction.transport and (may_ride or army.has_transport(chosen)):
             _add_transport_rows(faction, entry, unit.models)
     var remove := UiTheme.button("Remove from the army")
     remove.name = "Remove"

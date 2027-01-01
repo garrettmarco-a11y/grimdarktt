@@ -41,6 +41,11 @@ func special_gun() -> bool:
                 bar(0.05, 0.38, 0.95, 0.26, 0.27, PALE.darkened(0.25))
                 bar(0.25, 0.35, 0.9, 0.265, 0.11, TEAL, false)
                 ball(1.05, 0.25, 0.13, TEAL)
+            &"marksman_rifle":
+                bar(-0.05, 0.36, 1.3, 0.2, 0.12, GUN)
+                bar(0.92, 0.25, 1.33, 0.197, 0.16, STEEL)
+                bar(0.2, 0.25, 0.6, 0.2, 0.11, PALE.darkened(0.2))
+                ball(0.62, 0.2, 0.07, TEAL)
             &"breach_cannons":
                 bar(-0.1, 0.32, 0.85, 0.24, 0.46, GUN)
                 bar(0.68, 0.255, 0.95, 0.235, 0.54, STEEL)

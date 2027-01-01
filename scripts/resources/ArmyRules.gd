@@ -76,6 +76,8 @@ static func transport_problem(faction: ForceData, entry: UnitEntry, models: int)
     var unit := entry.squad.display_name
     if faction.transport == null or entry.squad.vehicle:
         return "%s: can't have a transport." % unit
+    if entry.squad.never_rides:
+        return "%s: never rides in a transport." % unit
     var places := TransportRules.places_of(entry.squad_with(models).models)
     var capacity := faction.transport.squad.vehicle.capacity
     if places > capacity:

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.72 |
+| **Version** | 0.73 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -258,7 +258,7 @@ which any weapon may depart from. Melee weapons have no type rule.
 |---|---|
 | Pistol | Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol |
 | Assault | Scrap gun, Harpoon gun, Acid sprayer, Compliance carbine, Plasma carbine, Heavy carbine, Rotary cannon, Rider carbine, Link carbine, Scatter gun, both Alter cannons, Hull gun, Lance, Twin repeater |
-| Rifle | Hunting gun, Long rifle, Plasma gun, Clan rifle, Rail rifle, Light autogun |
+| Rifle | Hunting gun, Long rifle, Plasma gun, Clan rifle, Rail rifle, Marksman rifle, Light autogun |
 | Heavy | Acid mortar, Autocannon, Suppression gun, Breach cannon, Rail cannon, Battle cannon |
 
 - **Pistol.** Each model with a Pistol that may strike in the Assault phase makes one
@@ -365,6 +365,7 @@ wound, front and rear. The walker does not adapt.
 | Plasma gun | 24 | 6 | -3 | 1 | 2 |
 | Frame fist | Melee | 5 | 0 | 3 | 1 |
 | Plasma carbine | 18 | 5 | -2 | 1 | 1 |
+| Marksman rifle | 30 | 4 | -2 | 1 | 1 |
 | Breach cannon | 24 | 7 | -2 | 1 | 1 |
 | Heavy carbine | 18 | 4 | -1 | 2 | 1 |
 | Power baton | Melee | 4 | -1 | 3 | 1 |
@@ -544,6 +545,7 @@ a saved army that fitted its match size still does.
 | Hooked talons | Alchemist leaders | 10 |
 | Deeper adaptation: armor improves by 2 instead of 1 | Alchemist leaders | 10 |
 | Plasma carbine | Compliance Troopers or Recon Team, one model | 5 |
+| Marksman rifle | Recon Team, one model, instead of the plasma carbine | 10 |
 | Breach cannons | Suppression Team, the whole squad | 5 |
 | Power baton | HTO leaders | 5 |
 | Targeting link: the squad's shooting ignores light cover | HTO leaders | 10 |
@@ -915,6 +917,7 @@ Garrett lowered both on December 31, 2026, because the computer's matches had de
 | Raider Truck | True Sons of Aries | 10 | 5+ | 5+ | Open Top, and its speed |
 
 - Any friendly squad that fits may ride in one, whoever bought it. Starting inside is a choice.
+- A Recon Team never rides in one, and can't be bought with one.
 - A Tribal Levy never fits, nor does an Enclave Warband of more than 10 models.
 - The Elders' Ward does not prevent losses inside a destroyed transport. A squad with
   Bioadaptation that loses a model there adapts as usual. Dust-Born helps squads on foot, not
@@ -2904,7 +2907,7 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 856 tests, 0 failed, with HTO's second Troop.
+**Test suite:** 857 tests, 0 failed, with HTO's second Troop.
 
 ## 16. Remaining Design and Development Work
 
@@ -3170,3 +3173,4 @@ so whether to build it is asked again after the first three.
 | 0.70 | January 1, 2027 | The Dust Riders ride bikes, so bike engines replace their gallop (in review). Records PR #94 as merged. No rules change. |
 | 0.71 | January 1, 2027 | The campaign (in review), first of four steps: five linked matches on a branching road, a company that starts small, gains one of two squads after each match and carries its losses, salvage for replacements and upgrades, and saving between matches. Records PR #95 as merged. Ordinary matches play as before. |
 | 0.72 | January 1, 2027 | HTO (in review): a second Troop unit, the Recon Team, which may deploy up to 8 ahead of its zone, and Compliance Troopers count as two models each for objectives. HTO starts a campaign with a Recon Team in place of its third Trooper squad, and three of its ready-made armies field one. |
+| 0.73 | January 1, 2027 | HTO (in review): a Recon Team may take a Marksman rifle instead of the plasma carbine, and never rides in a transport. |

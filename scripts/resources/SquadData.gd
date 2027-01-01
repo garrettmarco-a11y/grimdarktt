@@ -45,3 +45,5 @@ class_name SquadData
 @export var objective_count := 1
 ## How far ahead of its player's deployment zone it may deploy (DeploymentRules.zone_for_squad).
 @export var forward_deployment := 0.0
+## True if it can neither be bought with a transport nor get into one.
+@export var never_rides := false

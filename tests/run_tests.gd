@@ -15035,7 +15035,7 @@ func test_every_gun_has_its_type() -> void:
         "plasma_carbine": "Assault", "heavy_carbine": "Assault", "rotary_cannon": "Assault", "rider_carbine": "Assault",
         "link_carbine": "Assault", "alter_cannon": "Assault", "light_alter_cannon": "Assault", "scatter_gun": "Assault",
         "hull_gun": "Assault", "lance": "Assault", "twin_repeater": "Assault",
-        "hunting_gun": "Rifle", "long_rifle": "Rifle", "plasma_gun": "Rifle", "clan_rifle": "Rifle", "rail_rifle": "Rifle",
+        "hunting_gun": "Rifle", "long_rifle": "Rifle", "plasma_gun": "Rifle", "clan_rifle": "Rifle", "rail_rifle": "Rifle", "marksman_rifle": "Rifle",
         "light_autogun": "Rifle",
         "acid_mortar": "Heavy", "autocannon": "Heavy", "suppression_gun": "Heavy", "breach_cannon": "Heavy",
         "rail_cannon": "Heavy", "battle_cannon": "Heavy", "heavy_weapon": "Heavy",
@@ -16908,7 +16908,7 @@ func test_option_weapons_match_the_approved_table() -> void:
             ["leaders_hammer", 0.0, 2, 6, 2, 2, false, true], ["great_hammer", 0.0, 4, 6, 2, 2, false, true],
             ["plasma_carbine", 18.0, 1, 5, 2, 1, false, false], ["breach_cannon", 24.0, 1, 7, 2, 1, true, false],
             ["heavy_carbine", 18.0, 2, 4, 1, 1, false, false], ["power_baton", 0.0, 3, 4, 1, 1, false, false],
-            ["rail_rifle", 24.0, 1, 5, 2, 1, false, false], ["rider_carbine", 18.0, 1, 4, 1, 1, false, false],
+            ["rail_rifle", 24.0, 1, 5, 2, 1, false, false], ["marksman_rifle", 30.0, 1, 4, 2, 1, false, false], ["rider_carbine", 18.0, 1, 4, 1, 1, false, false],
             ["saber", 0.0, 3, 4, 1, 1, false, false], ["heavy_tools", 0.0, 2, 5, 1, 1, false, false],
             ["light_alter_cannon", 24.0, 2, 6, 2, 1, false, false]]:
         _check_eq(_arm_stats(row[0]), [row[1], row[2], row[3], row[4], row[5], false, row[6], row[7]], row[0])
@@ -16946,7 +16946,7 @@ func test_every_option_reaches_the_squad() -> void:
         "acid_mortars": 5, "power_baton": 5, "saber": 5, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
     for key: String in costs:
         _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") or key.begins_with("speeder") else other_costs.get(key.get_slice(" ", 1), 10), key)
-    _check_eq(costs.size(), 46, "all counted")
+    _check_eq(costs.size(), 47, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
     _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
@@ -18798,7 +18798,7 @@ func test_transport_is_bought_with_a_squad() -> void:
 
 
 func test_only_squads_that_fit_buy_a_transport() -> void:
-    var expected := {"tribal_levy": [false, false], "enclave_warband": [true, false], "armored_walker": [false, false],
+    var expected := {"tribal_levy": [false, false], "enclave_warband": [true, false], "recon_team": [false, false], "armored_walker": [false, false],
         "elite_iso_frame": [false, false], "iso_frame": [false, false], "alter_frame": [false, false], "elite_alter_frame": [false, false],
         "blade_frame": [false, false], "long_range_frame": [false, false], "hto_tank": [false, false], "speeder": [false, false]}
     for faction in ArmyRules.FACTIONS:
@@ -21344,3 +21344,20 @@ func test_new_hto_rules_are_explained() -> void:
     _check(line.call("compliance_troopers").contains("each model counts as 2 for objectives"), "Troopers")
     _check(line.call("recon_team").contains("may deploy up to 8 ahead of your zone"), "scouts")
     _check(not line.call("suppression_team").contains("objectives"), "no one else")
+    _check(line.call("recon_team").contains("never rides in a transport"), "scouts go on foot")
+
+
+func test_scouts_choose_one_gun_and_go_on_foot() -> void:
+    var hto: ForceData = ArmyRules.FACTIONS[2]
+    var entry := _entry(2, &"recon_team")
+    var made := entry.squad_with(3, ["marksman_rifle"])
+    _check_eq(made.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name), ["Compliance carbine", "Compliance carbine", "Marksman rifle"], "one marksman")
+    _check_eq(Array(ArmyRules._option_problems(entry, 5, ["marksman_rifle", "power_baton"])), [], "with a leader's upgrade")
+    _check_eq(ArmyRules._option_problems(entry, 5, ["marksman_rifle", "plasma_carbine"]).size(), 1, "not with the plasma carbine")
+    _check(ArmyRules.transport_problem(hto, entry, 3).contains("never rides"), "no carrier of their own")
+    _check_eq(ArmyRules.transport_problem(hto, _entry(2, &"compliance_troopers"), 3), "", "Troopers may have one")
+    var carrier := _unit("armored_carrier", P1, Vector2(10, 10))
+    var scouts := _unit("recon_team", P1, Vector2(12, 10))
+    _check_eq(TransportRules.check_fit(scouts, carrier), TransportRules.Result.NEVER_RIDES, "nor may they ride in another squad's")
+    _check_eq(TransportRules.check_fit(_unit("compliance_troopers", P1, Vector2(12, 14)), carrier), TransportRules.Result.OK, "Troopers ride")
+    _check_eq(VehicleText.transport_refusal(scouts, TransportRules.Result.NEVER_RIDES), "Recon Team never rides in a transport", "in words")

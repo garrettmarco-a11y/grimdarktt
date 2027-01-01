@@ -31,7 +31,7 @@ class_name TransportRules
 ##     They cannot shoot or charge for the rest of the round, and the losses
 ##     count for the next Morale test. The wreck's own blast does not hit them.
 
-enum Result { OK, NOT_NOW, NOT_A_TRANSPORT, OCCUPIED, TOO_BIG, TOO_FAR, BROKEN, TRANSPORT_ENGAGED, SAME_ROUND, NO_ROOM }
+enum Result { OK, NOT_NOW, NOT_A_TRANSPORT, OCCUPIED, TOO_BIG, TOO_FAR, BROKEN, TRANSPORT_ENGAGED, SAME_ROUND, NO_ROOM, NEVER_RIDES }
 
 ## Furthest a model may be from the transport to get in, or after getting out.
 const REACH := 3.0
@@ -73,6 +73,8 @@ static func check_fit(squad: SquadState, transport: SquadState) -> Result:
     if not is_transport(transport) or squad == null or squad.is_vehicle() or squad.is_destroyed() \
             or squad.get_player() != transport.get_player():
         return Result.NOT_A_TRANSPORT
+    if squad.data.never_rides:
+        return Result.NEVER_RIDES
     if transport.passengers:
         return Result.OCCUPIED
     return Result.OK if places_for(squad) <= transport.data.vehicle.capacity else Result.TOO_BIG
