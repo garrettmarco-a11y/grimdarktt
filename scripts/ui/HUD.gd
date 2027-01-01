@@ -181,7 +181,7 @@ func _report_more(title: String, line: String, key: String) -> void:
 ## "Round 2, Shooting", for a result looked back on.
 func _when() -> String:
     if _deployment and _deployment.is_deploying() or _turn_manager == null:
-        return "Deployment"
+        return "Round %d, Arrivals" % _round() if _deployment and _deployment.is_arriving() else "Deployment"
     return "Round %d, %s" % [_turn_manager.turn_number, TurnManager.phase_to_string(_turn_manager.current_phase)]
 
 
@@ -197,7 +197,7 @@ func _refresh_squad_box() -> void:
         squad_info_panel.caption.text = "Taking wounds"
         squad_info_panel.show_squad(pending.target_squad)
     elif _deployment and _deployment.is_deploying():
-        squad_info_panel.caption.text = "Being placed"
+        squad_info_panel.caption.text = "Arriving" if _deployment.is_arriving() else "Being placed"
         squad_info_panel.show_squad(_deployment.get_current_squad(), true)
     else:
         squad_info_panel.caption.text = "Selected squad"
@@ -337,7 +337,7 @@ func bind_deployment(deployment: DeploymentController) -> void:
         move_box.clear_notice()
         _refresh_squad_box()
         if deployment.is_deploying():
-            phase_banner.show_deployment(_seats.label(deployment.current_player))
+            phase_banner.show_deployment(_seats.label(deployment.current_player), _round() if deployment.is_arriving() else 0)
     deployment.deployment_changed.connect(update)
     update.call()
     deployment.squad_deployed.connect(func(state: SquadState) -> void:
@@ -345,7 +345,13 @@ func bind_deployment(deployment: DeploymentController) -> void:
             _report_more("Deployment", "%s starts inside the %s" % [state.data.display_name,
                 state.transport.data.display_name], "deployment")
             return
+        if DeploymentRules.arrives_later(state):
+            _report_more("Arrivals", "%s's %s arrive" % [_seats.label(state.get_player()), state.data.display_name], "arrivals")
+            return
         _report_more("Deployment", "%s placed %s" % [_seats.label(state.get_player()), state.data.display_name], "deployment"))
+    deployment.arrival_delayed.connect(func(state: SquadState) -> void:
+        _report_more("Arrivals", "%s's %s: no room to arrive, so they wait a round" % [_seats.label(state.get_player()),
+            state.data.display_name], "arrivals"))
     deployment.placement_rejected.connect(func(state: SquadState, _point: Vector2, result: DeploymentRules.Result) -> void:
         _refuse("Cannot place %s there: %s" % [state.data.display_name if state else "a squad", placement_reason(result)]))
 
@@ -361,6 +367,12 @@ static func placement_reason(result: DeploymentRules.Result) -> String:
             return "a model would overlap another model"
         DeploymentRules.Result.IMPASSABLE:
             return "a model would overlap impassable terrain"
+        DeploymentRules.Result.FAR_FROM_EDGE:
+            return "every model must be within %d of an edge of the battlefield" % int(DeploymentRules.ARRIVAL_DEPTH)
+        DeploymentRules.Result.IN_ENEMY_ZONE:
+            return "no model may arrive in the enemy's deployment zone"
+        DeploymentRules.Result.NEAR_ENEMY:
+            return "every model must be more than %d from every enemy" % int(DeploymentRules.ARRIVAL_GAP)
         DeploymentRules.Result.NOT_DEPLOYING:
             return "deployment is over"
     return "not allowed"

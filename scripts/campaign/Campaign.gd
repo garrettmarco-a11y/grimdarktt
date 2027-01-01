@@ -128,10 +128,10 @@ func fill_seats(seats: SeatSettings) -> void:
     seats.set_company(TurnManager.PLAYER_TWO, ArmyRules.faction_of(enemy_at(index)), enemy_force(index))
 
 
-## The models left in `battle`, for finish_match.
-static func survivors_in(battle: BattleState) -> Dictionary:
+## The models left in `battle` and in the squads still `waiting` to arrive, for finish_match.
+static func survivors_in(battle: BattleState, waiting: Array[SquadState] = []) -> Dictionary:
     var left := {}
-    for state in battle.get_all_squads():
+    for state in battle.get_all_squads() + waiting:
         left[state.squad_id] = state.get_living_models().map(func(model: ModelState) -> int: return model.model_id)
     return left
 

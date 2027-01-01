@@ -459,6 +459,17 @@ func _figure(u: String, pc: Color, i: int) -> void:
                 bar(0.9, -0.55, 1.1, -0.62, 0.05, WOOD)
                 disc(1.14, -0.63, 0.1, Color(1.0, 0.7, 0.2))
             ball(0.0, 0, 0.25, SKIN[(i + 1) % 3])
+        "ambushers":
+            # Hooded and bent low, a hatchet in each hand and a pistol at the belt.
+            var c: Color = [Color(0.36, 0.33, 0.27), Color(0.42, 0.4, 0.33), Color(0.31, 0.32, 0.3)][i % 3]
+            for s in [-1, 1]:
+                bar(0.1, 0.46 * s, 0.82, 0.4 * s, 0.1, WOOD)
+                poly([0.66, 0.34 * s, 0.98, 0.26 * s, 1.0, 0.66 * s, 0.7, 0.56 * s], STEEL)
+            poly([0.3, -0.3, 0.3, 0.3, -0.05, 0.6, -0.6, 0.46, -0.84, 0.0, -0.6, -0.46, -0.05, -0.6], c)
+            bar(-0.5, 0.3, -0.2, 0.44, 0.13, GUN)
+            bar(-0.3, -0.5, 0.06, -0.46, 0.17, pc)
+            poly([0.32, 0.0, 0.1, 0.26, -0.2, 0.2, -0.34, 0.0, -0.2, -0.2, 0.1, -0.26], c.darkened(0.35))
+            disc(0.14, 0, 0.1, SKIN[i % 3])
         "hunters":
             var c: Color = [Color(0.44, 0.46, 0.38), Color(0.52, 0.52, 0.45), Color(0.37, 0.39, 0.34)][i % 3]
             special_blade()

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.73 |
+| **Version** | 0.74 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -256,7 +256,7 @@ which any weapon may depart from. Melee weapons have no type rule.
 
 | Type | Guns |
 |---|---|
-| Pistol | Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol |
+| Pistol | Scrap pistol, Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol |
 | Assault | Scrap gun, Harpoon gun, Acid sprayer, Compliance carbine, Plasma carbine, Heavy carbine, Rotary cannon, Rider carbine, Link carbine, Scatter gun, both Alter cannons, Hull gun, Lance, Twin repeater |
 | Rifle | Hunting gun, Long rifle, Plasma gun, Clan rifle, Rail rifle, Marksman rifle, Light autogun |
 | Heavy | Acid mortar, Autocannon, Suppression gun, Breach cannon, Rail cannon, Battle cannon |
@@ -295,6 +295,7 @@ playtest bot still field. All numbers are starting values, not balance-tested.
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Tribal Levy (two squads) | 12 | 6 | 5+ | 3 | 1 | 6+ | 6 (7 with leader) | Scrap gun; Club |
+| Ambushers | 6 | 7 | 4+ | 3 | 1 | 6+ | 6 (7 with leader) | Scrap pistol; Hatchets |
 | Machine-Breakers | 6 | 7 | 4+ | 3 | 1 | 6+ | 7 (8 with leader) | Breaker hammer |
 | Hunters | 5 | 6 | 4+ | 3 | 1 | 6+ | 6 (7 with leader) | Hunting gun; Club |
 | Lone Hero | 1 | 7 | 3+ | 4 | 4 | 5+ | 8 | Scrap gun; Chain-axe |
@@ -303,8 +304,10 @@ playtest bot still field. All numbers are starting values, not balance-tested.
 | Weapon | Range | S | AP | Attacks | D |
 |---|---|---|---|---|---|
 | Scrap gun | 12 | 3 | 0 | 1 | 1 |
+| Scrap pistol | 12 | 3 | 0 | 1 | 1 |
 | Hunting gun | 24 | 4 | -1 | 1 | 1 |
 | Club | Melee | 3 | 0 | 1 | 1 |
+| Hatchets | Melee | 3 | 0 | 2 | 1 |
 | Breaker hammer (Rending) | Melee | 6 | -2 | 1 | 2 |
 | Chain-axe | Melee | 4 | -1 | 3 | 1 |
 | Great hammer (Rending) | Melee | 6 | -2 | 4 | 2 |
@@ -315,6 +318,10 @@ playtest bot still field. All numbers are starting values, not balance-tested.
 
 *Last Tribe Standing:* a Tribes squad below half strength adds 1 to its
 Leadership instead of subtracting 1. Exactly half strength is not below it.
+
+*Ambushers* are the Tribes' second Troop, chosen on January 1, 2027. They miss round 1 and
+arrive along an edge as round 2 opens ([section 4](#deployment)). They have no special
+weapons or leader upgrades yet.
 
 **Venusian Alchemists.** They may bring an armored walker, and Grown Hulls as transports.
 
@@ -500,6 +507,7 @@ a saved army that fitted its match size still does.
 | Lone Hero | HQ | 1 | 80, and a role | |
 | Council of Elders | HQ | 3 | 70, and a role | |
 | Tribal Levy | Troop | 12 to 16 | 90 | 7 |
+| Ambushers | Troop | 6 to 10 | 60 | 10 |
 | Machine-Breakers | Elite | 6 to 10 | 110 | 18 |
 | Hunters | Elite | 5 to 8 | 100 | 20 |
 | Command Squad | HQ | 3 | 65, and two roles | |
@@ -1012,6 +1020,11 @@ The initial scenario uses a five-round limit. The round limit is configurable.
 - **Forward deployment:** a Recon Team may also be placed up to 8 ahead of its zone, towards
   the opponent's, or both ways where the armies start in corners. It stays out of the
   opponent's zone; nothing else keeps it from the enemy.
+- **Arriving later:** Ambushers are not deployed and take no part in round 1. Round 2 opens,
+  before the roll for who acts first, with their players placing them, in turns as in
+  deployment. Every model must be wholly within 4 of one edge of the battlefield, outside the
+  opponent's deployment zone and more than 9 from every enemy model, base to base. They then
+  act normally in round 2, charging included. A squad with nowhere to stand comes a round later.
 - Once deployment is complete, round 1 begins with the roll for
   priority, so nobody knows who acts first while placing squads.
 
@@ -2338,7 +2351,7 @@ next. A match itself plays by the ordinary rules.
 
 | Faction | Starts with | After match 1 | After match 2 | After match 3 | After match 4 |
 |---|---|---|---|---|---|
-| Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Tribal Levy | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
+| Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Ambushers | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
 | Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Pressure-Born | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
 | HTO | Kill-Team Officer, two Compliance Troopers, Recon Team | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
 | True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Enclave Warband or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
@@ -2903,11 +2916,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | Attack animations | Shots, strikes, saves and losses on the battlefield, with the result in words (PR #94) |
 | Bike engines | The Dust Riders sound like bikes (PR #95) |
 | Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving (PR #96) |
-| HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives |
+| HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives (PR #97) |
+| The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 857 tests, 0 failed, with HTO's second Troop.
+**Test suite:** 862 tests, 0 failed, with the Tribes' second Troop.
 
 ## 16. Remaining Design and Development Work
 
@@ -3174,3 +3188,4 @@ so whether to build it is asked again after the first three.
 | 0.71 | January 1, 2027 | The campaign (in review), first of four steps: five linked matches on a branching road, a company that starts small, gains one of two squads after each match and carries its losses, salvage for replacements and upgrades, and saving between matches. Records PR #95 as merged. Ordinary matches play as before. |
 | 0.72 | January 1, 2027 | HTO (in review): a second Troop unit, the Recon Team, which may deploy up to 8 ahead of its zone, and Compliance Troopers count as two models each for objectives. HTO starts a campaign with a Recon Team in place of its third Trooper squad, and three of its ready-made armies field one. |
 | 0.73 | January 1, 2027 | HTO (in review): a Recon Team may take a Marksman rifle instead of the plasma carbine, and never rides in a transport. |
+| 0.74 | January 1, 2027 | The Tribes (in review): a second Troop unit, the Ambushers, who miss round 1 and arrive along an edge as round 2 opens. They are on offer in the campaign after match 2 in place of a Tribal Levy, and the ready-made army Hunting pack fields them. Records PR #97 as merged. |

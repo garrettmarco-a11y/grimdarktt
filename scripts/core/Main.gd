@@ -341,6 +341,8 @@ func _ready() -> void:
     elif not procedure_errors.is_empty():
         hud.show_setup_error(procedure_errors[0])
     else:
+        turn_manager.before_round = deployment.begin_arrivals
+        deployment.arrivals_completed.connect(turn_manager.resume_round)
         # Round 1 begins once every squad is placed (at once if none are to be).
         deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
         if seats.tactics:
@@ -423,7 +425,7 @@ func return_to_campaign() -> Node:
 
 ## Saved at once, so that closing the game now loses nothing and changes no roll.
 func _on_campaign_match_finished(result: VictoryRules.GameResult) -> void:
-    if campaign.finish_match(result.winner, result.scores, Campaign.survivors_in(battle)):
+    if campaign.finish_match(result.winner, result.scores, Campaign.survivors_in(battle, deployment.get_waiting(TurnManager.PLAYER_ONE))):
         var store := CampaignStore.new()
         if not store.save(campaign):
             hud.move_box.show_notice(store.problem)

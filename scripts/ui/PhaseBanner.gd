@@ -78,8 +78,8 @@ func show_phase(phase: TurnManager.Phase, turn: int, first_player: int) -> void:
 
 
 ## `player_name` as SeatSettings.label gives it.
-func show_deployment(player_name: String) -> void:
-    round_label.text = "Deployment"
+func show_deployment(player_name: String, arrival_round := 0) -> void:
+    round_label.text = "Round %d, arrivals" % arrival_round if arrival_round > 0 else "Deployment"
     first_label.text = "%s places" % player_name
     _light(-1)
 

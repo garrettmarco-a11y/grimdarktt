@@ -15030,7 +15030,7 @@ func _may_charge(f: Dictionary, squad: SquadState) -> bool:
 
 func test_every_gun_has_its_type() -> void:
     const TYPES := {
-        "firebombs": "Pistol", "wrecking_charge": "Pistol", "dart_gun": "Pistol", "acid_spitter": "Pistol", "rider_pistol": "Pistol",
+        "firebombs": "Pistol", "wrecking_charge": "Pistol", "dart_gun": "Pistol", "acid_spitter": "Pistol", "rider_pistol": "Pistol", "scrap_pistol": "Pistol",
         "scrap_gun": "Assault", "harpoon_gun": "Assault", "acid_sprayer": "Assault", "compliance_carbine": "Assault",
         "plasma_carbine": "Assault", "heavy_carbine": "Assault", "rotary_cannon": "Assault", "rider_carbine": "Assault",
         "link_carbine": "Assault", "alter_cannon": "Assault", "light_alter_cannon": "Assault", "scatter_gun": "Assault",
@@ -16492,7 +16492,7 @@ func test_army_units_match_the_approved_table() -> void:
         "kill_team_officer": [UnitType.HQ, 85, 0, 3, 3], "elite_iso_frame": [UnitType.ELITE, 95, 0, 1, 1],
         "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 125, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
         "elite_alter_frame": [UnitType.ELITE, 130, 0, 1, 1],
-        "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
+        "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "ambushers": [UnitType.TROOP, 60, 10, 6, 10], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
         "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 110, 18, 6, 8],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 55, 20, 3, 5],
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
@@ -16626,7 +16626,7 @@ func test_army_screen_builds_saves_and_deletes() -> void:
     _check(not screen.has_unsaved_changes(), "nothing to lose yet")
     _check(screen.problems_label.text.contains("Needs 2 more Troop units."), "it says what is missing: %s" % screen.problems_label.text)
     var adds := screen.unit_rows.find_children("Add", "Button", true, false)
-    _check_eq(adds.size(), 5, "every unit of the Tribes")
+    _check_eq(adds.size(), 6, "every unit of the Tribes")
     _press(adds[2])
     await process_frame
     _press(screen.unit_rows.find_children("Add", "Button", true, false)[2])
@@ -21345,6 +21345,138 @@ func test_new_hto_rules_are_explained() -> void:
     _check(line.call("recon_team").contains("may deploy up to 8 ahead of your zone"), "scouts")
     _check(not line.call("suppression_team").contains("objectives"), "no one else")
     _check(line.call("recon_team").contains("never rides in a transport"), "scouts go on foot")
+
+
+# --- The Tribes' second Troop: ambushers who arrive in round 2 ---
+
+func test_ambushers_match_the_approved_rules() -> void:
+    _check_eq(_roster_line("ambushers"), [[7.0, 4, 3, 1, 6, 6], 6, 1, 0.5], "Ambushers")
+    _check_eq(_arms("ambushers"), ["Scrap pistol", "Hatchets"], "their arms")
+    _check_eq([_arm_stats("scrap_pistol"), _arm_stats("hatchets")],
+        [[12.0, 1, 3, 0, 1, false, false, false], [0.0, 2, 3, 0, 1, false, false, false]], "pistol and hatchets")
+    _check_eq(_unit("ambushers", P1, Vector2(10, 10)).data.arrival_round, 2, "they come in round 2")
+    _check_eq(DeploymentRules.arrives_later(_unit("hunters", P1, Vector2(10, 10))), false, "nobody else does")
+    _check(FactionText.traits_line(_unit("ambushers", P1, Vector2(10, 10))).contains("Arrives as round 2 begins"), "in words")
+
+
+func test_where_a_squad_may_arrive() -> void:
+    var board := Vector2(48, 32)
+    var zone := Rect2(40, 0, 8, 32)
+    var base := Footprint.circle(0.5)
+    var enemy := _unit("lone_hero", P2, Vector2(20, 2))
+    var reach: float = enemy.get_leader().get_footprint().reach() + 0.5
+    var at := func(point: Vector2) -> int: return DeploymentRules.check_arrival(P1, point, base, board, zone, [enemy])
+    var results := DeploymentRules.Result
+    _check_eq([at.call(Vector2(0.5, 16)), at.call(Vector2(3.5, 16)), at.call(Vector2(3.6, 16))], [results.OK, results.OK, results.FAR_FROM_EDGE], "within 4, whole base")
+    _check_eq([at.call(Vector2(30, 31.5)), at.call(Vector2(30, 28.5)), at.call(Vector2(30, 28.4))], [results.OK, results.OK, results.FAR_FROM_EDGE], "along any edge")
+    _check_eq(at.call(Vector2(0.4, 16)), results.OFF_BOARD, "on the battlefield")
+    _check_eq([at.call(Vector2(39.5, 30)), at.call(Vector2(39.6, 30)), at.call(Vector2(44, 30))], [results.OK, results.IN_ENEMY_ZONE, results.IN_ENEMY_ZONE], "no part in the enemy's zone")
+    _check_eq([at.call(Vector2(20 + reach + 9.0, 2)), at.call(Vector2(20 + reach + 9.1, 2))], [results.NEAR_ENEMY, results.OK], "more than 9 from an enemy, base to base")
+    _check_eq(DeploymentRules.check_arrival(P2, Vector2(22, 2), base, board, Rect2(0, 0, 8, 32), [enemy]), results.OK, "friends don't matter")
+
+
+func test_ambushers_arrive_as_round_two_opens() -> void:
+    var main := await _ambush_match()
+    var waiting := main.deployment.get_waiting(P1)
+    _check_eq([waiting.size(), main.deployment.get_waiting(P2).size(), main.turn_manager.turn_number], [1, 1, 1], "round 1 begins without them")
+    _check_eq(main.battle.get_squad(waiting[0].squad_id), null, "they are not on the battlefield")
+    _check_eq(main.hud.army_strip.chip_of(waiting[0]).status, "Arrives later", "the strip says so")
+    _check_eq([main.hud.army_strip.chip_of(waiting[0]).gone, Campaign.survivors_in(main.battle, waiting)[waiting[0].squad_id].size()], [false, 6], "and they are not lost")
+    var rolls := []
+    main.turn_manager.priority_rolled.connect(func(turn: int, _player: int, _rolls: Array) -> void: rolls.append(turn))
+    await _play_round_without_orders(main)
+    _check_eq([main.deployment.is_arriving(), main.turn_manager.turn_number, rolls], [true, 2, []], "round 2 waits, before its roll")
+    _check_eq(main.deployment.current_player, main.scenario.first_deployer, "in the order of deployment")
+    _check_eq(main.hud.phase_banner.round_label.text, "Round 2, arrivals", "the banner")
+    _check_eq(main.deployment.check(Vector2(24, 16)), DeploymentRules.Result.FAR_FROM_EDGE, "not in the middle")
+    _check_eq(main.deployment.place(Vector2(24, 16)), DeploymentRules.Result.FAR_FROM_EDGE, "a refusal changes nothing")
+    _check(main.deployment.is_arriving() and main.deployment.flagged_models(Vector2(24, 16)).size() == 6, "every model is flagged")
+    main.deployment.rotate(6 - main.deployment.get_rotation_steps(main.deployment.current_player))
+    _check_eq(main.deployment.place(Vector2(24, 2)), DeploymentRules.Result.OK, "along the top edge")
+    _check(main.deployment.is_arriving(), "then the other player")
+    main.deployment.rotate(6 - main.deployment.get_rotation_steps(main.deployment.current_player))
+    _check_eq(main.deployment.check(Vector2(24, 4)), DeploymentRules.Result.FAR_FROM_EDGE, "too deep")
+    _check_eq(main.deployment.check(Vector2(26, 3)), DeploymentRules.Result.NEAR_ENEMY, "not beside those who just came")
+    _check_eq(main.deployment.place(Vector2(24, 30)), DeploymentRules.Result.OK, "along the bottom edge")
+    _check_eq([main.deployment.is_deploying(), rolls, main.turn_manager.current_phase], [false, [2], Phase.MOVEMENT], "and round 2 begins with its roll")
+    _check_eq(main.activation.can_activate(main.battle.get_squad(waiting[0].squad_id)) in [ActivationController.Result.OK, ActivationController.Result.WRONG_PLAYER], true, "they act in it")
+    await _play_round_without_orders(main)
+    _check_eq([main.deployment.is_arriving(), main.turn_manager.turn_number], [false, 3], "nobody arrives in round 3")
+    main.queue_free()
+    await process_frame
+
+
+func test_the_computer_brings_its_ambushers_on() -> void:
+    var main := await _ambush_match()
+    await _play_round_without_orders(main)
+    var decisions: RefCounted = load("res://scripts/computer/MatchDecisions.gd").new(main)
+    decisions.sampler.seed = 5
+    while main.deployment.is_arriving():
+        var decision: RefCounted = decisions.next_decision()
+        _check(decision.kind == BotDecision.Kind.DEPLOY and decision.options.size() > 1, "a choice of places")
+        if decision.options.is_empty():
+            break
+        for option in decision.options:
+            _check_eq(DeploymentRules.check_placement(option.squad, option.to, Rect2(0, 0, 48, 32), Vector2(48, 32), main.terrain,
+                main.battle.get_squads(), option.steps, main.deployment.barred_zone(option.squad)), DeploymentRules.Result.OK, "each legal")
+        main.deployment.rotate(decision.options[0].steps - main.deployment.get_rotation_steps(decision.player))
+        main.deployment.place(decision.options[0].to)
+    _check_eq(main.battle.get_squads().filter(func(s: SquadState) -> bool: return s.data.arrival_round == 2).size(), 2, "both are on")
+    main.queue_free()
+    await process_frame
+
+
+func test_ambushers_without_room_wait_a_round() -> void:
+    var battle := BattleState.new()
+    var deployment := DeploymentController.new()
+    var ambushers := _unit("ambushers", P1, Vector2.ZERO)
+    var squads: Array[SquadState] = [ambushers]
+    # A board so small that one enemy in the middle covers every edge.
+    var enemy := _unit("lone_hero", P2, Vector2(8, 8))
+    battle.add_squad(enemy)
+    deployment.setup(battle, squads, {P1: Rect2(0, 0, 4, 16), P2: Rect2(12, 0, 4, 16)}, P2, Vector2(16, 16), null)
+    deployment.start()
+    var delayed := []
+    deployment.arrival_delayed.connect(func(state: SquadState) -> void: delayed.append(state))
+    _check_eq([deployment.begin_arrivals(2), delayed, deployment.get_waiting(P1)], [false, [ambushers], [ambushers]], "no room, so the round goes on")
+    battle.remove_squad(enemy.squad_id)
+    _check_eq([deployment.begin_arrivals(3), deployment.is_arriving(), deployment.get_current_squad()], [true, true, ambushers], "room in round 3")
+
+
+## A match in which each player has a Lone Hero, a Levy and Ambushers, with
+## everything deployed that deploys.
+func _ambush_match() -> Main:
+    var main: Main = load("res://scenes/core/Main.tscn").instantiate()
+    main.scenario = load(ALL_SCENARIOS[0])
+    main.seats = SeatSettings.new()
+    for player in [P1, P2]:
+        main.seats.set_force(player, SeatSettings.Force.TRIBES)
+        main.seats.set_army(player, _army(&"tribes", [["lone_hero", 1, ["aura"]], ["tribal_levy", 12], ["ambushers", 6]]))
+    root.add_child(main)
+    await process_frame
+    var next := {P1: 3.0, P2: 3.0}
+    while main.deployment.is_deploying():
+        var player := main.deployment.current_player
+        var x := 3.0 if player == P1 else 45.0
+        while main.deployment.place(Vector2(x, next[player])) != DeploymentRules.Result.OK and next[player] < 32.0:
+            next[player] += 0.5
+        next[player] += 2.0
+    return main
+
+
+## Every squad is activated and does nothing until the next round begins or waits.
+func _play_round_without_orders(main: Main) -> void:
+    var turn := main.turn_manager.turn_number
+    for i in 200:
+        if main.turn_manager.turn_number != turn:
+            return
+        if main.turn_manager.state == TurnManager.State.IN_PHASE:
+            for squad in main.battle.get_all_squads():
+                if main.activation.activate(squad) == ActivationController.Result.OK:
+                    main.activation.end_activation()
+                    break
+        else:
+            await process_frame
 
 
 func test_scouts_choose_one_gun_and_go_on_foot() -> void:

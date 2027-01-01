@@ -118,6 +118,7 @@ func card_value(game: Main, player: int, card: Tactics.Card) -> float:
 ## Every squad of `player`'s, deployed or not.
 static func _army(game: Main, player: int) -> Array[SquadState]:
     var army: Array[SquadState] = game.deployment.get_pending(player)
+    army.append_array(game.deployment.get_waiting(player))
     for squad in game.battle.get_all_squads():
         if squad.get_player() == player:
             army.append(squad)

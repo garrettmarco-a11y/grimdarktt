@@ -67,7 +67,7 @@ const STARTING := {
 const OFFERS := {
     &"tribes": [
         [{"unit": "machine_breakers"}, {"unit": "hunters"}],
-        [{"unit": "council_of_elders", "options": ["ward"]}, {"unit": "tribal_levy"}],
+        [{"unit": "council_of_elders", "options": ["ward"]}, {"unit": "ambushers"}],
         [{"unit": "hunters"}, {"unit": "machine_breakers"}],
         [{"unit": "machine_breakers"}, {"unit": "tribal_levy"}]],
     &"alchemists": [

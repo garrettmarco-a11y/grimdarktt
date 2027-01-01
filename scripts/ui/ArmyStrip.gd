@@ -35,11 +35,12 @@ func bind(battle: BattleState, deployment: DeploymentController, selection: Sele
             gap.custom_minimum_size.x = 10.0
             gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
             add_child(gap)
-        for state in battle.get_squads() + deployment.get_pending(player):
+        for state in battle.get_squads() + deployment.get_pending(player) + deployment.get_waiting(player):
             if state.get_player() == player:
                 _add_chip(state)
     battle.squad_removed.connect(func(_state): refresh())
     deployment.deployment_changed.connect(refresh)  # also after each placement
+    deployment.arrival_delayed.connect(func(_state): refresh())
     battle.squad_embarked.connect(func(_state): refresh())
     battle.squad_disembarked.connect(func(_state): refresh())
     selection.selection_changed.connect(func(_state): refresh())
@@ -78,12 +79,15 @@ func _refresh_chip(chip: ArmyChip) -> void:
     var waiting := state in _deployment.get_pending(state.get_player())
     var on_board := _is_in_battle(state) and not state.is_destroyed()
     var in_hand := _deployment.is_deploying() and _deployment.get_current_squad() == state
-    chip.gone = not on_board and not waiting
+    var hidden := state in _deployment.get_waiting(state.get_player())
+    chip.gone = not on_board and not waiting and not hidden
     chip.acted = not chip.gone and _activation.is_in_activation_phase() and _activation.has_activated(state)
     chip.selected = in_hand or (_selection.selected_squad == state and not chip.gone)
     chip.status = ""
     if chip.gone:
         chip.status = "Destroyed" if state.is_destroyed() else "Fled"
+    elif hidden:
+        chip.status = "Arrives later"
     elif waiting:
         chip.status = "Placing" if in_hand else "To place"
     elif state.morale_status != SquadState.MoraleStatus.STEADY:

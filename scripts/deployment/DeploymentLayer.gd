@@ -8,10 +8,13 @@ class_name DeploymentLayer
 ## terrain red (the rest amber), with an arrow from the formation's centre
 ## showing its facing. Visual only: whether a placement is valid
 ## comes from the DeploymentController. Draws nothing once deployment is over.
+## When squads arrive later it shows the ground along the edges where the one in
+## hand may stand instead of the zones.
 ## Must be a direct child of a GameBoard.
 
 const ZONE_FILL_ALPHA := 0.16
 const ZONE_DIM_ALPHA := 0.05
+const ARRIVAL_FILL_ALPHA := 0.3
 const VALID_COLOR := Color(0.4, 0.95, 0.45, 0.9)
 const INVALID_COLOR := Color(1.0, 0.3, 0.25, 0.9)
 ## A model that is clear itself while others in the squad are flagged.
@@ -22,17 +25,34 @@ const FACING_COLOR := Color(1.0, 1.0, 1.0, 0.85)
 var seats := SeatSettings.new()
 
 var _deployment: DeploymentController
+## The ground open to the arriving squad in hand, in squares of one unit.
+var _open_ground: Array[Rect2] = []
 
 
 func bind(deployment: DeploymentController) -> void:
     _deployment = deployment
-    deployment.deployment_changed.connect(queue_redraw)
+    deployment.deployment_changed.connect(func() -> void:
+        _open_ground = _find_open_ground()
+        queue_redraw())
     queue_redraw()
 
 
 func _process(_delta: float) -> void:
     if _deployment and _deployment.is_deploying():
         queue_redraw()  # follow the mouse
+
+
+func _find_open_ground() -> Array[Rect2]:
+    var found: Array[Rect2] = []
+    var board := get_parent() as GameBoard
+    if board == null or not _deployment.is_arriving():
+        return found
+    var squad := _deployment.get_current_squad()
+    for y in int(board.board_size.y):
+        for x in int(board.board_size.x):
+            if _deployment.is_open_to_arrivals(squad, Vector2(x + 0.5, y + 0.5)):
+                found.append(Rect2(x, y, 1, 1))
+    return found
 
 
 ## Fill colour for `player`'s zone now.
@@ -61,7 +81,10 @@ func _draw() -> void:
     var board := get_parent() as GameBoard
     if board == null or _deployment == null or not _deployment.is_deploying():
         return
-    for player in [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
+    for square in _open_ground:
+        draw_rect(Rect2(board.units_to_pixels(square.position), square.size * board.pixels_per_unit),
+            Color(SquadToken.PLAYER_COLORS[_deployment.current_player], ARRIVAL_FILL_ALPHA))
+    for player in [] if _deployment.is_arriving() else [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]:
         var zone := _deployment.zone_for(player)
         if zone.size == Vector2.ZERO:
             continue
@@ -70,7 +93,7 @@ func _draw() -> void:
         if player == _deployment.current_player:
             draw_rect(rect, Color(SquadToken.PLAYER_COLORS[player], 0.9), false, 2.0)
     var squad := _deployment.get_current_squad()
-    if squad and _deployment.zone_for_squad(squad) != _deployment.zone_for(_deployment.current_player):
+    if squad and not _deployment.is_arriving() and _deployment.zone_for_squad(squad) != _deployment.zone_for(_deployment.current_player):
         var wide := _deployment.zone_for_squad(squad)
         draw_dashed_rect(Rect2(board.units_to_pixels(wide.position), wide.size * board.pixels_per_unit),
             Color(SquadToken.PLAYER_COLORS[_deployment.current_player], 0.9))

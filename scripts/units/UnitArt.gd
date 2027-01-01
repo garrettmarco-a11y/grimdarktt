@@ -11,7 +11,7 @@ const UNITS: Array[StringName] = [
     &"blade_frame", &"long_range_frame", &"speeder_harasser", &"speeder_hunter", &"raider_truck",
     &"pressure_born", &"acid_gardeners", &"chrysalids", &"command_squad", &"perfected_body", &"armored_walker",
     &"grown_hull",
-    &"tribal_levy", &"machine_breakers", &"hunters", &"lone_hero", &"council_of_elders", &"war_wagon",
+    &"tribal_levy", &"ambushers", &"machine_breakers", &"hunters", &"lone_hero", &"council_of_elders", &"war_wagon",
     &"line_squad", &"assault_squad", &"support_squad", &"plain_walker", &"transport", &"tank",
 ]
 ## The ground inside a figure's ring.
