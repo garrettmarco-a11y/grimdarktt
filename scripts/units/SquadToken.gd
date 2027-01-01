@@ -138,6 +138,12 @@ var figure_degrees := 0.0:
     set(value):
         figure_degrees = value
         queue_redraw()
+## How far from where it stands each figure is drawn as it strikes or fires, in
+## pixels by model_id. Set by AttackEffects; drawing only.
+var figure_shifts := {}:
+    set(value):
+        figure_shifts = value
+        queue_redraw()
 ## Pixel position of the squad's authoritative board position.
 var target_position := Vector2.ZERO:
     set(value):
@@ -354,8 +360,10 @@ func _draw() -> void:
     if looks.is_empty():
         _draw_plain(color)
     else:
+        var models: Array[ModelState] = state.get_living_models()
         for i in mini(looks.size(), _shown_offsets.size()):
-            atlas.draw(self, looks[i], _shown_offsets[i], pixels_per_unit, degrees_shown(looks[i]),
+            var shift: Vector2 = figure_shifts.get(models[i].model_id, Vector2.ZERO) if i < models.size() else Vector2.ZERO
+            atlas.draw(self, looks[i], _shown_offsets[i] + shift, pixels_per_unit, degrees_shown(looks[i]),
                 DIMMED_TINT if is_dimmed() else Color.WHITE)
     if _shown_offsets.is_empty():
         return

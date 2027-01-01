@@ -15656,6 +15656,74 @@ func test_attack_sounds_follow_the_dice() -> void:
     sounds.free()
 
 
+func _shown_of(effects: AttackEffects, kind: String) -> Array:
+    return effects.shown.filter(func(effect: Dictionary) -> bool: return effect.kind == kind)
+
+
+func test_attack_effects_show_what_the_dice_gave() -> void:
+    var rifle := _typed(WeaponProfile.Type.NONE, 30.0, 2)
+    var struck := _formation(&"p2_a", P2, [Vector2(15, 5), Vector2(15, 6.5), Vector2(15, 8)])
+    struck.data.art = &"line_squad"
+    var main := await _tactics_match([_typed_squad(&"p1_a", P1, Vector2(5, 5), [rifle, rifle]), struck], [], [])
+    main.shooting.auto_pass = false
+    var effects := main.effects
+    effects.set_process(false)
+    var a := main.battle.get_squad(&"p1_a")
+    var b := main.battle.get_squad(&"p2_a")
+    _go_to(main, Phase.SHOOTING)
+    _check(effects.shown.is_empty(), "nothing before an attack")
+    # Hits 6, 1, 6, 1; both hits wound; nothing is saved.
+    var results := []
+    main.shooting.shot_rolled.connect(func(r: CombatResult) -> void: results.append(r))
+    main.shooting.dice = ScriptedDice.new([6, 1, 6, 1, 6, 6, 1, 1])
+    _check_eq(main.activation.activate(a), ActivationController.Result.OK, "activated")
+    _check_eq(main.shooting.order_shot(a, b), ShootingRules.OrderResult.OK, "fires")
+    _check_eq(_shown_of(effects, "shot").size(), 4, "a shot for each attack die")
+    _check_eq([_shown_of(effects, "burst").size(), _shown_of(effects, "dust").size()], [results[0].get_hits(), results[0].get_misses()],
+        "a spark for each hit, dust for each miss")
+    var choices := 0
+    while main.casualties.is_pending() and choices < 5:
+        main.casualties.allocate_wound(main.casualties.get_eligible_model_ids()[0])
+        choices += 1
+    var lost := 3 - b.get_model_count()
+    _check(lost > 0, "someone fell")
+    var fallen := _shown_of(effects, "fallen")
+    _check_eq(fallen.size(), lost, "the fallen are still seen")
+    _check_eq(_shown_of(effects, "wound").size(), results[0].allocations.size(), "a mark for each wound placed")
+    var tags := _shown_of(effects, "tag")
+    _check_eq(tags.map(func(t: Dictionary) -> String: return t.text), ["%d lost" % lost], "the result in words, once")
+    _check(is_equal_approx(tags[0].start, MatchSounds.SAVES_SETTLE), "only once the Saves dice have settled")
+    effects.advance(0.1)
+    _check(not main.squad_layer.get_token(&"p1_a").figure_shifts.is_empty(), "the firing figures jolt")
+    effects.advance(10.0)
+    _check(effects.shown.is_empty(), "all of it ends")
+    _check(main.squad_layer.get_token(&"p1_a").figure_shifts.is_empty(), "and the figures are back where they stand")
+    await _free_match(main)
+
+
+func test_attack_effect_words() -> void:
+    var hit := _sound_result("rifle", 1, 2, 2)
+    var through := _sound_result("rifle", 1, 2, 1)
+    var miss := CombatResult.new()
+    miss.model_results.append(CombatResult.ModelResult.new())
+    _check_eq(AttackEffects.nothing_lost_text([miss]), "", "nobody attacked")
+    miss.model_results[0].rolls.append(1)
+    _check_eq(AttackEffects.nothing_lost_text([miss]), "Missed", "no hit")
+    for model in hit.model_results + through.model_results:
+        model.hits = 2
+    _check_eq(AttackEffects.nothing_lost_text([miss, hit]), "Saved", "a fight's attacks count together")
+    _check_eq(AttackEffects.nothing_lost_text([hit, through]), "", "one wound got through")
+    miss.model_results[0].hits = 1
+    _check_eq(AttackEffects.nothing_lost_text([miss]), "No wounds", "a hit that did not wound")
+    _check_eq([AttackEffects.losses_text(false, 0, 1), AttackEffects.losses_text(false, 0, 2), AttackEffects.losses_text(false, 3, 4),
+        AttackEffects.losses_text(true, 1, 1), AttackEffects.losses_text(false, 0, 0)], ["1 wound", "2 wounds", "3 lost", "Destroyed", ""], "losses")
+
+
+func test_every_gun_has_a_shot_to_show() -> void:
+    for kind: String in MatchSounds.VOLLEYS:
+        _check(AttackEffects.SHOTS.has(kind), "%s has a look" % kind)
+
+
 func test_every_squad_has_a_sound_on_the_move() -> void:
     var sounds := {}
     for file in DirAccess.get_files_at("res://data/forces"):

@@ -84,6 +84,8 @@ var abilities := AbilityController.new()
 var tactics := TacticsController.new()
 ## The sounds of the match.
 var sounds := MatchSounds.new()
+## Shots, strikes and losses on the battlefield.
+var effects := AttackEffects.new()
 
 @onready var game_board: GameBoard = $GameBoard
 @onready var terrain_layer: TerrainLayer = $GameBoard/TerrainLayer
@@ -280,6 +282,10 @@ func _ready() -> void:
         squad_layer.turn_figures(result.attacker_squad, result.target_squad))
     shooting.target_marked.connect(squad_layer.turn_figures)
     engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: results.map(squad_layer.face_off))
+    # After the figures have turned: the ones that fall keep the way they faced.
+    effects.name = "AttackEffects"
+    game_board.add_child(effects)
+    effects.bind(self)
     squad_layer.empty_space_clicked.connect(selection.clear_selection)
     squad_layer.destination_clicked.connect(_on_destination_clicked)
     squad_layer.squad_right_clicked.connect(_on_squad_right_clicked)
