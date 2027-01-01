@@ -8507,7 +8507,7 @@ func test_deployment_starts_with_player_two() -> void:
     _check_eq([main.hud.phase_banner.round_label.text, main.hud.action_prompt.player], ["Deployment", P2], "the banner says so")
     _check(main.hud.deployment_panel.visible and not main.hud.activation_panel.visible, "the deployment panel replaces activation")
     _check_eq(main.hud.move_box.heading.text, "Player 2: place Line Squad", "it names the squad being placed")
-    _check_eq(main.hud.deployment_panel.facing_label.text, "Facing 180°. Zone: x 40-48", "and the facing and legal zone")
+    _check_eq(main.hud.deployment_panel.facing_label.text, "Facing 180°. Zone: x 40-48, y 0-32", "and the facing and legal zone")
     _check(main.deployment_layer.zone_color(P2).a > main.deployment_layer.zone_color(P1).a, "the placing player's zone is highlighted")
     main.queue_free()
     await process_frame
@@ -8722,7 +8722,7 @@ func test_rotation_controls() -> void:
     await process_frame
     _check_eq(d.get_facing_degrees(), 270, "Shift+E turns the formation 90° clockwise")
     var panel: DeploymentPanel = main.hud.deployment_panel
-    _check_eq(panel.facing_label.text, "Facing 270°. Zone: x 40-48", "the move box shows the facing")
+    _check_eq(panel.facing_label.text, "Facing 270°. Zone: x 40-48, y 0-32", "the move box shows the facing")
     panel.rotate_buttons[1].pressed.emit()
     _check_eq(d.get_facing_degrees(), 255, "the -15° button")
     panel.rotate_buttons[3].pressed.emit()
@@ -11376,6 +11376,95 @@ func test_offset_front_new_match_rebuilds_it() -> void:
     await process_frame
 
 
+# --- Scenarios 3 and 4: Long Front and Opposite Corners ---
+
+const LONG_FRONT := "res://data/scenarios/long_front.tres"
+const OPPOSITE_CORNERS := "res://data/scenarios/opposite_corners.tres"
+const ALL_SCENARIOS := [FIXED_SCENARIO, OFFSET_FRONT, LONG_FRONT, OPPOSITE_CORNERS]
+
+
+func test_new_layouts_are_valid_and_fair() -> void:
+    for case in [
+            [LONG_FRONT, "Long Front", GameBoard.Ground.DUST, Rect2(0, 0, 48, 6), Rect2(0, 26, 48, 6),
+                [Vector2(8, 16), Vector2(19, 13), Vector2(29, 19), Vector2(40, 16)], 21],
+            [OPPOSITE_CORNERS, "Opposite Corners", GameBoard.Ground.ASH, Rect2(0, 0, 14, 14), Rect2(34, 18, 14, 14),
+                [Vector2(32, 6), Vector2(24, 16), Vector2(16, 26)], 26]]:
+        var scenario: ScenarioData = load(case[0])
+        var fixed: ScenarioData = load(FIXED_SCENARIO)
+        _check_eq([scenario.scenario_name, scenario.ground, scenario.player_one_zone, scenario.player_two_zone],
+            [case[1], case[2], case[3], case[4]], "name, ground and zones")
+        _check_eq([scenario.board_size, scenario.round_limit, scenario.first_deployer], [Vector2(48, 32), 5, TurnManager.PLAYER_TWO],
+            "%s: 48 x 32, five rounds, Player 2 deploys first" % case[1])
+        _check_eq(scenario.objective_setups.map(func(o: ObjectiveSetup) -> Vector2: return o.position), case[5], "%s: objectives" % case[1])
+        _check(scenario.objective_setups.all(func(o: ObjectiveSetup) -> bool: return o.control_radius == 3.0), "%s: radius 3" % case[1])
+        _check(scenario.squad_setups.is_empty(), "%s: nothing is placed before deployment" % case[1])
+        _check_eq(scenario.forces.map(func(e: ForceEntry) -> Array: return [e.player, e.squad_id, e.squad.resource_path]),
+            fixed.forces.map(func(e: ForceEntry) -> Array: return [e.player, e.squad_id, e.squad.resource_path]), "%s: the usual test forces" % case[1])
+        var terrain := TerrainMap.new(scenario.terrain_setups)
+        _check(terrain.errors.is_empty(), "%s: terrain valid: %s" % [case[1], terrain.errors])
+        _check_eq(terrain.get_placed().size(), case[6], "%s: number of pieces" % case[1])
+        _check(ObjectiveRules.placement_errors(scenario.objective_setups, scenario.board_size, terrain).is_empty(), "%s: objectives valid" % case[1])
+        _check(DeploymentRules.setup_errors(scenario, scenario.board_size).is_empty(), "%s: deployment valid" % case[1])
+        var board := Rect2(Vector2.ZERO, scenario.board_size).grow(0.001)
+        for point in _terrain_points(terrain):
+            _check(board.has_point(point), "%s: terrain on the board: %s" % [case[1], point])
+        # A half turn about the centre maps the whole layout onto itself, so
+        # both players face the same ground.
+        var turned := func(p: Vector2) -> Vector2: return scenario.board_size - p
+        _check_eq(Rect2(turned.call(scenario.player_one_zone.end), scenario.player_one_zone.size), scenario.player_two_zone, "%s: zones match" % case[1])
+        for setup in scenario.objective_setups:
+            _check(case[5].has(turned.call(setup.position)), "%s: %s has its counterpart" % [case[1], setup.display_name])
+        for setup in scenario.terrain_setups:
+            _check(scenario.terrain_setups.any(func(other: TerrainSetup) -> bool:
+                return other.piece == setup.piece and other.position.is_equal_approx(turned.call(setup.position))),
+                "%s: the piece at %s has its counterpart" % [case[1], setup.position])
+
+
+## Both play from the selection screen to the end, whoever is at the seats, and
+## both armies start facing each other.
+func test_new_layouts_play_to_the_end() -> void:
+    for case in [[2, LONG_FRONT, 90, 270, "x 0-48, y 26-32"], [3, OPPOSITE_CORNERS, 30, 210, "x 34-48, y 18-32"]]:
+        var selector := await _open_selector()
+        var main := await _choose_and_start(selector, case[0])
+        _check(main != null and main.scenario == load(case[1]), "entry %d plays %s" % [case[0], case[1]])
+        if main == null:
+            continue
+        for errors in [main.terrain_errors, main.layout_errors, main.objective_errors, main.round_limit_errors,
+                main.deployment_errors, main.procedure_errors]:
+            _check(errors.is_empty(), "no setup error: %s" % [errors])
+        _check_eq(main.hud.deployment_panel.facing_label.text, "Facing %d°. Zone: %s" % [case[3], case[4]], "the facing and the whole zone")
+        _check_eq([DeploymentRules.facing_degrees(main.deployment.default_steps(P1)), DeploymentRules.facing_degrees(main.deployment.default_steps(P2))],
+            [case[2], case[3]], "each side faces the other")
+        main.queue_free()
+        await process_frame
+        main = _computer_match(case[1], Seat.OBJECTIVE, Seat.AGGRESSIVE, 2)
+        _check(await _run_computer_match(main, null), "%s: no order refused" % case[1])
+        _check(main.turn_manager.is_game_over(), "%s: the computer plays both sides to the end" % case[1])
+        main.queue_free()
+        await process_frame
+
+
+## An army that nearly fills its zone is packed from the back on the new maps,
+## whichever side it is on; on the first two maps, as before.
+func test_computer_packs_both_armies_alike() -> void:
+    for case in [[FIXED_SCENARIO, Vector2(0, 0), Vector2(40, 0)], [OFFSET_FRONT, Vector2(0, 0), Vector2(40, 0)],
+            [LONG_FRONT, Vector2(0, 0), Vector2(48, 32)], [OPPOSITE_CORNERS, Vector2(0, 0), Vector2(48, 32)]]:
+        var main := _computer_match(case[0], Seat.OBJECTIVE, Seat.OBJECTIVE)
+        for player in [P1, P2]:
+            var zone := main.deployment.zone_for(player)
+            var line: SquadState = main.deployment.get_pending(player).filter(func(s: SquadState) -> bool: return s.data.models.size() == 10)[0]
+            var places := main.computer.decisions._first_free_place(line, zone)
+            _check_eq(places.size(), 1, "a place for player %d on %s" % [player, case[0]])
+            if places.is_empty():
+                continue
+            var corner: Vector2 = case[player]
+            var stands := DeploymentRules.formation_positions(line, places[0].to, places[0].steps).values()
+            var nearest: float = stands.map(func(at: Vector2) -> float: return at.distance_to(corner)).min()
+            _check(nearest < 3.0, "player %d packs from %s on %s: %s" % [player, corner, case[0].get_file(), places[0].to])
+        main.queue_free()
+        await process_frame
+
+
 # --- Scenario selection ---
 
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
@@ -11427,9 +11516,9 @@ func test_application_starts_at_scenario_selection() -> void:
     var selector := await _open_selector()
     _check(_root_child("Main") == null, "no match is running yet")
     _check_eq(selector.scenarios.map(func(s: ScenarioData) -> String: return s.resource_path),
-        [FIXED_SCENARIO, OFFSET_FRONT], "both existing scenarios are offered, from their resources")
-    _check_eq(selector.entries_box.get_child_count(), 2, "one entry each")
-    for i in 2:
+        ALL_SCENARIOS, "every scenario is offered, from its resource")
+    _check_eq(selector.entries_box.get_child_count(), 4, "one entry each")
+    for i in 4:
         var data: ScenarioData = selector.scenarios[i]
         var entry := selector.get_entry(i)
         _check_eq((entry.find_child("Name", true, false) as Label).text, data.scenario_name, "%s: name" % data.scenario_name)
@@ -11437,8 +11526,11 @@ func test_application_starts_at_scenario_selection() -> void:
         _check(not description.is_empty() and description == data.description, "%s: its description" % data.scenario_name)
         _check_eq((entry.find_child("Summary", true, false) as Label).text, ScenarioSelect.summary_text(data),
             "%s: summary read from its data" % data.scenario_name)
+        var mission := (entry.find_child("Mission", true, false) as Label).text
+        _check(not mission.is_empty() and mission == data.mission, "%s: how it scores" % data.scenario_name)
     _check_eq(ScenarioSelect.summary_text(selector.scenarios[0]), "3 objectives · 22 terrain pieces · 5 rounds", "Fixed Scenario summary")
     _check_eq(ScenarioSelect.summary_text(selector.scenarios[1]), "3 objectives · 23 terrain pieces · 5 rounds", "Offset Front summary")
+    _check_eq(ScenarioSelect.summary_text(selector.scenarios[2]), "4 objectives · 21 terrain pieces · 5 rounds", "Long Front summary")
     _check_eq(selector.selected_index, 0, "Fixed Scenario selected to begin with")
     _check_eq([selector.get_entry(0).button_pressed, selector.get_entry(1).button_pressed], [true, false], "shown selected")
     _click(selector.get_entry(1).get_global_rect().get_center())
@@ -15102,8 +15194,8 @@ func _faction_match(force1: SeatSettings.Force, force2: SeatSettings.Force, path
     return main
 
 
-func test_every_force_deploys_in_both_zones_on_both_maps() -> void:
-    for path in [FIXED_SCENARIO, OFFSET_FRONT]:
+func test_every_force_deploys_in_both_zones_on_every_map() -> void:
+    for path in ALL_SCENARIOS:
         for force in SeatSettings.Force.values():
             var main: Main = await _faction_match(force, force, path)
             _check_eq(main.turn_manager.turn_number, 1, "%s against itself starts on %s" % [SeatSettings.force_name(force), path])
@@ -15134,8 +15226,11 @@ func test_selection_screen_maps_and_layout() -> void:
         for i in selector.scenarios.size():
             var map: ScenarioMap = selector.get_entry(i).find_child("Map", true, false)
             _check_eq(map.board.board_size, selector.scenarios[i].board_size, "its battlefield")
-            _check_eq(map.board.ground, [GameBoard.Ground.DUST, GameBoard.Ground.ASH][i], "on its own ground")
+            _check_eq(map.board.ground, [GameBoard.Ground.DUST, GameBoard.Ground.ASH][i % 2], "on its own ground")
             _check(selector.get_entry(i).get_global_rect().encloses(Rect2(map.global_position, map.board.get_board_rect().size)), "in its card")
+            for part in ["Name", "Description", "Mission", "Summary"]:
+                var label: Label = selector.get_entry(i).find_child(part, true, false)
+                _check(selector.get_entry(i).get_global_rect().encloses(label.get_global_rect()), "%s in card %d" % [part, i])
             var layers := map.board.get_children()
             _check_eq(layers.filter(func(n: Node) -> bool: return n is ObjectiveLayer)[0].get_objectives(),
                 selector.scenarios[i].objective_setups, "its objectives")

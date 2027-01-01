@@ -1,7 +1,7 @@
 extends Control
 class_name ScenarioSelect
 ## The application's entry point. Each playable scenario has a card with its name,
-## description, a summary and a small map, all read from its ScenarioData; one is
+## description, mission, a summary and a small map, all read from its ScenarioData; one is
 ## selected. Each player has a box: who plays the seat, its faction, its army (one
 ## ready-made for the match size, or one saved) and the squads that army brings.
 ## An army that is not legal at the match size cannot be chosen. A computer player
@@ -27,6 +27,9 @@ const PLAYERS := [TurnManager.PLAYER_ONE, TurnManager.PLAYER_TWO]
 ## Where things stand on the 1600 x 900 screen, as on the match screen.
 const TITLE_RECT := Rect2(40, 22, 1520, 48)
 const CARDS_RECT := Rect2(40, 84, 1520, 356)
+## Scenario cards side by side.
+const CARD_COLUMNS := 2
+const CARD_GAP := 12
 const PLAYER_BOXES := {TurnManager.PLAYER_ONE: Rect2(40, 460, 752, 336), TurnManager.PLAYER_TWO: Rect2(808, 460, 752, 336)}
 const FOOT_RECT := Rect2(40, 816, 1520, 48)
 
@@ -43,7 +46,7 @@ var selected_index := 0
 
 ## The whole screen, UiTheme.DESIGN_SIZE large, centred in the window.
 var frame := Control.new()
-var entries_box := HBoxContainer.new()
+var entries_box := GridContainer.new()
 var player_boxes := {}
 var seat_options := {}
 var faction_options := {}
@@ -79,7 +82,9 @@ func _ready() -> void:
     random.randomize()
     _build_title()
     _place(entries_box, CARDS_RECT)
-    entries_box.add_theme_constant_override("separation", 16)
+    entries_box.columns = CARD_COLUMNS
+    for gap in ["h_separation", "v_separation"]:
+        entries_box.add_theme_constant_override(gap, CARD_GAP)
     for i in scenarios.size():
         var entry := _make_entry(scenarios[i])
         entry.toggled.connect(func(on: bool) -> void:
@@ -453,6 +458,7 @@ func _make_entry(scenario: ScenarioData) -> Button:
     entry.button_group = _group
     entry.name = "Entry_%s" % scenario.scenario_name.validate_node_name()
     entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    entry.size_flags_vertical = Control.SIZE_EXPAND_FILL
     for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
         var on: bool = state.contains("pressed")
         var border := UiTheme.BRASS_LIGHT if on else UiTheme.BUTTON_BORDER if state == "hover" else UiTheme.BOX_BORDER
@@ -461,7 +467,7 @@ func _make_entry(scenario: ScenarioData) -> Button:
     margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
     margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     for side in ["left", "right", "top", "bottom"]:
-        margin.add_theme_constant_override("margin_" + side, 18)
+        margin.add_theme_constant_override("margin_" + side, 9)
     entry.add_child(margin)
     var columns := HBoxContainer.new()
     columns.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -473,10 +479,11 @@ func _make_entry(scenario: ScenarioData) -> Button:
     var rows := VBoxContainer.new()
     rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
     rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rows.add_theme_constant_override("separation", 10)
+    rows.add_theme_constant_override("separation", 6)
     columns.add_child(rows)
     for part in [["Name", UiTheme.label(UiTheme.TITLE, UiTheme.TEXT, UiTheme.HEADING_FONT), scenario.scenario_name],
             ["Description", UiTheme.label(), scenario.description],
+            ["Mission", UiTheme.label(UiTheme.BODY, UiTheme.BRASS_LIGHT), scenario.mission],
             ["Summary", UiTheme.label(UiTheme.SMALL, UiTheme.DIM_TEXT), summary_text(scenario)]]:
         part[1].name = part[0]
         part[1].text = part[2]

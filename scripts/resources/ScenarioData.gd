@@ -9,6 +9,9 @@ class_name ScenarioData
 ## One or two sentences for the scenario-selection screen: what the battlefield
 ## is like. Descriptive only; it decides nothing.
 @export_multiline var description := ""
+## One line for the scenario-selection screen: how the scenario is scored.
+## Descriptive only, like `description`.
+@export var mission := ""
 ## Battlefield size in board units.
 @export var board_size := Vector2(48.0, 32.0)
 ## What the battlefield's ground looks like. Drawing only.

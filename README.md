@@ -7,10 +7,11 @@ compete to control fixed objectives over a set number of rounds.
 
 ## Development status
 
-The game is under active development. Two fixed scenarios are playable from
-deployment to the final result: the baseline *fixed scenario* (symmetrical) and
-*Offset Front* (objectives on an offset diagonal, non-mirrored terrain). Both
-have:
+The game is under active development. Four scenarios are playable from
+deployment to the final result: the baseline *fixed scenario* (symmetrical),
+*Offset Front* (objectives on an offset diagonal, non-mirrored terrain), *Long
+Front* (armies along the long edges, four objectives) and *Opposite Corners*
+(armies in two corners). All have:
 - an army for each player from one of four factions: the Tribes of the Last Earth,
   the Venusian Alchemists, the HTO Remnant or the True Sons of Aries. Armies are
   ready-made, or built from points and slots in the army builder and saved;
@@ -43,7 +44,7 @@ developed and tested with Godot 4.7.2.
    `project.godot`.
 2. Run the project (**Run Project**, F5, or `godot --path .`). It opens the
    scenario-selection screen (`scenes/core/ScenarioSelect.tscn`).
-3. Click **Fixed Scenario** or **Offset Front**, choose the match size, who plays
+3. Click a scenario, choose the match size, who plays
    each seat and with which army, then click **Start Match**. **Army builder**, at
    the bottom left, makes and saves armies of your own.
 
@@ -111,7 +112,7 @@ checkout. The second runs the native GDScript test suite in
 - [Game Design Document](docs/GAME_DESIGN.md): the living design baseline,
   rules and implementation status.
 - [Playtest Plan](docs/PLAYTEST_PLAN.md): the first structured playtest cycle
-  for both scenarios, with a match record template.
+  for the first two scenarios, with a match record template.
 
 ## Repository structure
 
@@ -122,8 +123,7 @@ checkout. The second runs the native GDScript test suite in
   `morale/`, `terrain/`, `assault/`, `objectives/`, `deployment/`, `combat/`,
   `computer/`, `abilities/`, `transport/`, `vehicles/`, `resources/`, `ui/`, `units/`).
 - `data/`: resources (`.tres`):
-  - `scenarios/fixed_scenario.tres` and `scenarios/offset_front.tres`, the
-    playable scenarios;
+  - `scenarios/`, the playable scenarios;
   - `forces/`, the factions, their units and weapons;
   - `terrain/`, terrain presets;
   - `squads/` and `weapons/`, the earlier placeholders used by tests.

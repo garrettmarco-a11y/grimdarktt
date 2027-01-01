@@ -60,8 +60,8 @@ func refresh() -> void:
         return
     var player := _deployment.current_player
     var zone := _deployment.zone_for(player)
-    facing_label.text = "Facing %d°. Zone: x %s-%s" % [_deployment.get_facing_degrees(), _number(zone.position.x),
-        _number(zone.end.x)]
+    facing_label.text = "Facing %d°. Zone: x %s-%s, y %s-%s" % [_deployment.get_facing_degrees(), _number(zone.position.x),
+        _number(zone.end.x), _number(zone.position.y), _number(zone.end.y)]
     load_button.visible = not _deployment.get_loadable().is_empty()
     var inside := _deployment.get_loaded()
     load_button.text = "Starts inside: %s" % (inside.data.display_name if inside else "nobody")

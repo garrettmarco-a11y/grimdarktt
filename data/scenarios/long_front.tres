@@ -1,0 +1,222 @@
+[gd_resource type="Resource" script_class="ScenarioData" load_steps=47 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ScenarioData.gd" id="1_scenario"]
+[ext_resource type="Script" path="res://scripts/terrain/TerrainSetup.gd" id="2_terrain_setup"]
+[ext_resource type="Script" path="res://scripts/objectives/ObjectiveSetup.gd" id="3_objective_setup"]
+[ext_resource type="Script" path="res://scripts/resources/ForceEntry.gd" id="4_force_entry"]
+[ext_resource type="Resource" path="res://data/forces/line_squad.tres" id="f_line_squad"]
+[ext_resource type="Resource" path="res://data/forces/assault_squad.tres" id="f_assault_squad"]
+[ext_resource type="Resource" path="res://data/forces/support_squad.tres" id="f_support_squad"]
+[ext_resource type="Resource" path="res://data/terrain/barricade.tres" id="t_barricade"]
+[ext_resource type="Resource" path="res://data/terrain/crater.tres" id="t_crater"]
+[ext_resource type="Resource" path="res://data/terrain/rough_ground.tres" id="t_rough_ground"]
+[ext_resource type="Resource" path="res://data/terrain/ruins.tres" id="t_ruins"]
+[ext_resource type="Resource" path="res://data/terrain/ruins_small.tres" id="t_ruins_small"]
+[ext_resource type="Resource" path="res://data/terrain/scrubland.tres" id="t_scrubland"]
+[ext_resource type="Resource" path="res://data/terrain/solid_block_narrow.tres" id="t_solid_block_narrow"]
+[ext_resource type="Resource" path="res://data/terrain/solid_block_square.tres" id="t_solid_block_square"]
+
+[sub_resource type="Resource" id="Terrain_0"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_ruins")
+position = Vector2(14, 12)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_1"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_ruins")
+position = Vector2(34, 20)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_2"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_barricade")
+position = Vector2(18.5, 16.6)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_3"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_barricade")
+position = Vector2(29.5, 15.4)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_4"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_square")
+position = Vector2(24, 9)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_5"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_square")
+position = Vector2(24, 23)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_6"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_narrow")
+position = Vector2(33, 10.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_7"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_narrow")
+position = Vector2(15, 21.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_8"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_crater")
+position = Vector2(8.5, 18)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_9"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_crater")
+position = Vector2(39.5, 14)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_10"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_ruins_small")
+position = Vector2(38, 8.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_11"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_ruins_small")
+position = Vector2(10, 23.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_12"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_scrubland")
+position = Vector2(28.5, 11.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_13"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_scrubland")
+position = Vector2(19.5, 20.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_14"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_scrubland")
+position = Vector2(12, 3.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_15"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_scrubland")
+position = Vector2(36, 28.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_16"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_barricade")
+position = Vector2(24, 5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_17"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_barricade")
+position = Vector2(24, 27)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_18"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_narrow")
+position = Vector2(34, 3.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_19"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_solid_block_narrow")
+position = Vector2(14, 28.5)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Terrain_20"]
+script = ExtResource("2_terrain_setup")
+piece = ExtResource("t_rough_ground")
+position = Vector2(24, 16)
+rotation_degrees = 0.0
+
+[sub_resource type="Resource" id="Objective_A"]
+script = ExtResource("3_objective_setup")
+objective_id = &"objective_a"
+display_name = "A"
+position = Vector2(8, 16)
+control_radius = 3.0
+
+[sub_resource type="Resource" id="Objective_B"]
+script = ExtResource("3_objective_setup")
+objective_id = &"objective_b"
+display_name = "B"
+position = Vector2(19, 13)
+control_radius = 3.0
+
+[sub_resource type="Resource" id="Objective_C"]
+script = ExtResource("3_objective_setup")
+objective_id = &"objective_c"
+display_name = "C"
+position = Vector2(29, 19)
+control_radius = 3.0
+
+[sub_resource type="Resource" id="Objective_D"]
+script = ExtResource("3_objective_setup")
+objective_id = &"objective_d"
+display_name = "D"
+position = Vector2(40, 16)
+control_radius = 3.0
+
+[sub_resource type="Resource" id="Force_p1_line_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_line_squad")
+player = 1
+squad_id = &"p1_line_squad"
+
+[sub_resource type="Resource" id="Force_p1_assault_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_assault_squad")
+player = 1
+squad_id = &"p1_assault_squad"
+
+[sub_resource type="Resource" id="Force_p1_support_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_support_squad")
+player = 1
+squad_id = &"p1_support_squad"
+
+[sub_resource type="Resource" id="Force_p2_line_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_line_squad")
+player = 2
+squad_id = &"p2_line_squad"
+
+[sub_resource type="Resource" id="Force_p2_assault_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_assault_squad")
+player = 2
+squad_id = &"p2_assault_squad"
+
+[sub_resource type="Resource" id="Force_p2_support_squad"]
+script = ExtResource("4_force_entry")
+squad = ExtResource("f_support_squad")
+player = 2
+squad_id = &"p2_support_squad"
+
+[resource]
+script = ExtResource("1_scenario")
+scenario_name = "Long Front"
+description = "Brown dust. Both armies line up along the long edges, closer together than usual, with four objectives spread across the width."
+mission = "Each objective held at the end of a round scores 1 point."
+board_size = Vector2(48, 32)
+round_limit = 5
+ground = 1
+terrain_setups = Array[ExtResource("2_terrain_setup")]([SubResource("Terrain_0"), SubResource("Terrain_1"), SubResource("Terrain_2"), SubResource("Terrain_3"), SubResource("Terrain_4"), SubResource("Terrain_5"), SubResource("Terrain_6"), SubResource("Terrain_7"), SubResource("Terrain_8"), SubResource("Terrain_9"), SubResource("Terrain_10"), SubResource("Terrain_11"), SubResource("Terrain_12"), SubResource("Terrain_13"), SubResource("Terrain_14"), SubResource("Terrain_15"), SubResource("Terrain_16"), SubResource("Terrain_17"), SubResource("Terrain_18"), SubResource("Terrain_19"), SubResource("Terrain_20")])
+objective_setups = Array[ExtResource("3_objective_setup")]([SubResource("Objective_A"), SubResource("Objective_B"), SubResource("Objective_C"), SubResource("Objective_D")])
+forces = Array[ExtResource("4_force_entry")]([SubResource("Force_p1_line_squad"), SubResource("Force_p1_assault_squad"), SubResource("Force_p1_support_squad"), SubResource("Force_p2_line_squad"), SubResource("Force_p2_assault_squad"), SubResource("Force_p2_support_squad")])
+player_one_zone = Rect2(0, 0, 48, 6)
+player_two_zone = Rect2(0, 26, 48, 6)
+first_deployer = 2

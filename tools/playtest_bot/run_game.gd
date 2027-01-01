@@ -12,7 +12,8 @@ extends SceneTree
 ## both. With --forces, plays every pairing of the forces instead of only the
 ## Standard one, on each scenario. Exits with 0 if every match finished cleanly, else 1.
 
-const SCENARIOS := ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres"]
+const SCENARIOS := ["res://data/scenarios/fixed_scenario.tres", "res://data/scenarios/offset_front.tres",
+    "res://data/scenarios/long_front.tres", "res://data/scenarios/opposite_corners.tres"]
 const RandomBot := preload("RandomBot.gd")
 const BotMatch := preload("BotMatch.gd")
 const BotChecks := preload("BotChecks.gd")

@@ -4,8 +4,8 @@ class_name ScenarioMap
 ## layers that draw the battlefield itself: its terrain, its objectives and both
 ## deployment zones. Display only.
 
-## Pixels to a board unit: a 48 x 32 battlefield is 480 x 320.
-const PIXELS_PER_UNIT := 10.0
+## Pixels to a board unit: a 48 x 32 battlefield is 228 x 152.
+const PIXELS_PER_UNIT := 4.75
 const ZONE_ALPHA := 0.16
 
 var board := GameBoard.new()
