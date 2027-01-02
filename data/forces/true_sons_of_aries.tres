@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=47 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=56 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
@@ -14,6 +14,11 @@
 [ext_resource type="Resource" path="res://data/forces/blade_frame.tres" id="s_blade_frame"]
 [ext_resource type="Resource" path="res://data/forces/long_range_frame.tres" id="s_long_range_frame"]
 [ext_resource type="Resource" path="res://data/forces/enclave_warband.tres" id="s_enclave_warband"]
+[ext_resource type="Resource" path="res://data/forces/gangsters.tres" id="s_gangsters"]
+[ext_resource type="Resource" path="res://data/forces/weapons/street_pistol.tres" id="w_street_pistol"]
+[ext_resource type="Resource" path="res://data/forces/weapons/street_blade.tres" id="w_street_blade"]
+[ext_resource type="Resource" path="res://data/forces/weapons/paired_blades.tres" id="w_paired_blades"]
+[ext_resource type="Resource" path="res://data/forces/weapons/two_hander.tres" id="w_two_hander"]
 [ext_resource type="Resource" path="res://data/forces/dust_riders.tres" id="s_dust_riders"]
 [ext_resource type="Resource" path="res://data/forces/alter_frame.tres" id="s_alter_frame"]
 [ext_resource type="Resource" path="res://data/forces/raider_truck.tres" id="s_raider_truck"]
@@ -71,6 +76,32 @@ kind = 1
 cost = 15
 charge_strength = 1
 
+[sub_resource type="Resource" id="Option_gangsters_pistols_and_blades"]
+script = ExtResource("5_option")
+option_id = &"pistols_and_blades"
+option_name = "Street pistols and blades"
+summary = "Instead of street guns and knives"
+kind = 2
+weapon = ExtResource("w_street_pistol")
+melee_weapon = ExtResource("w_street_blade")
+
+[sub_resource type="Resource" id="Option_gangsters_paired_blades"]
+script = ExtResource("5_option")
+option_id = &"paired_blades"
+option_name = "Paired blades"
+summary = "Instead of street guns and knives. Without guns they cannot return fire"
+kind = 2
+melee_weapon = ExtResource("w_paired_blades")
+drops_gun = true
+
+[sub_resource type="Resource" id="Option_gangsters_two_hander"]
+script = ExtResource("5_option")
+option_id = &"two_hander"
+option_name = "Two-hander"
+kind = 1
+cost = 10
+melee_weapon = ExtResource("w_two_hander")
+
 [sub_resource type="Resource" id="Unit_frame_crew"]
 script = ExtResource("3_unit")
 squad = ExtResource("s_frame_crew")
@@ -118,6 +149,15 @@ base_cost = 95
 extra_model_cost = 11
 max_models = 12
 options = Array[ExtResource("5_option")]([SubResource("Option_enclave_warband_rail_rifle"), SubResource("Option_enclave_warband_saber"), SubResource("Option_enclave_warband_momentum")])
+
+[sub_resource type="Resource" id="Unit_gangsters"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_gangsters")
+type = 1
+base_cost = 55
+extra_model_cost = 11
+max_models = 10
+options = Array[ExtResource("5_option")]([SubResource("Option_gangsters_pistols_and_blades"), SubResource("Option_gangsters_paired_blades"), SubResource("Option_gangsters_two_hander")])
 
 [sub_resource type="Resource" id="Unit_dust_riders"]
 script = ExtResource("3_unit")
@@ -305,11 +345,11 @@ units = Array[Dictionary]([{
 "unit": "alter_frame"
 }, {
 "models": 10,
-"options": ["momentum", "rail_rifle"],
+"options": ["two_hander"],
 "transport": true,
-"unit": "enclave_warband"
+"unit": "gangsters"
 }, {
-"models": 4,
+"models": 5,
 "options": ["rider_carbines", "saber"],
 "unit": "dust_riders"
 }, {
@@ -327,7 +367,7 @@ script = ExtResource("1_force")
 force_name = "True Sons of Aries"
 faction_id = &"true_sons"
 tactics = Array[int]([22, 23])
-units = Array[ExtResource("3_unit")]([SubResource("Unit_linked_cyborg"), SubResource("Unit_elite_alter_frame"), SubResource("Unit_blade_frame"), SubResource("Unit_long_range_frame"), SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_dust_riders"), SubResource("Unit_speeder")])
+units = Array[ExtResource("3_unit")]([SubResource("Unit_linked_cyborg"), SubResource("Unit_elite_alter_frame"), SubResource("Unit_blade_frame"), SubResource("Unit_long_range_frame"), SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_gangsters"), SubResource("Unit_dust_riders"), SubResource("Unit_speeder")])
 set_aside = Array[ExtResource("3_unit")]([SubResource("Unit_frame_crew")])
 least_slots = Array[int]([1, 1, 0, 0])
 most_slots = Array[int]([2, 3, 1, 3])

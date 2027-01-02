@@ -199,7 +199,7 @@ static func target_points(target: SquadState) -> Array[Vector2]:
 ## needed for a vehicle's blind arc, for Opening Volley and for its own side's
 ## vehicles in the way.
 static func evaluate_model(model_name: String, weapon: WeaponProfile, position: Vector2, shape: Footprint,
-        targets: Array, los: LineOfSight, firing: SquadState = null) -> CombatResult.ModelResult:
+        targets: Array, los: LineOfSight, firing: SquadState = null, any_range := false) -> CombatResult.ModelResult:
     var result := CombatResult.ModelResult.new()
     result.model_name = model_name
     result.weapon = weapon
@@ -216,7 +216,7 @@ static func evaluate_model(model_name: String, weapon: WeaponProfile, position: 
         if firing and VehicleRules.is_in_blind_arc(firing, point, weapon):
             continue
         any_in_arc = true
-        if in_range(weapon, edge_distance(position, shape, point, base[1]), firing):
+        if any_range or in_range(weapon, edge_distance(position, shape, point, base[1]), firing):
             any_in_range = true
             if los.can_see(firing, position, point):
                 result.eligibility = CombatResult.Eligibility.ELIGIBLE
@@ -319,10 +319,11 @@ static func zones_struck(firing: SquadState, target: SquadState, los: LineOfSigh
 
 
 ## `weapon_choice` is the weapon the order names, or null for every model's
-## main weapon. With `double_shots`, every Rifle within half range fires them.
+## main weapon. With `double_shots`, every Rifle within half range fires them. With
+## `any_range`, distance does not matter (ReturnFire).
 static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         dice: DiceRoller, terrain: TerrainMap = null, weapon_choice: WeaponProfile = null,
-        double_shots := false) -> CombatResult:
+        double_shots := false, any_range := false) -> CombatResult:
     var result := CombatResult.new()
     result.attacker_squad = firing
     result.target_squad = target
@@ -343,7 +344,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     for model in firing.get_living_models():
         var weapon := weapon_fired(firing, model, weapon_choice)
         var model_result := evaluate_model(model.get_model_name(), weapon,
-            firing.get_model_position(model), firing_base(firing, model), targets, los, firing)
+            firing.get_model_position(model), firing_base(firing, model), targets, los, firing, any_range)
         if target.is_vehicle():
             model_result.zone = VehicleRules.zone_facing(target, model.position)
         if model_result.is_eligible():

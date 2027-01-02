@@ -77,6 +77,7 @@ func bind(game: Main) -> void:
     game.battle.get_squads().map(_follow)
     game.battle.squad_added.connect(_follow)
     game.shooting.shot_rolled.connect(func(result: CombatResult) -> void: attack([result]))
+    game.charge.return_fired.connect(func(result: CombatResult) -> void: attack([result]))
     game.shooting.target_marked.connect(_on_marked)
     game.engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: attack(results))
     game.engagement.blood_spilled.connect(func(result: CombatResult) -> void: attack([result]))

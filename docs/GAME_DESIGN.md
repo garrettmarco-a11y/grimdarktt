@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.75 |
+| **Version** | 0.76 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -256,8 +256,8 @@ which any weapon may depart from. Melee weapons have no type rule.
 
 | Type | Guns |
 |---|---|
-| Pistol | Scrap pistol, Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol |
-| Assault | Scrap gun, Harpoon gun, Acid sprayer, Compliance carbine, Plasma carbine, Heavy carbine, Rotary cannon, Rider carbine, Link carbine, Scatter gun, both Alter cannons, Hull gun, Lance, Twin repeater |
+| Pistol | Scrap pistol, Firebombs, Wrecking charge, Dart gun, Acid spitter, Rider pistol, Street pistol |
+| Assault | Scrap gun, Harpoon gun, Acid sprayer, Compliance carbine, Plasma carbine, Heavy carbine, Rotary cannon, Rider carbine, Link carbine, Scatter gun, Street gun, both Alter cannons, Hull gun, Lance, Twin repeater |
 | Rifle | Hunting gun, Long rifle, Plasma gun, Clan rifle, Rail rifle, Marksman rifle, Light autogun |
 | Heavy | Acid mortar, Autocannon, Suppression gun, Breach cannon, Rail cannon, Battle cannon |
 
@@ -413,6 +413,7 @@ Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Enclave Warband | 8 | 7 | 5+ | 3 | 1 | 5+ | 6 (7 with leader) | Clan rifle; Knife |
+| Gangsters | 6 | 6 | 5+ | 3 | 1 | 6+ | 5 (6 with leader) | Street gun; Knife |
 | Dust Riders (two squads) | 3, larger bases | 10 | 4+ | 3 | 2 | 5+ | 6 (7 with leader) | Rider pistol; Dust lance |
 | Linked Cyborg | 1 | 7 | 3+ | 4 | 4 | 4+ | 8 | Link carbine; Cyborg fist |
 | Blade Frame | 1, base radius 1.0 | 8 | 4+ | 5 | 4 | 3+ front, 4+ rear | none | Scatter gun; Great blade (Stomp without it) |
@@ -432,13 +433,29 @@ Frame is Agile and a Ruin Walker, but has neither Speed Burst nor Command Net.
 | Rail rifle | 24 | 5 | -2 | 1 | 1 |
 | Rider carbine | 18 | 4 | -1 | 1 | 1 |
 | Saber | Melee | 4 | -1 | 3 | 1 |
+| Street gun | 12 | 3 | 0 | 2 | 1 |
+| Street pistol | 12 | 3 | 0 | 1 | 1 |
+| Street blade | Melee | 3 | 0 | 2 | 1 |
+| Paired blades | Melee | 3 | 0 | 3 | 1 |
+| Two-hander | Melee | 6 | -2 | 3 | 1 |
 | Link carbine | 18 | 4 | -1 | 2 | 1 |
 | Cyborg fist | Melee | 5 | -1 | 4 | 1 |
 | Scatter gun | 12 | 4 | 0 | 3 | 1 |
 | Great blade | Melee | 7 | -2 | 5 | 1 |
 | Rail cannon | 36 | 7 | -3 | 2 | 1 |
 
-*Dust-Born:* the Warband, the Dust Riders and the Linked Cyborg pay nothing extra for difficult
+*Return fire* (Gangsters only): when an enemy declares a charge at them, and before the charge
+roll, every model with a gun that sees a charging model fires it once, at any distance. It is
+otherwise an ordinary shooting attack: the charger's owner places the wounds and its losses
+count for its Morale test. It does not use up the squad's shooting, and happens at every charge
+declared at it, but not while the squad is Broken, already fighting this round or in contact
+with an enemy. If the shots destroy the charger there is no charge. Tactics cards for the charge
+are played first; none can answer the shots.
+
+*Gangsters* are the True Sons' second Troop, approved on January 1, 2027. The whole squad has
+street guns and knives, or for no points street pistols and blades, or paired blades and no gun.
+
+*Dust-Born:* the Warband, the Gangsters, the Dust Riders and the Linked Cyborg pay nothing extra for difficult
 ground in any move, charges included. Impassable terrain still blocks them, and they gain
 cover as usual. The Frames pay for difficult ground.
 
@@ -541,6 +558,7 @@ a saved army that fitted its match size still does.
 | Elite Alter Frame | Elite | 1 | 130 | |
 | Nilen's Alter Frame | HQ | 1 | 210 | |
 | Enclave Warband | Troop | 8 to 12 | 95 | 11 |
+| Gangsters | Troop | 6 to 10 | 55 | 11 |
 | Speeder | Support | 1 | 80, with either gun | |
 | Dust Riders | Support | 3 to 5 | 95 | 31 |
 
@@ -571,8 +589,10 @@ a saved army that fitted its match size still does.
 | Targeting link: the squad's shooting ignores light cover | HTO leaders | 10 |
 | Rail rifle | Enclave Warband, one model | 10 |
 | Rider carbines | Dust Riders, the whole squad | 15 |
-| Saber | True Sons leaders | 5 |
-| Momentum: adds 1 to the squad's Strength in close combat in a round when it charged | True Sons leaders | 15 |
+| Saber | Leader of an Enclave Warband or Dust Riders | 5 |
+| Street pistols and blades, or Paired blades | Gangsters, the whole squad | 0 |
+| Two-hander | Leader of Gangsters | 10 |
+| Momentum: adds 1 to the squad's Strength in close combat in a round when it charged | Leader of an Enclave Warband or Dust Riders | 15 |
 | Killer | Lone Hero's role | 20 |
 | Aura, or Strategist | Lone Hero's role | 5 |
 | Ward | Council of Elders' role | 15 |
@@ -1827,6 +1847,9 @@ A squad declares one target squad. Its charge distance is its Movement
 characteristic plus 1D6, using a fresh charge movement allowance. It adds 1 to the roll
 against a squad it shot with an Assault weapon this round.
 
+**Return fire.** Gangsters shoot at a squad that declares a charge at them, before its roll
+([section 3](#faction-forces)). If the charger survives, the charge goes on from where its models stand.
+
 At the start of the charge, each charging model selects the nearest living
 model in the declared target squad, with ties resolved by model ID. These
 individual targets stay fixed for that charge.
@@ -2366,7 +2389,7 @@ next. A match itself plays by the ordinary rules.
 | Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Ambushers | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
 | Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Hydroids | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
 | HTO | Kill-Team Officer, two Compliance Troopers, Recon Team | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
-| True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Enclave Warband or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
+| True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Gangsters or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
 
 **First numbers, not tuned.** In 48 campaigns with the computer in both seats, twelve for each
 faction, the company won 21 of the last matches, drew 4 and lost 23, and won 9 of 18 after losing
@@ -2930,11 +2953,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving (PR #96) |
 | HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives (PR #97) |
 | The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens (PR #98, in review) |
-| The Alchemists' second Troop | Hydroids, who grow a lost model back each round |
+| The Alchemists' second Troop | Hydroids, who grow a lost model back each round (PR #99, in review) |
+| The True Sons' second Troop | Gangsters, who shoot at whoever charges them |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 866 tests, 0 failed, with the Alchemists' second Troop.
+**Test suite:** 871 tests, 0 failed, with the True Sons' second Troop.
 
 ## 16. Remaining Design and Development Work
 
@@ -3203,3 +3227,4 @@ so whether to build it is asked again after the first three.
 | 0.73 | January 1, 2027 | HTO (in review): a Recon Team may take a Marksman rifle instead of the plasma carbine, and never rides in a transport. |
 | 0.74 | January 1, 2027 | The Tribes (in review): a second Troop unit, the Ambushers, who miss round 1 and arrive along an edge as round 2 opens. They are on offer in the campaign after match 2 in place of a Tribal Levy, and the ready-made army Hunting pack fields them. Records PR #97 as merged. |
 | 0.75 | January 1, 2027 | The Alchemists (in review): a second Troop unit, the Hydroids, who get one lost model back as each round after the first opens. They are on offer in the campaign after match 2 in place of Pressure-Born, and the ready-made army The long change fields them. |
+| 0.76 | January 1, 2027 | The True Sons (in review): a second Troop unit, the Gangsters, with three weapon sets and return fire at whoever charges them. They are on offer in the campaign after match 2 in place of an Enclave Warband, and ride the truck of the ready-made army Fast and loud. |

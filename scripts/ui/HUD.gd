@@ -74,6 +74,7 @@ var _activation_ref: ActivationController
 var _shooting_ref: ShootingController
 var _shooting_input: ShootingInteraction
 var _selection: SelectionManager
+var _charge: ChargeController
 var _casualties: CasualtyAllocator
 var _deployment: DeploymentController
 var _seats := SeatSettings.new()
@@ -628,8 +629,13 @@ func bind_charge_input(input: ChargeInteraction) -> void:
 
 
 func _on_charge_preview_changed(charger: SquadState, target: SquadState, plan: ChargePlan) -> void:
-    _preview("Charge cancelled" if plan == null else format_charge_preview(charger, target, plan,
-        AbilityRules.aura_over(charger, _battle.get_squads()) if _battle else null))
+    if plan == null:
+        _preview("Charge cancelled")
+        return
+    var text := format_charge_preview(charger, target, plan, AbilityRules.aura_over(charger, _battle.get_squads()) if _battle else null)
+    if _charge and _charge.would_return_fire(target):
+        text += "\nReturn fire: %s shoot at you first" % target.data.display_name
+    _preview(text)
 
 
 ## The preview's text: what it shows and that it is not a result.
@@ -740,7 +746,9 @@ func bind_casualties(allocator: CasualtyAllocator) -> void:
 
 
 func bind_charge(charge: ChargeController) -> void:
+    _charge = charge
     charge.charge_resolved.connect(_on_charge_resolved)
+    charge.return_fired.connect(_show_attack)
     charge.charge_rejected.connect(_on_charge_rejected)
 
 
@@ -1166,6 +1174,8 @@ static func attack_title(attack: CombatResult) -> String:
         verb = "struck"
     elif attack.get_total_attacks() == 0:
         verb = "targeted"
+    if attack.is_return_fire:
+        return "%s shot at the charging %s" % [attack.attacker_squad.data.display_name, attack.target_squad.data.display_name]
     return "%s %s %s" % [attack.attacker_squad.data.display_name, verb, attack.target_squad.data.display_name]
 
 

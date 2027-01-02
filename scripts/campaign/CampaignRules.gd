@@ -83,7 +83,7 @@ const OFFERS := {
     # Its last second choice is the Frame passed over after match 1 (offers_for).
     &"true_sons": [
         [{"unit": "blade_frame"}, {"unit": "long_range_frame"}],
-        [{"unit": "enclave_warband"}, {"unit": "speeder", "options": ["lance"]}],
+        [{"unit": "gangsters"}, {"unit": "speeder", "options": ["lance"]}],
         [{"unit": "dust_riders"}, {"unit": "enclave_warband"}],
         [{"unit": "elite_alter_frame"}, {"unit": "long_range_frame"}]],
 }

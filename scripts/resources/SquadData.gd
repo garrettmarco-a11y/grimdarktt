@@ -50,5 +50,7 @@ class_name SquadData
 @export var arrival_round := 0
 ## True if it grows a lost model back as each round after the first opens (Regrowth).
 @export var regrows := false
+## True if it shoots at whoever charges it (ReturnFire).
+@export var returns_fire := false
 ## True if it can neither be bought with a transport nor get into one.
 @export var never_rides := false

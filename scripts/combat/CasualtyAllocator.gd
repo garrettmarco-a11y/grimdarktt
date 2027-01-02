@@ -19,6 +19,9 @@ class_name CasualtyAllocator
 ## queue, or that has no unsaved wounds, needs no allocation: its wounds are
 ## recorded as wasted and the queue moves on.
 ##
+## The ChargeController queues return fire too, a single attack during the charger's
+## activation, and locks that activation itself.
+##
 ## Forced wounds are allocated automatically (a UI convenience, not a rule):
 ## whenever exactly one living model may legally take the next unsaved wound
 ## (DamageRules.validate_allocation), the wound goes to it through the same
@@ -105,8 +108,9 @@ func enqueue(results: Array[CombatResult]) -> bool:
     _queue = results.duplicate()
     _queued_all = results.duplicate()
     for i in _queued_all.size():
-        _queued_all[i].strike_index = i + 1
-        _queued_all[i].strike_count = _queued_all.size()
+        if not _queued_all[i].is_return_fire:
+            _queued_all[i].strike_index = i + 1
+            _queued_all[i].strike_count = _queued_all.size()
     _continue()
     return true
 

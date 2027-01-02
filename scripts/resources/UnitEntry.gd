@@ -83,7 +83,8 @@ func cost(models: int, taken: Array = []) -> int:
 ## or a copy with more of its last model, in the next places of the same
 ## formation (FormationRules), and the options applied. Special weapons go to
 ## the last models. A role goes to one of the last models too, or to them all if
-## roles_are_shared.
+## roles_are_shared. A change of weapons for the whole squad comes first, so the leader's
+## own weapon and special weapons replace it.
 func squad_with(models: int, taken: Array = []) -> SquadData:
     if models <= base_models() and taken.is_empty():
         return squad
@@ -96,7 +97,9 @@ func squad_with(models: int, taken: Array = []) -> SquadData:
         list.append(model)
     var specials := 0
     var roles_given := 0
-    for id_text: String in taken:
+    var swaps := func(id_text: String) -> bool:
+        return option_of(id_text) != null and option_of(id_text).kind == UnitOption.Kind.SWAP
+    for id_text: String in taken.filter(swaps) + taken.filter(func(other: String) -> bool: return not swaps.call(other)):
         var option := option_of(id_text)
         if option == null:
             continue
@@ -125,6 +128,8 @@ func squad_with(models: int, taken: Array = []) -> SquadData:
 
 
 static func _give(option: UnitOption, model: SquadModel) -> void:
+    if option.drops_gun:
+        model.weapon = null
     if option.weapon:
         model.weapon = option.weapon
     if option.melee_weapon:

@@ -6,7 +6,7 @@ class_name UnitOption
 
 ## SPECIAL: for one ordinary model each, up to UnitEntry.most_specials.
 ## LEADER: for the leader or, through it, the squad; one at most.
-## SWAP: for every model; taken or not.
+## SWAP: for every model; one at most.
 ## ROLE: the unit must take UnitEntry.roles of them, and may repeat one.
 enum Kind { SPECIAL, LEADER, SWAP, ROLE }
 
@@ -20,6 +20,8 @@ enum Kind { SPECIAL, LEADER, SWAP, ROLE }
 ## What the models that have it carry instead of what they had; null keeps that.
 @export var weapon: WeaponProfile
 @export var melee_weapon: WeaponProfile
+## True if they give up their gun for it.
+@export var drops_gun := false
 ## Their name; "" keeps the one they had.
 @export var model_name := ""
 @export var ability := SquadModel.Ability.NONE
