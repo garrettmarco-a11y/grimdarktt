@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.74 |
+| **Version** | 0.75 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 1, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -328,6 +328,7 @@ weapons or leader upgrades yet.
 | Squad | Models | M | Q | T | W | Sv | Ld | Weapons |
 |---|---|---|---|---|---|---|---|---|
 | Pressure-Born | 6 | 5 | 4+ | 4 | 2 | 6+ | 6 (7 with leader) | Dart gun; Pressure claws |
+| Hydroids | 5 | 6 | 4+ | 4 | 1 | 6+ | 6 (7 with leader) | Dart gun; Tendrils |
 | Acid Gardeners | 3, larger bases | 5 | 4+ | 4 | 2 | 6+ | 6 (7 with leader) | Acid sprayer; Pressure claws |
 | Chrysalids | 3, larger bases | 7 | 4+ | 4 | 3 | none | 6 (7 with leader) | Chrysalid limbs |
 | Command Squad | 3 | 5 | 3+ | 4 | 2 | 6+ | 7 (8 with leader) | Dart gun; Pressure claws |
@@ -338,6 +339,7 @@ weapons or leader upgrades yet.
 | Dart gun | 12 | 4 | 0 | 1 | 1 |
 | Acid sprayer | 18 | 3 | -2 | 2 | 1 |
 | Pressure claws | Melee | 4 | 0 | 1 | 1 |
+| Tendrils | Melee | 4 | 0 | 2 | 1 |
 | Chrysalid limbs | Melee | 5 | 0 | 3 | 1 |
 | Great claws | Melee | 6 | -1 | 5 | 1 |
 | Heavy claws | Melee | 5 | -1 | 3 | 1 |
@@ -345,6 +347,15 @@ weapons or leader upgrades yet.
 | Harpoon gun | 18 | 5 | -2 | 1 | 1 |
 | Acid spitter | 12 | 3 | -2 | 2 | 1 |
 | Acid mortar | 24 | 4 | -1 | 1 | 1 |
+
+*Regrowth* (Hydroids only): as each round after the first opens, before squads arrive and
+before the roll for who acts first, a squad that has lost models gets one back with all its
+wounds. Places are found by the game: the free one nearest the leader, within 1 of a squad mate
+and more than 1 from every enemy. The last model in the squad's order returns first, so a lost
+leader returns last and then leads again. Nothing returns while the squad is Broken, inside a
+transport or without room, and a destroyed squad is gone. The armor Bioadaptation gave stays.
+In the campaign, models that grew back count as survivors. Hydroids are the Alchemists' second
+Troop, approved on January 1, 2027; the name is a working one, and they have no upgrades.
 
 *Bioadaptation:* when an Alchemist squad first loses a model, its armor save
 improves by 1 for the rest of the match, so a squad without one gets a 6+. It
@@ -513,6 +524,7 @@ a saved army that fitted its match size still does.
 | Command Squad | HQ | 3 | 65, and two roles | |
 | Perfected Body | HQ | 1 | 130 | |
 | Pressure-Born | Troop | 6 to 8 | 110 | 18 |
+| Hydroids | Troop | 5 to 6 | 75 | 18 |
 | Chrysalids | Elite | 3 to 5 | 75 | 25 |
 | Acid Gardeners | Support | 3 to 5 | 55 | 20 |
 | Armored Walker (Alchemists) | Support | 1 | 130 | |
@@ -2352,7 +2364,7 @@ next. A match itself plays by the ordinary rules.
 | Faction | Starts with | After match 1 | After match 2 | After match 3 | After match 4 |
 |---|---|---|---|---|---|
 | Tribes | Lone Hero, two Tribal Levies | Machine-Breakers or Hunters | Council of Elders or Ambushers | Hunters or Machine-Breakers | Machine-Breakers or Tribal Levy |
-| Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Pressure-Born | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
+| Alchemists | Command Squad, Pressure-Born, Chrysalids | Acid Gardeners or Chrysalids | Armored walker or Hydroids | Acid Gardeners or Chrysalids | Perfected Body or armored walker |
 | HTO | Kill-Team Officer, two Compliance Troopers, Recon Team | Suppression Team or Elite ISO Frame | Compliance Troopers or Suppression Team | Elite ISO Frame or Suppression Team | HTO tank or ISO Frame |
 | True Sons | Linked Cyborg, Enclave Warband, Dust Riders | Blade Frame or Long-Range Frame | Enclave Warband or speeder | Dust Riders or Enclave Warband | Elite Alter Frame or the Frame passed over after match 1 |
 
@@ -2917,11 +2929,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | Bike engines | The Dust Riders sound like bikes (PR #95) |
 | Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving (PR #96) |
 | HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives (PR #97) |
-| The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens |
+| The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens (PR #98, in review) |
+| The Alchemists' second Troop | Hydroids, who grow a lost model back each round |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 862 tests, 0 failed, with the Tribes' second Troop.
+**Test suite:** 866 tests, 0 failed, with the Alchemists' second Troop.
 
 ## 16. Remaining Design and Development Work
 
@@ -3189,3 +3202,4 @@ so whether to build it is asked again after the first three.
 | 0.72 | January 1, 2027 | HTO (in review): a second Troop unit, the Recon Team, which may deploy up to 8 ahead of its zone, and Compliance Troopers count as two models each for objectives. HTO starts a campaign with a Recon Team in place of its third Trooper squad, and three of its ready-made armies field one. |
 | 0.73 | January 1, 2027 | HTO (in review): a Recon Team may take a Marksman rifle instead of the plasma carbine, and never rides in a transport. |
 | 0.74 | January 1, 2027 | The Tribes (in review): a second Troop unit, the Ambushers, who miss round 1 and arrive along an edge as round 2 opens. They are on offer in the campaign after match 2 in place of a Tribal Levy, and the ready-made army Hunting pack fields them. Records PR #97 as merged. |
+| 0.75 | January 1, 2027 | The Alchemists (in review): a second Troop unit, the Hydroids, who get one lost model back as each round after the first opens. They are on offer in the campaign after match 2 in place of Pressure-Born, and the ready-made army The long change fields them. |

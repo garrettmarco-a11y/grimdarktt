@@ -31,6 +31,7 @@ const STRIKE_COLOR := Color(1.0, 0.95, 0.85)
 const SAVE_COLOR := Color(0.72, 0.86, 1.0)
 const LOSS_COLOR := Color(1.0, 0.3, 0.2)
 const MISS_COLOR := Color(0.75, 0.7, 0.62)
+const GROWTH_COLOR := Color(0.65, 0.95, 0.55)
 const FIRE_COLOR := Color(1.0, 0.6, 0.2)
 
 ## Seconds over which a squad's first and last shots leave.
@@ -298,6 +299,11 @@ func _tag(squad: SquadState, text: String, color: Color) -> void:
             place.y = other.at.y - TAG_ROOM.y if other.at.y - TAG_ROOM.y >= 1.5 else other.at.y + TAG_ROOM.y
     _show({"kind": "tag", "start": maxf(_settled_at, _clock), "time": TAG_TIME, "squad": squad, "text": text, "color": color,
         "at": place})
+
+
+## Says over `squad` that it has grown a model back.
+func show_regrowth(squad: SquadState) -> void:
+    _tag(squad, "+1 model", GROWTH_COLOR)
 
 
 func _is_falling(squad: SquadState, model_id: int) -> bool:

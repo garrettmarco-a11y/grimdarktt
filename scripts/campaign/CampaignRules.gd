@@ -72,7 +72,7 @@ const OFFERS := {
         [{"unit": "machine_breakers"}, {"unit": "tribal_levy"}]],
     &"alchemists": [
         [{"unit": "acid_gardeners"}, {"unit": "chrysalids"}],
-        [{"unit": "armored_walker"}, {"unit": "pressure_born"}],
+        [{"unit": "armored_walker"}, {"unit": "hydroids"}],
         [{"unit": "acid_gardeners"}, {"unit": "chrysalids"}],
         [{"unit": "perfected_body"}, {"unit": "armored_walker"}]],
     &"hto": [

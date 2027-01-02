@@ -493,6 +493,13 @@ func _on_turned(state: SquadState, degrees: float) -> void:
         _report_more("%s: movement" % state.data.display_name, line, _move_key(state))
 
 
+## `squad` grew a lost model back, or had no room to (Regrowth).
+func report_regrowth(squad: SquadState, had_room: bool) -> void:
+    _report_more("Regrowth", "%s's %s %s" % [_seats.label(squad.get_player()), squad.data.display_name,
+        "grow a model back: %d of %d" % [squad.get_model_count(), squad.get_starting_model_count()] if had_room
+            else "have no room to grow a model back"], "regrowth")
+
+
 ## Abilities the player chooses to use, and what comes of them.
 func bind_abilities(abilities: AbilityController, activation: ActivationController, selection: SelectionManager,
         battle: BattleState) -> void:
