@@ -48,5 +48,7 @@ class_name SquadData
 ## The round that opens with it coming onto the battlefield (DeploymentRules); 0 if it
 ## deploys before round 1 like the rest.
 @export var arrival_round := 0
+## True if it grows a lost model back as each round after the first opens (Regrowth).
+@export var regrows := false
 ## True if it can neither be bought with a transport nor get into one.
 @export var never_rides := false

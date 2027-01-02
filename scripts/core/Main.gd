@@ -341,7 +341,7 @@ func _ready() -> void:
     elif not procedure_errors.is_empty():
         hud.show_setup_error(procedure_errors[0])
     else:
-        turn_manager.before_round = deployment.begin_arrivals
+        turn_manager.before_round = _before_round
         deployment.arrivals_completed.connect(turn_manager.resume_round)
         # Round 1 begins once every squad is placed (at once if none are to be).
         deployment.deployment_completed.connect(turn_manager.start_game, CONNECT_ONE_SHOT)
@@ -351,6 +351,17 @@ func _ready() -> void:
             tactics.start_picking()
         else:
             deployment.start()
+
+
+## Lost models grow back, then squads arrive (TurnManager.before_round).
+func _before_round(turn: int) -> bool:
+    if turn > 1:
+        var grown := Regrowth.run(battle, terrain, game_board.board_size)
+        for squad: SquadState in grown:
+            hud.report_regrowth(squad, grown[squad])
+            if grown[squad]:
+                effects.show_regrowth(squad)
+    return deployment.begin_arrivals(turn)
 
 
 ## The squads both players deploy in `scenario` with the choices in `seats`: for

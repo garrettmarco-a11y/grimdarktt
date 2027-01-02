@@ -567,6 +567,21 @@ func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
     return model.removed
 
 
+## Puts the removed model `model_id` back at `at` with all its wounds (Regrowth says
+## when and where). If it was the leader it leads again.
+func regrow(model_id: int, at: Vector2) -> void:
+    var model := get_model(model_id)
+    if model == null or not model.removed:
+        push_error("SquadState.regrow: model %d is not a lost model" % model_id)
+        return
+    model.removed = false
+    model.wounds_remaining = _data.profile.wounds
+    model.position = at
+    model.turn_start_position = at
+    model.movement_used = 0.0
+    models_changed.emit(self)
+
+
 ## Gives the living model `model_id` back one lost wound.
 func restore_wound(model_id: int) -> void:
     var model := get_model(model_id)

@@ -16493,7 +16493,7 @@ func test_army_units_match_the_approved_table() -> void:
         "linked_cyborg": [UnitType.HQ, 110, 0, 1, 1], "blade_frame": [UnitType.SUPPORT, 125, 0, 1, 1], "long_range_frame": [UnitType.SUPPORT, 135, 0, 1, 1],
         "elite_alter_frame": [UnitType.ELITE, 130, 0, 1, 1],
         "tribal_levy": [UnitType.TROOP, 90, 7, 12, 16], "ambushers": [UnitType.TROOP, 60, 10, 6, 10], "machine_breakers": [UnitType.ELITE, 110, 18, 6, 10],
-        "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 110, 18, 6, 8],
+        "hunters": [UnitType.ELITE, 100, 20, 5, 8], "pressure_born": [UnitType.TROOP, 110, 18, 6, 8], "hydroids": [UnitType.TROOP, 75, 18, 5, 6],
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 55, 20, 3, 5],
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
         "compliance_troopers": [UnitType.TROOP, 60, 19, 3, 5], "recon_team": [UnitType.TROOP, 45, 14, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
@@ -21441,6 +21441,87 @@ func test_ambushers_without_room_wait_a_round() -> void:
     _check_eq([deployment.begin_arrivals(2), delayed, deployment.get_waiting(P1)], [false, [ambushers], [ambushers]], "no room, so the round goes on")
     battle.remove_squad(enemy.squad_id)
     _check_eq([deployment.begin_arrivals(3), deployment.is_arriving(), deployment.get_current_squad()], [true, true, ambushers], "room in round 3")
+
+
+# --- The Alchemists' second Troop: Hydroids who grow lost models back ---
+
+func test_hydroids_match_the_approved_rules() -> void:
+    _check_eq(_roster_line("hydroids"), [[6.0, 4, 4, 1, 6, 6], 5, 1, 0.5], "Hydroids")
+    _check_eq(_arms("hydroids"), ["Dart gun", "Tendrils"], "their arms")
+    _check_eq(_arm_stats("tendrils"), [0.0, 2, 4, 0, 1, false, false, false], "tendrils")
+    var hydroids := _unit("hydroids", P1, Vector2(10, 10))
+    _check_eq([hydroids.data.rules.rule_name, hydroids.data.regrows], ["Bioadaptation", true], "their rules")
+    _check_eq(_unit("pressure_born", P1, Vector2(10, 10)).data.regrows, false, "nobody else regrows")
+    _check(FactionText.traits_line(hydroids).contains("Regrowth: gets one lost model back"), "in words")
+
+
+func test_which_model_grows_back() -> void:
+    var battle := BattleState.new()
+    var hydroids := _unit("hydroids", P1, Vector2(20, 16))
+    battle.add_squad(hydroids)
+    var board := Vector2(48, 32)
+    _check_eq(Regrowth.run(battle, null, board), {}, "nothing was lost")
+    for id in [0, 2, 4]:
+        hydroids.take_wound(id)
+    _check_eq(hydroids.get_leader().model_id, 1, "another leads meanwhile")
+    var order := []
+    for i in 3:
+        order.append(Regrowth.returning_model(hydroids).model_id)
+        _check_eq(Regrowth.run(battle, null, board), {hydroids: true}, "one a round")
+        _check_eq(hydroids.get_model_count(), 3 + i, "and only one")
+        _check_eq([ModelPlacement.find_overlaps(battle.get_squads()), CohesionRules.is_coherent(hydroids)], [[], true], "in a place of its own, in cohesion")
+    _check_eq(order, [4, 2, 0], "the last listed first, the leader last")
+    _check_eq([hydroids.get_leader().model_id, hydroids.get_model(0).wounds_remaining, hydroids.adapted], [0, 1, true], "it leads again; the armor stays improved")
+    hydroids.take_wound(4)
+    hydroids.morale_status = SquadState.MoraleStatus.BROKEN
+    _check_eq(Regrowth.run(battle, null, board), {}, "not while Broken")
+    hydroids.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check_eq(Regrowth.returning_model(hydroids).model_id, 4, "Shaken is no hindrance")
+    hydroids.transport = _unit("grown_hull", P1, Vector2(30, 16))
+    _check_eq(Regrowth.returning_model(hydroids), null, "not inside a transport")
+    hydroids.transport = null
+    for id in 4:
+        hydroids.take_wound(id)
+    _check_eq(Regrowth.returning_model(hydroids), null, "nor once destroyed")
+
+
+func test_regrowth_needs_room() -> void:
+    var battle := BattleState.new()
+    var hydroids := _unit("hydroids", P1, Vector2(20, 16))
+    for id in range(1, 5):
+        hydroids.take_wound(id)
+    battle.add_squad(hydroids)
+    # One enemy a little over 1 away on the left: the new model keeps clear of it.
+    var enemy := _unit("lone_hero", P2, Vector2(17.5, 16))
+    battle.add_squad(enemy)
+    _check_eq(Regrowth.run(battle, null, Vector2(48, 32)), {hydroids: true}, "there is room on the far side")
+    _check_eq(MovementRules.near_enemy(hydroids, hydroids.get_model(4).position, hydroids.get_model(4).get_footprint(), battle.get_squads()), false, "over 1 from the enemy")
+    # A board with no space beside the squad.
+    var lone := _unit("hydroids", P1, Vector2(0.6, 0.6))
+    for id in range(1, 5):
+        lone.take_wound(id)
+    var tight := BattleState.new()
+    tight.add_squad(lone)
+    _check_eq(Regrowth.run(tight, null, Vector2(1.2, 1.2)), {lone: false}, "no room, so nobody returns")
+    _check_eq(lone.get_model_count(), 1, "and the squad is unchanged")
+
+
+func test_hydroids_grow_back_as_a_round_opens() -> void:
+    var main := await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "warden"]], ["hydroids", 6]], &"tribes", [["lone_hero", 1, ["aura"]], ["tribal_levy", 12]])
+    var hydroids := main.battle.get_squad(&"p1_hydroids")
+    _check_eq(hydroids.get_model_count(), 6, "round 1 begins with all")
+    hydroids.take_wound(4, false)
+    hydroids.take_wound(5, false)
+    var at_roll := []
+    main.turn_manager.priority_rolled.connect(func(_turn: int, _player: int, _rolls: Array) -> void: at_roll.append(hydroids.get_model_count()))
+    await _play_round_without_orders(main)
+    _check_eq([main.turn_manager.turn_number, hydroids.get_model_count(), at_roll], [2, 5, [5]], "one is back before the roll")
+    _check(main.hud.results.entries.any(func(entry: ResultsBox.Entry) -> bool: return "grow a model back: 5 of 6" in " ".join(entry.lines)), "the results say so")
+    _check_eq(main.squad_layer.get_token(hydroids.squad_id).model_offsets.size(), 5, "and it is drawn")
+    await _play_round_without_orders(main)
+    _check_eq(hydroids.get_model_count(), 6, "the other in round 3")
+    main.queue_free()
+    await process_frame
 
 
 ## A match in which each player has a Lone Hero, a Levy and Ambushers, with

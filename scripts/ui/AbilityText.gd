@@ -50,6 +50,8 @@ static func lines(state: SquadState) -> PackedStringArray:
     if DeploymentRules.arrives_later(state):
         found.append("Ambush: not deployed. Arrives as round %d begins, within %d of any edge, outside the enemy's zone and over %d from every enemy" % [
             state.data.arrival_round, int(DeploymentRules.ARRIVAL_DEPTH), int(DeploymentRules.ARRIVAL_GAP)])
+    if state.data.regrows:
+        found.append("Regrowth: gets one lost model back as each round begins, unless Broken or inside a transport")
     if state.data.never_rides:
         found.append("On foot: never rides in a transport")
     if state.data.adaptation_bonus > 0:

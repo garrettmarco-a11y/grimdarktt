@@ -343,6 +343,21 @@ func _figure(u: String, pc: Color, i: int) -> void:
             else:
                 ball(0.08, 0, 0.31, BRASS)
                 disc(0.14, 0, 0.2, Color(0.65, 0.95, 0.55))
+        "hydroids":
+            # A soft body ringed with tendrils; no two grew back alike.
+            var c := [GREEN.lightened(0.25), Color(0.42, 0.66, 0.5), Color(0.5, 0.68, 0.38)][i % 3] as Color
+            for k in 7:
+                var a := TAU * k / 7 + 0.35 * i
+                var r := 0.98 if (k + i) % 3 else 0.72
+                var bend := 0.35 if k % 2 else -0.35
+                bar(cos(a) * 0.4, sin(a) * 0.4, cos(a + bend * 0.4) * 0.72, sin(a + bend * 0.4) * 0.72, 0.15, c.darkened(0.15))
+                bar(cos(a + bend * 0.4) * 0.72, sin(a + bend * 0.4) * 0.72, cos(a + bend) * r, sin(a + bend) * r, 0.09, c.lightened(0.1))
+            bar(0.1, 0.34, 0.85, 0.3, 0.14, GUN)
+            ball(-0.05, 0, 0.46, c)
+            bar(-0.42, -0.16, -0.42, 0.16, 0.15, pc)
+            for s in [-1, 1]:
+                disc(0.2, 0.15 * s, 0.07, INK)
+            disc(-0.1, 0, 0.13, Color(0.85, 0.95, 0.7))
         "acid_gardeners":  # a crop sprayer: watering head, tank and hose
             special_blade()
             if not special_gun():

@@ -86,6 +86,11 @@ func symbol(u: String) -> void:
         "pressure_born":
             disc(0, 0, 0.5, WHITE)
             disc(0, 0, 0.24, DARK)
+        "hydroids":  # a stump with new shoots
+            white([-0.3, 0.6, 0.3, 0.6, 0.2, 0.05, -0.2, 0.05])
+            stroke(-0.12, 0.1, -0.42, -0.45, 0.14)
+            stroke(0.0, 0.1, 0.0, -0.6, 0.14)
+            stroke(0.12, 0.1, 0.42, -0.45, 0.14)
         "acid_gardeners":
             white([0, -0.62, 0.2, -0.2, 0.38, 0.1, 0.33, 0.36, 0.0, 0.55, -0.33, 0.36, -0.38, 0.1, -0.2, -0.2])
         "chrysalids":
