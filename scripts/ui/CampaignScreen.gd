@@ -17,6 +17,15 @@ const RIVAL_RECT := Rect2(40, 480, 1520, 92)
 const ROAD_RECT := Rect2(40, 84, 1520, 76)
 const COMPANY_RECT := Rect2(40, 176, 740, 704)
 const STEP_RECT := Rect2(796, 176, 764, 704)
+const STORY_RECT := Rect2(360, 190, 880, 500)
+const STORY_TEXT := 21
+## RHI's passage papers: ink on paper, unlike anything else on the screen.
+const PAPER := Color("d8d0b8")
+const PAPER_EDGE := Color("8f866c")
+const INK := Color("29261f")
+
+## What an ended campaign shows: what the last match cost, its ending, the last scene.
+enum EndPage { REPORT, ENDING, LAST_SCENE }
 
 ## The campaign shown; null for a new one. Read from the store unless given.
 var campaign: Campaign
@@ -42,6 +51,7 @@ var rival_option: OptionButton
 
 var _is_tactical := ViewButton.saved_view()
 var _chosen_rival := 0
+var _end_page := EndPage.REPORT
 
 
 func _ready() -> void:
@@ -113,6 +123,7 @@ func new_campaign() -> void:
 ## The old campaign stays in its file until another begins.
 func _offer_new() -> void:
     campaign = null
+    _end_page = EndPage.REPORT
     notice_label.text = ""
     refresh()
 
@@ -169,6 +180,9 @@ func refresh() -> void:
     new_button.visible = campaign != null
     if campaign == null:
         _build_muster()
+        return
+    if _end_page != EndPage.REPORT:
+        _build_story()
         return
     _build_road()
     var company := _box("%s: your company" % _faction_name(campaign.faction), COMPANY_RECT)
@@ -426,10 +440,23 @@ func _build_choice() -> void:
     if campaign.joined_free > 0:
         _say(step_rows, "Your company was too small to go on, so %s joined free." % ("a basic squad" if campaign.joined_free == 1 \
             else "%d basic squads" % campaign.joined_free), UiTheme.BODY, UiTheme.BRASS_LIGHT)
+    _add_paper()
     _add_piece_choice()
     for i in sites.size():
         var rows := _site_card(i)
         _press(rows, "March%d" % i, "March to %s" % sites[i].name, func() -> void: _step_taken(campaign.choose_site(i)))
+
+
+## RHI's papers for the way to the coming match; the first needs none.
+func _add_paper() -> void:
+    var text := StoryText.paper(campaign.number)
+    if text.is_empty():
+        return
+    var rows := _card(step_rows)
+    var look := UiTheme.style(PAPER, PAPER_EDGE)
+    look.set_content_margin_all(11.0)
+    rows.get_parent().add_theme_stylebox_override("panel", look)
+    _say(rows, text, UiTheme.BODY, INK).name = "Paper"
 
 
 ## Which Probe piece goes to the coming match, and who carries it, if the player holds any.
@@ -469,7 +496,8 @@ func _site_card(index: int) -> VBoxContainer:
     var site: Dictionary = campaign.sites()[index]
     var rows := _card(step_rows)
     _say(rows, "%s, %s" % [site.name, site.world], UiTheme.HEADING, UiTheme.TEXT, UiTheme.HEADING_FONT)
-    _say(rows, site.about)
+    _say(rows, site.about, UiTheme.SMALL, UiTheme.DIM_TEXT)
+    _say(rows, StoryText.briefing(site.name, campaign.faction)).name = "Briefing"
     _say(rows, "%s. %s" % [site.scenario.scenario_name, site.scenario.mission], UiTheme.SMALL, UiTheme.BRASS_LIGHT)
     var enemy := campaign.enemy_at(index)
     var brings := campaign.enemy_force(index).map(func(entry: ForceEntry) -> String: return squad_text(entry.create_squad_data()))
@@ -644,7 +672,7 @@ func _add_piece(index: int) -> void:
     var line := HBoxContainer.new()
     line.add_theme_constant_override("separation", 12)
     rows.add_child(line)
-    _press(line, "Wish%d" % index, "%s: %d salvage, and a better ending" % [ProbePieces.WISHES[campaign.faction], CampaignRules.WISH_SALVAGE],
+    _press(line, "Wish%d" % index, "%s: %d salvage, and a better victory" % [ProbePieces.WISHES[campaign.faction], CampaignRules.WISH_SALVAGE],
         func() -> void: _step_taken(campaign.fulfil_wish(index)), false)
 
 
@@ -657,4 +685,24 @@ func _build_end() -> void:
         _say(step_rows, "You gave up %s as your people wished." % _pieces(campaign.wishes)).name = "Wishes"
     if not campaign.pieces.is_empty():
         _say(step_rows, "You still hold %s." % _pieces(campaign.pieces.size()))
-    _press(step_rows, "Again", "New campaign", new_campaign)
+    _press(step_rows, "Ending", "See how it ends", _turn_to.bind(EndPage.ENDING))
+
+
+func _turn_to(end_page: EndPage) -> void:
+    _end_page = end_page
+    refresh()
+
+
+## The ending, and then the last scene, with nothing else beside them.
+func _build_story() -> void:
+    var is_last := _end_page == EndPage.LAST_SCENE
+    var box := _box("", STORY_RECT, true)
+    box.caption_row.visible = false
+    var rows := box.add_scroll()
+    rows.add_theme_constant_override("separation", 22)
+    _say(rows, StoryText.LAST_SCENE if is_last else StoryText.ending(campaign), STORY_TEXT).name = "Story"
+    if is_last:
+        _press(rows, "Again", "New campaign", new_campaign)
+        _press(rows, "Report", "Back to the last match", _turn_to.bind(EndPage.REPORT), false)
+    else:
+        _press(rows, "GoOn", "Go on", _turn_to.bind(EndPage.LAST_SCENE))

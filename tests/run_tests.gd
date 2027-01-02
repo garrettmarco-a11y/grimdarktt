@@ -21756,6 +21756,69 @@ func test_campaign_screen_shows_pieces() -> void:
     DirAccess.remove_absolute(CampaignStore.path)
 
 
+func test_campaign_story_is_whole() -> void:
+    var told := {}
+    for sites: Array in CampaignRules.ROAD:
+        for site: Dictionary in sites:
+            for faction in ArmyRules.FACTIONS:
+                told[StoryText.briefing(site.name, faction.faction_id)] = true
+    _check_eq([told.size(), told.has("")], [32, false], "a briefing for each site and faction")
+    _check_eq(StoryText.paper(1), "", "no passage to the first match")
+    for number in range(2, CampaignRules.MATCHES + 1):
+        _check(StoryText.paper(number).begins_with("RHI PASSENGER DESK"), "papers for match %d" % number)
+    told.clear()
+    for faction in ArmyRules.FACTIONS:
+        var campaign := _campaign(faction.faction_id, &"hto" if faction.faction_id != &"hto" else &"tribes")
+        var endings: Dictionary = StoryText.ENDINGS[faction.faction_id]
+        for ending in endings.values():
+            told[ending] = true
+        for wishes in [0, 2]:
+            campaign.wishes = wishes
+            campaign.results = [1, 1, 1, 1, 1]
+            _check_eq(StoryText.ending(campaign), endings[StoryText.Ending.FULFILLED if wishes else StoryText.Ending.UNFULFILLED], "victory, %d wishes" % wishes)
+            for result in [0, -1]:
+                campaign.results[-1] = result
+                _check_eq(StoryText.ending(campaign), endings[StoryText.Ending.NOT_TAKEN], "drawn or lost, the site is not taken")
+    _check_eq([told.size(), told.has(""), StoryText.LAST_SCENE.is_empty()], [12, false, false], "three endings each, and the last scene")
+
+
+func test_campaign_screen_tells_the_story() -> void:
+    var screen := CampaignScreen.new()
+    var campaign := _campaign(&"alchemists", &"hto")
+    screen.campaign = campaign
+    root.add_child(screen)
+    await process_frame
+    var words := func(part: String) -> Array: return screen.page.find_children(part, "Label", true, false).map(func(label: Label) -> String: return label.text)
+    _check_eq([words.call("Briefing"), words.call("Paper")], [[StoryText.BRIEFINGS["The RHI arcology"][&"alchemists"]], []], "orders, no papers")
+    while campaign.stage != Campaign.Stage.ENDED:
+        if campaign.number == 2 and campaign.stage == Campaign.Stage.CHOOSE:
+            screen.refresh()
+            _check_eq([words.call("Briefing").size(), words.call("Paper")], [2, [StoryText.PAPERS[0]]], "both sites, and the papers")
+            campaign.choose_site(1)
+            screen.refresh()
+            _check_eq(words.call("Briefing"), [StoryText.BRIEFINGS["The Scoured Face"][&"alchemists"]], "the site chosen")
+        campaign.choose_site(0)
+        _finish(campaign, P1, _all_alive(campaign))
+        if campaign.stage == Campaign.Stage.AWARD:
+            _award_any(campaign)
+        campaign.take_offer(0)
+        campaign.move_on()
+    screen.refresh()
+    _check_eq(words.call("Story"), [], "the last match's report first")
+    await _press_on(screen, "Ending")
+    _check_eq(words.call("Story"), [StoryText.ENDINGS[&"alchemists"][StoryText.Ending.UNFULFILLED]], "then the ending")
+    await _press_on(screen, "GoOn")
+    _check_eq(words.call("Story"), [StoryText.LAST_SCENE], "then the last scene")
+    await _press_on(screen, "Report")
+    _check(screen.page.find_child("Report", true, false) != null and words.call("Story").is_empty(), "and back")
+    screen._turn_to(CampaignScreen.EndPage.LAST_SCENE)
+    await _press_on(screen, "Again")
+    _check(screen.campaign == null and screen.page.find_child("Muster_hto", true, false) != null, "or a new campaign")
+    screen.queue_free()
+    await process_frame
+    DirAccess.remove_absolute(CampaignStore.path)
+
+
 # --- HTO's second Troop, and Troopers that count double ---
 
 func test_troopers_count_double_for_objectives_only() -> void:

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.79 |
+| **Version** | 0.80 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 2, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2347,9 +2347,8 @@ Three crates lie across the middle of the map.
 
 ### The campaign
 
-**Status: Designed. Three of four steps, the road and the company, traits and scars, and named
-enemy commanders, are implemented. Of the fourth, the powers of the Probe pieces are in review,
-and the briefings and endings are waiting for their text.** The rules were approved on January 1, 2027.
+**Status: Designed. The road and the company, traits and scars, named enemy commanders and the
+powers of the Probe pieces are implemented. The last part, the briefings and endings, is in review.** The rules were approved on January 1, 2027.
 
 Five matches against the computer, with one company that carries its losses from each to the
 next. A match itself plays by the ordinary rules.
@@ -2478,7 +2477,7 @@ Shooting phase, a squad rolls the misses of its next shooting attack again.
   the third all their squads do, used or not. They bring a piece past its first match only if the
   player says so.
 - **In the refit** each piece shows its next stage. It can be given up for 50 salvage
-  as the faction wishes, which counts toward a better ending: the Tribes destroy it, the
+  as the faction wishes, which counts toward a better victory: the Tribes destroy it, the
   Alchemists study it, HTO locks it away and the True Sons trade it.
 - The computer holds no pieces. Its commander grows instead.
 
@@ -2486,6 +2485,18 @@ In 24 computer-played campaigns with pieces, all of which finished, the player w
 matches, drew 3 and lost 13, much as without them (7, 5 and 12). Pieces were used 42 times, and 8 of those kept a
 unit from acting. These players give a piece up before its third match, so the last stage has only been
 tried in tests. Nobody has used a piece by hand.
+
+**The story.** The lore keeper wrote its 49 texts, and the game shows them word for word.
+
+- **Briefings.** Each site shows an order from the player's own side, one for each faction. It
+  names neither the enemy nor its commander, who stand beside it.
+- **Passage papers.** RHI's papers come before matches 2 to 5, the same for every faction. The
+  fourth match's are unsigned, and the last were issued long before anyone asked. That is
+  deliberate, and nothing in the game remarks on it.
+- **Endings.** Each faction has three: a victory with its wish fulfilled, by at least one piece given
+  up its way, a victory without, and one for a last match lost or drawn, in which the site is not taken.
+- **The last scene** closes every ending. After match 5 the player reads the report, then the
+  ending, then the last scene.
 
 **Starting sets and offers**
 
@@ -3067,11 +3078,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | The True Sons' second Troop | Gangsters, who shoot at whoever charges them (PR #100) |
 | Campaign, second step | Traits the player awards, and scars for heroes and vehicles that fall (PR #101) |
 | Campaign, third step | Four named commanders who lead the rival, learn and are scarred (PR #102) |
-| Campaign, fourth step, first part | The powers of Probe pieces and their growing price (in review) |
+| Campaign, fourth step, first part | The powers of Probe pieces and their growing price (PR #103) |
+| Campaign, fourth step, last part | Briefings, passage papers, endings and the last scene (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 894 tests, 0 failed, with the campaign's Probe pieces.
+**Test suite:** 896 tests, 0 failed, with the campaign's story.
 
 ## 16. Remaining Design and Development Work
 
@@ -3238,7 +3250,7 @@ Five linked matches against the computer on a branching road, hunting for pieces
 | 1 | The road, the company, losses, salvage, refits and saving | Built (PR #96) |
 | 2 | Scars for heroes and vehicles that fall, and traits the player awards | Built (PR #101) |
 | 3 | The enemy's four named commanders | Built (PR #102) |
-| 4 | The powers and growing price of Probe pieces, briefings and endings | Powers built (in review); the text is not written |
+| 4 | The powers and growing price of Probe pieces, briefings and endings | Powers built (PR #103); the story in review |
 
 ### Phase 6: New factions
 
@@ -3344,3 +3356,4 @@ so whether to build it is asked again after the first three.
 | 0.77 | January 2, 2027 | The campaign, second of four steps (in review): after each of the first four matches the player awards one of seven traits to a squad that fought, and heroes and vehicles that are destroyed return with one of four scars. Salvage repairs a vehicle's. Ordinary matches are unchanged. Records PRs #98 to #100 as merged. |
 | 0.78 | January 2, 2027 | The campaign, third of four steps (in review): Dunmore Hask, Sister Calyx, Amity Voss or Jorah Kell leads the rival's force, gains traits, returns with scars and can die in the last match. Kell and Calyx are new units that only the campaign's enemy fields. Records PR #101 as merged. |
 | 0.79 | January 2, 2027 | The campaign, fourth step, first part (in review): a Probe piece mends a vehicle or rolls a squad's misses again, and with age may keep the unit from acting; the Tribes turn it on their enemies. Pieces are brought one at a time, and given up as the faction wishes. Records PR #102 as merged. |
+| 0.80 | January 2, 2027 | The campaign, fourth step, last part (in review): the lore keeper's story, with a briefing for each site and faction, RHI's passage papers, three endings for each faction and a last scene. A Probe piece given up promises a better victory, since a wish counts only if the last match is won. Records PR #103 as merged. |
