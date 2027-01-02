@@ -32,9 +32,10 @@ const RETURN_ROLL := 4
 const SALVAGE_WIN := 90
 const SALVAGE_DRAW := 75
 const SALVAGE_LOSS := 60
-## For winning at a site that holds no Probe piece, and for giving a piece up.
+## For winning at a site that holds no Probe piece; and for giving a piece
+## up as the faction wishes (ProbePieces.WISHES).
 const SITE_SALVAGE := 30
-const PIECE_SALVAGE := 30
+const WISH_SALVAGE := 50
 ## What a squad of Scavengers brings, and what the repair of one scar costs.
 const SCAVENGED := 15
 const REPAIR_PRICE := 20

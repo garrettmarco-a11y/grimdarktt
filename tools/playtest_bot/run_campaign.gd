@@ -5,8 +5,9 @@ extends SceneTree
 ##   godot --headless --path . -s res://tools/playtest_bot/run_campaign.gd -- --faction=hto --campaigns=5
 ##
 ## The company's choices outside the matches (road, traits, squads on offer) are random
-## by seed. In each refit it sells its Probe pieces, replaces what it can, most
-## depleted squad first, repairs its vehicles' scars and buys upgrades with what is left.
+## by seed, and it brings its newest Probe piece. In each refit it gives up pieces that have gone
+## wrong as its faction wishes, replaces what it can, most depleted squad first, repairs its
+## vehicles' scars and buys upgrades with what is left.
 ## Exits with 0 if every match finished, 1 if any did not, 2 on a bad option.
 
 const BotMatch := preload("BotMatch.gd")
@@ -63,9 +64,10 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
     campaign.dice = DiceRoller.new(campaign_seed)
     var record := {"faction": String(faction), "rival": String(campaign.rival), "seed": campaign_seed, "problem": "",
         "results": [], "units": [], "strength": [], "enemy_units": [], "salvage": [], "free": 0, "gone": 0, "fallen": 0,
-        "traits": [], "scars": [], "traits_lost": 0, "repairs": 0, "commander": []}
+        "traits": [], "scars": [], "traits_lost": 0, "repairs": 0, "commander": [], "ages": [], "piece_uses": {}, "wishes": 0}
     while campaign.stage != Campaign.Stage.ENDED:
         campaign.choose_site(random.randi() % campaign.sites().size())
+        record.ages.append(campaign.pieces[campaign.brought] if campaign.brought >= 0 else -1)
         record.units.append(campaign.units_able())
         record.strength.append(snappedf(_share_left(campaign), 0.01))
         record.enemy_units.append(campaign.enemy_force(campaign.route[-1]).size())
@@ -89,6 +91,9 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
             record.traits_lost += loss.get("traits_lost", []).size()
             if loss.has("scar"):
                 record.scars.append(loss.scar)
+        for use: String in played.stats.abilities if played.get("stats") else {}:
+            if use.begins_with("Probe piece"):
+                record.piece_uses[use] = record.piece_uses.get(use, 0) + played.stats.abilities[use]
         record.commander.append(campaign.report.commander)
         if campaign.stage == Campaign.Stage.AWARD:
             record.traits.append(_award(campaign, random))
@@ -98,6 +103,7 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
             campaign.move_on()
             record.free += campaign.joined_free
     record.results = campaign.results
+    record.wishes = campaign.wishes
     return record
 
 
@@ -123,8 +129,9 @@ func _award(campaign: Campaign, random: RandomNumberGenerator) -> String:
 
 ## Returns how many scars it repaired.
 func _refit(campaign: Campaign) -> int:
-    while campaign.sell_piece():
-        pass
+    for i in range(campaign.pieces.size() - 1, -1, -1):
+        if campaign.pieces[i] >= ProbePieces.Stage.WRONG:
+            campaign.fulfil_wish(i)
     var order := range(campaign.units.size())
     order.sort_custom(func(a: int, b: int) -> bool:
         return float(campaign.strength(a)) / campaign.entry(a).base_models() < float(campaign.strength(b)) / campaign.entry(b).base_models())

@@ -21049,7 +21049,7 @@ func test_campaign_losses_return_or_are_gone() -> void:
     campaign.report.losses[0].erase("scar")
     _check_eq(campaign.report.losses, [{"unit": 0, "fallen": 1, "returned": 1}, {"unit": 1, "fallen": 3, "returned": 1},
         {"unit": 2, "fallen": 12, "returned": 1}], "reported")
-    _check_eq([campaign.salvage, campaign.pieces, campaign.stage], [CampaignRules.SALVAGE_WIN, 1, Campaign.Stage.AWARD], "salvage and the piece")
+    _check_eq([campaign.salvage, campaign.pieces, campaign.stage], [CampaignRules.SALVAGE_WIN, [0], Campaign.Stage.AWARD], "salvage and the piece")
     _check(not campaign.finish_match(P1, {P1: 1, P2: 0}, {}), "a match ends once")
     _check((campaign.dice as ScriptedDice).rolls.is_empty(), "no other rolls")
 
@@ -21062,7 +21062,7 @@ func test_campaign_hq_squad_keeps_one_model() -> void:
     _finish(campaign, P2, left)
     _check_eq([campaign.strength(0), campaign.missing(0)], [1, [1, 2]], "its leader comes back")
     _check_eq(campaign.strength(2), 1, "other squads get no such help")
-    _check_eq([campaign.salvage, campaign.pieces], [CampaignRules.SALVAGE_LOSS, 0], "a defeat still pays, but wins no piece")
+    _check_eq([campaign.salvage, campaign.pieces], [CampaignRules.SALVAGE_LOSS, []], "a defeat still pays, but wins no piece")
 
 
 func test_campaign_fields_what_is_left() -> void:
@@ -21111,9 +21111,11 @@ func test_campaign_refit() -> void:
     _check(not campaign.buy_upgrade(0, "aura"), "roles are not for sale")
     campaign.salvage = 3
     _check(not campaign.replace_model(1), "not without the salvage")
-    _check(not campaign.sell_piece(), "no piece to sell")
-    campaign.pieces = 1
-    _check(campaign.sell_piece() and campaign.salvage == 33 and campaign.pieces == 0, "sold")
+    _check(not campaign.fulfil_wish(0), "no piece to give up")
+    campaign.pieces = [2, 0]
+    _check(campaign.fulfil_wish(1) and campaign.salvage == 53 and campaign.pieces == [2], "given up as the Tribes wish")
+    _check(campaign.fulfil_wish(0) and not campaign.fulfil_wish(0), "and the other")
+    _check_eq([campaign.salvage, campaign.wishes, campaign.pieces.size()], [103, 2, 0], "for 50 each, and both count")
     _check(campaign.move_on(), "on")
     _check_eq([campaign.number, campaign.stage, campaign.joined_free], [2, Campaign.Stage.CHOOSE, 0], "to match 2")
 
@@ -21144,7 +21146,7 @@ func test_campaign_site_rewards() -> void:
         campaign.choose_site(site)
         _check(not campaign.choose_site(1 - site), "no turning back")
         _finish(campaign, P1, _all_alive(campaign))
-        _check_eq([campaign.pieces, campaign.salvage], [[1, 90], [0, 120]][site], "a piece, or more salvage")
+        _check_eq([campaign.pieces, campaign.salvage], [[[0], 90], [[], 120]][site], "a piece, or more salvage")
 
 
 func test_campaign_lost_five_times_still_ends() -> void:
@@ -21568,6 +21570,190 @@ func test_kell_and_calyx() -> void:
     var calyx := _unit("sister_calyx", P2, Vector2(10, 10))
     calyx.take_wound(0)
     _check_eq(TerrainRules.majority_armor_save(calyx), 6, "adapts at the first wound")
+
+
+# --- Probe pieces ---
+
+func test_campaign_pieces_age_and_are_brought() -> void:
+    var campaign := _campaign(&"hto", &"true_sons")
+    campaign.piece_sites[0] = 0
+    _finish(campaign, P1, _all_alive(campaign))
+    _check(not campaign.bring_piece(0), "nothing to bring it to yet")
+    _award_any(campaign)
+    campaign.take_offer(0)
+    campaign.move_on()
+    _check_eq([campaign.pieces, campaign.brought, campaign.bearer], [[0], 0, -1], "brought by itself while new")
+    _check(campaign.bring_piece(-1) and not campaign.bring_piece(1), "or left behind")
+    _check_eq(campaign.brought, -1, "left")
+    campaign.piece_sites[1] = 0
+    _finish(campaign, P1, _all_alive(campaign))
+    _check_eq(campaign.pieces, [1, 0], "it ages all the same, and a new one joins it")
+    var back := Campaign.from_dictionary(JSON.parse_string(JSON.stringify(campaign.to_dictionary())))
+    _check(back != null and back.pieces == [1, 0], "saved and read back")
+
+
+func test_campaign_pieces_in_saves() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    campaign.pieces = [1]
+    _check(not campaign.bring_piece(0), "the Tribes need somebody to carry it")
+    _check(campaign.bring_piece(0, 2), "who can")
+    campaign.wishes = 1
+    var back := Campaign.from_dictionary(campaign.to_dictionary())
+    _check_eq([back.pieces, back.brought, back.bearer, back.wishes], [[1], 0, 2, 1], "kept")
+    for change in [["brought", 1], ["bearer", 9], ["bearer", -1], ["pieces", [-1]], ["pieces", ["old"]], ["wishes", -1]]:
+        var data := campaign.to_dictionary()
+        data[change[0]] = change[1]
+        _check(Campaign.from_dictionary(data) == null, "refused: %s %s" % change)
+    var older := campaign.to_dictionary()
+    older.pieces = 2
+    for key in ["brought", "bearer", "wishes"]:
+        older.erase(key)
+    back = Campaign.from_dictionary(older)
+    _check(back != null and back.pieces == [0, 0] and back.brought == -1, "an older save's pieces are new")
+
+
+func test_campaign_tribes_piece_costs_leadership() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    var before := campaign.own_force().map(func(entry: ForceEntry) -> int: return entry.squad.profile.leadership)
+    for age in 4:
+        campaign.pieces = [age]
+        campaign.bring_piece(0, 1)
+        var force := campaign.own_force()
+        var lost := []
+        for i in force.size():
+            lost.append(before[i] - force[i].squad.profile.leadership)
+        _check_eq(lost, [[0, 0, 0], [0, 1, 0], [1, 1, 1], [1, 1, 1]][age], "at age %d" % age)
+        _check(force[1].squad.probe_note.begins_with("Carries a Probe piece"), "the squad says so")
+    campaign.bring_piece(-1)
+    _check_eq(campaign.own_force().map(func(entry: ForceEntry) -> int: return entry.squad.profile.leadership), before, "nothing if it stays behind")
+
+
+func test_probe_piece_mends_a_vehicle_and_may_fail_it() -> void:
+    var main: Main = await _ability_match(&"alchemists", [["command_squad", 3, ["surgeon", "warden"]], ["pressure_born", 6], ["armored_walker", 1]],
+        &"tribes", [["tribal_levy", 12]])
+    var walker := main.battle.get_squad(&"p1_armored_walker")
+    _place(main, {&"p1_armored_walker": Vector2(12, 7), &"p1_pressure_born": Vector2(16, 3), &"p1_command_squad": Vector2(8, 3)})
+    walker.take_wound(0)
+    _check(main.probe.uses_for(walker).is_empty(), "no piece, no use")
+    main.probe.bring(P1, &"alchemists", 1)
+    _check_eq([main.probe.uses_left, main.probe.failing_roll], [2, 1], "twice, and a 1 fails")
+    walker.damage_system(VehicleSystems.System.LEGS, VehicleSystems.Severity.MAJOR)
+    var uses := main.probe.uses_for(walker)
+    _check_eq(uses.map(func(use: ProbeController.Use) -> int: return use.kind), [ProbeController.Kind.REPAIR, ProbeController.Kind.HEAL], "a system or a wound")
+    _check(main.probe.uses_for(main.battle.get_squad(&"p1_pressure_born")).is_empty(), "nothing for a squad that moves")
+    main.probe.dice = ScriptedDice.new([2, 1])
+    walker.limit_movement_allowance(3.0)
+    main.selection.select(walker)
+    main.hud.ability_panel.refresh()
+    var menu := main.hud.ability_panel.probe_menu
+    _check_eq([menu.visible, menu.text], [true, "Probe piece: 2 uses, fails on a 1"], "the odds are shown")
+    menu.get_popup().index_pressed.emit(0)
+    _check(not walker.systems.is_damaged(VehicleSystems.System.LEGS) and walker.idle_round == 0, "repaired, and a 2 is safe")
+    _check_eq(walker.movement_allowance, walker.data.profile.movement, "its legs carry it all the way again")
+    _check(not main.hud.activation_panel.repair_buttons[VehicleSystems.System.LEGS].visible, "nothing left to repair")
+    var heal: ProbeController.Use = main.probe.uses_for(walker)[0]
+    _check(main.probe.apply(heal) and heal.failed, "a 1 is not")
+    _check_eq([walker.get_leader().wounds_remaining, walker.idle_round], [walker.data.profile.wounds, 2], "healed, but idle in round 2")
+    _check(AbilityText.piece_used(heal)[-1].contains("can't act in round 2"), "the report says so")
+    _check(main.probe.uses_for(walker).is_empty(), "used up")
+    _check(main.activation.is_active_squad(walker), "it still acts now")
+    _complete_round(main)
+    for phase in [Phase.MOVEMENT, Phase.SHOOTING]:
+        _go_to(main, phase)
+        _check_eq(main.activation.can_activate(walker), ActivationController.Result.NOT_ELIGIBLE, "idle")
+        _check_eq(main.activation.can_activate(main.battle.get_squad(&"p1_pressure_born")), ActivationController.Result.OK, "the others are not")
+        if phase == Phase.MOVEMENT:
+            main.shooting.auto_pass = false
+    _complete_round(main)
+    _check_eq([walker.idle_round, main.activation.can_activate(walker)], [0, ActivationController.Result.OK], "free again in round 3")
+    main.queue_free()
+    await process_frame
+
+
+func test_probe_piece_rolls_misses_again_once() -> void:
+    var main: Main = await _ability_match(&"hto", [["kill_team_officer", 3], ["compliance_troopers", 3]], &"tribes", [["tribal_levy", 12]])
+    var troopers := main.battle.get_squad(&"p1_compliance_troopers")
+    var levy := main.battle.get_squad(&"p2_tribal_levy")
+    _place(main, {&"p1_compliance_troopers": Vector2(10, 3), &"p2_tribal_levy": Vector2(20, 3), &"p1_kill_team_officer": Vector2(3, 3)})
+    main.probe.bring(P1, &"hto", 2)
+    main.probe.dice = ScriptedDice.new([3])
+    _go_to(main, Phase.SHOOTING)
+    var uses := main.probe.uses_for(troopers)
+    _check_eq(uses.map(func(use: ProbeController.Use) -> int: return use.kind), [ProbeController.Kind.REROLL], "a better shot")
+    _check(main.probe.apply(uses[0]) and uses[0].failed and troopers.rerolls_next_shot, "ready, for a price: 3 fails now")
+    _check(main.probe.uses_for(troopers).is_empty(), "once for each shot")
+    var shots := 0
+    var rolls: Array[int] = []
+    for model in troopers.get_models():
+        var attacks := model.get_weapon().attacks
+        shots += attacks
+        for i in attacks * 2:
+            rolls.append(1 if i < attacks else 6)
+    var result := ShootingRules.resolve(troopers, levy, main.shooting.line_of_sight, ScriptedDice.new(rolls))
+    _check_eq([result.rerolls_misses, result.get_hits(), result.get_rerolled()], [true, shots, shots], "every miss again")
+    _check(not troopers.rerolls_next_shot, "and then no more")
+    main.queue_free()
+    await process_frame
+
+
+func test_probe_piece_of_the_tribes_harms_enemies_in_reach() -> void:
+    var main: Main = await _ability_match(&"tribes", [["lone_hero", 1, ["killer"]], ["tribal_levy", 12], ["hunters", 3]],
+        &"alchemists", [["command_squad", 3, ["surgeon", "warden"]], ["pressure_born", 6], ["armored_walker", 1]])
+    var levy := main.battle.get_squad(&"p1_tribal_levy")
+    var walker := main.battle.get_squad(&"p2_armored_walker")
+    var born := main.battle.get_squad(&"p2_pressure_born")
+    _place(main, {&"p1_tribal_levy": Vector2(10, 3), &"p1_hunters": Vector2(4, 3), &"p1_lone_hero": Vector2(4, 8), &"p2_armored_walker": Vector2(19, 3),
+        &"p2_pressure_born": Vector2(19, 8), &"p2_command_squad": Vector2(44, 3)})
+    main.probe.bring(P1, &"tribes", 3, &"p1_tribal_levy")
+    _check(main.probe.uses_for(main.battle.get_squad(&"p1_hunters")).is_empty(), "only for the squad that carries it")
+    var uses := main.probe.uses_for(levy)
+    _check_eq(uses.map(func(use: ProbeController.Use) -> Array: return [use.kind, use.target]),
+        [[ProbeController.Kind.JAM, born], [ProbeController.Kind.DAMAGE, walker]] if uses[0].target == born \
+        else [[ProbeController.Kind.DAMAGE, walker], [ProbeController.Kind.JAM, born]], "the vehicle and the squad in reach, not the one far away")
+    main.probe.dice = ScriptedDice.new([3])
+    for use in uses:
+        main.probe.uses_left = 1
+        _check(main.probe.apply(use) and use.roll == 0 and levy.idle_round == 0, "used, with no roll for the price")
+    _check_eq(walker.systems.severity_of(VehicleSystems.System.WEAPONS), VehicleSystems.Severity.MINOR, "minor damage to a rolled system")
+    _check(main.probe.uses_for(levy).is_empty(), "once a match")
+    var shots := 0
+    for model in born.get_models():
+        shots += model.get_weapon().attacks
+    var rolls: Array[int] = []
+    for i in shots:
+        rolls.append(born.data.profile.quality)
+    var result := ShootingRules.resolve(born, levy, LineOfSight.new(), ScriptedDice.new(rolls))
+    _check_eq([result.get_hits(), result.attacker_jammed, born.is_jammed], [0, true, false], "1 more to hit, for one shot")
+    main.queue_free()
+    await process_frame
+
+
+func test_campaign_screen_shows_pieces() -> void:
+    var screen := CampaignScreen.new()
+    screen.campaign = _campaign(&"tribes", &"hto")
+    screen.campaign.pieces = [1]
+    root.add_child(screen)
+    await process_frame
+    var words := func() -> String: return "\n".join(PackedStringArray(screen.page.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)))
+    _check(words.call().contains("You bring no Probe piece"), "none yet")
+    (screen.page.find_child("Bring", true, false) as MenuButton).get_popup().index_pressed.emit(1)
+    _check_eq([screen.campaign.brought, screen.campaign.bearer], [0, 0], "the first squad carries it")
+    await process_frame
+    _check(words.call().contains("Helpful, match 2 with you") and words.call().contains("-1 Leadership for the match"), "its stage and its price")
+    (screen.page.find_child("Carrier", true, false) as MenuButton).get_popup().index_pressed.emit(2)
+    _check_eq(screen.campaign.bearer, 2, "or another")
+    await process_frame
+    _finish(screen.campaign, P2, _all_alive(screen.campaign))
+    _award_any(screen.campaign)
+    screen.campaign.take_offer(0)
+    screen.refresh()
+    await process_frame
+    _check(words.call().contains("Wrong, match 3 with you"), "older at the refit")
+    (screen.page.find_child("Wish0", true, false) as Button).pressed.emit()
+    _check_eq([screen.campaign.wishes, screen.campaign.pieces.size()], [1, 0], "destroyed")
+    screen.queue_free()
+    await process_frame
+    DirAccess.remove_absolute(CampaignStore.path)
 
 
 # --- HTO's second Troop, and Troopers that count double ---

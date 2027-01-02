@@ -31,6 +31,8 @@ const STILL_VALUE := 4.0
 const STILL_SHARE := 0.25
 ## More than any move or shot is worth.
 const LINK_VALUE := 10000.0
+## The wounds a shot should be worth before a Probe piece is spent on it.
+const PIECE_SHOT := 1.0
 
 ## Charge plans prepared for `_prepared_for`: [squad, target, the card ready for the
 ## squad] -> ChargePlan.
@@ -102,6 +104,21 @@ func _plans_for(decision: BotDecision, option: Dictionary) -> Array[ChargePlan]:
     return plans
 
 
+## Whether to use a campaign's Probe piece now. The computer never holds one; bots that
+## play a campaign for its player do. With even odds of losing the unit's next round it waits for a
+## shot that matters, a hull that is nearly gone, or the last round.
+func wants_piece(game: Main, use: ProbeController.Use) -> bool:
+    var is_risky := game.probe.failing_roll >= 3 and game.turn_manager.turn_number < game.round_limit
+    match use.kind:
+        ProbeController.Kind.REROLL:
+            return best_shot(game, use.squad) >= (PIECE_SHOT * 2.0 if is_risky else PIECE_SHOT)
+        ProbeController.Kind.JAM:
+            return game.turn_manager.current_phase == TurnManager.Phase.SHOOTING and game.activation.is_available(use.target)
+        ProbeController.Kind.HEAL:
+            return not is_risky or use.squad.get_leader().wounds_remaining == 1
+    return not is_risky
+
+
 func score_option(decision: BotDecision, option: Dictionary) -> float:
     var game := decision.game
     match option.type:
@@ -126,6 +143,8 @@ func score_option(decision: BotDecision, option: Dictionary) -> float:
             return INF if wants_regroup(game, decision.squad) else -INF
         "ability":
             return link_value(game, option.use.target) if option.use.ability == SquadModel.Ability.LINK else INF  # it costs nothing
+        "piece":
+            return INF if wants_piece(game, option.use) else -INF
         "pick":
             return _tactics.pick_score(decision, option.cards)
         "tactic":

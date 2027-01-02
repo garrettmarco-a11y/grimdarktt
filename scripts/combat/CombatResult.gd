@@ -101,7 +101,7 @@ var hit_target := 0
 var target_marked := false
 ## True if the attacker was linked, so it rerolled its hit rolls of 1 (AbilityRules).
 var attacker_linked := false
-## True if the attacker rolled its misses again (Concentrated Fire).
+## True if the attacker rolled its misses again (Concentrated Fire, or a campaign's Probe piece).
 var rerolls_misses := false
 ## True if the attacker rolled its 1s again for a grudge, or its misses with Sharp eyes
 ## (CampaignTraits).
@@ -111,6 +111,8 @@ var used_sharp_eyes := false
 var wound_ignored := false
 ## True if the target's Smoke made it harder to hit.
 var target_smoked := false
+## True if an enemy's Probe piece made the attacker need more to hit.
+var attacker_jammed := false
 ## True if the attacker needed more to hit because of Brace.
 var attacker_braced := false
 ## Crossfire Grid counted for the shot.

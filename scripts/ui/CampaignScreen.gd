@@ -175,7 +175,7 @@ func refresh() -> void:
     var purse := UiTheme.label(UiTheme.BODY, UiTheme.BRASS_LIGHT, UiTheme.STRONG_FONT)
     purse.name = "Purse"
     purse.autowrap_mode = TextServer.AUTOWRAP_OFF
-    purse.text = "%d salvage%s" % [campaign.salvage, " · %s" % _pieces(campaign.pieces) if campaign.pieces > 0 else ""]
+    purse.text = "%d salvage%s" % [campaign.salvage, " · %s" % _pieces(campaign.pieces.size()) if not campaign.pieces.is_empty() else ""]
     company.caption_row.add_child(purse)
     company_rows = company.add_scroll()
     for i in campaign.units.size():
@@ -426,9 +426,43 @@ func _build_choice() -> void:
     if campaign.joined_free > 0:
         _say(step_rows, "Your company was too small to go on, so %s joined free." % ("a basic squad" if campaign.joined_free == 1 \
             else "%d basic squads" % campaign.joined_free), UiTheme.BODY, UiTheme.BRASS_LIGHT)
+    _add_piece_choice()
     for i in sites.size():
         var rows := _site_card(i)
         _press(rows, "March%d" % i, "March to %s" % sites[i].name, func() -> void: _step_taken(campaign.choose_site(i)))
+
+
+## Which Probe piece goes to the coming match, and who carries it, if the player holds any.
+func _add_piece_choice() -> void:
+    if campaign.pieces.is_empty():
+        return
+    var rows := _card(step_rows)
+    var line := HBoxContainer.new()
+    line.add_theme_constant_override("separation", 12)
+    rows.add_child(line)
+    var brought := campaign.brought
+    _say(line, "You bring no Probe piece" if brought < 0 else "You bring a Probe piece: %s" % _stage_name(campaign.pieces[brought]),
+        UiTheme.HEADING, UiTheme.TEXT, UiTheme.HEADING_FONT).name = "Brought"
+    var is_carried := ProbePieces.is_carried(campaign.faction)
+    var able := range(campaign.units.size()).filter(func(i: int) -> bool: return campaign.strength(i) > 0)
+    if is_carried and brought >= 0:
+        var carriers := _menu(line, "Carrier", "Carried by %s" % CampaignRules.name_of(campaign.faction, campaign.units, campaign.bearer))
+        for i: int in able:
+            carriers.get_popup().add_item(CampaignRules.name_of(campaign.faction, campaign.units, i))
+        carriers.get_popup().index_pressed.connect(func(at: int) -> void: _step_taken(campaign.bring_piece(brought, able[at])))
+    var choice := _menu(line, "Bring", "Change")
+    choice.get_popup().add_item("None")
+    for age in campaign.pieces:
+        choice.get_popup().add_item(_stage_name(age))
+    choice.get_popup().index_pressed.connect(func(at: int) -> void:
+        _step_taken(campaign.bring_piece(at - 1, maxi(campaign.bearer, able[0]) if is_carried else -1)))
+    if brought >= 0:
+        _say(rows, ProbePieces.about(campaign.faction, campaign.pieces[brought]), UiTheme.SMALL, UiTheme.BRASS_LIGHT)
+
+
+## "Helpful, match 2 with you".
+static func _stage_name(age: int) -> String:
+    return "%s, match %d with you" % [ProbePieces.STAGE_NAMES[ProbePieces.stage_of(age)], age + 1]
 
 
 func _site_card(index: int) -> VBoxContainer:
@@ -465,6 +499,8 @@ static func _commander_mark(id: String) -> String:
 
 func _build_fight() -> void:
     _heading(step_rows, "Match %d of %d" % [campaign.number, CampaignRules.MATCHES])
+    if campaign.brought >= 0:
+        _add_piece_choice()
     var rows := _site_card(campaign.route[-1])
     _press(rows, "Fight", "Fight", fight)
     _say(step_rows, "Leaving the match brings you back here, and it starts again from the beginning.", UiTheme.SMALL, UiTheme.DIM_TEXT)
@@ -594,11 +630,22 @@ func _build_refit() -> void:
     _heading(step_rows, "Refit your company")
     _say(step_rows, "Spend salvage on lost models, weapons, leader upgrades and a vehicle's scars in the list on the left, or keep it for later. " \
         + "A squad's leader comes back first. Your whole company fights in the next match, whatever its strength.")
-    if campaign.pieces > 0:
-        var rows := _card(step_rows)
-        _say(rows, "You hold %s. What a piece can do, and what it costs you, comes with a later version. For now you can keep it or sell it." % _pieces(campaign.pieces))
-        _press(rows, "Sell", "Sell one for %d salvage" % CampaignRules.PIECE_SALVAGE, func() -> void: _step_taken(campaign.sell_piece()), false)
+    for i in campaign.pieces.size():
+        _add_piece(i)
     _press(step_rows, "MoveOn", "On to match %d" % (campaign.number + 1), func() -> void: _step_taken(campaign.move_on()))
+
+
+## A Probe piece held: what it will do if it is kept, and the way to give it up.
+func _add_piece(index: int) -> void:
+    var age := campaign.pieces[index]
+    var rows := _card(step_rows)
+    _say(rows, "Probe piece. Next match: %s" % _stage_name(age), 18, UiTheme.TEXT, UiTheme.HEADING_FONT)
+    _say(rows, ProbePieces.about(campaign.faction, age), UiTheme.SMALL, UiTheme.BRASS_LIGHT)
+    var line := HBoxContainer.new()
+    line.add_theme_constant_override("separation", 12)
+    rows.add_child(line)
+    _press(line, "Wish%d" % index, "%s: %d salvage, and a better ending" % [ProbePieces.WISHES[campaign.faction], CampaignRules.WISH_SALVAGE],
+        func() -> void: _step_taken(campaign.fulfil_wish(index)), false)
 
 
 func _build_end() -> void:
@@ -606,6 +653,8 @@ func _build_end() -> void:
     var won := campaign.results.count(1)
     _heading(step_rows, "The campaign is %s" % ("won" if campaign.results[-1] > 0 else "lost" if campaign.results[-1] < 0 else "undecided"))
     _say(step_rows, "%s, %d of %d matches won. The last one decides the campaign." % [_faction_name(campaign.faction), won, CampaignRules.MATCHES])
-    if campaign.pieces > 0:
-        _say(step_rows, "You still hold %s." % _pieces(campaign.pieces))
+    if campaign.wishes > 0:
+        _say(step_rows, "You gave up %s as your people wished." % _pieces(campaign.wishes)).name = "Wishes"
+    if not campaign.pieces.is_empty():
+        _say(step_rows, "You still hold %s." % _pieces(campaign.pieces.size()))
     _press(step_rows, "Again", "New campaign", new_campaign)

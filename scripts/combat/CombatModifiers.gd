@@ -7,6 +7,7 @@ class_name CombatModifiers
 ##                - a Heavy weapon fired by a squad that stood still (1)
 ##                + the target's Smoke, for shots (1)
 ##                - Crossfire Grid, for shots (1)
+##                + a Probe piece's jam, for shots (1)
 ##                + Brace by the squad it charged, in close combat (1)
 ## A higher target is harder; 7+ cannot hit (no automatic hit on a 6).
 
@@ -16,12 +17,17 @@ static func hit_target(attacker: SquadState, target_cover: TerrainPiece.Cover, t
         weapon: WeaponProfile = null) -> int:
     return MoraleRules.hit_target(attacker) + TerrainRules.cover_hit_modifier(target_cover) \
         + VehicleRules.hit_modifier(attacker) - AbilityRules.mark_bonus(target) - steady_bonus(attacker, weapon) \
-        + (smoke_penalty(target) - crossfire_bonus(attacker, target) if weapon and weapon.range > 0.0 else brace_penalty(attacker))
+        + (smoke_penalty(target) + jam_penalty(attacker) - crossfire_bonus(attacker, target) if weapon and weapon.range > 0.0 else brace_penalty(attacker))
 
 
 ## What the target's Smoke adds to what a shot needs to hit.
 static func smoke_penalty(target: SquadState) -> int:
     return Tactics.SMOKE_PENALTY if target.is_smoked else 0
+
+
+## What an enemy's Probe piece adds to what a shot by `attacker` needs to hit.
+static func jam_penalty(attacker: SquadState) -> int:
+    return ProbePieces.JAM_PENALTY if attacker.is_jammed else 0
 
 
 ## What Crossfire Grid takes off what `attacker` needs to hit `target` with a shot: for

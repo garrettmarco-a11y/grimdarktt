@@ -35,6 +35,8 @@ class_name ActivationController
 ##     activation of its own in that phase. It takes no other squad's.
 ##   - A squad inside a transport may activate in Movement, to get out, and in
 ##     Shooting if it may shoot from there (TransportRules); never in Charge.
+##   - A squad that a campaign's Probe piece has failed cannot activate in its idle round
+##     (SquadState.idle_round); it fights in Assault and consolidates as usual.
 ##   With no eligible squads an activation phase passes straight away.
 
 signal activation_changed
@@ -99,6 +101,8 @@ static func is_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
 ## Whether `state` may activate in `phase`, including the Charge rule.
 func is_squad_eligible(state: SquadState, phase: TurnManager.Phase) -> bool:
     if _turn_manager and _turn_manager.is_procedure(phase):
+        return false
+    if _turn_manager and state.idle_round > 0 and state.idle_round == _turn_manager.turn_number:
         return false
     if is_engaged_restricted(state, phase) and not is_rally_only(state, phase):
         return false

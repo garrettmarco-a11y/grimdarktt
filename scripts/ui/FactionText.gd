@@ -42,7 +42,8 @@ static func traits_line(state: SquadState) -> String:
     if state.is_vehicle() and state.data.vehicle.ram_weapon:
         traits.append("Rams when it charges")
     return "\n".join(PackedStringArray([", ".join(traits)] if not traits.is_empty() else []) + AbilityText.lines(state) \
-        + PackedStringArray([CampaignTraits.marks_line(state)] if state.data and not state.data.campaign_marks.is_empty() else []))
+        + PackedStringArray([CampaignTraits.marks_line(state)] if state.data and not state.data.campaign_marks.is_empty() else []) \
+        + PackedStringArray([state.data.probe_note] if state.data and state.data.probe_note else []))
 
 
 ## "Ld 8 (6, +1 below half, +1 Command Net)" for a morale test.

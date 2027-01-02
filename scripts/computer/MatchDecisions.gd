@@ -117,6 +117,8 @@ func next_decision(check_moves := true) -> BotDecision:
         decision.options.append({"type": "end"})
         for use in _game.abilities.uses_for(decision.squad):
             decision.options.append({"type": "ability", "use": use})
+        for use in _game.probe.uses_for(decision.squad):
+            decision.options.append({"type": "piece", "use": use})
         match _game.turn_manager.current_phase:
             TurnManager.Phase.MOVEMENT:
                 decision.kind = BotDecision.Kind.MOVE
@@ -485,6 +487,8 @@ func apply(decision: BotDecision, option: Dictionary) -> String:
                 option.get("double", false)))
         "ability":
             return "" if _game.abilities.apply(option.use) else "the ability could not be used"
+        "piece":
+            return "" if _game.probe.apply(option.use) else "the Probe piece could not be used"
         "strategist":
             return "" if _game.abilities.ask_strategist(decision.player) else "the strategist could not be asked"
         "charge":
