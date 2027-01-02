@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.77 |
+| **Version** | 0.78 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 2, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -517,7 +517,8 @@ a saved army that fitted its match size still does.
 - **Only one Nilen** in an army, one Blade Frame, one Long-Range Frame and one Tank.
 - **Elite ISO Frame and Speeder:** each has one gun, chosen when it is bought, at no extra cost.
 - **Units set aside:** a unit can be kept in the game without being offered. An army with one
-  can't be fielded. The True Sons' Frame Crew is set aside ([below](#set-aside-the-frame-crew)).
+  can't be fielded. The True Sons' Frame Crew is set aside ([below](#set-aside-the-frame-crew)),
+  and so are Jorah Kell and Sister Calyx, whom only the campaign's enemy fields.
 - **Transports:** a squad that fits inside at its size may be bought with its faction's
   transport ([The factions' transports](#the-factions-transports)). It costs points but fills no
   slot, and an army has at most two.
@@ -2346,9 +2347,9 @@ Three crates lie across the middle of the map.
 
 ### The campaign
 
-**Status: Designed. The first of four steps, the road and the company, is implemented. The
-second, traits and scars, is in review.** The rules were approved on January 1, 2027. Named
-enemy commanders, and the powers of the Probe pieces with the story text, are the other two.
+**Status: Designed. The first two of four steps, the road and the company, and traits and scars,
+are implemented. The third, named enemy commanders, is in review.** The rules were approved on
+January 1, 2027. The powers of the Probe pieces, with the story text, are the last step.
 
 Five matches against the computer, with one company that carries its losses from each to the
 next. A match itself plays by the ordinary rules.
@@ -2418,11 +2419,45 @@ two it simply returns. A hero's scars stay for good.
 | Slow to start | Can't charge in the first two rounds | Any |
 
 Whatever gives a wound back in a match, such as a crew's repair, can make up for an Old wound until
-the match ends. Ordinary matches know neither traits nor scars, and the enemy has none until the third step.
+the match ends. Ordinary matches know neither traits nor scars, and of the enemy only the rival's
+commander has any.
 
 *Implementation notes:* `CampaignTraits` holds both lists, who can have what, and turns them into
 fields of the squad's own `SquadData`, which the core rules read. A campaign saved before this
 step can be continued.
+
+**The rival's commander.** The rival's force is the same company at each meeting, larger each time,
+and one named commander leads it in matches 1, 3 and 5 in place of its first HQ unit.
+
+| Rival | Commander | Fights as |
+|---|---|---|
+| Tribes | Dunmore Hask | The Lone Hero, as a Killer |
+| Alchemists | Sister Calyx | A unit of its own, below |
+| HTO | Coordinator Amity Voss | The officer of the Kill-Team Officer's squad |
+| True Sons | Jorah Kell, the Long Rider | A unit of its own, below |
+
+- A commander who fights and lives gains a trait, and so does one whose rival, the player, loses
+  any match, fought against them or not. One trait for each match, and two at most, from the
+  list above without Scavengers.
+- A commander who falls in match 1 or 3 returns with a scar, two at most. In match 5 they die.
+  One who falls while the player loses gets both.
+- Voss falls when the officer does, whoever else of the squad lives. Traits and scars
+  hold for the whole squad, but an Old wound is Voss's alone.
+- The screen shows who leads the rival, with every trait and scar, before the player marches.
+
+| | M | Q | T | W | Save | Ld | Weapons | Rules |
+|---|---|---|---|---|---|---|---|---|
+| Jorah Kell | 10 | 3+ | 4 | 5 | 4+ | 8 | Rider pistol (12, A2 S3), Long lance (A4 S4 AP-2) | Lone hero, Dust-Born, Aura, +1 Strength in close combat after charging |
+| Sister Calyx | 8 | 3+ | 4 | 6 | none | 8 | Acid spitter (12, A2 S3 AP-2), Spider limbs (A4 S5 AP-1) | Lone hero, Surgeon, adapts at the first wound |
+
+Neither can be put in an army. In computer matches between campaign forces (90 first and 36
+third matches each, draws half), the True Sons won 49% and 51% led by Kell, against 43% and 43%
+led by the Linked Cyborg; the Alchemists won 42% and 46% led by Calyx, against 37% and 44% led
+by the Command Squad.
+
+In 24 computer-played campaigns with random choices, all of which finished, the player won 7 of
+the last matches, drew 5 and lost 12. The commander fell in 17 of 72 meetings, 5 of them the
+last, and had gained both traits in 20 of the campaigns. Nobody has played against them by hand.
 
 **Starting sets and offers**
 
@@ -3002,11 +3037,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens (PR #98) |
 | The Alchemists' second Troop | Hydroids, who grow a lost model back each round (PR #99) |
 | The True Sons' second Troop | Gangsters, who shoot at whoever charges them (PR #100) |
-| Campaign, second step | Traits the player awards, and scars for heroes and vehicles that fall (in review) |
+| Campaign, second step | Traits the player awards, and scars for heroes and vehicles that fall (PR #101) |
+| Campaign, third step | Four named commanders who lead the rival, learn and are scarred (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 880 tests, 0 failed, with the campaign's traits and scars.
+**Test suite:** 887 tests, 0 failed, with the campaign's named commanders.
 
 ## 16. Remaining Design and Development Work
 
@@ -3171,8 +3207,8 @@ Five linked matches against the computer on a branching road, hunting for pieces
 | Step | What it adds | Status |
 |---|---|---|
 | 1 | The road, the company, losses, salvage, refits and saving | Built (PR #96) |
-| 2 | Scars for heroes and vehicles that fall, and traits the player awards | Built (in review) |
-| 3 | The enemy's four named commanders | Approved design, not built |
+| 2 | Scars for heroes and vehicles that fall, and traits the player awards | Built (PR #101) |
+| 3 | The enemy's four named commanders | Built (in review) |
 | 4 | The powers and growing price of Probe pieces, briefings and endings | Approved design, not built |
 
 ### Phase 6: New factions
@@ -3277,3 +3313,4 @@ so whether to build it is asked again after the first three.
 | 0.75 | January 1, 2027 | The Alchemists (in review): a second Troop unit, the Hydroids, who get one lost model back as each round after the first opens. They are on offer in the campaign after match 2 in place of Pressure-Born, and the ready-made army The long change fields them. |
 | 0.76 | January 1, 2027 | The True Sons (in review): a second Troop unit, the Gangsters, with three weapon sets and return fire at whoever charges them. They are on offer in the campaign after match 2 in place of an Enclave Warband, and ride the truck of the ready-made army Fast and loud. |
 | 0.77 | January 2, 2027 | The campaign, second of four steps (in review): after each of the first four matches the player awards one of seven traits to a squad that fought, and heroes and vehicles that are destroyed return with one of four scars. Salvage repairs a vehicle's. Ordinary matches are unchanged. Records PRs #98 to #100 as merged. |
+| 0.78 | January 2, 2027 | The campaign, third of four steps (in review): Dunmore Hask, Sister Calyx, Amity Voss or Jorah Kell leads the rival's force, gains traits, returns with scars and can die in the last match. Kell and Calyx are new units that only the campaign's enemy fields. Records PR #101 as merged. |

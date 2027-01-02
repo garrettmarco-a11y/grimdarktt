@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/rider_pistol.tres" id="w_rider_pistol"]
+[ext_resource type="Resource" path="res://data/forces/weapons/long_lance.tres" id="w_long_lance"]
+[ext_resource type="Resource" path="res://data/forces/rules/dust_born.tres" id="r_dust_born"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 10.0
+quality = 3
+toughness = 4
+wounds = 5
+leadership = 8
+armor_save = 4
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Jorah Kell"
+weapon = ExtResource("w_rider_pistol")
+melee_weapon = ExtResource("w_long_lance")
+ability = 1
+formation_offset = Vector2(0, 0)
+base_radius = 0.75
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"jorah_kell"
+display_name = "Jorah Kell"
+art = &"dust_riders"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+rules = ExtResource("r_dust_born")
+move_sound = "bike"
+is_lone_hero = true
+charge_strength = 1

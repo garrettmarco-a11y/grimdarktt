@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=49 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=51 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
@@ -11,6 +11,7 @@
 [ext_resource type="Resource" path="res://data/forces/weapons/hooked_talons.tres" id="w_hooked_talons"]
 [ext_resource type="Resource" path="res://data/forces/weapons/acid_spitter.tres" id="w_acid_spitter"]
 [ext_resource type="Resource" path="res://data/forces/weapons/acid_mortar.tres" id="w_acid_mortar"]
+[ext_resource type="Resource" path="res://data/forces/sister_calyx.tres" id="s_sister_calyx"]
 [ext_resource type="Resource" path="res://data/forces/command_squad.tres" id="s_command_squad"]
 [ext_resource type="Resource" path="res://data/forces/perfected_body.tres" id="s_perfected_body"]
 [ext_resource type="Resource" path="res://data/forces/pressure_born.tres" id="s_pressure_born"]
@@ -386,12 +387,19 @@ units = Array[Dictionary]([{
 "unit": "acid_gardeners"
 }])
 
+[sub_resource type="Resource" id="Unit_sister_calyx"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_sister_calyx")
+type = 0
+base_cost = 95
+
 [resource]
 script = ExtResource("1_force")
 force_name = "Venusian Alchemists"
 faction_id = &"alchemists"
 tactics = Array[int]([18, 19])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_command_squad"), SubResource("Unit_perfected_body"), SubResource("Unit_pressure_born"), SubResource("Unit_hydroids"), SubResource("Unit_chrysalids"), SubResource("Unit_acid_gardeners"), SubResource("Unit_armored_walker")])
+set_aside = Array[ExtResource("3_unit")]([SubResource("Unit_sister_calyx")])
 least_slots = Array[int]([1, 1, 0, 0])
 most_slots = Array[int]([2, 3, 3, 2])
 transport = SubResource("Transport")

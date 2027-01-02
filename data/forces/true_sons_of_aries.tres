@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=56 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=58 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
@@ -10,6 +10,7 @@
 [ext_resource type="Resource" path="res://data/forces/weapons/rider_carbine.tres" id="w_rider_carbine"]
 [ext_resource type="Resource" path="res://data/forces/frame_crew.tres" id="s_frame_crew"]
 [ext_resource type="Resource" path="res://data/forces/elite_alter_frame.tres" id="s_elite_alter_frame"]
+[ext_resource type="Resource" path="res://data/forces/jorah_kell.tres" id="s_jorah_kell"]
 [ext_resource type="Resource" path="res://data/forces/linked_cyborg.tres" id="s_linked_cyborg"]
 [ext_resource type="Resource" path="res://data/forces/blade_frame.tres" id="s_blade_frame"]
 [ext_resource type="Resource" path="res://data/forces/long_range_frame.tres" id="s_long_range_frame"]
@@ -362,13 +363,19 @@ units = Array[Dictionary]([{
 "unit": "speeder"
 }])
 
+[sub_resource type="Resource" id="Unit_jorah_kell"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_jorah_kell")
+type = 0
+base_cost = 110
+
 [resource]
 script = ExtResource("1_force")
 force_name = "True Sons of Aries"
 faction_id = &"true_sons"
 tactics = Array[int]([22, 23])
 units = Array[ExtResource("3_unit")]([SubResource("Unit_linked_cyborg"), SubResource("Unit_elite_alter_frame"), SubResource("Unit_blade_frame"), SubResource("Unit_long_range_frame"), SubResource("Unit_alter_frame"), SubResource("Unit_enclave_warband"), SubResource("Unit_gangsters"), SubResource("Unit_dust_riders"), SubResource("Unit_speeder")])
-set_aside = Array[ExtResource("3_unit")]([SubResource("Unit_frame_crew")])
+set_aside = Array[ExtResource("3_unit")]([SubResource("Unit_frame_crew"), SubResource("Unit_jorah_kell")])
 least_slots = Array[int]([1, 1, 0, 0])
 most_slots = Array[int]([2, 3, 1, 3])
 transport = SubResource("Transport")

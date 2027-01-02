@@ -19,6 +19,9 @@ class_name CampaignRules
 ##   - Salvage pays for lost models, weapons, leader upgrades and the repair of a
 ##     vehicle's scars. It is gained after every match, more for a better result.
 ##   - A company with fewer than LEAST_UNITS squads able to fight gets basic ones free.
+##   - The rival's force is led by its faction's commander. After a match in which the
+##     commander fought and lived, or that the company lost, the commander gains a
+##     trait, two at most. One who falls returns with a scar, but not from the last match.
 ##   - The enemy's squads are set here too, and it leaves the last one gained at home
 ##     if the company is short of squads.
 
@@ -93,6 +96,18 @@ const OFFERS := {
         [{"unit": "dust_riders"}, {"unit": "enclave_warband"}],
         [{"unit": "elite_alter_frame"}, {"unit": "long_range_frame"}]],
 }
+## The commander of each faction as the rival, who takes the place of its first starting squad.
+## One with others in the squad is its first model.
+const COMMANDERS := {
+    &"tribes": {"name": "Dunmore Hask", "unit": {"unit": "lone_hero", "options": ["killer"]},
+        "about": "A strongman who lost his city to the falling pieces. Brave, right about the danger, and cruel."},
+    &"alchemists": {"name": "Sister Calyx", "unit": {"unit": "sister_calyx"},
+        "about": "A Chrysalid who chose the spider's body and loves it. Curious, courteous, and a little too interested in the piece."},
+    &"hto": {"name": "Amity Voss", "title": "Coordinator", "unit": {"unit": "kill_team_officer"},
+        "about": "Never raises her voice. Offers food, medicine and surrender terms before every battle, and means it."},
+    &"true_sons": {"name": "Jorah Kell", "title": "the Long Rider", "unit": {"unit": "jorah_kell"},
+        "about": "A Dust Rider captain who believes the relic is holy, and may defy Nilen to keep it."},
+}
 ## Which of each two the enemy takes.
 const ENEMY_PICKS := {&"tribes": [0, 0, 0, 0], &"alchemists": [1, 0, 0, 0], &"hto": [0, 0, 0, 0], &"true_sons": [0, 1, 0, 0]}
 ## What joins a company that has too few squads left.
@@ -160,15 +175,38 @@ static func squad_of(entry: UnitEntry, unit: Dictionary) -> SquadData:
 
 
 ## The units `faction` fields as the enemy in match `number` against a company
-## with `units_able` squads able to fight.
-static func enemy_units(faction: StringName, number: int, units_able: int, company: StringName) -> Array[Dictionary]:
+## with `units_able` squads able to fight. `commander` is the rival's (commander_unit), or
+## empty for any other enemy.
+static func enemy_units(faction: StringName, number: int, units_able: int, company: StringName, commander := {}) -> Array[Dictionary]:
     var units: Array[Dictionary] = []
     units.assign(STARTING[faction].duplicate(true))
     for i in number - 1:
         units.append(offers_for(faction, i + 1, units)[ENEMY_PICKS[faction][i]])
     if number > 1 and units_able < STARTING[company].size() + number - 1:
         units.pop_back()
+    if commander:
+        units[0] = commander
     return units
+
+
+## The unit that `rival`'s commander is or leads, with the `marks` they have: {"traits",
+## "scars"}, either left out if empty.
+static func commander_unit(rival: StringName, marks: Dictionary) -> Dictionary:
+    var unit: Dictionary = COMMANDERS[rival].unit.duplicate(true)
+    unit["name"] = COMMANDERS[rival].name
+    for kind in ["traits", "scars"]:
+        if marks.has(kind):
+            unit[kind] = marks[kind]
+    return unit
+
+
+## "Coordinator Amity Voss", "Jorah Kell, the Long Rider".
+static func commander_title(rival: StringName) -> String:
+    var who: Dictionary = COMMANDERS[rival]
+    var title: String = who.get("title", "")
+    if title.begins_with("the "):
+        return "%s, %s" % [who.name, title]
+    return ("%s %s" % [title, who.name]).strip_edges()
 
 
 ## The deployment entries that give `units` to `player`. Those without a model
@@ -182,6 +220,9 @@ static func entries_for(faction: StringName, units: Array[Dictionary], player: i
             continue
         var entry := ForceEntry.new()
         entry.squad = squad
+        if units[i].has("name"):
+            entry.squad = squad.duplicate()
+            entry.squad.is_named = true
         entry.player = player
         entry.squad_id = squad_id_of(units, i, player)
         entry.display_name = name_of(faction, units, i)
@@ -193,8 +234,10 @@ static func squad_id_of(units: Array[Dictionary], index: int, player: int) -> St
     return StringName("p%d_%s_%d" % [player, units[index].unit, _number_of(units, index)])
 
 
-## "Tribal Levy 2", or without a number if it is the only one.
+## "Tribal Levy 2", or without a number if it is the only one; a commander's own name.
 static func name_of(faction: StringName, units: Array[Dictionary], index: int) -> String:
+    if units[index].has("name"):
+        return units[index].name
     var title := entry_of(faction, units[index]).squad.display_name
     var alike := units.filter(func(unit: Dictionary) -> bool: return unit.unit == units[index].unit).size()
     return title if alike == 1 else "%s %d" % [title, _number_of(units, index)]

@@ -441,9 +441,26 @@ func _site_card(index: int) -> VBoxContainer:
     var brings := campaign.enemy_force(index).map(func(entry: ForceEntry) -> String: return squad_text(entry.create_squad_data()))
     _say(rows, "%s: %s%s" % ["Your rival" if enemy == campaign.rival else "Enemy", _faction_name(enemy), ". %s." % ", ".join(PackedStringArray(brings))],
         UiTheme.BODY, UiTheme.player_text(TurnManager.PLAYER_TWO))
+    if enemy == campaign.rival:
+        _add_commander(rows)
     if campaign.number < CampaignRules.MATCHES:
         _say(rows, "If you win: %s" % ("a Probe piece" if campaign.has_piece(index) else "%d more salvage" % CampaignRules.SITE_SALVAGE)).name = "Reward"
     return rows
+
+
+## Who leads the rival's force, and what the matches so far have made of them.
+func _add_commander(to: Control) -> void:
+    var who := _say(to, "Led by %s. %s" % [CampaignRules.commander_title(campaign.rival), CampaignRules.COMMANDERS[campaign.rival].about])
+    who.name = "Commander"
+    for id: String in campaign.commander.get("traits", []):
+        _say(to, "Trait. %s" % _commander_mark(id), UiTheme.SMALL, UiTheme.player_text(TurnManager.PLAYER_TWO))
+    for id: String in campaign.commander.get("scars", []):
+        _say(to, "Scar. %s" % _commander_mark(id), UiTheme.SMALL, UiTheme.BRASS_LIGHT)
+
+
+## The same for the rival's commander, whose own rival is the player.
+static func _commander_mark(id: String) -> String:
+    return mark_text(id).replace("its rival's", "your")
 
 
 func _build_fight() -> void:
@@ -467,6 +484,25 @@ func _add_report() -> void:
         _say(rows, loss_text(loss))
     if report.losses.is_empty():
         _say(rows, "You lost nobody.")
+    var fate := commander_text(report.get("commander", {}))
+    if fate:
+        _say(rows, fate, UiTheme.BODY, UiTheme.player_text(TurnManager.PLAYER_TWO)).name = "Fate"
+
+
+## "Jorah Kell fell, and will return with a scar. Limp: -1 Movement."; "" if nothing
+## happened to the commander.
+func commander_text(fate: Dictionary) -> String:
+    var who: String = CampaignRules.COMMANDERS[campaign.rival].name
+    var words := PackedStringArray()
+    if campaign.stage == Campaign.Stage.ENDED:
+        if fate.has("fell"):
+            words.append("%s %s." % [who, "is dead" if fate.fell else "lives to fight again"])
+        return " ".join(words)
+    if fate.get("fell", false):
+        words.append("%s fell, and will return%s." % [who, " with a scar. %s" % _commander_mark(fate.scar) if fate.has("scar") else ""])
+    if fate.has("trait"):
+        words.append("%s %s. %s." % [who, "grows stronger from your defeat" if campaign.results[-1] < 0 else "lived, and grows stronger", _commander_mark(fate.trait)])
+    return " ".join(words)
 
 
 ## "Tribal Levy 1 lost 5: 3 returned, 2 are gone."

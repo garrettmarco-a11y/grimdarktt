@@ -251,12 +251,12 @@ func _init(squad_data: SquadData, start_position := Vector2.ZERO) -> void:
         systems = VehicleSystems.new()
     if _data:
         var wounds := _data.profile.wounds if _data.profile else 0
-        if _data.starts_wounded:
-            wounds = maxi(wounds - 1, 1)
         var leader_slot := _data.models[0].formation_offset if not _data.models.is_empty() else Vector2.ZERO
         for i in _data.models.size():
             var definition := _data.models[i]
             var model := ModelState.new(i, definition, wounds, start_position + definition.formation_offset - leader_slot)
+            if i == 0 and _data.starts_wounded:
+                model.wounds_remaining = maxi(wounds - 1, 1)
             if _data.vehicle:
                 model.fallback_melee_weapon = _data.vehicle.fallback_melee_weapon
                 model.ram_weapon = _data.vehicle.ram_weapon

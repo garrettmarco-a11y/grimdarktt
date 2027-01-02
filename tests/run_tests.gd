@@ -17543,7 +17543,7 @@ func test_crew_without_a_frame_is_pointed_out() -> void:
 
 func test_a_unit_set_aside_is_kept_but_not_fielded() -> void:
     var sons := ArmyRules.faction_of(&"true_sons")
-    _check_eq(sons.set_aside.map(func(entry: UnitEntry) -> StringName: return entry.id()), [&"frame_crew"], "the Frame Crew")
+    _check_eq(sons.set_aside.map(func(entry: UnitEntry) -> StringName: return entry.id()), [&"frame_crew", &"jorah_kell"], "the Frame Crew, and a campaign's commander")
     _check(not sons.units.any(func(entry: UnitEntry) -> bool: return entry.id() == &"frame_crew"), "is not offered")
     var army := _army(&"true_sons", [["alter_frame", 1], ["frame_crew", 3], ["enclave_warband", 8]])
     _check_eq(ArmyRules.cost(army), 375, "a saved army still knows it")
@@ -21458,6 +21458,116 @@ func test_slow_to_start_may_charge_from_round_three() -> void:
         shooting._on_turn_started(turn)
         _check_eq(ChargeRules.can_declare_any(tank, squads, null), turn == 3, "round %d" % turn)
         _check_eq(ChargeRules.validate(tank, foe, TurnManager.Phase.CHARGE, true, squads, null) == ChargeRules.Result.SLOW_TO_START, turn < 3, "and why")
+
+
+func test_campaign_commanders_lead_the_rival_only() -> void:
+    for faction in ArmyRules.FACTIONS:
+        var id := faction.faction_id
+        var campaign := _campaign(&"hto" if id != &"hto" else &"tribes", id)
+        var unit := campaign.commander_unit()
+        var entry := CampaignRules.entry_of(id, unit)
+        _check(entry != null and entry.type == UnitEntry.Type.HQ, "%s has a commander" % id)
+        _check_eq(CampaignRules.entry_of(id, CampaignRules.STARTING[id][0]).type, UnitEntry.Type.HQ, "in the place of its first HQ")
+        var force := campaign.enemy_force(0)
+        _check_eq([force[0].display_name, force[0].squad.is_named, force.size()],
+            [CampaignRules.COMMANDERS[id].name, true, CampaignRules.STARTING[id].size()], "who leads the same number of squads")
+        campaign.number = 2
+        _check(not campaign.enemy_force(0)[0].squad.is_named, "nobody named leads the others")
+    _check_eq([CampaignRules.commander_title(&"hto"), CampaignRules.commander_title(&"true_sons"), CampaignRules.commander_title(&"tribes")],
+        ["Coordinator Amity Voss", "Jorah Kell, the Long Rider", "Dunmore Hask"], "their titles")
+    for id in [[&"true_sons", "jorah_kell"], [&"alchemists", "sister_calyx"]]:
+        _check(not ArmyRules.faction_of(id[0]).units.any(func(entry: UnitEntry) -> bool: return String(entry.id()) == id[1]), "%s is not for armies" % id[1])
+
+
+## Fights the match at hand against a commander who falls or lives.
+func _meet_commander(campaign: Campaign, winner: int, lives: bool) -> Dictionary:
+    var left := _all_alive(campaign)
+    if lives:
+        left[CampaignRules.squad_id_of([campaign.commander_unit()], 0, P2)] = [0]
+    campaign.stage = Campaign.Stage.FIGHT
+    campaign.route.resize(campaign.number)
+    _finish(campaign, winner, left)
+    return campaign.report.commander
+
+
+func test_campaign_commander_grows_and_is_scarred() -> void:
+    var campaign := _campaign(&"hto", &"true_sons")
+    campaign.choose_site(0)
+    var fate := _meet_commander(campaign, P1, false)
+    _check_eq([fate.fell, fate.has("scar"), fate.has("trait")], [true, true, false], "beaten and fallen: a scar")
+    campaign.number = 2
+    fate = _meet_commander(campaign, P1, false)
+    _check_eq(fate, {}, "a match elsewhere that the company wins changes nothing")
+    fate = _meet_commander(campaign, P2, false)
+    _check_eq([fate.has("fell"), fate.has("trait")], [false, true], "but its defeat does")
+    campaign.number = 3
+    fate = _meet_commander(campaign, P1, true)
+    _check_eq([fate.fell, fate.has("trait"), fate.has("scar")], [false, true, false], "living is enough")
+    _check("scavengers" not in campaign.commander.traits, "never Scavengers")
+    fate = _meet_commander(campaign, P2, false)
+    _check_eq([fate.has("trait"), fate.has("scar"), campaign.commander.traits.size(), campaign.commander.scars.size()], [false, true, 2, 2], "two of each at most")
+    fate = _meet_commander(campaign, P2, false)
+    _check_eq([fate, campaign.commander.scars.size()], [{"fell": true}, 2], "then they only return")
+    _check_eq(campaign.enemy_force(0)[0].squad.campaign_marks, campaign.commander.traits + campaign.commander.scars, "fielded with all of it")
+    _check(campaign.enemy_force(0)[1].squad.campaign_marks.is_empty(), "alone")
+
+
+func test_campaign_commander_can_die_in_the_last_match() -> void:
+    for lives in [true, false]:
+        var campaign := _campaign(&"tribes", &"hto")
+        campaign.number = 5
+        campaign.results.assign([1, 1, 1, 1])
+        var fate := _meet_commander(campaign, P1, lives)
+        _check_eq([fate, campaign.commander], [{"fell": not lives}, {} if lives else {"dead": true}], "no more scars or traits")
+        _check(Campaign.from_dictionary(JSON.parse_string(JSON.stringify(campaign.to_dictionary()))) != null, "saved and read back")
+
+
+func test_voss_falls_with_the_officer_and_alone_has_an_old_wound() -> void:
+    var campaign := _campaign(&"tribes", &"hto")
+    campaign.choose_site(0)
+    var left := _all_alive(campaign)
+    left[CampaignRules.squad_id_of([campaign.commander_unit()], 0, P2)] = [1, 2]
+    _finish(campaign, P1, left)
+    _check(campaign.report.commander.fell, "her operatives live, she does not")
+    campaign.commander = {"scars": ["old_wound"]}
+    var squad := SquadState.new(campaign.enemy_force(0)[0].create_squad_data())
+    _check_eq(squad.get_models().map(func(model: ModelState) -> int: return model.wounds_remaining), [1, 2, 2], "hers alone")
+
+
+func test_campaign_saved_before_commanders_goes_on() -> void:
+    var campaign := _campaign(&"hto", &"tribes")
+    _finish(campaign, P2, _all_alive(campaign))
+    var data := campaign.to_dictionary()
+    data.erase("commander")
+    data.report.erase("commander")
+    var back := Campaign.from_dictionary(data)
+    _check(back != null and back.commander.is_empty(), "read")
+    data["commander"] = {"traits": ["immortal"]}
+    _check(Campaign.from_dictionary(data) == null, "but no unknown traits")
+
+
+func test_campaign_screen_introduces_the_commander() -> void:
+    var screen := CampaignScreen.new()
+    screen.campaign = _campaign(&"hto", &"alchemists")
+    screen.campaign.commander = {"traits": ["grudge"], "scars": ["limp"]}
+    root.add_child(screen)
+    await process_frame
+    var words := "\n".join(PackedStringArray(screen.page.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)))
+    for part in ["Led by Sister Calyx.", "Trait. Grudge: Rolls 1s to hit again against your faction", "Scar. Limp: -1 Movement"]:
+        _check(words.contains(part), "shows '%s'" % part)
+    screen.queue_free()
+    await process_frame
+    DirAccess.remove_absolute(CampaignStore.path)
+
+
+func test_kell_and_calyx() -> void:
+    _check_eq(_roster_line("jorah_kell"), [[10.0, 3, 4, 5, 4, 8], 1, 0, 0.75], "Jorah Kell")
+    _check_eq(_arms("jorah_kell"), ["Rider pistol", "Long lance"], "a long lance")
+    _check_eq(_roster_line("sister_calyx"), [[8.0, 3, 4, 6, 0, 8], 1, 0, 0.75], "Sister Calyx")
+    _check_eq(_arms("sister_calyx"), ["Acid spitter", "Spider limbs"], "acid and limbs")
+    var calyx := _unit("sister_calyx", P2, Vector2(10, 10))
+    calyx.take_wound(0)
+    _check_eq(TerrainRules.majority_armor_save(calyx), 6, "adapts at the first wound")
 
 
 # --- HTO's second Troop, and Troopers that count double ---

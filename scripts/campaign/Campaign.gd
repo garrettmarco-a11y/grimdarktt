@@ -32,10 +32,14 @@ var units: Array[Dictionary] = []
 ## The last match: {"score": [ours, theirs], "salvage": int, "reward": int, "piece": bool,
 ## "losses": [{"unit": index in units, "fallen": int, "returned": int, and if so "scar": the
 ## one it returned with, "traits_lost": those it lost}], "standing": [indices of the units that
-## fought and were not wiped out], "scavenged": int}; empty before the first.
+## fought and were not wiped out], "scavenged": int, "commander": {"fell": bool, left out if
+## they did not fight, and if so "scar" and "trait": what they gained}}; empty before the first.
 var report := {}
 ## How many basic squads joined free before the coming match.
 var joined_free := 0
+## The rival's commander: "traits" and "scars" (CampaignTraits ids), left out if empty, and
+## "dead": true once killed in the last match.
+var commander := {}
 var dice := DiceRoller.new()
 
 
@@ -119,7 +123,13 @@ func own_force() -> Array[ForceEntry]:
 ## What the enemy fields at site `index` of the coming match.
 func enemy_force(index: int) -> Array[ForceEntry]:
     var enemy := enemy_at(index)
-    return CampaignRules.entries_for(enemy, CampaignRules.enemy_units(enemy, number, units_able(), faction), TurnManager.PLAYER_TWO)
+    return CampaignRules.entries_for(enemy, CampaignRules.enemy_units(enemy, number, units_able(), faction,
+        commander_unit() if enemy == rival else {}), TurnManager.PLAYER_TWO, enemy == rival)
+
+
+## The rival's commander as a unit, traits and scars included.
+func commander_unit() -> Dictionary:
+    return CampaignRules.commander_unit(rival, commander)
 
 
 ## Gives both seats of `seats` their forces for the match at the site chosen:
@@ -142,7 +152,7 @@ static func survivors_in(battle: BattleState, waiting: Array[SquadState] = []) -
 
 ## Ends the match under way, won by `winner`. `survivors` holds the model ids
 ## left of each squad, by squad id; a squad that is not in it is gone.
-## Rolls for the fallen and adds the salvage.
+## Rolls for the fallen and adds the salvage. The rival's commander learns or suffers too.
 func finish_match(winner: int, scores: Dictionary, survivors: Dictionary) -> bool:
     if stage != Stage.FIGHT:
         return false
@@ -165,7 +175,7 @@ func finish_match(winner: int, scores: Dictionary, survivors: Dictionary) -> boo
     var gained := 0 if last else CampaignRules.salvage_for(result)
     report = {"score": [scores[TurnManager.PLAYER_ONE], scores[TurnManager.PLAYER_TWO]], "salvage": gained,
         "reward": reward, "piece": piece, "losses": losses,
-        "standing": standing, "scavenged": scavenged}
+        "standing": standing, "scavenged": scavenged, "commander": _settle_commander(result, survivors)}
     results.append(result)
     salvage += gained + reward + scavenged
     pieces += 1 if piece else 0
@@ -174,6 +184,31 @@ func finish_match(winner: int, scores: Dictionary, survivors: Dictionary) -> boo
     if stage == Stage.AWARD and range(units.size()).all(func(i: int) -> bool: return open_traits(i).is_empty()):
         stage = Stage.OFFER
     return true
+
+
+## What the match did to the rival's commander, who may not have been there: a scar for
+## falling, a trait for living or for the company's defeat. After the last match only
+## death is left. Returns the line in the report.
+func _settle_commander(result: int, survivors: Dictionary) -> Dictionary:
+    var fate := {}
+    var unit := commander_unit()
+    if enemy_at(route[-1]) == rival:
+        fate["fell"] = 0 not in survivors.get(CampaignRules.squad_id_of([unit], 0, TurnManager.PLAYER_TWO), [])
+    if number == CampaignRules.MATCHES:
+        if fate.fell:
+            commander["dead"] = true
+        return fate
+    var type := CampaignRules.entry_of(rival, unit)
+    var scars := CampaignTraits.open_scars(type, unit, true)
+    if fate.get("fell", false) and not scars.is_empty():
+        fate["scar"] = scars[dice.pick(scars.size())]
+        commander.get_or_add("scars", []).append(fate.scar)
+    # Salvage means nothing to the enemy, as after the last match.
+    var traits := CampaignTraits.open_traits(type, unit, CampaignRules.MATCHES)
+    if (not fate.get("fell", true) or result < 0) and not traits.is_empty():
+        fate["trait"] = traits[dice.pick(traits.size())]
+        commander.get_or_add("traits", []).append(fate.trait)
+    return fate
 
 
 ## Takes the models of unit `index` that are not among `living` (their places
@@ -310,7 +345,7 @@ func to_dictionary() -> Dictionary:
     return {"faction": String(faction), "rival": String(rival), "others": others.map(func(id: StringName) -> String: return String(id)),
         "piece_sites": piece_sites, "stage": Stage.keys()[stage], "number": number, "route": route, "results": results,
         "salvage": salvage, "pieces": pieces, "units": units.duplicate(true), "report": report.duplicate(true),
-        "joined_free": joined_free}
+        "joined_free": joined_free, "commander": commander.duplicate(true)}
 
 
 ## The campaign `data` describes, or null if this version cannot go on with it.
@@ -325,7 +360,7 @@ static func from_dictionary(data: Variant) -> Campaign:
     for key in ["number", "salvage", "pieces", "joined_free"]:
         if not data.get(key) is int or data[key] < 0:
             return null
-    if not data.get("report") is Dictionary or not Stage.has(data.get("stage")):
+    if not data.get("report") is Dictionary or not data.get("commander", {}) is Dictionary or not Stage.has(data.get("stage")):
         return null
     var ids := ArmyRules.FACTIONS.map(func(force: ForceData) -> String: return String(force.faction_id))
     var named: Array = [data.get("faction"), data.get("rival")] + data.others
@@ -344,6 +379,7 @@ static func from_dictionary(data: Variant) -> Campaign:
     made.pieces = data.pieces
     made.joined_free = data.joined_free
     made.report = data.report
+    made.commander = data.get("commander", {})  # older saves have none
     if not _has_sense(made, data):
         return null
     made.piece_sites.assign(data.piece_sites)
@@ -378,6 +414,9 @@ static func _has_sense(made: Campaign, data: Dictionary) -> bool:
                 or not CampaignTraits.is_list(unit.get("traits", []), CampaignTraits.TRAITS) \
                 or not CampaignTraits.is_list(unit.get("scars", []), CampaignTraits.SCARS):
             return false
+    if not CampaignTraits.is_list(made.commander.get("traits", []), CampaignTraits.TRAITS) \
+            or not CampaignTraits.is_list(made.commander.get("scars", []), CampaignTraits.SCARS) or not made.commander.get("dead", false) is bool:
+        return false
     if fought == 0:
         return true
     var report: Dictionary = made.report
@@ -385,6 +424,11 @@ static func _has_sense(made: Campaign, data: Dictionary) -> bool:
     var standing: Variant = report.get("standing", null if made.stage == Stage.AWARD else [])
     if not standing is Array or not standing.all(func(i: Variant) -> bool: return i is int and i >= 0 and i < data.units.size()) \
             or not report.get("scavenged", 0) is int:
+        return false
+    var fate: Variant = report.get("commander", {})
+    if not fate is Dictionary or not fate.get("fell", false) is bool \
+            or not CampaignTraits.is_list([fate.scar] if fate.has("scar") else [], CampaignTraits.SCARS) \
+            or not CampaignTraits.is_list([fate.trait] if fate.has("trait") else [], CampaignTraits.TRAITS):
         return false
     return report.get("score") is Array and report.score.size() == 2 and report.get("salvage") is int and report.get("reward") is int \
         and report.get("piece") is bool and report.get("losses") is Array and report.losses.all(func(loss: Variant) -> bool:
