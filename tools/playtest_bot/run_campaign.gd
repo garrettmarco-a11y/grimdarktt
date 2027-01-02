@@ -63,7 +63,7 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
     campaign.dice = DiceRoller.new(campaign_seed)
     var record := {"faction": String(faction), "rival": String(campaign.rival), "seed": campaign_seed, "problem": "",
         "results": [], "units": [], "strength": [], "enemy_units": [], "salvage": [], "free": 0, "gone": 0, "fallen": 0,
-        "traits": [], "scars": [], "traits_lost": 0, "repairs": 0}
+        "traits": [], "scars": [], "traits_lost": 0, "repairs": 0, "commander": []}
     while campaign.stage != Campaign.Stage.ENDED:
         campaign.choose_site(random.randi() % campaign.sites().size())
         record.units.append(campaign.units_able())
@@ -89,6 +89,7 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
             record.traits_lost += loss.get("traits_lost", []).size()
             if loss.has("scar"):
                 record.scars.append(loss.scar)
+        record.commander.append(campaign.report.commander)
         if campaign.stage == Campaign.Stage.AWARD:
             record.traits.append(_award(campaign, random))
         if campaign.stage == Campaign.Stage.OFFER:
@@ -161,6 +162,9 @@ func _summarize(records: Array) -> void:
         var sum := func(key: String) -> int:
             return list.reduce(func(total: int, r: Dictionary) -> int: return total + (r[key].size() if r[key] is Array else int(r[key])), 0)
         print("  %d scars, %d repaired; %d traits awarded, %d lost" % [sum.call("scars"), sum.call("repairs"), sum.call("traits"), sum.call("traits_lost")])
+        var fell := [0, 2, 4].map(func(i: int) -> int:
+            return list.filter(func(r: Dictionary) -> bool: return r.get("commander", []) and r.commander[i].fell).size())
+        print("  the rival's commander fell in %d, %d and %d of the matches 1, 3 and 5" % fell)
         for result in [1, 0, -1]:
             var after := list.filter(func(r: Dictionary) -> bool: return r.results[0] == result)
             print("  match 1 %s: %d of %d won match 5, %d drew it" % [["drawn", "won", "lost"][result], after.filter(func(r: Dictionary) -> bool:

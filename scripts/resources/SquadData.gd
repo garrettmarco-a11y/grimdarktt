@@ -66,7 +66,9 @@ class_name SquadData
 @export var is_hard_to_kill := false
 ## It rolls its hit rolls of 1 again, in shooting and close combat.
 @export var holds_grudge := false
-## Each of its models starts with one wound fewer, but at least 1. It can be regained.
+## Its first model starts with one wound fewer, but at least 1. It can be regained.
 @export var starts_wounded := false
 ## The first round in which it may charge.
 @export var first_charge_round := 1
+## A campaign's named enemy commander, whose drawing has a leader's ring.
+@export var is_named := false

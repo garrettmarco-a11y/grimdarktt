@@ -8,8 +8,8 @@ class_name ForceData
 ## Names the faction in saved armies, so it must never change.
 @export var faction_id: StringName = &""
 @export var units: Array[UnitEntry] = []
-## Units kept for later: complete, but not offered, and no army with one may be
-## fielded.
+## Units kept for later, and the commanders that only a campaign's enemy fields: complete,
+## but not offered, and no army with one may be fielded.
 @export var set_aside: Array[UnitEntry] = []
 ## The transport a squad may be bought with (ArmyData.has_transport), or null. It fills
 ## no slot, whatever its type.

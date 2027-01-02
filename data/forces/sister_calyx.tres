@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="SquadData" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="1_squad"]
+[ext_resource type="Script" path="res://scripts/resources/UnitProfile.gd" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/resources/SquadModel.gd" id="3_model"]
+[ext_resource type="Resource" path="res://data/forces/weapons/acid_spitter.tres" id="w_acid_spitter"]
+[ext_resource type="Resource" path="res://data/forces/weapons/spider_limbs.tres" id="w_spider_limbs"]
+[ext_resource type="Resource" path="res://data/forces/rules/bioadaptation.tres" id="r_bioadaptation"]
+
+[sub_resource type="Resource" id="Resource_profile"]
+script = ExtResource("2_profile")
+movement = 8.0
+quality = 3
+toughness = 4
+wounds = 6
+leadership = 8
+armor_save = 0
+
+[sub_resource type="Resource" id="Resource_model_0"]
+script = ExtResource("3_model")
+model_name = "Sister Calyx"
+weapon = ExtResource("w_acid_spitter")
+melee_weapon = ExtResource("w_spider_limbs")
+ability = 4
+formation_offset = Vector2(0, 0)
+base_radius = 0.75
+
+[resource]
+script = ExtResource("1_squad")
+squad_id = &"sister_calyx"
+display_name = "Sister Calyx"
+art = &"chrysalids"
+profile = SubResource("Resource_profile")
+models = Array[ExtResource("3_model")]([SubResource("Resource_model_0")])
+rules = ExtResource("r_bioadaptation")
+move_sound = "skitter"
+is_lone_hero = true
+adapts_to_wounds = true

@@ -62,7 +62,7 @@ static func look_of(squad: SquadState, model: ModelState, is_tactical: bool) -> 
     look.unit = squad.data.art
     look.player = squad.get_player()
     look.variant = 0 if model.model_id == 0 or is_tactical else 1 + (model.model_id - 1) % 3
-    look.is_leader = squad.data.models.size() > 1 and model == squad.get_leader()
+    look.is_leader = (squad.data.models.size() > 1 or squad.data.is_named) and model == squad.get_leader()
     look.is_tactical = is_tactical
     look.shape = model.get_footprint_facing(0.0)
     if look.unit == &"speeder_hunter" and &"twin_repeater" in model.definition.special_weapons:

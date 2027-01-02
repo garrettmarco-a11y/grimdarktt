@@ -8,6 +8,7 @@ class_name CampaignTraits
 ##   - A squad holds at most MOST traits, and a unit at most MOST scars, none twice.
 ##   - Scars come only to units of a single model: heroes and vehicles. A hero keeps
 ##     them; a vehicle's can be repaired for salvage.
+##   - The rival's commander has traits and scars by the same rules, leading a squad or not.
 ##   - Sharp eyes and Hard to kill work by themselves, once a match: at the first
 ##     shooting attack in which at least half the hit rolls fail, and the first wound lost.
 
@@ -19,7 +20,7 @@ const TRAITS := {
     "sure_footed": {"name": "Sure-footed", "about": "Difficult ground costs it nothing extra"},
     "sharp_eyes": {"name": "Sharp eyes", "about": "Once a match, rolls its misses again, the first time at least half its shots miss"},
     "hard_to_kill": {"name": "Hard to kill", "about": "Ignores the first wound it would lose in each match"},
-    "grudge": {"name": "Grudge", "about": "Rolls 1s to hit again against your rival's faction"},
+    "grudge": {"name": "Grudge", "about": "Rolls 1s to hit again against its rival's faction"},
     "scavengers": {"name": "Scavengers", "about": "Brings %d more salvage after each match it survives" % CampaignRules.SCAVENGED},
 }
 const SCARS := {
@@ -59,11 +60,12 @@ static func _may_have_trait(squad: SquadData, id: String, next: int) -> bool:
     return true
 
 
-## The scars that could still befall unit `unit` of type `entry`; none for a squad.
-static func open_scars(entry: UnitEntry, unit: Dictionary) -> Array[String]:
+## The scars that could still befall unit `unit` of type `entry`; none for a squad, unless a
+## commander leads it (`leads`).
+static func open_scars(entry: UnitEntry, unit: Dictionary, leads := false) -> Array[String]:
     var open: Array[String] = []
     var held: Array = unit.get("scars", [])
-    if entry.base_models() > 1 or held.size() >= MOST:
+    if entry.base_models() > 1 and not leads or held.size() >= MOST:
         return open
     for id: String in SCARS:
         if id not in held and (id != "old_wound" or entry.squad.profile.wounds > 1) and (id != "bad_nerves" or _tests_morale(entry.squad)):

@@ -67,7 +67,7 @@ Add `--people` to include seats played by random orders in place of a person, an
 
 `run_campaign.gd` plays whole campaigns, with the objective player in both seats and random
 choices of road, traits and squads, and prints win rates, company strength and salvage by match,
-and how many scars, repairs and traits there were:
+how many scars, repairs and traits there were, and how often the rival's commander fell:
 
 ```bash
 godot --headless --path . -s res://tools/playtest_bot/run_campaign.gd -- --faction=hto --campaigns=12 --seed=1 --tactics --out=FILE
