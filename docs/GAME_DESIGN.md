@@ -2486,7 +2486,7 @@ matches, drew 3 and lost 13, much as without them (7, 5 and 12). Pieces were use
 unit from acting. These players give a piece up before its third match, so the last stage has only been
 tried in tests. Nobody has used a piece by hand.
 
-**The story.** The lore keeper wrote its 49 texts, and the game shows them word for word.
+**The story.** The lore keeper wrote its 49 texts, and the game shows them word for word but for one American spelling.
 
 - **Briefings.** Each site shows an order from the player's own side, one for each faction. It
   names neither the enemy nor its commander, who stand beside it.

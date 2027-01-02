@@ -2,6 +2,7 @@ extends RefCounted
 class_name StoryText
 ## The campaign's story, word for word as the lore keeper wrote it on January 1, 2027: a
 ## briefing for each site and faction, RHI's passage papers, the endings and the last scene.
+## Proofreading changed one spelling, to "traveling", as the rest of the game is American.
 ## The last two papers are odd on purpose, unsigned and then issued before anyone asked.
 ## Nothing in the game may remark on it.
 
@@ -63,7 +64,7 @@ const BRIEFINGS := {
 const PAPERS: Array[String] = [
     "RHI PASSENGER DESK\nPassage for one armed party.\nRequested: Day 31. Issued: Day 33.\nPlease stow all weapons before departure.\nSigned: M. Ostrander",
     "RHI PASSENGER DESK\nPassage for one armed party.\nRequested: Day 74. Issued: Day 75.\nOther parties travel separately, for everyone's comfort. Fares are not refunded in the event of defeat.\nSigned: M. Ostrander",
-    "RHI PASSENGER DESK\nPassage for one armed party.\nRequested: Day 118. Issued: Day 118.\nThank you for travelling with us again. Your berths have been prepared.\nSigned:",
+    "RHI PASSENGER DESK\nPassage for one armed party.\nRequested: Day 118. Issued: Day 118.\nThank you for traveling with us again. Your berths have been prepared.\nSigned:",
     "RHI PASSENGER DESK\nPassage for one armed party, to Titan.\nRequested: Day 160. Issued: Day 12.\nYour berths have been prepared.\nSigned:",
 ]
 
