@@ -635,7 +635,7 @@ func _build_refit() -> void:
     _press(step_rows, "MoveOn", "On to match %d" % (campaign.number + 1), func() -> void: _step_taken(campaign.move_on()))
 
 
-## A Probe piece held: what it will do if it is kept, and the ways to give it up.
+## A Probe piece held: what it will do if it is kept, and the way to give it up.
 func _add_piece(index: int) -> void:
     var age := campaign.pieces[index]
     var rows := _card(step_rows)
@@ -646,7 +646,6 @@ func _add_piece(index: int) -> void:
     rows.add_child(line)
     _press(line, "Wish%d" % index, "%s: %d salvage, and a better ending" % [ProbePieces.WISHES[campaign.faction], CampaignRules.WISH_SALVAGE],
         func() -> void: _step_taken(campaign.fulfil_wish(index)), false)
-    _press(line, "Sell%d" % index, "Sell it: %d salvage" % CampaignRules.PIECE_SALVAGE, func() -> void: _step_taken(campaign.sell_piece(index)), false)
 
 
 func _build_end() -> void:

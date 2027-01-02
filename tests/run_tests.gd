@@ -21111,11 +21111,11 @@ func test_campaign_refit() -> void:
     _check(not campaign.buy_upgrade(0, "aura"), "roles are not for sale")
     campaign.salvage = 3
     _check(not campaign.replace_model(1), "not without the salvage")
-    _check(not campaign.sell_piece(0), "no piece to sell")
+    _check(not campaign.fulfil_wish(0), "no piece to give up")
     campaign.pieces = [2, 0]
-    _check(campaign.sell_piece(1) and campaign.salvage == 33 and campaign.pieces == [2], "sold")
-    _check(campaign.fulfil_wish(0) and not campaign.fulfil_wish(0), "the other given up as the Tribes wish")
-    _check_eq([campaign.salvage, campaign.wishes, campaign.pieces.size()], [83, 1, 0], "for more, and it counts")
+    _check(campaign.fulfil_wish(1) and campaign.salvage == 53 and campaign.pieces == [2], "given up as the Tribes wish")
+    _check(campaign.fulfil_wish(0) and not campaign.fulfil_wish(0), "and the other")
+    _check_eq([campaign.salvage, campaign.wishes, campaign.pieces.size()], [103, 2, 0], "for 50 each, and both count")
     _check(campaign.move_on(), "on")
     _check_eq([campaign.number, campaign.stage, campaign.joined_free], [2, Campaign.Stage.CHOOSE, 0], "to match 2")
 

@@ -2477,8 +2477,8 @@ Shooting phase, a squad rolls the misses of its next shooting attack again.
   roll follows. In the second match the squad that carries it has -1 Leadership throughout, and from
   the third all their squads do, used or not. They bring a piece past its first match only if the
   player says so.
-- **In the refit** each piece shows its next stage. It can be sold for 30 salvage, or given up for
-  50 as the faction wishes, which counts toward a better ending: the Tribes destroy it, the
+- **In the refit** each piece shows its next stage. It can be given up for 50 salvage
+  as the faction wishes, which counts toward a better ending: the Tribes destroy it, the
   Alchemists study it, HTO locks it away and the True Sons trade it.
 - The computer holds no pieces. Its commander grows instead.
 
@@ -3343,4 +3343,4 @@ so whether to build it is asked again after the first three.
 | 0.76 | January 1, 2027 | The True Sons (in review): a second Troop unit, the Gangsters, with three weapon sets and return fire at whoever charges them. They are on offer in the campaign after match 2 in place of an Enclave Warband, and ride the truck of the ready-made army Fast and loud. |
 | 0.77 | January 2, 2027 | The campaign, second of four steps (in review): after each of the first four matches the player awards one of seven traits to a squad that fought, and heroes and vehicles that are destroyed return with one of four scars. Salvage repairs a vehicle's. Ordinary matches are unchanged. Records PRs #98 to #100 as merged. |
 | 0.78 | January 2, 2027 | The campaign, third of four steps (in review): Dunmore Hask, Sister Calyx, Amity Voss or Jorah Kell leads the rival's force, gains traits, returns with scars and can die in the last match. Kell and Calyx are new units that only the campaign's enemy fields. Records PR #101 as merged. |
-| 0.79 | January 2, 2027 | The campaign, fourth step, first part (in review): a Probe piece mends a vehicle or rolls a squad's misses again, and with age may keep the unit from acting; the Tribes turn it on their enemies. Pieces are brought one at a time, and sold or given up as the faction wishes. Records PR #102 as merged. |
+| 0.79 | January 2, 2027 | The campaign, fourth step, first part (in review): a Probe piece mends a vehicle or rolls a squad's misses again, and with age may keep the unit from acting; the Tribes turn it on their enemies. Pieces are brought one at a time, and given up as the faction wishes. Records PR #102 as merged. |

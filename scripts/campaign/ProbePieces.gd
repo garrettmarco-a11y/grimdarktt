@@ -15,7 +15,7 @@ class_name ProbePieces
 ##     vehicle within RANGE of it suffers minor damage to a rolled system, or an enemy
 ##     squad there hits on JAM_PENALTY more in its next shooting. There is no roll; from age 1 the
 ##     squad that carries it has -1 Leadership for the whole match, and from age 2 all do.
-##   - Between matches a piece can be sold, or given up the faction's own way for more.
+##   - Between matches a piece can be given up the faction's own way for salvage.
 
 enum Stage { QUIET, HELPFUL, WRONG }
 

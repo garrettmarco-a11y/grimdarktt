@@ -356,23 +356,13 @@ func repairable(index: int) -> Array:
     return units[index].get("scars", []) if entry(index).squad.vehicle else []
 
 
-func sell_piece(index: int) -> bool:
-    return _give_up(index, CampaignRules.PIECE_SALVAGE)
-
-
 ## Gives piece `index` up as the faction wishes, which counts toward its ending.
 func fulfil_wish(index: int) -> bool:
-    if not _give_up(index, CampaignRules.WISH_SALVAGE):
-        return false
-    wishes += 1
-    return true
-
-
-func _give_up(index: int, price: int) -> bool:
     if stage != Stage.REFIT or index < 0 or index >= pieces.size():
         return false
     pieces.remove_at(index)
-    salvage += price
+    salvage += CampaignRules.WISH_SALVAGE
+    wishes += 1
     return true
 
 
