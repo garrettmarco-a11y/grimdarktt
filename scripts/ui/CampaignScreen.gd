@@ -3,8 +3,8 @@ class_name CampaignScreen
 ## The campaign between its matches, opened from the scenario-selection screen.
 ## Without a campaign it offers a new one: a faction and a rival. With one, it
 ## shows the road at the top, the company on the left and the step at hand on the right:
-## choosing a site, the match there, what the last match cost and the squads
-## on offer, the refit, or the end. Campaign decides what is allowed, and every step is saved
+## choosing a site, the match there, what the last match cost and the trait to award, the
+## squads on offer, the refit, or the end. Campaign decides what is allowed, and every step is saved
 ## at once (CampaignStore). The match itself is the ordinary one (Main).
 
 const SCENARIO_SELECT_SCENE := "res://scenes/core/ScenarioSelect.tscn"
@@ -188,6 +188,8 @@ func refresh() -> void:
             _build_choice()
         Campaign.Stage.FIGHT:
             _build_fight()
+        Campaign.Stage.AWARD:
+            _build_award()
         Campaign.Stage.OFFER:
             _build_offer()
         Campaign.Stage.REFIT:
@@ -361,12 +363,29 @@ func _unit_row(index: int) -> Control:
     var taken: Array = campaign.units[index].get("options", []).map(func(id: String) -> String: return entry.option_of(id).option_name)
     if not taken.is_empty():
         _say(words, ", ".join(PackedStringArray(taken)), UiTheme.SMALL, UiTheme.DIM_TEXT)
+    _add_marks(words, "Traits", campaign.units[index].get("traits", []), UiTheme.BRASS_LIGHT)
+    _add_marks(words, "Scars", campaign.units[index].get("scars", []), UiTheme.WARNING)
     if entry.base_models() > 1:
         var strength := _say(words, strength_text(index), UiTheme.SMALL, UiTheme.DIM_TEXT if left == entry.base_models() else UiTheme.WARNING)
         strength.name = "Strength"
     if campaign.stage == Campaign.Stage.REFIT:
         _add_refit(line, index)
     return panel
+
+
+## "Traits: Quick, Steady", with what each does in its tooltip; nothing for none.
+func _add_marks(to: Control, caption: String, ids: Array, color: Color) -> void:
+    if ids.is_empty():
+        return
+    var label := _say(to, "%s: %s" % [caption, ", ".join(PackedStringArray(ids.map(CampaignTraits.name_of)))], UiTheme.SMALL, color)
+    label.name = caption
+    label.tooltip_text = "\n".join(PackedStringArray(ids.map(mark_text)))
+    label.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+## "Quick: +1 Movement".
+static func mark_text(id: String) -> String:
+    return "%s: %s" % [CampaignTraits.name_of(id), CampaignTraits.about(id)]
 
 
 ## "10 of 12 models", "4 of 5 models, without its leader", "None left: stays out of the match".
@@ -384,23 +403,21 @@ func _add_refit(line: Control, index: int) -> void:
         var button := _press(line, "Replace", "Replace one: %d" % price, func() -> void: _step_taken(campaign.replace_model(index)), false)
         button.disabled = price > campaign.salvage
         button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    for scar: String in campaign.repairable(index):
+        var repair := _press(line, "Repair_%s" % scar, "Repair %s: %d" % [CampaignTraits.name_of(scar), CampaignRules.REPAIR_PRICE],
+            func() -> void: _step_taken(campaign.repair_scar(index, scar)), false)
+        repair.disabled = CampaignRules.REPAIR_PRICE > campaign.salvage
+        repair.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     var upgrades := CampaignRules.upgrades_for(entry, campaign.units[index].get("options", []))
     if upgrades.is_empty():
         return
-    var menu := MenuButton.new()
-    menu.name = "Upgrade"
-    menu.text = "Upgrade"
-    menu.flat = false
-    menu.focus_mode = Control.FOCUS_NONE
-    menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    var popup := menu.get_popup()
+    var popup := _menu(line, "Upgrade", "Upgrade").get_popup()
     for option in upgrades:
         popup.add_item("%s: %d" % [option.option_name, option.cost])
         popup.set_item_disabled(-1, option.cost > campaign.salvage)
         popup.set_item_tooltip(-1, option.summary)
     popup.index_pressed.connect(func(at: int) -> void:
         _step_taken(campaign.buy_upgrade(index, String(upgrades[at].option_id))))
-    line.add_child(menu)
 
 
 func _build_choice() -> void:
@@ -443,7 +460,9 @@ func _add_report() -> void:
     var rows := _card(step_rows)
     rows.get_parent().name = "Report"
     if campaign.number < CampaignRules.MATCHES:
-        _say(rows, "+%d salvage%s" % [report.salvage + report.reward, ", and a Probe piece" if report.piece else ""], UiTheme.BODY, UiTheme.BRASS_LIGHT)
+        _say(rows, "+%d salvage%s" % [report.salvage + report.reward + report.get("scavenged", 0),
+            (", %d of it from Scavengers" % report.scavenged if report.get("scavenged", 0) else "") + (", and a Probe piece" if report.piece else "")],
+            UiTheme.BODY, UiTheme.BRASS_LIGHT)
     for loss in report.losses:
         _say(rows, loss_text(loss))
     if report.losses.is_empty():
@@ -454,11 +473,50 @@ func _add_report() -> void:
 func loss_text(loss: Dictionary) -> String:
     var title := CampaignRules.name_of(campaign.faction, campaign.units, loss.unit)
     if campaign.entry(loss.unit).base_models() == 1:
-        return "%s fell, and returned." % title
+        return "%s fell, and returned%s." % [title, " with a scar. %s" % mark_text(loss.scar) if loss.has("scar") else ""]
     var gone: int = loss.fallen - loss.returned
+    var end := "." if not loss.has("traits_lost") else ". Wiped out, it lost what it had earned: %s." \
+        % ", ".join(PackedStringArray(loss.traits_lost.map(CampaignTraits.name_of)))
     if gone == 0:
-        return "%s lost %d: all returned." % [title, loss.fallen]
-    return "%s lost %d: %s returned, %d %s gone." % [title, loss.fallen, loss.returned if loss.returned else "none", gone, "is" if gone == 1 else "are"]
+        return "%s lost %d: all returned%s" % [title, loss.fallen, end]
+    return "%s lost %d: %s returned, %d %s gone%s" % [title, loss.fallen, loss.returned if loss.returned else "none", gone,
+        "is" if gone == 1 else "are", end]
+
+
+## A card for each trait, with the squads that may have it.
+func _build_award() -> void:
+    _add_report()
+    _heading(step_rows, "Award one trait")
+    _say(step_rows, "One squad that fought and was not wiped out gets better for the rest of the campaign. A squad can hold two traits, " \
+        + "and loses them if it is wiped out. Heroes and vehicles keep theirs.")
+    for id: String in CampaignTraits.TRAITS:
+        var able := range(campaign.units.size()).filter(func(i: int) -> bool: return id in campaign.open_traits(i))
+        if able.is_empty():
+            continue
+        var line := HBoxContainer.new()
+        line.add_theme_constant_override("separation", 12)
+        _card(step_rows).add_child(line)
+        var words := VBoxContainer.new()
+        words.add_theme_constant_override("separation", 1)
+        words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        line.add_child(words)
+        _say(words, CampaignTraits.name_of(id), 18, UiTheme.TEXT, UiTheme.HEADING_FONT)
+        _say(words, CampaignTraits.about(id), UiTheme.SMALL, UiTheme.DIM_TEXT)
+        var menu := _menu(line, "Award_%s" % id, "Award to")
+        for i: int in able:
+            menu.get_popup().add_item(CampaignRules.name_of(campaign.faction, campaign.units, i))
+        menu.get_popup().index_pressed.connect(func(at: int) -> void: _step_taken(campaign.award(able[at], id)))
+
+
+static func _menu(to: Control, node_name: String, text: String) -> MenuButton:
+    var menu := MenuButton.new()
+    menu.name = node_name
+    menu.text = text
+    menu.flat = false
+    menu.focus_mode = Control.FOCUS_NONE
+    menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    to.add_child(menu)
+    return menu
 
 
 func _build_offer() -> void:
@@ -498,7 +556,7 @@ func _about(entry: UnitEntry, unit: Dictionary, data: SquadData) -> String:
 func _build_refit() -> void:
     _add_report()
     _heading(step_rows, "Refit your company")
-    _say(step_rows, "Spend salvage on lost models, weapons and leader upgrades in the list on the left, or keep it for later. " \
+    _say(step_rows, "Spend salvage on lost models, weapons, leader upgrades and a vehicle's scars in the list on the left, or keep it for later. " \
         + "A squad's leader comes back first. Your whole company fights in the next match, whatever its strength.")
     if campaign.pieces > 0:
         var rows := _card(step_rows)

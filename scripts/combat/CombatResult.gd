@@ -62,6 +62,8 @@ class ModelResult:
     ## How many hit rolls were rolled again: 1s, for a linked attacker, and every
     ## miss with Concentrated Fire. `rolls` holds the second rolls.
     var rerolled := 0
+    ## Their places in `rolls`.
+    var rerolled_dice: Array[int] = []
 
     func is_eligible() -> bool:
         return eligibility == CombatResult.Eligibility.ELIGIBLE
@@ -101,6 +103,12 @@ var target_marked := false
 var attacker_linked := false
 ## True if the attacker rolled its misses again (Concentrated Fire).
 var rerolls_misses := false
+## True if the attacker rolled its 1s again for a grudge, or its misses with Sharp eyes
+## (CampaignTraits).
+var had_grudge := false
+var used_sharp_eyes := false
+## True if the target was hard to kill and ignored a wound (CampaignTraits).
+var wound_ignored := false
 ## True if the target's Smoke made it harder to hit.
 var target_smoked := false
 ## True if the attacker needed more to hit because of Brace.

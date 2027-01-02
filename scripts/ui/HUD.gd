@@ -826,6 +826,8 @@ func _on_charge_rejected(charger: SquadState, target: SquadState, result: Charge
             text = march_text(charger)
         ChargeRules.Result.HAS_RUN:
             text = run_text(charger)
+        ChargeRules.Result.SLOW_TO_START:
+            text = "%s is slow to start: it cannot charge before round %d" % [charger.data.display_name, charger.data.first_charge_round]
     _refuse(text)
 
 
@@ -923,8 +925,7 @@ static func format_engagement_outcome(outcome: EngagementOutcome) -> String:
         lines.append(format_morale_result(test).replace("\n", "; "))
     for result in outcome.results:
         var effects := PackedStringArray()
-        if result.warded_by:
-            effects.append(AbilityText.ward(result))
+        effects.append_array(AbilityText.prevented(result))
         if result.has_extra_damage() and not result.allocations.is_empty():
             effects.append(damage_line(result))
         if FactionText.lost_on_foot(result.target_squad):
@@ -1195,8 +1196,7 @@ static func outcome_lines(attack: CombatResult) -> PackedStringArray:
             "" if removed == 1 else "s"], target_status_text(attack)])
     if not attack.is_caustic_blood:
         lines.append_array(WeaponText.bonus_lines(attack))
-    if attack.warded_by:
-        lines.append(AbilityText.ward(attack))
+    lines.append_array(AbilityText.prevented(attack))
     if attack.has_extra_damage() and not attack.allocations.is_empty():
         lines.append(damage_line(attack))
     if attack.get_eligible_count() > 0 and attack.get_ineligible_count() > 0:
@@ -1260,8 +1260,7 @@ static func format_combat_result(result: CombatResult) -> String:
     lines.append_array(WeaponText.bonus_lines(result))
     lines.append("Wounds %d%s: %d saved, %d unsaved" % [result.get_wounds(), rending_note(result), result.get_saves(),
         result.get_unsaved_wounds()])
-    if result.warded_by:
-        lines.append(AbilityText.ward(result))
+    lines.append_array(AbilityText.prevented(result))
     if result.get_eligible_count() == 0:
         lines.append("No model could %s" % ("fight" if melee else "fire"))
     if melee:
@@ -1378,9 +1377,11 @@ static func target_line(result: CombatResult) -> String:
         marked += ", Crossfire counted"
     if result.was_furious:
         marked += ", Ancestors' Fury: 1 attack more each"
-    if result.rerolls_misses:
+    if result.used_sharp_eyes:
+        marked += ", Sharp eyes: %d rolled again" % result.get_rerolled()
+    elif result.rerolls_misses:
         marked += ", %d miss%s rolled again" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "es"]
-    elif result.attacker_linked:
+    elif result.attacker_linked or result.had_grudge:
         marked += ", %d roll%s of 1 rerolled" % [result.get_rerolled(), "" if result.get_rerolled() == 1 else "s"]
     if result.target_rear_armor_save >= 0:
         return "Target: %sarmour %s front, %s rear; hits on %d+%s" % [

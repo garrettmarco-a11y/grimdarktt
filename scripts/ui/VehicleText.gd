@@ -168,6 +168,8 @@ static func blast(roll: ExplosionRules.Destruction) -> PackedStringArray:
             line += ", %d wound%s lost" % [hit.wounds_lost, "" if hit.wounds_lost == 1 else "s"] if hit.wounds_lost > 0 else ""
         elif hit.removed > 0 or hit.warded:
             line += ", %d removed%s" % [hit.removed, ", 1 warded off" if hit.warded else ""]
+        if hit.ignored:
+            line += ", 1 wound ignored (Hard to kill)"
         if hit.destroyed:
             line += ", destroyed"
         lines.append(line)

@@ -111,6 +111,8 @@ class BlastHit:
     var saves := 0
     ## True if a Ward prevented one of the wounds (AbilityRules).
     var warded := false
+    ## True if the squad was hard to kill and ignored one (CampaignTraits).
+    var ignored := false
     var wounds_lost := 0
     ## Models removed.
     var removed := 0
@@ -213,6 +215,9 @@ static func _blast(destruction: Destruction, squads: Array, dice: DiceRoller) ->
             if ward:
                 ward.ward_used = true
                 hit.warded = true
+                continue
+            if squad.ignore_wound():
+                hit.ignored = true
                 continue
             hit.wounds_lost += 1
             if squad.take_wound(models[i].model_id, true, 1):

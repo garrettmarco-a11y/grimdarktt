@@ -232,6 +232,8 @@ func _on_allocated(result: CombatResult) -> void:
     _tag_losses(result.target_squad, result.get_casualties().size(), result.get_wounds_lost())
     if result.warded_by and not _losses[result.target_squad][1]:
         _tag(result.target_squad, "Warded", SAVE_COLOR)
+    elif result.wound_ignored and not _losses[result.target_squad][1]:
+        _tag(result.target_squad, "Hard to kill", SAVE_COLOR)
 
 
 ## Adds to what `squad` has lost to this attack or fight, and shows the total.

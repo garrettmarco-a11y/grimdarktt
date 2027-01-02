@@ -27,13 +27,15 @@ class_name ChargeRules
 ##   - A squad in which any model fired a Heavy weapon, or double shots with a
 ##     Rifle, this round may not charge. A vehicle may. Nor may one that made a
 ##     forced march, or moved after shooting (Hit and Run).
+##   - A unit that is slow to start (a campaign's scar) may not charge before
+##     SquadData.first_charge_round.
 ##   - The charge succeeds if at least one charging model ends in base contact
 ##     with a model of the target squad. Charging models may never come into
 ##     base contact with any other enemy squad.
 
 enum Result { OK, NO_SQUAD, NO_TARGET, WRONG_PHASE, NOT_ACTIVATED, OWN_SQUAD, MORALE_RESTRICTED, ALREADY_ENGAGED,
     TARGET_UNAVAILABLE, OUT_OF_RANGE, IMMOBILE, REPAIRED, LEFT_COMBAT,
-    FIRED_HEAVY, LEFT_TRANSPORT, FIRED_DOUBLE, MARCHED, HAS_RUN }
+    FIRED_HEAVY, LEFT_TRANSPORT, FIRED_DOUBLE, MARCHED, HAS_RUN, SLOW_TO_START }
 
 ## Highest possible charge roll.
 const MAX_ROLL := 6
@@ -80,7 +82,7 @@ static func is_held_by_transport(squad: SquadState) -> bool:
 static func can_declare_any(squad: SquadState, squads: Array, tracker: EngagementTracker) -> bool:
     if squad == null or squad.get_leader() == null or not MoraleRules.may_charge(squad) \
             or is_held_by_heavy_fire(squad) or is_held_by_double_fire(squad) or is_held_by_transport(squad) \
-            or squad.marched > 0 or squad.has_run or vehicle_restriction(squad) != Result.OK:
+            or squad.marched > 0 or squad.has_run or squad.is_slow_now or vehicle_restriction(squad) != Result.OK:
         return false
     if tracker and tracker.is_committed(squad.squad_id):
         return false
@@ -117,6 +119,8 @@ static func validate(charger: SquadState, target: SquadState, phase: TurnManager
         return Result.MARCHED
     if charger.has_run:
         return Result.HAS_RUN
+    if charger.is_slow_now:
+        return Result.SLOW_TO_START
     if vehicle_restriction(charger) != Result.OK:
         return vehicle_restriction(charger)
     if (tracker and tracker.is_committed(charger.squad_id)) or in_enemy_contact(charger, squads):

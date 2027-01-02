@@ -94,6 +94,17 @@ static func ward(result: CombatResult) -> String:
     return "%s ward off 1 unsaved hit" % result.warded_by.data.display_name
 
 
+## What kept the target from losing wounds that got past its armor: a Ward, or being hard
+## to kill; a line each.
+static func prevented(result: CombatResult) -> PackedStringArray:
+    var lines := PackedStringArray()
+    if result.warded_by:
+        lines.append(ward(result))
+    if result.wound_ignored:
+        lines.append("%s: hard to kill, 1 wound ignored" % result.target_squad.data.display_name)
+    return lines
+
+
 ## Why `firing` may not shoot lone hero `target`.
 static func shielded(target: SquadState, shield: SquadState) -> String:
     return "%s is shielded by %s: it can't be shot unless it is the closest target" % [target.data.display_name,
