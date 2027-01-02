@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 0.76 |
+| **Version** | 0.77 |
 | **Status** | Consolidated design baseline (living document) |
-| **Last updated** | January 1, 2027 |
+| **Last updated** | January 2, 2027 |
 | **Engine** | Godot 4.7.2 |
 | **Repository** | `garrettmarco-a11y/grimdarktt` |
 
@@ -2346,9 +2346,9 @@ Three crates lie across the middle of the map.
 
 ### The campaign
 
-**Status: Designed. The first of four steps, the road and the company, is implemented (in
-review).** The rules were approved on January 1, 2027. Scars and traits, named enemy
-commanders, and the powers of the Probe pieces with the story text are the other three.
+**Status: Designed. The first of four steps, the road and the company, is implemented. The
+second, traits and scars, is in review.** The rules were approved on January 1, 2027. Named
+enemy commanders, and the powers of the Probe pieces with the story text, are the other two.
 
 Five matches against the computer, with one company that carries its losses from each to the
 next. A match itself plays by the ordinary rules.
@@ -2372,15 +2372,57 @@ next. A match itself plays by the ordinary rules.
   more squad for each match fought, always at full strength. If the company has fewer squads
   able to fight than it should by then, the enemy leaves its newest squad out.
 - **Losses.** Each model lost returns on a 4+. At least one model of an HQ squad always does,
-  and so does every unit of a single model. Wounds heal between matches.
+  and so does every unit of a single model, with a scar. Wounds heal between matches.
 - **Salvage.** A win brings 90, a draw 75 and a defeat 60. It replaces lost models, for half
-  their cost in the army builder rounded up and the leader first, and buys special weapons and
-  leader upgrades at their army builder cost. It does not buy squads.
+  their cost in the army builder rounded up and the leader first, buys special weapons and
+  leader upgrades at their army builder cost, and repairs a vehicle's scar for 20. It does not
+  buy squads.
 - **Winning at a site** also brings a Probe piece or 30 salvage; the screen says which. Until
   pieces have powers, they can only be kept or sold for 30.
 - **Never out of the fight.** A company with fewer than three squads able to fight is joined by
   basic squads, free, until it has three. No defeat ends the campaign, and the last match
   decides it. It brings no salvage.
+
+- **After a match** the steps always come in this order: losses and scars, salvage, the trait,
+  one of two squads on offer, the refit.
+
+**Traits.** After each of the first four matches, won or lost, the player awards one trait to
+one squad that fought and was not wiped out. A squad holds at most two, never the same twice. A
+squad that is wiped out loses its traits, though some of its models return. Heroes and vehicles,
+which pay with a scar instead, keep theirs.
+
+| Trait | Effect | Who can have it |
+|---|---|---|
+| Steady | +1 Leadership | Infantry and heroes that take morale tests |
+| Quick | +1 Movement | Any |
+| Sure-footed | Difficult ground costs it nothing extra | Infantry and heroes that don't ignore it already |
+| Sharp eyes | Once a match, rolls its misses again | Any with a gun |
+| Hard to kill | Once a match, ignores the first wound it would lose | Any |
+| Grudge | Rolls its hit rolls of 1 again, shooting and in close combat, against the rival's faction | Any |
+| Scavengers | 15 salvage after each match it fights in and survives | Any, but not after match 4, as the last match brings no salvage |
+
+Sharp eyes and Hard to kill work by themselves. Sharp eyes come at the first shooting attack
+in which at least half of the squad's shots miss, return fire included. No die is rolled more than
+twice. Hard to kill takes one wound off the first hit that gets through, so a hit of Damage 2
+still takes one.
+
+**Scars.** A unit of a single model, a hero or a vehicle, that is destroyed returns at once with
+one scar, rolled from those it can have, each as likely. It holds at most two, never the same twice; with
+two it simply returns. A hero's scars stay for good.
+
+| Scar | Effect | Who can have it |
+|---|---|---|
+| Limp | -1 Movement | Any |
+| Old wound | Starts each match with 1 wound fewer | Any with 2 or more wounds |
+| Bad nerves | -1 Leadership | Heroes that take morale tests |
+| Slow to start | Can't charge in the first two rounds | Any |
+
+Whatever gives a wound back in a match, such as a crew's repair, can make up for an Old wound until
+the match ends. Ordinary matches know neither traits nor scars, and the enemy has none until the third step.
+
+*Implementation notes:* `CampaignTraits` holds both lists, who can have what, and turns them into
+fields of the squad's own `SquadData`, which the core rules read. A campaign saved before this
+step can be continued.
 
 **Starting sets and offers**
 
@@ -2398,6 +2440,11 @@ salvage is probably too generous. HTO won only 5 of its 36
 matches from the third on, but 15 of 36 in twelve more campaigns: behind, by less than it first
 looked. With its two new rules, and a Recon Team in place of its third Trooper squad, it won 49, drew
 18 and lost 53 of 120 campaign matches. With the Recon Team on top of all three it won 71.
+
+With traits and scars, and traits awarded at random, 24 campaigns (six for each faction) all ended.
+The company won 10 of the last matches, drew 5 and lost 9, and won 6 of 15 after losing the first. It
+took 28 scars, of which 8 were repaired, and lost 29 of its 93 traits. It still had 138 salvage unspent
+before match 5. That is too few campaigns to compare traits or factions.
 
 **Saving.** There is one campaign at a time, saved after every step and as soon as a match
 ends, so its rolls cannot be made again. A match left early starts again from the beginning
@@ -2952,13 +2999,14 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | Bike engines | The Dust Riders sound like bikes (PR #95) |
 | Campaign, first step | Five linked matches, a company that carries its losses, salvage, refits and saving (PR #96) |
 | HTO's second Troop | Recon Teams that deploy ahead, and Troopers that count double for objectives (PR #97) |
-| The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens (PR #98, in review) |
-| The Alchemists' second Troop | Hydroids, who grow a lost model back each round (PR #99, in review) |
-| The True Sons' second Troop | Gangsters, who shoot at whoever charges them |
+| The Tribes' second Troop | Ambushers, who arrive along an edge as round 2 opens (PR #98) |
+| The Alchemists' second Troop | Hydroids, who grow a lost model back each round (PR #99) |
+| The True Sons' second Troop | Gangsters, who shoot at whoever charges them (PR #100) |
+| Campaign, second step | Traits the player awards, and scars for heroes and vehicles that fall (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 871 tests, 0 failed, with the True Sons' second Troop.
+**Test suite:** 880 tests, 0 failed, with the campaign's traits and scars.
 
 ## 16. Remaining Design and Development Work
 
@@ -3122,8 +3170,8 @@ Five linked matches against the computer on a branching road, hunting for pieces
 
 | Step | What it adds | Status |
 |---|---|---|
-| 1 | The road, the company, losses, salvage, refits and saving | Built (in review) |
-| 2 | Scars for heroes and vehicles that fall, and traits the player awards | Approved design, not built |
+| 1 | The road, the company, losses, salvage, refits and saving | Built (PR #96) |
+| 2 | Scars for heroes and vehicles that fall, and traits the player awards | Built (in review) |
 | 3 | The enemy's four named commanders | Approved design, not built |
 | 4 | The powers and growing price of Probe pieces, briefings and endings | Approved design, not built |
 
@@ -3228,3 +3276,4 @@ so whether to build it is asked again after the first three.
 | 0.74 | January 1, 2027 | The Tribes (in review): a second Troop unit, the Ambushers, who miss round 1 and arrive along an edge as round 2 opens. They are on offer in the campaign after match 2 in place of a Tribal Levy, and the ready-made army Hunting pack fields them. Records PR #97 as merged. |
 | 0.75 | January 1, 2027 | The Alchemists (in review): a second Troop unit, the Hydroids, who get one lost model back as each round after the first opens. They are on offer in the campaign after match 2 in place of Pressure-Born, and the ready-made army The long change fields them. |
 | 0.76 | January 1, 2027 | The True Sons (in review): a second Troop unit, the Gangsters, with three weapon sets and return fire at whoever charges them. They are on offer in the campaign after match 2 in place of an Enclave Warband, and ride the truck of the ready-made army Fast and loud. |
+| 0.77 | January 2, 2027 | The campaign, second of four steps (in review): after each of the first four matches the player awards one of seven traits to a squad that fought, and heroes and vehicles that are destroyed return with one of four scars. Salvage repairs a vehicle's. Ordinary matches are unchanged. Records PRs #98 to #100 as merged. |

@@ -4,9 +4,9 @@ extends SceneTree
 ##
 ##   godot --headless --path . -s res://tools/playtest_bot/run_campaign.gd -- --faction=hto --campaigns=5
 ##
-## The company's choices outside the matches (road, squads on offer) are random
+## The company's choices outside the matches (road, traits, squads on offer) are random
 ## by seed. In each refit it sells its Probe pieces, replaces what it can, most
-## depleted squad first, and buys an upgrade with what is left.
+## depleted squad first, repairs its vehicles' scars and buys upgrades with what is left.
 ## Exits with 0 if every match finished, 1 if any did not, 2 on a bad option.
 
 const BotMatch := preload("BotMatch.gd")
@@ -62,7 +62,8 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
     var campaign := Campaign.begin(faction, &"", random)
     campaign.dice = DiceRoller.new(campaign_seed)
     var record := {"faction": String(faction), "rival": String(campaign.rival), "seed": campaign_seed, "problem": "",
-        "results": [], "units": [], "strength": [], "enemy_units": [], "salvage": [], "free": 0, "gone": 0, "fallen": 0}
+        "results": [], "units": [], "strength": [], "enemy_units": [], "salvage": [], "free": 0, "gone": 0, "fallen": 0,
+        "traits": [], "scars": [], "traits_lost": 0, "repairs": 0}
     while campaign.stage != Campaign.Stage.ENDED:
         campaign.choose_site(random.randi() % campaign.sites().size())
         record.units.append(campaign.units_able())
@@ -85,9 +86,14 @@ func _play(faction: StringName, campaign_seed: int) -> Dictionary:
         for loss in campaign.report.losses:
             record.fallen += loss.fallen
             record.gone += loss.fallen - loss.returned
+            record.traits_lost += loss.get("traits_lost", []).size()
+            if loss.has("scar"):
+                record.scars.append(loss.scar)
+        if campaign.stage == Campaign.Stage.AWARD:
+            record.traits.append(_award(campaign, random))
         if campaign.stage == Campaign.Stage.OFFER:
             campaign.take_offer(random.randi() % 2)
-            _refit(campaign)
+            record.repairs += _refit(campaign)
             campaign.move_on()
             record.free += campaign.joined_free
     record.results = campaign.results
@@ -104,7 +110,18 @@ func _share_left(campaign: Campaign) -> float:
     return float(left) / whole
 
 
-func _refit(campaign: Campaign) -> void:
+## Awards a random trait to a random squad that may have one. Returns the trait.
+func _award(campaign: Campaign, random: RandomNumberGenerator) -> String:
+    var able := range(campaign.units.size()).filter(func(i: int) -> bool: return not campaign.open_traits(i).is_empty())
+    var index: int = able[random.randi() % able.size()]
+    var traits := campaign.open_traits(index)
+    var chosen := traits[random.randi() % traits.size()]
+    campaign.award(index, chosen)
+    return chosen
+
+
+## Returns how many scars it repaired.
+func _refit(campaign: Campaign) -> int:
     while campaign.sell_piece():
         pass
     var order := range(campaign.units.size())
@@ -113,9 +130,14 @@ func _refit(campaign: Campaign) -> void:
     for i in order:
         while campaign.replace_model(i):
             pass
+    var repairs := 0
+    for i in campaign.units.size():
+        for scar: String in campaign.repairable(i).duplicate():
+            repairs += 1 if campaign.repair_scar(i, scar) else 0
     for i in campaign.units.size():
         for option in CampaignRules.upgrades_for(campaign.entry(i), campaign.units[i].get("options", [])):
             campaign.buy_upgrade(i, option.option_id)
+    return repairs
 
 
 func _summarize(records: Array) -> void:
@@ -136,6 +158,9 @@ func _summarize(records: Array) -> void:
                 return list.reduce(func(sum: float, r: Dictionary) -> float: return sum + r[key][i], 0.0) / list.size()
             print("  match %d: won %d, drawn %d, lost %d; %.1f squads at %d%% against %.1f; %d salvage kept" % [i + 1, wins, draws,
                 list.size() - wins - draws, mean.call("units"), roundi(100 * mean.call("strength")), mean.call("enemy_units"), mean.call("salvage")])
+        var sum := func(key: String) -> int:
+            return list.reduce(func(total: int, r: Dictionary) -> int: return total + (r[key].size() if r[key] is Array else int(r[key])), 0)
+        print("  %d scars, %d repaired; %d traits awarded, %d lost" % [sum.call("scars"), sum.call("repairs"), sum.call("traits"), sum.call("traits_lost")])
         for result in [1, 0, -1]:
             var after := list.filter(func(r: Dictionary) -> bool: return r.results[0] == result)
             print("  match 1 %s: %d of %d won match 5, %d drew it" % [["drawn", "won", "lost"][result], after.filter(func(r: Dictionary) -> bool:

@@ -366,7 +366,7 @@ func _has_use(state: SquadState) -> bool:
     return has_useful_target(state) or has_ability_use.is_valid() and has_ability_use.call(state)
 
 
-func _on_turn_started(_turn: int) -> void:
+func _on_turn_started(turn: int) -> void:
     for state in _battle.get_all_squads():
         state.fired_heavy_this_turn = false
         state.fired_double_this_turn = false
@@ -376,6 +376,7 @@ func _on_turn_started(_turn: int) -> void:
         state.fired_guns.clear()
         state.is_marked = false
         state.is_linked = false
+        state.is_slow_now = state.data != null and turn < state.data.first_charge_round
 
 
 func _on_allocation_required(result: CombatResult, wounds_left: int) -> void:

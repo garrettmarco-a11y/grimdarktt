@@ -6,8 +6,9 @@ class_name Campaign
 ## returns false.
 
 ## CHOOSE a site and march; FIGHT the match there, which cannot be swapped for
-## the other site any more; take a squad on OFFER; REFIT; and after the last match, ENDED.
-enum Stage { CHOOSE, FIGHT, OFFER, REFIT, ENDED }
+## the other site any more; AWARD a trait; take a squad on OFFER; REFIT; and after the last
+## match, ENDED.
+enum Stage { CHOOSE, FIGHT, AWARD, OFFER, REFIT, ENDED }
 
 var faction: StringName
 var rival: StringName
@@ -26,10 +27,12 @@ var salvage := 0
 var pieces := 0
 ## The company, in the order it joined; nothing ever leaves it. Each {"unit":
 ## UnitEntry's id, "options": UnitOption ids, "missing": indices of the models it
-## lacks}, the last two left out if empty.
+## lacks, "traits" and "scars": CampaignTraits ids}, all but the first left out if empty.
 var units: Array[Dictionary] = []
 ## The last match: {"score": [ours, theirs], "salvage": int, "reward": int, "piece": bool,
-## "losses": [{"unit": index in units, "fallen": int, "returned": int}]}; empty before the first.
+## "losses": [{"unit": index in units, "fallen": int, "returned": int, and if so "scar": the
+## one it returned with, "traits_lost": those it lost}], "standing": [indices of the units that
+## fought and were not wiped out], "scavenged": int}; empty before the first.
 var report := {}
 ## How many basic squads joined free before the coming match.
 var joined_free := 0
@@ -109,7 +112,8 @@ func strength(index: int) -> int:
 
 
 func own_force() -> Array[ForceEntry]:
-    return CampaignRules.entries_for(faction, units, TurnManager.PLAYER_ONE)
+    return CampaignRules.entries_for(faction, units, TurnManager.PLAYER_ONE,
+        stage == Stage.FIGHT and enemy_at(route[-1]) == rival)
 
 
 ## What the enemy fields at site `index` of the coming match.
@@ -144,28 +148,38 @@ func finish_match(winner: int, scores: Dictionary, survivors: Dictionary) -> boo
         return false
     var result := 0 if winner == TurnManager.NO_PLAYER else 1 if winner == TurnManager.PLAYER_ONE else -1
     var losses: Array[Dictionary] = []
+    var standing: Array[int] = []
     for i in units.size():
         if strength(i) > 0:
-            var loss := _settle_losses(i, survivors.get(CampaignRules.squad_id_of(units, i, TurnManager.PLAYER_ONE), []))
+            var living: Array = survivors.get(CampaignRules.squad_id_of(units, i, TurnManager.PLAYER_ONE), [])
+            if not living.is_empty():
+                standing.append(i)
+            var loss := _settle_losses(i, living)
             if loss:
                 losses.append(loss)
     var last := number == CampaignRules.MATCHES
+    var scavengers := standing.filter(func(i: int) -> bool: return "scavengers" in units[i].get("traits", [])).size()
+    var scavenged := 0 if last else scavengers * CampaignRules.SCAVENGED
     var piece := result > 0 and has_piece(route[number - 1])
     var reward := CampaignRules.SITE_SALVAGE if result > 0 and not piece and not last else 0
     var gained := 0 if last else CampaignRules.salvage_for(result)
     report = {"score": [scores[TurnManager.PLAYER_ONE], scores[TurnManager.PLAYER_TWO]], "salvage": gained,
-        "reward": reward, "piece": piece, "losses": losses}
+        "reward": reward, "piece": piece, "losses": losses,
+        "standing": standing, "scavenged": scavenged}
     results.append(result)
-    salvage += gained + reward
+    salvage += gained + reward + scavenged
     pieces += 1 if piece else 0
     joined_free = 0
-    stage = Stage.ENDED if last else Stage.OFFER
+    stage = Stage.ENDED if last else Stage.AWARD
+    if stage == Stage.AWARD and range(units.size()).all(func(i: int) -> bool: return open_traits(i).is_empty()):
+        stage = Stage.OFFER
     return true
 
 
 ## Takes the models of unit `index` that are not among `living` (their places
-## in the squad as it was fielded) off it, but for those that return. Returns
-## its line in the report, or {} if it lost none.
+## in the squad as it was fielded) off it, but for those that return. A single model
+## returns with a scar, and a squad without any left loses its traits. Returns its line in
+## the report, or {} if it lost none.
 func _settle_losses(index: int, living: Array) -> Dictionary:
     var unit := units[index]
     var whole := entry(index).base_models()
@@ -184,7 +198,15 @@ func _settle_losses(index: int, living: Array) -> Dictionary:
             gone.pop_front()
     lacking.append_array(gone)
     _set_missing(unit, lacking)
-    return {"unit": index, "fallen": fallen.size(), "returned": fallen.size() - gone.size()}
+    var loss := {"unit": index, "fallen": fallen.size(), "returned": fallen.size() - gone.size()}
+    var scars := CampaignTraits.open_scars(entry(index), unit)
+    if not scars.is_empty():
+        loss["scar"] = scars[dice.pick(scars.size())]
+        unit.get_or_add("scars", []).append(loss.scar)
+    if whole > 1 and fallen.size() == fielded.size() and unit.has("traits"):
+        loss["traits_lost"] = unit.traits
+        unit.erase("traits")
+    return loss
 
 
 static func _set_missing(unit: Dictionary, lacking: Array) -> void:
@@ -193,6 +215,21 @@ static func _set_missing(unit: Dictionary, lacking: Array) -> void:
         unit.erase("missing")
     else:
         unit["missing"] = lacking
+
+
+## The traits unit `index` may be awarded now; none if it did not fight or was wiped out.
+func open_traits(index: int) -> Array[String]:
+    if stage != Stage.AWARD or index not in report.standing:
+        return []
+    return CampaignTraits.open_traits(entry(index), units[index], number + 1)
+
+
+func award(index: int, trait_id: String) -> bool:
+    if index < 0 or index >= units.size() or trait_id not in open_traits(index):
+        return false
+    units[index].get_or_add("traits", []).append(trait_id)
+    stage = Stage.OFFER
+    return true
 
 
 func offers() -> Array[Dictionary]:
@@ -224,6 +261,21 @@ func buy_upgrade(index: int, option_id: String) -> bool:
             units[index].get_or_add("options", []).append(option_id)
             return true
     return false
+
+
+## Repairs a scar of unit `index`, a vehicle.
+func repair_scar(index: int, scar: String) -> bool:
+    if stage != Stage.REFIT or scar not in repairable(index) or not _pay(CampaignRules.REPAIR_PRICE):
+        return false
+    units[index].scars.erase(scar)
+    if units[index].scars.is_empty():
+        units[index].erase("scars")
+    return true
+
+
+## The scars of unit `index` that salvage can repair: a vehicle's.
+func repairable(index: int) -> Array:
+    return units[index].get("scars", []) if entry(index).squad.vehicle else []
 
 
 func sell_piece() -> bool:
@@ -305,7 +357,7 @@ static func from_dictionary(data: Variant) -> Campaign:
 static func _has_sense(made: Campaign, data: Dictionary) -> bool:
     if made.number < 1 or made.number > CampaignRules.MATCHES or data.piece_sites.size() != CampaignRules.MATCHES:
         return false
-    var fought: int = made.number if made.stage in [Stage.OFFER, Stage.REFIT, Stage.ENDED] else made.number - 1
+    var fought: int = made.number if made.stage in [Stage.AWARD, Stage.OFFER, Stage.REFIT, Stage.ENDED] else made.number - 1
     if data.results.size() != fought or data.route.size() != (made.number - 1 if made.stage == Stage.CHOOSE else made.number):
         return false
     for list in [data.route, data.piece_sites]:
@@ -322,15 +374,24 @@ static func _has_sense(made: Campaign, data: Dictionary) -> bool:
         var taken: Variant = unit.get("options", [])
         if found == null or not lacking is Array or not taken is Array \
                 or not lacking.all(func(i: Variant) -> bool: return i is int and i >= 0 and i < found.base_models()) \
-                or not taken.all(func(id: Variant) -> bool: return id is String and found.option_of(id) != null):
+                or not taken.all(func(id: Variant) -> bool: return id is String and found.option_of(id) != null) \
+                or not CampaignTraits.is_list(unit.get("traits", []), CampaignTraits.TRAITS) \
+                or not CampaignTraits.is_list(unit.get("scars", []), CampaignTraits.SCARS):
             return false
     if fought == 0:
         return true
     var report: Dictionary = made.report
+    # Campaigns saved before there were traits have neither list nor sum.
+    var standing: Variant = report.get("standing", null if made.stage == Stage.AWARD else [])
+    if not standing is Array or not standing.all(func(i: Variant) -> bool: return i is int and i >= 0 and i < data.units.size()) \
+            or not report.get("scavenged", 0) is int:
+        return false
     return report.get("score") is Array and report.score.size() == 2 and report.get("salvage") is int and report.get("reward") is int \
         and report.get("piece") is bool and report.get("losses") is Array and report.losses.all(func(loss: Variant) -> bool:
             return loss is Dictionary and loss.get("unit") is int and loss.unit >= 0 and loss.unit < data.units.size() \
-                and loss.get("fallen") is int and loss.get("returned") is int)
+                and loss.get("fallen") is int and loss.get("returned") is int \
+                and CampaignTraits.is_list([loss.scar] if loss.has("scar") else [], CampaignTraits.SCARS) \
+                and CampaignTraits.is_list(loss.get("traits_lost", []), CampaignTraits.TRAITS))
 
 
 static func _whole_numbers(value: Variant) -> Variant:

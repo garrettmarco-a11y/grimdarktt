@@ -236,7 +236,7 @@ static func roll_attacks(attacks: int, dice: DiceRoller) -> Array[int]:
     return rolls
 
 
-## Rolls the attacks of `model_result` and counts the hits. A linked
+## Rolls the attacks of `model_result` and counts the hits. A linked or grudging
 ## attacker (`rerolls_ones`) then rolls each 1 again, and with `rerolls_misses` every
 ## miss; no die more than once. The second roll stands.
 static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rerolls_ones: bool, dice: DiceRoller,
@@ -247,12 +247,33 @@ static func roll_hits(model_result: CombatResult.ModelResult, quality: int, rero
             if rerolls_ones and rolls[i] == 1 or rerolls_misses and not is_hit(rolls[i], quality):
                 rolls[i] = dice.roll_d6()
                 model_result.rerolled += 1
+                model_result.rerolled_dice.append(i)
     model_result.rolls = rolls
     for roll in rolls:
         var hit := is_hit(roll, quality)
         model_result.hit_success.append(hit)
         if hit:
             model_result.hits += 1
+
+
+## Sharp eyes (SquadData.has_sharp_eyes): if at least half the hit rolls of `result` failed,
+## those not rolled again yet are, once a match.
+static func _use_sharp_eyes(result: CombatResult, firing: SquadState, dice: DiceRoller) -> void:
+    if not firing.data.has_sharp_eyes or firing.has_used_sharp_eyes or result.rerolls_misses \
+            or result.get_misses() == 0 or result.get_misses() * 2 < result.get_total_attacks():
+        return
+    for model_result in result.model_results:
+        for i in model_result.rolls.size():
+            if model_result.hit_success[i] or i in model_result.rerolled_dice:
+                continue
+            model_result.rolls[i] = dice.roll_d6()
+            model_result.rerolled += 1
+            model_result.rerolled_dice.append(i)
+            model_result.hit_success[i] = is_hit(model_result.rolls[i], model_result.hit_target)
+            model_result.hits += 1 if model_result.hit_success[i] else 0
+            result.used_sharp_eyes = true
+    if result.used_sharp_eyes:
+        firing.use_sharp_eyes()
 
 
 static func is_hit(roll: int, quality: int) -> bool:
@@ -333,6 +354,7 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
     result.attacker_linked = firing.is_linked
+    result.had_grudge = firing.data.holds_grudge
     # The worst any model needs: what its weapon takes off comes below.
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target) \
         - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target) \
@@ -354,9 +376,10 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
             if double_shots and fires_double(weapon, model_result.distance):
                 model_result.fired_double = true
                 model_result.attacks *= 2
-            roll_hits(model_result, model_result.hit_target, result.attacker_linked, dice, result.rerolls_misses)
+            roll_hits(model_result, model_result.hit_target, result.attacker_linked or result.had_grudge, dice, result.rerolls_misses)
             if target.is_vehicle() and firing.readied == Tactics.Card.WEAK_SPOT:
                 result.weak_spot = maxi(result.weak_spot, Tactics.WEAK_SPOT_REAR_BONUS \
                     if model_result.zone == VehicleRules.Zone.REAR else Tactics.WEAK_SPOT_BONUS)
         result.model_results.append(model_result)
+    _use_sharp_eyes(result, firing, dice)
     return result

@@ -78,6 +78,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
         result.target_rear_armor_save = VehicleRules.armor_save(target, VehicleRules.Zone.REAR)
     result.target_marked = target.is_marked
     result.attacker_linked = attacker.is_linked
+    result.had_grudge = attacker.data.holds_grudge
     result.attacker_braced = attacker.is_braced_against
     result.was_furious = attacker.is_furious
     result.hit_target = CombatModifiers.hit_target(attacker, result.target_cover, target)
@@ -98,7 +99,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
         if not model_result.is_eligible():
             continue
         model_result.attacks = model_result.weapon.attacks + (Tactics.FURY_ATTACKS if attacker.is_furious else 0)
-        ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked, dice)
+        ShootingRules.roll_hits(model_result, result.hit_target, result.attacker_linked or result.had_grudge, dice)
         if clash and model.get_pistol():
             var shot := CombatResult.ModelResult.new()
             shot.model_name = model_result.model_name
@@ -109,7 +110,7 @@ static func resolve_strike(attacker: SquadState, target: SquadState, eligible: A
             shot.hit_target = result.hit_target
             shot.is_pistol_attack = true
             shot.attacks = 1
-            ShootingRules.roll_hits(shot, result.hit_target, result.attacker_linked, dice)
+            ShootingRules.roll_hits(shot, result.hit_target, result.attacker_linked or result.had_grudge, dice)
             result.model_results.append(shot)
     return result
 

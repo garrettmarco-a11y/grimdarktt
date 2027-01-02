@@ -20983,6 +20983,13 @@ func _finish(campaign: Campaign, winner: int, survivors: Dictionary) -> void:
     _check(campaign.finish_match(winner, {P1: 4, P2: 2}, survivors), "it ends")
 
 
+## Awards the first trait that can be, to the first squad that can have it.
+func _award_any(campaign: Campaign) -> void:
+    for i in campaign.units.size():
+        if campaign.stage == Campaign.Stage.AWARD and not campaign.open_traits(i).is_empty():
+            _check(campaign.award(i, campaign.open_traits(i)[0]), "awarded")
+
+
 func test_campaign_begins_with_a_rival_and_two_others() -> void:
     for faction in ArmyRules.FACTIONS:
         var campaign := Campaign.begin(faction.faction_id)
@@ -21038,9 +21045,11 @@ func test_campaign_losses_return_or_are_gone() -> void:
     _check_eq(campaign.strength(0), 1, "a lone hero returns without a roll")
     _check_eq(campaign.missing(1), [0, 11], "a 4 returns, a 3 and a 1 do not")
     _check_eq([campaign.strength(2), campaign.missing(2).has(7)], [1, false], "one roll for each")
+    _check(campaign.report.losses[0].get("scar") in CampaignTraits.SCARS, "but with a scar")
+    campaign.report.losses[0].erase("scar")
     _check_eq(campaign.report.losses, [{"unit": 0, "fallen": 1, "returned": 1}, {"unit": 1, "fallen": 3, "returned": 1},
         {"unit": 2, "fallen": 12, "returned": 1}], "reported")
-    _check_eq([campaign.salvage, campaign.pieces, campaign.stage], [CampaignRules.SALVAGE_WIN, 1, Campaign.Stage.OFFER], "salvage and the piece")
+    _check_eq([campaign.salvage, campaign.pieces, campaign.stage], [CampaignRules.SALVAGE_WIN, 1, Campaign.Stage.AWARD], "salvage and the piece")
     _check(not campaign.finish_match(P1, {P1: 1, P2: 0}, {}), "a match ends once")
     _check((campaign.dice as ScriptedDice).rolls.is_empty(), "no other rolls")
 
@@ -21086,6 +21095,8 @@ func test_campaign_refit() -> void:
     var campaign := _campaign(&"tribes", &"hto")
     _check(not campaign.replace_model(1) and not campaign.buy_upgrade(1, "war_drum") and not campaign.move_on(), "only in the refit")
     _finish(campaign, P2, _all_alive(campaign))
+    _check(not campaign.take_offer(1), "a trait comes first")
+    _award_any(campaign)
     _check(not campaign.take_offer(2) and campaign.take_offer(1), "one of two")
     _check_eq([campaign.units.size(), campaign.units[3].unit, campaign.stage], [4, "hunters", Campaign.Stage.REFIT], "it joins")
     campaign.units[1]["missing"] = [0, 5]
@@ -21117,6 +21128,7 @@ func test_campaign_offers_the_frame_passed_over() -> void:
     for first in 2:
         var campaign := _campaign(&"true_sons", &"hto")
         _finish(campaign, P1, _all_alive(campaign))
+        _award_any(campaign)
         campaign.take_offer(first)
         campaign.number = 4
         _check_eq(campaign.offers()[1].unit, ["long_range_frame", "blade_frame"][first], "the other one")
@@ -21153,8 +21165,8 @@ func test_campaign_is_saved_and_read_back() -> void:
     _check(store.load_campaign() == null and store.problem == "", "none to begin with")
     var campaign := Campaign.begin(&"alchemists")
     for number in range(1, 6):
-        for step in [func() -> void: campaign.choose_site(0), func() -> void: campaign.finish_match(number % 3, {P1: 1, P2: 1}, {}),
-                func() -> void: campaign.take_offer(0), func() -> void: campaign.replace_model(1), func() -> void: campaign.move_on()]:
+        for step in [func() -> void: campaign.choose_site(0), func() -> void: campaign.finish_match(number % 3, {P1: 1, P2: 1},
+                _all_alive(campaign) if number % 2 else {}), func() -> void: _award_any(campaign), func() -> void: campaign.take_offer(0), func() -> void: campaign.replace_model(1), func() -> void: campaign.move_on()]:
             step.call()
             _check(store.save(campaign), "saved")
             var back := store.load_campaign()
@@ -21168,7 +21180,9 @@ func test_damaged_campaign_is_set_aside() -> void:
     var store := CampaignStore.new()
     var good := Campaign.begin(&"hto").to_dictionary()
     var broken := [null, {}, {"faction": "nobody"}, {"stage": "LOST"}, {"number": 9}, {"results": [1]}, {"units": []},
-        {"units": [{"unit": "hto_tank", "missing": [4]}]}, {"units": [{"unit": "dreadnought"}]}, {"stage": "OFFER"}, {"piece_sites": [0]}]
+        {"units": [{"unit": "hto_tank", "missing": [4]}]}, {"units": [{"unit": "dreadnought"}]}, {"stage": "OFFER"}, {"piece_sites": [0]},
+        {"units": [{"unit": "hto_tank", "scars": ["limp", "limp"]}]}, {"units": [{"unit": "hto_tank", "traits": ["immortal"]}]},
+        {"units": [{"unit": "hto_tank", "traits": ["quick", "grudge", "scavengers"]}]}]
     for change in broken:
         var content = null
         if change is Dictionary and not change.is_empty():
@@ -21256,12 +21270,17 @@ func test_campaign_match_from_start_to_refit() -> void:
         if i % 20 == 0:
             await process_frame
     _check(main.turn_manager.is_game_over(), "played to the end")
-    _check_eq(CampaignStore.new().load_campaign().stage, Campaign.Stage.OFFER, "saved at once")
+    _check(CampaignStore.new().load_campaign().stage in [Campaign.Stage.AWARD, Campaign.Stage.OFFER], "saved at once")
     _check_eq([main.hud.new_match_button.text, main.hud.choose_scenario_button.visible], ["Continue the campaign", false], "no rematch")
     _check_eq(_prompt(main), "See what it cost your company, then go on.", "the prompt says so")
     main.hud.new_match_button.pressed.emit()
     await process_frame
     screen = _root_child("CampaignScreen")
+    if screen.campaign.stage == Campaign.Stage.AWARD:
+        var menu: MenuButton = screen.page.find_child("Award_quick", true, false)
+        menu.get_popup().index_pressed.emit(0)
+        await process_frame
+        _check(screen.company_rows.find_child("Traits", true, false) != null, "the trait is shown")
     await _press_on(screen, "Take0")
     _check_eq(screen.company_rows.get_child_count(), 4, "one more squad")
     await _press_on(screen, "MoveOn")
@@ -21271,6 +21290,174 @@ func test_campaign_match_from_start_to_refit() -> void:
     screen.queue_free()
     await process_frame
     DirAccess.remove_absolute(CampaignStore.path)
+
+
+func test_campaign_awards_one_trait_to_a_squad_that_stood() -> void:
+    var campaign := _campaign(&"tribes", &"hto", [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+    campaign.units[2]["traits"] = ["quick", "steady"]
+    var left := _all_alive(campaign)
+    left.erase(CampaignRules.squad_id_of(campaign.units, 2, P1))
+    _finish(campaign, P1, left)
+    _check_eq([campaign.stage, campaign.report.standing], [Campaign.Stage.AWARD, [0, 1]], "those left standing")
+    _check_eq([campaign.strength(2), campaign.units[2].has("traits")], [12, false], "wiped out: its models return, its traits don't")
+    _check_eq(campaign.report.losses[0].traits_lost, ["quick", "steady"], "which the report says")
+    _check(campaign.open_traits(2).is_empty() and not campaign.award(2, "quick"), "nothing for them")
+    _check(not campaign.award(1, "immortal") and campaign.award(1, "quick") and not campaign.award(0, "quick"), "one trait")
+    _check_eq([campaign.units[1].traits, campaign.stage], [["quick"], Campaign.Stage.OFFER], "then the squads on offer")
+
+
+func test_campaign_who_may_have_a_trait_or_scar() -> void:
+    var traits := func(faction: StringName, unit: Dictionary, next := 2) -> Array[String]:
+        return CampaignTraits.open_traits(CampaignRules.entry_of(faction, unit), unit, next)
+    _check("steady" in traits.call(&"hto", {"unit": "compliance_troopers"}), "infantry may be Steady")
+    for id in ["steady", "sure_footed"]:
+        _check(id not in traits.call(&"hto", {"unit": "hto_tank"}), "a vehicle is never %s" % id)
+    _check("sharp_eyes" not in traits.call(&"true_sons", {"unit": "gangsters", "options": ["paired_blades"]}), "no gun, no Sharp eyes")
+    _check("sharp_eyes" in traits.call(&"true_sons", {"unit": "gangsters"}), "with one they may")
+    _check("scavengers" not in traits.call(&"hto", {"unit": "hto_tank"}, 5), "nothing to scavenge after the last match")
+    _check("quick" not in traits.call(&"hto", {"unit": "hto_tank", "traits": ["quick"]}), "none twice")
+    _check(traits.call(&"hto", {"unit": "hto_tank", "traits": ["quick", "grudge"]}).is_empty(), "two at most")
+    var scars := func(faction: StringName, unit: Dictionary) -> Array[String]:
+        return CampaignTraits.open_scars(CampaignRules.entry_of(faction, unit), unit)
+    _check_eq(scars.call(&"hto", {"unit": "compliance_troopers"}), [], "squads have none")
+    _check_eq(scars.call(&"hto", {"unit": "hto_tank"}), ["limp", "old_wound", "slow_to_start"], "a vehicle has no nerves")
+    _check_eq(scars.call(&"hto", {"unit": "hto_tank", "scars": ["limp"]}), ["old_wound", "slow_to_start"], "never the same again")
+    _check_eq(scars.call(&"hto", {"unit": "hto_tank", "scars": ["limp", "old_wound"]}), [], "two at most")
+
+
+func test_campaign_scars_repairs_and_scavengers() -> void:
+    var campaign := _campaign(&"hto", &"tribes")
+    campaign.units.append({"unit": "hto_tank", "scars": ["limp"], "traits": ["quick"]})
+    campaign.units[1]["traits"] = ["scavengers"]
+    campaign.units[2]["traits"] = ["scavengers"]
+    var left := _all_alive(campaign)
+    left.erase(CampaignRules.squad_id_of(campaign.units, 4, P1))
+    left[CampaignRules.squad_id_of(campaign.units, 2, P1)] = []
+    _finish(campaign, P2, left)
+    _check_eq([campaign.salvage, campaign.report.scavenged], [CampaignRules.SALVAGE_LOSS + 15, 15], "only those who survive bring salvage")
+    var tank := campaign.units[4]
+    _check_eq([tank.scars.size(), campaign.report.losses[-1].scar == tank.scars[1], tank.traits], [2, true, ["quick"]], "a second scar, and it keeps its trait")
+    _check(not campaign.repair_scar(4, "limp"), "only in the refit")
+    _award_any(campaign)
+    campaign.take_offer(0)
+    campaign.salvage = 45
+    _check(campaign.repair_scar(4, "limp") and not campaign.repair_scar(4, "limp"), "once")
+    _check(campaign.repair_scar(4, tank.scars[0]) and not tank.has("scars"), "and the other")
+    _check_eq(campaign.salvage, 5, "20 each")
+    campaign = _campaign(&"tribes", &"hto")
+    campaign.units[0]["scars"] = ["limp"]
+    campaign.stage = Campaign.Stage.REFIT
+    campaign.salvage = 100
+    _check(not campaign.repair_scar(0, "limp"), "a hero's scars stay")
+
+
+func test_campaign_saved_before_traits_goes_on() -> void:
+    var campaign := _campaign(&"hto", &"tribes")
+    _finish(campaign, P1, _all_alive(campaign))
+    _award_any(campaign)
+    campaign.units[0].erase("traits")
+    var data := campaign.to_dictionary()
+    data.report.erase("standing")
+    data.report.erase("scavenged")
+    _check(Campaign.from_dictionary(data) != null, "an older save is read")
+    data.stage = "AWARD"
+    _check(Campaign.from_dictionary(data) == null, "but no award without those who stood")
+
+
+## The squad of `unit` as a campaign fields it.
+func _marked_unit(faction: StringName, unit: Dictionary, player: int, at := Vector2(10, 10), faces_rival := true) -> SquadState:
+    var units: Array[Dictionary] = [unit]
+    return SquadState.new(CampaignRules.entries_for(faction, units, player, faces_rival)[0].create_squad_data(), at)
+
+
+func test_campaign_marks_change_only_their_own_squad() -> void:
+    var plain := _marked_unit(&"hto", {"unit": "compliance_troopers"}, P1)
+    var marked := _marked_unit(&"hto", {"unit": "compliance_troopers", "traits": ["quick", "steady"]}, P1)
+    _check_eq([marked.data.profile.movement - plain.data.profile.movement, marked.data.profile.leadership - plain.data.profile.leadership], [1.0, 1], "better")
+    var tank := _marked_unit(&"hto", {"unit": "hto_tank", "scars": ["limp", "old_wound"]}, P1)
+    var whole := _marked_unit(&"hto", {"unit": "hto_tank"}, P1)
+    _check_eq(tank.data.profile.movement, whole.data.profile.movement - 1.0, "slower")
+    _check_eq(tank.get_leader().wounds_remaining, whole.get_leader().wounds_remaining - 1, "one wound fewer")
+    tank.restore_wound(0)
+    _check_eq(tank.get_leader().wounds_remaining, whole.get_leader().wounds_remaining, "which can be regained")
+    _check(not plain.ignores_difficult_ground() and _marked_unit(&"hto", {"unit": "compliance_troopers", "traits": ["sure_footed"]}, P1)
+        .ignores_difficult_ground(), "sure-footed")
+    _check(FactionText.traits_line(tank).contains("Limp (-1 Movement)"), "the squad panel lists them")
+
+
+func test_grudge_is_held_only_against_the_rival() -> void:
+    var campaign := _campaign(&"hto", &"tribes")
+    campaign.units[1]["traits"] = ["grudge"]
+    campaign.choose_site(0)
+    _check(campaign.own_force()[1].squad.holds_grudge, "match 1 is against the rival")
+    campaign.number = 2
+    campaign.route = [0, 0]
+    _check(not campaign.own_force()[1].squad.holds_grudge, "match 2 is not")
+    var troopers := _marked_unit(&"hto", {"unit": "compliance_troopers", "traits": ["grudge"]}, P1)
+    var foe := _unit("tribal_levy", P2, Vector2(16, 10))
+    var shots := 0
+    for model in troopers.get_models():
+        shots += model.get_weapon().attacks
+    var rolls: Array[int] = [1, 5]
+    for i in shots - 1:
+        rolls.append(2)
+    var result := ShootingRules.resolve(troopers, foe, LineOfSight.new(), ScriptedDice.new(rolls))
+    _check_eq([result.get_rerolled(), result.get_hits(), result.had_grudge], [1, 1, true], "the 1 is rolled again, the 2s are not")
+
+
+func test_sharp_eyes_roll_bad_shots_again_once() -> void:
+    var troopers := _marked_unit(&"hto", {"unit": "compliance_troopers", "traits": ["sharp_eyes"]}, P1)
+    var foe := _unit("tribal_levy", P2, Vector2(16, 10))
+    var shots := 0
+    for model in troopers.get_models():
+        shots += model.get_weapon().attacks
+    var good: Array[int] = []
+    for i in shots:
+        good.append(6)
+    var result := ShootingRules.resolve(troopers, foe, LineOfSight.new(), ScriptedDice.new(good))
+    _check(not result.used_sharp_eyes and not troopers.has_used_sharp_eyes, "good shooting saves it for later")
+    var bad: Array[int] = []
+    for i in shots:
+        bad.append(1)
+    result = ShootingRules.resolve(troopers, foe, LineOfSight.new(), ScriptedDice.new(bad + good))
+    _check_eq([result.used_sharp_eyes, result.get_hits(), result.get_rerolled()], [true, shots, shots], "every miss again")
+    _check(HUD.target_line(result).contains("Sharp eyes: %d rolled again" % shots), "the report says so")
+    result = ShootingRules.resolve(troopers, foe, LineOfSight.new(), ScriptedDice.new(bad))
+    _check_eq([result.used_sharp_eyes, result.get_hits()], [false, 0], "once a match")
+
+
+func test_hard_to_kill_ignores_the_first_wound() -> void:
+    var tank := _marked_unit(&"hto", {"unit": "hto_tank", "traits": ["hard_to_kill"]}, P2)
+    var shooter := _unit("compliance_troopers", P1, Vector2(20, 10))
+    var battle := _battle_of([tank, shooter])
+    var allocator := CasualtyAllocator.new()
+    allocator.bind(ActivationController.new(), battle)
+    var wounds := tank.get_leader().wounds_remaining
+    for hit in 2:
+        var result := CombatResult.new()
+        result.attacker_squad = shooter
+        result.target_squad = tank
+        var part := CombatResult.ModelResult.new()
+        part.weapon = WeaponProfile.new()
+        part.wounds = 1
+        part.damages = [2]
+        result.model_results.append(part)
+        allocator.dice = ScriptedDice.new([1, 1])
+        allocator.begin(result)
+        _check_eq([result.wound_ignored, result.get_wounds_lost()], [hit == 0, [1, 2][hit]], "one wound of the first hit only")
+    _check_eq(tank.get_leader().wounds_remaining, wounds - 3, "the rest are lost")
+
+
+func test_slow_to_start_may_charge_from_round_three() -> void:
+    var tank := _marked_unit(&"hto", {"unit": "hto_tank", "scars": ["slow_to_start"]}, P1)
+    var foe := _unit("tribal_levy", P2, Vector2(18, 10))
+    var shooting := ShootingController.new()
+    shooting._battle = _battle_of([tank, foe])
+    var squads := [tank, foe]
+    for turn in [1, 2, 3]:
+        shooting._on_turn_started(turn)
+        _check_eq(ChargeRules.can_declare_any(tank, squads, null), turn == 3, "round %d" % turn)
+        _check_eq(ChargeRules.validate(tank, foe, TurnManager.Phase.CHARGE, true, squads, null) == ChargeRules.Result.SLOW_TO_START, turn < 3, "and why")
 
 
 # --- HTO's second Troop, and Troopers that count double ---

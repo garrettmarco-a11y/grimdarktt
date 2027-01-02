@@ -213,12 +213,15 @@ func _apply_wound(model_id: int) -> bool:
     var model := target.get_model(model_id)
     allocation.model_name = model.get_model_name()
     var damage := get_next_damage()
+    if target.ignore_wound():
+        _pending.wound_ignored = true
+        damage -= 1
     allocation.wounds_lost = mini(damage, model.wounds_remaining)
     # Melee casualties are settled by the assault-loss test, never by an
     # ordinary Morale-phase test: say so explicitly for each casualty.
     var counts_for_morale := _pending.attack_type != CombatResult.AttackType.MELEE
     var had_adapted := target.adapted
-    allocation.removed = target.take_wound(model_id, counts_for_morale, damage)
+    allocation.removed = damage > 0 and target.take_wound(model_id, counts_for_morale, damage)
     if target.adapted and not had_adapted:
         _pending.target_adapted = true
     _pending.allocations.append(allocation)

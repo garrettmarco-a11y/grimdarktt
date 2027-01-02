@@ -225,6 +225,12 @@ var is_braced_against := false:
         morale_changed.emit(self)
 ## True once its Ward has prevented a hit this phase.
 var ward_used := false
+## In a campaign: it has used its Sharp eyes, or ignored a wound, this match.
+var has_used_sharp_eyes := false
+var has_ignored_wound := false
+## It is slow to start and may not charge this round (SquadData.first_charge_round); set
+## by ShootingController.
+var is_slow_now := false
 
 var _squad_id: StringName
 var _data: SquadData
@@ -245,6 +251,8 @@ func _init(squad_data: SquadData, start_position := Vector2.ZERO) -> void:
         systems = VehicleSystems.new()
     if _data:
         var wounds := _data.profile.wounds if _data.profile else 0
+        if _data.starts_wounded:
+            wounds = maxi(wounds - 1, 1)
         var leader_slot := _data.models[0].formation_offset if not _data.models.is_empty() else Vector2.ZERO
         for i in _data.models.size():
             var definition := _data.models[i]
@@ -439,10 +447,11 @@ func is_last_commander() -> bool:
     return is_commander() and commanders.all(func(other: SquadState) -> bool: return other.is_destroyed())
 
 
-## True if the squad's faction rule, or a tactics card, spares it the extra cost of
+## True if the squad's faction rule, a campaign trait or a tactics card spares it the extra cost of
 ## difficult ground. The rule never spares a vehicle.
 func ignores_difficult_ground() -> bool:
-    return crosses_freely or not is_vehicle() and _data != null and _data.rules != null and _data.rules.ignores_difficult_ground
+    return crosses_freely or not is_vehicle() and _data != null \
+        and (_data.is_sure_footed or _data.rules != null and _data.rules.ignores_difficult_ground)
 
 
 ## Every model, removed or not, in the original model order (by model_id,
@@ -565,6 +574,22 @@ func take_wound(model_id: int, counts_for_morale := true, damage := 1) -> bool:
             lost_models_since_morale = true
     models_changed.emit(self)
     return model.removed
+
+
+## True, once a match, if the squad is hard to kill: the wound it is about to lose is
+## ignored. The caller takes it off the damage.
+func ignore_wound() -> bool:
+    if has_ignored_wound or _data == null or not _data.is_hard_to_kill:
+        return false
+    has_ignored_wound = true
+    models_changed.emit(self)
+    return true
+
+
+## It rolls its misses again, which it can do once a match.
+func use_sharp_eyes() -> void:
+    has_used_sharp_eyes = true
+    models_changed.emit(self)
 
 
 ## Puts the removed model `model_id` back at `at` with all its wounds (Regrowth says

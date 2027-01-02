@@ -12,9 +12,12 @@ class_name CampaignRules
 ##     the first four matches gains one of two on offer, won or lost. All of it
 ##     fights in every match, with whatever models it has.
 ##   - Each model lost returns on a 4+. At least one of an HQ squad does, and a
-##     vehicle or other single model always does.
-##   - Salvage pays for lost models, weapons and leader upgrades. It is
-##     gained after every match, more for a better result.
+##     vehicle or other single model always does, with a scar. A squad that is wiped
+##     out loses its traits.
+##   - After each match but the last the player awards one trait to a squad that fought and
+##     was not wiped out (CampaignTraits has the traits and scars).
+##   - Salvage pays for lost models, weapons, leader upgrades and the repair of a
+##     vehicle's scars. It is gained after every match, more for a better result.
 ##   - A company with fewer than LEAST_UNITS squads able to fight gets basic ones free.
 ##   - The enemy's squads are set here too, and it leaves the last one gained at home
 ##     if the company is short of squads.
@@ -29,6 +32,9 @@ const SALVAGE_LOSS := 60
 ## For winning at a site that holds no Probe piece, and for giving a piece up.
 const SITE_SALVAGE := 30
 const PIECE_SALVAGE := 30
+## What a squad of Scavengers brings, and what the repair of one scar costs.
+const SCAVENGED := 15
+const REPAIR_PRICE := 20
 
 const FIXED := preload("res://data/scenarios/fixed_scenario.tres")
 const OFFSET := preload("res://data/scenarios/offset_front.tres")
@@ -166,11 +172,12 @@ static func enemy_units(faction: StringName, number: int, units_able: int, compa
 
 
 ## The deployment entries that give `units` to `player`. Those without a model
-## left are out. Each keeps the number of its place among all of its kind.
-static func entries_for(faction: StringName, units: Array[Dictionary], player: int) -> Array[ForceEntry]:
+## left are out. Each keeps the number of its place among all of its kind. `faces_rival`:
+## they are to fight the rival's faction.
+static func entries_for(faction: StringName, units: Array[Dictionary], player: int, faces_rival := false) -> Array[ForceEntry]:
     var made: Array[ForceEntry] = []
     for i in units.size():
-        var squad := squad_of(entry_of(faction, units[i]), units[i])
+        var squad := CampaignTraits.apply(squad_of(entry_of(faction, units[i]), units[i]), units[i], faces_rival)
         if squad.models.is_empty():
             continue
         var entry := ForceEntry.new()

@@ -54,3 +54,19 @@ class_name SquadData
 @export var returns_fire := false
 ## True if it can neither be bought with a transport nor get into one.
 @export var never_rides := false
+## From here on, what only a campaign gives a squad (CampaignTraits). The ids of its traits
+## and scars, for display; their effects are in its profile and the fields below.
+@export var campaign_marks: Array[String] = []
+## Difficult ground costs it nothing extra, as with FactionRules.ignores_difficult_ground.
+@export var is_sure_footed := false
+## Once a match, in the first shooting attack in which at least half its hit rolls fail, it
+## makes those rolls again (ShootingRules).
+@export var has_sharp_eyes := false
+## The first wound it would lose is ignored (SquadState.ignore_wound).
+@export var is_hard_to_kill := false
+## It rolls its hit rolls of 1 again, in shooting and close combat.
+@export var holds_grudge := false
+## Each of its models starts with one wound fewer, but at least 1. It can be regained.
+@export var starts_wounded := false
+## The first round in which it may charge.
+@export var first_charge_round := 1
