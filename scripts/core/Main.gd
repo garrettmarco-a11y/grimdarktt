@@ -83,6 +83,8 @@ var transports := TransportController.new()
 var pointer_info := PointerInfo.new()
 ## The abilities a player chooses to use, and the Wards of each phase.
 var abilities := AbilityController.new()
+## The Probe piece a campaign's player has brought, if any.
+var probe := ProbeController.new()
 
 ## The tactics cards: picked before deployment if SeatSettings.tactics is on.
 var tactics := TacticsController.new()
@@ -180,7 +182,14 @@ func _ready() -> void:
     shooting.bind(turn_manager, activation, battle, casualties)
     shooting.set_terrain(terrain)
     shooting.auto_pass = true
-    shooting.has_ability_use = func(state: SquadState) -> bool: return not abilities.uses_for(state).is_empty()
+    probe.name = "ProbeController"
+    add_child(probe)
+    probe.shooting = shooting
+    probe.bind(turn_manager, activation, battle)
+    if campaign and campaign.brought >= 0:
+        probe.bring(TurnManager.PLAYER_ONE, campaign.faction, campaign.pieces[campaign.brought], campaign.bearer_squad())
+    shooting.has_ability_use = func(state: SquadState) -> bool:
+        return not abilities.uses_for(state).is_empty() or not probe.uses_for(state).is_empty()
     shooting_input.name = "ShootingInteraction"
     add_child(shooting_input)
     shooting_input.bind(turn_manager, activation, shooting, selection, battle)
@@ -245,6 +254,7 @@ func _ready() -> void:
     hud.bind_transports(transports)
     hud.bind_shooting(shooting)
     hud.bind_abilities(abilities, activation, selection, battle)
+    hud.bind_probe(probe)
     hud.bind_shooting_input(shooting_input)
     hud.bind_casualties(casualties)
     hud.allocation_panel.model_hovered.connect(squad_layer.highlight_model)

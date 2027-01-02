@@ -357,11 +357,12 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
     result.had_grudge = firing.data.holds_grudge
     # The worst any model needs: what its weapon takes off comes below.
     result.hit_target = CombatModifiers.hit_target(firing, result.target_cover, target) \
-        - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target) \
+        - CombatModifiers.brace_penalty(firing) + CombatModifiers.smoke_penalty(target) + CombatModifiers.jam_penalty(firing) \
         - CombatModifiers.crossfire_bonus(firing, target)
     result.target_smoked = target.is_smoked
+    result.attacker_jammed = firing.is_jammed
     result.had_crossfire = CombatModifiers.crossfire_bonus(firing, target) > 0
-    result.rerolls_misses = firing.readied == Tactics.Card.CONCENTRATED_FIRE
+    result.rerolls_misses = firing.readied == Tactics.Card.CONCENTRATED_FIRE or firing.rerolls_next_shot
     var targets := target_bases(target)
     for model in firing.get_living_models():
         var weapon := weapon_fired(firing, model, weapon_choice)
@@ -382,4 +383,6 @@ static func resolve(firing: SquadState, target: SquadState, los: LineOfSight,
                     if model_result.zone == VehicleRules.Zone.REAR else Tactics.WEAK_SPOT_BONUS)
         result.model_results.append(model_result)
     _use_sharp_eyes(result, firing, dice)
+    firing.rerolls_next_shot = false
+    firing.is_jammed = false
     return result

@@ -89,6 +89,40 @@ static func used(use: AbilityController.Use) -> String:
     return "Player %d acts again" % use.squad.get_player()
 
 
+## "Repair the legs", "Roll its misses again": what the Probe piece can do.
+static func piece_item(use: ProbeController.Use) -> String:
+    match use.kind:
+        ProbeController.Kind.REPAIR:
+            return "Repair its %s" % VehicleSystems.name_of(use.squad, use.system).to_lower()
+        ProbeController.Kind.HEAL:
+            return "Regain 1 wound"
+        ProbeController.Kind.REROLL:
+            return "Roll its misses again in its next shot"
+        ProbeController.Kind.DAMAGE:
+            return "%s: minor system damage" % use.target.data.display_name
+    return "%s: hits on 1 more in its next shooting" % use.target.data.display_name
+
+
+## What `use` of the Probe piece did, a line each.
+static func piece_used(use: ProbeController.Use) -> PackedStringArray:
+    var unit := use.squad.data.display_name
+    var lines := PackedStringArray()
+    match use.kind:
+        ProbeController.Kind.REPAIR:
+            lines.append("%s repaired" % VehicleSystems.name_of(use.squad, use.system))
+        ProbeController.Kind.HEAL:
+            lines.append("1 wound restored")
+        ProbeController.Kind.REROLL:
+            lines.append("It rolls its misses again in its next shot")
+        ProbeController.Kind.DAMAGE:
+            lines.append("%s: minor damage to its %s" % [use.target.data.display_name, VehicleSystems.name_of(use.target, use.system).to_lower()])
+        ProbeController.Kind.JAM:
+            lines.append("%s: hits on 1 more in its next shooting" % use.target.data.display_name)
+    if use.roll > 0:
+        lines.append("Rolled %d for its price: %s" % [use.roll, "%s can't act in round %d" % [unit, use.squad.idle_round] if use.failed else "nothing happens"])
+    return lines
+
+
 ## "Ward of Council of Elders prevents 1 hit".
 static func ward(result: CombatResult) -> String:
     return "%s ward off 1 unsaved hit" % result.warded_by.data.display_name

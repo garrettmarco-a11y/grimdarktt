@@ -72,3 +72,5 @@ class_name SquadData
 @export var first_charge_round := 1
 ## A campaign's named enemy commander, whose drawing has a leader's ring.
 @export var is_named := false
+## What a campaign's Probe piece means for it, for the squad panel; "" for nothing.
+@export var probe_note := ""

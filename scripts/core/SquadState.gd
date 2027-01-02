@@ -231,6 +231,24 @@ var has_ignored_wound := false
 ## It is slow to start and may not charge this round (SquadData.first_charge_round); set
 ## by ShootingController.
 var is_slow_now := false
+## A campaign's Probe piece (ProbePieces): its next shooting attack rolls every miss again;
+## it needs more to hit in its next shooting; and the round in which it cannot act, 0 for none.
+var rerolls_next_shot := false:
+    set(value):
+        if value == rerolls_next_shot:
+            return
+        rerolls_next_shot = value
+        morale_changed.emit(self)
+var is_jammed := false:
+    set(value):
+        if value == is_jammed:
+            return
+        is_jammed = value
+        morale_changed.emit(self)
+var idle_round := 0:
+    set(value):
+        idle_round = value
+        morale_changed.emit(self)
 
 var _squad_id: StringName
 var _data: SquadData
@@ -368,6 +386,12 @@ func carry_on_after_repair(allowance: float) -> void:
     has_used_repair = true
     movement_complete = false
     movement_allowance = allowance
+    movement_changed.emit(self)
+
+
+## Its legs were mended in mid-round: it may move up to `allowance` this turn after all.
+func regain_movement(allowance: float) -> void:
+    movement_allowance = maxf(movement_allowance, allowance)
     movement_changed.emit(self)
 
 

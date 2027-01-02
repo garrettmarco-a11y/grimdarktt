@@ -24,7 +24,14 @@ var route: Array[int] = []
 ## Each match's result: 1 won, 0 drawn, -1 lost.
 var results: Array[int] = []
 var salvage := 0
-var pieces := 0
+## The age of each Probe piece held, oldest first (ProbePieces).
+var pieces: Array[int] = []
+## The index in `pieces` of the one brought to the coming match, or -1; and, for a faction
+## that has a squad carry it, that unit's index, or -1.
+var brought := -1
+var bearer := -1
+## How many pieces were given up the faction's own way.
+var wishes := 0
 ## The company, in the order it joined; nothing ever leaves it. Each {"unit":
 ## UnitEntry's id, "options": UnitOption ids, "missing": indices of the models it
 ## lacks, "traits" and "scars": CampaignTraits ids}, all but the first left out if empty.
@@ -116,8 +123,39 @@ func strength(index: int) -> int:
 
 
 func own_force() -> Array[ForceEntry]:
-    return CampaignRules.entries_for(faction, units, TurnManager.PLAYER_ONE,
+    var force := CampaignRules.entries_for(faction, units, TurnManager.PLAYER_ONE,
         stage == Stage.FIGHT and enemy_at(route[-1]) == rival)
+    if brought >= 0 and ProbePieces.is_carried(faction):
+        ProbePieces.burden(force, pieces[brought], bearer_squad())
+    return force
+
+
+## The squad id of the unit that carries the piece brought, or "".
+func bearer_squad() -> StringName:
+    return CampaignRules.squad_id_of(units, bearer, TurnManager.PLAYER_ONE) if bearer >= 0 else &""
+
+
+## Brings piece `index` to the coming match, or none for -1, carried by unit `carrier` if
+## the faction needs that.
+func bring_piece(index: int, carrier := -1) -> bool:
+    if stage not in [Stage.CHOOSE, Stage.FIGHT] or index < -1 or index >= pieces.size():
+        return false
+    if index >= 0 and ProbePieces.is_carried(faction):
+        if carrier < 0 or carrier >= units.size() or strength(carrier) == 0:
+            return false
+        bearer = carrier
+    else:
+        bearer = -1
+    brought = index
+    return true
+
+
+## Brings the newest piece, unless its price is paid whether it is used or not.
+func _bring_newest() -> void:
+    if pieces.is_empty() or ProbePieces.is_carried(faction) and pieces[-1] > 0:
+        return
+    var able := range(units.size()).filter(func(i: int) -> bool: return strength(i) > 0)
+    bring_piece(pieces.size() - 1, able[0])
 
 
 ## What the enemy fields at site `index` of the coming match.
@@ -178,7 +216,12 @@ func finish_match(winner: int, scores: Dictionary, survivors: Dictionary) -> boo
         "standing": standing, "scavenged": scavenged, "commander": _settle_commander(result, survivors)}
     results.append(result)
     salvage += gained + reward + scavenged
-    pieces += 1 if piece else 0
+    for i in pieces.size():
+        pieces[i] += 1
+    if piece:
+        pieces.append(0)
+    brought = -1
+    bearer = -1
     joined_free = 0
     stage = Stage.ENDED if last else Stage.AWARD
     if stage == Stage.AWARD and range(units.size()).all(func(i: int) -> bool: return open_traits(i).is_empty()):
@@ -313,11 +356,23 @@ func repairable(index: int) -> Array:
     return units[index].get("scars", []) if entry(index).squad.vehicle else []
 
 
-func sell_piece() -> bool:
-    if stage != Stage.REFIT or pieces == 0:
+func sell_piece(index: int) -> bool:
+    return _give_up(index, CampaignRules.PIECE_SALVAGE)
+
+
+## Gives piece `index` up as the faction wishes, which counts toward its ending.
+func fulfil_wish(index: int) -> bool:
+    if not _give_up(index, CampaignRules.WISH_SALVAGE):
         return false
-    pieces -= 1
-    salvage += CampaignRules.PIECE_SALVAGE
+    wishes += 1
+    return true
+
+
+func _give_up(index: int, price: int) -> bool:
+    if stage != Stage.REFIT or index < 0 or index >= pieces.size():
+        return false
+    pieces.remove_at(index)
+    salvage += price
     return true
 
 
@@ -338,13 +393,15 @@ func move_on() -> bool:
         units.append({"unit": CampaignRules.BASIC[faction]})
     number += 1
     stage = Stage.CHOOSE
+    _bring_newest()
     return true
 
 
 func to_dictionary() -> Dictionary:
     return {"faction": String(faction), "rival": String(rival), "others": others.map(func(id: StringName) -> String: return String(id)),
         "piece_sites": piece_sites, "stage": Stage.keys()[stage], "number": number, "route": route, "results": results,
-        "salvage": salvage, "pieces": pieces, "units": units.duplicate(true), "report": report.duplicate(true),
+        "salvage": salvage, "pieces": pieces, "brought": brought, "bearer": bearer, "wishes": wishes,
+        "units": units.duplicate(true), "report": report.duplicate(true),
         "joined_free": joined_free, "commander": commander.duplicate(true)}
 
 
@@ -357,9 +414,20 @@ static func from_dictionary(data: Variant) -> Campaign:
     for key in ["others", "piece_sites", "route", "results", "units"]:
         if not data.get(key) is Array:
             return null
-    for key in ["number", "salvage", "pieces", "joined_free"]:
+    # Older saves only count the pieces.
+    if data.get("pieces") is int:
+        var held := []
+        held.resize(clampi(data.pieces, 0, CampaignRules.MATCHES))
+        held.fill(0)
+        data.pieces = held
+    for key in ["number", "salvage", "joined_free"]:
         if not data.get(key) is int or data[key] < 0:
             return null
+    for pair in [["brought", -1], ["bearer", -1], ["wishes", 0]]:
+        if not data.get_or_add(pair[0], pair[1]) is int or data[pair[0]] < pair[1]:
+            return null
+    if not data.get("pieces") is Array or not data.pieces.all(func(age: Variant) -> bool: return age is int and age >= 0):
+        return null
     if not data.get("report") is Dictionary or not data.get("commander", {}) is Dictionary or not Stage.has(data.get("stage")):
         return null
     var ids := ArmyRules.FACTIONS.map(func(force: ForceData) -> String: return String(force.faction_id))
@@ -376,7 +444,10 @@ static func from_dictionary(data: Variant) -> Campaign:
     made.stage = Stage[data.stage]
     made.number = data.number
     made.salvage = data.salvage
-    made.pieces = data.pieces
+    made.pieces.assign(data.pieces)
+    made.brought = data.brought
+    made.bearer = data.bearer
+    made.wishes = data.wishes
     made.joined_free = data.joined_free
     made.report = data.report
     made.commander = data.get("commander", {})  # older saves have none
@@ -414,6 +485,9 @@ static func _has_sense(made: Campaign, data: Dictionary) -> bool:
                 or not CampaignTraits.is_list(unit.get("traits", []), CampaignTraits.TRAITS) \
                 or not CampaignTraits.is_list(unit.get("scars", []), CampaignTraits.SCARS):
             return false
+    if made.brought >= made.pieces.size() or made.bearer >= data.units.size() \
+            or (made.bearer >= 0) != (made.brought >= 0 and ProbePieces.is_carried(made.faction)):
+        return false
     if not CampaignTraits.is_list(made.commander.get("traits", []), CampaignTraits.TRAITS) \
             or not CampaignTraits.is_list(made.commander.get("scars", []), CampaignTraits.SCARS) or not made.commander.get("dead", false) is bool:
         return false

@@ -267,6 +267,8 @@ func _follow_events() -> void:
     var count_use := func(ability_name: String) -> void:
         stats.abilities[ability_name] = stats.abilities.get(ability_name, 0) + 1
     _game.abilities.ability_used.connect(func(use: AbilityController.Use) -> void: count_use.call(AbilityText.NAMES[use.ability]))
+    _game.probe.piece_used.connect(func(use: ProbeController.Use) -> void:
+        count_use.call("Probe piece: %s%s" % [ProbeController.Kind.keys()[use.kind].to_lower(), ", failed" if use.failed else ""]))
     _game.shooting.target_marked.connect(func(_firing: SquadState, _target: SquadState) -> void: count_use.call("Mark"))
     _game.charge.charge_resolved.connect(func(result: ChargeResult) -> void:
         if result.aura:

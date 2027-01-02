@@ -509,6 +509,14 @@ func bind_abilities(abilities: AbilityController, activation: ActivationControll
         _report("%s: %s" % [use.squad.data.display_name, AbilityText.NAMES[use.ability]], [AbilityText.used(use)]))
 
 
+## The Probe piece a campaign's player has brought.
+func bind_probe(probe: ProbeController) -> void:
+    ability_panel.bind_probe(probe)
+    probe.piece_used.connect(func(use: ProbeController.Use) -> void:
+        activation_panel.refresh()
+        _report("%s: Probe piece" % use.squad.data.display_name, AbilityText.piece_used(use)))
+
+
 ## Tactics cards: playing them, and what everyone sees of it. Call it after the
 ## objective scoring is bound, whose last report the cards never played are added to.
 func bind_tactics(tactics: TacticsController, activation: ActivationController, selection: SelectionManager,
@@ -1371,6 +1379,8 @@ static func target_line(result: CombatResult) -> String:
     var marked := " (marked)" if result.target_marked else ""
     if result.target_smoked:
         marked += ", Smoke counted"
+    if result.attacker_jammed:
+        marked += ", guns jammed by a Probe piece"
     if result.attacker_braced:
         marked += ", Brace counted"
     if result.had_crossfire:

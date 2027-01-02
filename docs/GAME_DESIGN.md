@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.78 |
+| **Version** | 0.79 |
 | **Status** | Consolidated design baseline (living document) |
 | **Last updated** | January 2, 2027 |
 | **Engine** | Godot 4.7.2 |
@@ -2347,9 +2347,9 @@ Three crates lie across the middle of the map.
 
 ### The campaign
 
-**Status: Designed. The first two of four steps, the road and the company, and traits and scars,
-are implemented. The third, named enemy commanders, is in review.** The rules were approved on
-January 1, 2027. The powers of the Probe pieces, with the story text, are the last step.
+**Status: Designed. Three of four steps, the road and the company, traits and scars, and named
+enemy commanders, are implemented. Of the fourth, the powers of the Probe pieces are in review,
+and the briefings and endings are waiting for their text.** The rules were approved on January 1, 2027.
 
 Five matches against the computer, with one company that carries its losses from each to the
 next. A match itself plays by the ordinary rules.
@@ -2378,8 +2378,7 @@ next. A match itself plays by the ordinary rules.
   their cost in the army builder rounded up and the leader first, buys special weapons and
   leader upgrades at their army builder cost, and repairs a vehicle's scar for 20. It does not
   buy squads.
-- **Winning at a site** also brings a Probe piece or 30 salvage; the screen says which. Until
-  pieces have powers, they can only be kept or sold for 30.
+- **Winning at a site** also brings a Probe piece or 30 salvage; the screen says which.
 - **Never out of the fight.** A company with fewer than three squads able to fight is joined by
   basic squads, free, until it has three. No defeat ends the campaign, and the last match
   decides it. It brings no salvage.
@@ -2458,6 +2457,35 @@ by the Command Squad.
 In 24 computer-played campaigns with random choices, all of which finished, the player won 7 of
 the last matches, drew 5 and lost 12. The commander fell in 17 of 72 meetings, 5 of them the
 last, and had gained both traits in 20 of the campaigns. Nobody has played against them by hand.
+
+**Probe pieces.** A piece has power, and a price that grows with the number of matches it has
+been held for, brought or not. The player brings one piece at most to a match, chosen before
+marching; the newest comes along unless the player changes it. It is used during a unit's activation in the Movement or
+Shooting phase: a vehicle repairs a system with major damage or regains 1 wound, or, in the
+Shooting phase, a squad rolls the misses of its next shooting attack again.
+
+| Stage | When | Uses in a match | Price |
+|---|---|---|---|
+| Quiet | First match held | 1 | None |
+| Helpful | Second | 2 | After each use a D6: on a 1, that unit can't act in the next round |
+| Wrong | Third and later | 2 | The same, on 1 to 3 |
+
+- A unit that can't act is not activated in Movement, Shooting or Charge. It still fights in close
+  combat and consolidates.
+- **The Tribes** have one squad carry the piece. Once a match an enemy vehicle within 12 of it
+  takes minor damage to a rolled system, or an enemy squad there with guns hits on 1 more in its next shooting. No
+  roll follows. In the second match the squad that carries it has -1 Leadership throughout, and from
+  the third all their squads do, used or not. They bring a piece past its first match only if the
+  player says so.
+- **In the refit** each piece shows its next stage. It can be sold for 30 salvage, or given up for
+  50 as the faction wishes, which counts toward a better ending: the Tribes destroy it, the
+  Alchemists study it, HTO locks it away and the True Sons trade it.
+- The computer holds no pieces. Its commander grows instead.
+
+In 24 computer-played campaigns with pieces, all of which finished, the player won 8 of the last
+matches, drew 3 and lost 13, much as without them (7, 5 and 12). Pieces were used 42 times, and 8 of those kept a
+unit from acting. These players give a piece up before its third match, so the last stage has only been
+tried in tests. Nobody has used a piece by hand.
 
 **Starting sets and offers**
 
@@ -3038,11 +3066,12 @@ Milestones in the order they were delivered, all merged into `main` (PR #95, `30
 | The Alchemists' second Troop | Hydroids, who grow a lost model back each round (PR #99) |
 | The True Sons' second Troop | Gangsters, who shoot at whoever charges them (PR #100) |
 | Campaign, second step | Traits the player awards, and scars for heroes and vehicles that fall (PR #101) |
-| Campaign, third step | Four named commanders who lead the rival, learn and are scarred (in review) |
+| Campaign, third step | Four named commanders who lead the rival, learn and are scarred (PR #102) |
+| Campaign, fourth step, first part | The powers of Probe pieces and their growing price (in review) |
 
 Sections 2–14 are implemented as described.
 
-**Test suite:** 887 tests, 0 failed, with the campaign's named commanders.
+**Test suite:** 894 tests, 0 failed, with the campaign's Probe pieces.
 
 ## 16. Remaining Design and Development Work
 
@@ -3208,8 +3237,8 @@ Five linked matches against the computer on a branching road, hunting for pieces
 |---|---|---|
 | 1 | The road, the company, losses, salvage, refits and saving | Built (PR #96) |
 | 2 | Scars for heroes and vehicles that fall, and traits the player awards | Built (PR #101) |
-| 3 | The enemy's four named commanders | Built (in review) |
-| 4 | The powers and growing price of Probe pieces, briefings and endings | Approved design, not built |
+| 3 | The enemy's four named commanders | Built (PR #102) |
+| 4 | The powers and growing price of Probe pieces, briefings and endings | Powers built (in review); the text is not written |
 
 ### Phase 6: New factions
 
@@ -3314,3 +3343,4 @@ so whether to build it is asked again after the first three.
 | 0.76 | January 1, 2027 | The True Sons (in review): a second Troop unit, the Gangsters, with three weapon sets and return fire at whoever charges them. They are on offer in the campaign after match 2 in place of an Enclave Warband, and ride the truck of the ready-made army Fast and loud. |
 | 0.77 | January 2, 2027 | The campaign, second of four steps (in review): after each of the first four matches the player awards one of seven traits to a squad that fought, and heroes and vehicles that are destroyed return with one of four scars. Salvage repairs a vehicle's. Ordinary matches are unchanged. Records PRs #98 to #100 as merged. |
 | 0.78 | January 2, 2027 | The campaign, third of four steps (in review): Dunmore Hask, Sister Calyx, Amity Voss or Jorah Kell leads the rival's force, gains traits, returns with scars and can die in the last match. Kell and Calyx are new units that only the campaign's enemy fields. Records PR #101 as merged. |
+| 0.79 | January 2, 2027 | The campaign, fourth step, first part (in review): a Probe piece mends a vehicle or rolls a squad's misses again, and with age may keep the unit from acting; the Tribes turn it on their enemies. Pieces are brought one at a time, and sold or given up as the faction wishes. Records PR #102 as merged. |

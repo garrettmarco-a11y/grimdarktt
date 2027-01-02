@@ -313,6 +313,12 @@ func _update_status(state: SquadState) -> void:
         status_label.text += " · Linked: rerolls 1s to hit"
     if state.is_smoked:
         status_label.text += " · Smoke: 1 harder to shoot"
+    if state.is_jammed:
+        status_label.text += " · Jammed: hits on 1 more in its next shooting"
+    if state.rerolls_next_shot:
+        status_label.text += " · Probe piece: rolls its misses again"
+    if state.idle_round > 0:
+        status_label.text += " · Can't act in round %d" % state.idle_round
     if state.is_braced_against:
         status_label.text += " · Brace: hits on 1 more in close combat"
     if state.marched > 0:
@@ -328,4 +334,5 @@ func _update_status(state: SquadState) -> void:
     if state.is_vehicle() and state.systems.is_surging:
         status_label.text += " · Surge: ignores minor and major damage"
     status_label.visible = not state.is_vehicle() or state.is_marked or state.is_linked or state.is_braced_against \
-        or state.has_run or state.crossfire_from != null or state.hardened_rounds > 0 or state.systems.is_surging
+        or state.has_run or state.crossfire_from != null or state.hardened_rounds > 0 or state.systems.is_surging \
+        or state.idle_round > 0

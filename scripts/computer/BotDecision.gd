@@ -17,6 +17,7 @@ extends RefCounted
 ##   CHARGE          charge: target | end
 ##   ASSAULT_TARGET  target: target
 ##   ALLOCATE        wound: model_id
+##                   and for a campaign's playtest bots: piece: use (ProbeController.Use)
 ##   PICK            pick: cards (Array of Tactics.Card)
 ##   TACTIC          tactic: use (TacticsController.Use) | keep
 ##                   MOVE, SHOOT and CHARGE also: tactic: use
@@ -60,6 +61,8 @@ static func describe(option: Dictionary) -> String:
             return "shoot %s with %s%s%s" % [option.target.squad_id, option.weapon.weapon_name,
                 (", double shots" if option.double else ", single shots") if option.has("double") else "",
                 "" if option.in_range else " (out of range)"]
+        "piece":
+            return "the Probe piece: %s on %s" % [ProbeController.Kind.keys()[option.use.kind].to_lower(), option.use.target.squad_id]
         "ability":
             return "%s helps %s" % [SquadModel.Ability.keys()[option.use.ability].to_lower(), option.use.target.squad_id]
         "pick":
