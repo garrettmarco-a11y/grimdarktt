@@ -98,6 +98,9 @@ func special_blade() -> bool:
                 bar(0.0, -0.5, 0.3, -0.55, 0.12, WOOD)
                 poly([0.3, -0.64, 0.8, -0.74, 1.25, -0.6, 0.85, -0.57, 0.3, -0.48], BLADE)
                 bar(0.3, -0.7, 0.3, -0.42, 0.09, BRASS)
+            &"two_hander":
+                bar(-0.35, -0.72, 0.9, -0.5, 0.13, WOOD)
+                poly([0.6, -0.95, 1.2, -0.84, 1.28, -0.3, 0.72, -0.2, 0.84, -0.54], BLADE)
             &"chain_axe":
                 bar(0.0, -0.5, 0.75, -0.62, 0.12, WOOD)
                 poly([0.55, -0.95, 1.0, -0.9, 1.06, -0.42, 0.62, -0.38], STEEL)
@@ -249,6 +252,31 @@ func _figure(u: String, pc: Color, i: int) -> void:
                 oval(0.02, 0.5, 0.18, 0.16, STEEL)
             ball(0.08, 0, 0.25, [Color(0.93, 0.8, 0.58), SKIN[1], Color(0.72, 0.62, 0.5)][i % 3])
             visor(0.24, Color(0.2, 0.14, 0.1), 0.15)
+        "gangsters":
+            # Patched leather, bare arms and a bandana in the clan's color.
+            var c: Color = [Color(0.27, 0.22, 0.22), Color(0.38, 0.25, 0.18), Color(0.3, 0.3, 0.34)][i % 3]
+            var skin: Color = SKIN[(i + 1) % 3]
+            var has_blades := has(&"paired_blades")
+            var has_pistol := has(&"pistols_and_blades")
+            bar(-0.1, 0.5, 0.4, 0.42, 0.17, skin)
+            bar(-0.1, -0.5, 0.4, -0.46, 0.17, skin)
+            if has_blades:
+                poly([0.35, 0.34, 1.05, 0.2, 1.12, 0.3, 0.4, 0.52], BLADE)
+            elif has_pistol:
+                bar(0.35, 0.42, 0.78, 0.36, 0.14, GUN)
+            else:
+                bar(0.1, 0.4, 0.88, 0.28, 0.2, GUN)
+                bar(0.42, 0.36, 0.5, 0.62, 0.12, STEEL)
+            if not special_blade():
+                if has_blades or has_pistol:
+                    poly([0.35, -0.36, 1.05, -0.24, 1.12, -0.34, 0.4, -0.56], BLADE)
+                else:
+                    poly([0.38, -0.42, 0.7, -0.42, 0.62, -0.54, 0.38, -0.54], BLADE)
+            oval(-0.06, 0, 0.32, 0.56, c)
+            bar(-0.3, -0.3, -0.1, 0.34, 0.09, c.lightened(0.3), false)
+            ball(0.06, 0, 0.25, skin)
+            oval(-0.04, 0, 0.2, 0.26, pc)
+            bar(-0.2, 0.05, -0.45, 0.16, 0.1, pc)
         "dust_riders":
             var c: Color = [RUST, RUST.lightened(0.18), Color(0.66, 0.25, 0.12)][i % 3]
             bar(-0.95, 0, 0.95, 0, 0.24, Color(0.16, 0.15, 0.15))

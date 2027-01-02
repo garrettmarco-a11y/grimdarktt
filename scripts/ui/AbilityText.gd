@@ -52,6 +52,8 @@ static func lines(state: SquadState) -> PackedStringArray:
             state.data.arrival_round, int(DeploymentRules.ARRIVAL_DEPTH), int(DeploymentRules.ARRIVAL_GAP)])
     if state.data.regrows:
         found.append("Regrowth: gets one lost model back as each round begins, unless Broken or inside a transport")
+    if state.data.returns_fire:
+        found.append("Return fire: when charged, every gun that sees the chargers fires before their roll, at any distance, unless Broken or already in close combat")
     if state.data.never_rides:
         found.append("On foot: never rides in a transport")
     if state.data.adaptation_bonus > 0:

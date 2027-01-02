@@ -22,10 +22,14 @@ class_name ChargeController
 ##     charge is reported and before any Assault eligibility is decided: a pass
 ##     rallies it, a fail destroys it. It tests once per charge that reaches it;
 ##     a pass leaves it no longer Broken, so a later charge does not test it.
+##   - A target with return fire (ReturnFire) shoots before the roll, and the charge
+##     goes on once the losses are placed, if charger and target are still there.
 ##   - preview() plans the same charge at the maximum distance (Movement + 6)
 ##     with the same ChargePlan, for display: it rolls nothing and changes
 ##     nothing.
 
+## The target of a charge has shot at `result.target_squad`; losses are not placed yet.
+signal return_fired(result: CombatResult)
 signal charge_resolved(result: ChargeResult)
 signal charge_rejected(charger: SquadState, target: SquadState, result: ChargeRules.Result)
 
@@ -41,6 +45,10 @@ var morale: MoraleController
 
 ## Lets players play tactics cards when a charge is declared; none if null.
 var tactics: TacticsController
+## Places the losses of return fire, and what its guns see; nobody returns fire
+## without both.
+var casualties: CasualtyAllocator
+var shooting: ShootingController
 
 var _turn_manager: TurnManager
 var _activation: ActivationController
@@ -76,8 +84,40 @@ func declare_charge(charger: SquadState, target: SquadState) -> ChargeRules.Resu
     return result
 
 
-## Rolls and moves the charge declare_charge has accepted.
+## The charge declare_charge has accepted: the target may shoot first.
 func _charge(charger: SquadState, target: SquadState) -> void:
+    var shots: CombatResult = null
+    if casualties and shooting and would_return_fire(target):
+        shots = ReturnFire.resolve(target, charger, shooting.line_of_sight, dice, terrain)
+    if shots == null:
+        _roll_charge(charger, target)
+        return
+    return_fired.emit(shots)
+    _activation.locked = true
+    casualties.queue_resolved.connect(_after_return_fire.bind(charger, target), CONNECT_ONE_SHOT)
+    casualties.enqueue([shots] as Array[CombatResult])
+
+
+## The charge goes on, unless the shots or an explosion destroyed either squad.
+func _after_return_fire(results: Array[CombatResult], charger: SquadState, target: SquadState) -> void:
+    casualties.resolve_destructions(results)
+    _activation.locked = false
+    if charger.get_model_count() > 0 and target.get_model_count() > 0:
+        _roll_charge(charger, target)
+        return
+    charger.readied = Tactics.Card.NONE
+    charger.snared = 0
+    if _activation.is_active_squad(charger):
+        _activation.end_activation()
+
+
+## Whether `target` would shoot at a squad that charges it now.
+func would_return_fire(target: SquadState) -> bool:
+    return ReturnFire.may_fire(target, _battle.get_squads(), _tracker)
+
+
+## Rolls and moves the charge.
+func _roll_charge(charger: SquadState, target: SquadState) -> void:
     var outcome := ChargeResult.new()
     outcome.charger = charger
     outcome.target = target

@@ -54,6 +54,11 @@ func symbol(u: String) -> void:
                 disc(0, 0, 0.2, DARK)
         "enclave_warband":
             white([0, -0.6, 0.52, 0.42, -0.52, 0.42])
+        "gangsters":  # crossed blades under a bandana's knot
+            stroke(-0.45, 0.5, 0.35, -0.5, 0.15)
+            stroke(0.45, 0.5, -0.35, -0.5, 0.15)
+            stroke(-0.5, 0.18, -0.16, 0.5, 0.11)
+            stroke(0.5, 0.18, 0.16, 0.5, 0.11)
         "dust_riders":
             white([-0.6, -0.13, 0.05, -0.13, 0.05, -0.45, 0.62, 0, 0.05, 0.45, 0.05, 0.13, -0.6, 0.13])
         "linked_cyborg":

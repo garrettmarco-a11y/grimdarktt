@@ -195,6 +195,8 @@ func _ready() -> void:
     charge.bind(turn_manager, activation, battle, engagements, game_board.board_size)
     charge.terrain = terrain
     charge.morale = morale
+    charge.casualties = casualties
+    charge.shooting = shooting
     charge_input.name = "ChargeInteraction"
     add_child(charge_input)
     charge_input.bind(turn_manager, activation, charge, selection, battle, engagements)
@@ -286,6 +288,8 @@ func _ready() -> void:
     hud.view_button.view_changed.connect(func(is_tactical: bool) -> void: squad_layer.is_tactical = is_tactical)
     squad_layer.is_tactical = hud.view_button.is_tactical
     shooting.shot_rolled.connect(func(result: CombatResult) -> void:
+        squad_layer.turn_figures(result.attacker_squad, result.target_squad))
+    charge.return_fired.connect(func(result: CombatResult) -> void:
         squad_layer.turn_figures(result.attacker_squad, result.target_squad))
     shooting.target_marked.connect(squad_layer.turn_figures)
     engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: results.map(squad_layer.face_off))

@@ -240,15 +240,16 @@ func charge_hope(game: Main, squad: SquadState) -> Dictionary:
 
 
 ## Wounds `firing` can expect to take, no more than `target` has left. Its Rifles
-## within half range fire twice if `double_shots`.
-func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState, double_shots := true) -> float:
+## within half range fire twice if `double_shots`. Distance matters unless `any_range`.
+func ranged_damage(game: Main, firing: SquadState, weapon: WeaponProfile, target: SquadState, double_shots := true,
+        any_range := false) -> float:
     var bases := ShootingRules.target_bases(target)
     var cover := TerrainRules.shot_cover(target, firing, game.terrain)
     var total := 0.0
     for model in firing.get_living_models():
         var fired := ShootingRules.weapon_fired(firing, model, weapon)
         var shot := ShootingRules.evaluate_model("", fired, model.position, model.get_footprint(), bases,
-            game.shooting.line_of_sight, firing)
+            game.shooting.line_of_sight, firing, any_range)
         if shot.is_eligible():
             total += _expected_wounds(firing, fired, target, model.position, cover) \
                 * (2.0 if double_shots and ShootingRules.fires_double(fired, shot.distance) else 1.0)

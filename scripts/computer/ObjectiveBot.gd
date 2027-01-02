@@ -41,7 +41,10 @@ func charge_score(game: Main, squad: SquadState, target: SquadState) -> float:
 
 
 func _charge_gain(game: Main, squad: SquadState, target: SquadState) -> float:
-    return melee_damage(game, squad, target, true) - melee_damage(game, target, squad, false, true)
+    var gain := melee_damage(game, squad, target, true) - melee_damage(game, target, squad, false, true)
+    if game.charge.would_return_fire(target):
+        gain -= ranged_damage(game, target, null, squad, false, true)
+    return gain
 
 
 ## The objective worth going for from `from`: near, not already being held by

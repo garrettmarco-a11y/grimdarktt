@@ -112,6 +112,8 @@ var was_furious := false
 ## Not an attack, but the blood of models the attacker lost (Caustic Blood): a die for
 ## each, in wound_rolls, and no roll to hit.
 var is_caustic_blood := false
+## Shots at a squad that has declared a charge (ReturnFire).
+var is_return_fire := false
 ## What Weak Spot adds to the target's system damage roll.
 var weak_spot := 0
 ## The squad whose Ward prevented the first unsaved hit; null if none did.

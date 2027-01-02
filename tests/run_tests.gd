@@ -15030,7 +15030,7 @@ func _may_charge(f: Dictionary, squad: SquadState) -> bool:
 
 func test_every_gun_has_its_type() -> void:
     const TYPES := {
-        "firebombs": "Pistol", "wrecking_charge": "Pistol", "dart_gun": "Pistol", "acid_spitter": "Pistol", "rider_pistol": "Pistol", "scrap_pistol": "Pistol",
+        "firebombs": "Pistol", "wrecking_charge": "Pistol", "dart_gun": "Pistol", "acid_spitter": "Pistol", "rider_pistol": "Pistol", "scrap_pistol": "Pistol", "street_pistol": "Pistol", "street_gun": "Assault",
         "scrap_gun": "Assault", "harpoon_gun": "Assault", "acid_sprayer": "Assault", "compliance_carbine": "Assault",
         "plasma_carbine": "Assault", "heavy_carbine": "Assault", "rotary_cannon": "Assault", "rider_carbine": "Assault",
         "link_carbine": "Assault", "alter_cannon": "Assault", "light_alter_cannon": "Assault", "scatter_gun": "Assault",
@@ -16497,7 +16497,7 @@ func test_army_units_match_the_approved_table() -> void:
         "chrysalids": [UnitType.ELITE, 75, 25, 3, 5], "acid_gardeners": [UnitType.SUPPORT, 55, 20, 3, 5],
         "armored_walker": [UnitType.SUPPORT, 130, 0, 1, 1], "iso_frame": [UnitType.HQ, 140, 0, 1, 1],
         "compliance_troopers": [UnitType.TROOP, 60, 19, 3, 5], "recon_team": [UnitType.TROOP, 45, 14, 3, 5], "suppression_team": [UnitType.SUPPORT, 100, 32, 3, 4],
-        "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 95, 11, 8, 12],
+        "alter_frame": [UnitType.HQ, 210, 0, 1, 1], "enclave_warband": [UnitType.TROOP, 95, 11, 8, 12], "gangsters": [UnitType.TROOP, 55, 11, 6, 10],
         "hto_tank": [UnitType.SUPPORT, 175, 0, 1, 1], "speeder": [UnitType.SUPPORT, 80, 0, 1, 1],
         "dust_riders": [UnitType.SUPPORT, 95, 31, 3, 5]}, "types, costs and sizes")
     # HQ, Troop, Elite, Support.
@@ -16943,10 +16943,10 @@ func test_every_option_reaches_the_squad() -> void:
                 _check(made != entry.squad and entry.squad.charge_bonus + entry.squad.adaptation_bonus == 0, "the unit itself is unchanged")
     # What each costs, by its name; every other option costs 10.
     var other_costs := {"killer": 20, "ward": 15, "aura": 5, "strategist": 5, "mark": 5, "war_drum": 15, "deeper_adaptation": 10,
-        "acid_mortars": 5, "power_baton": 5, "saber": 5, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15}
+        "acid_mortars": 5, "power_baton": 5, "saber": 5, "acid_spitter": 15, "plasma_carbine": 5, "breach_cannons": 5, "momentum": 15, "rider_carbines": 15, "pistols_and_blades": 0, "paired_blades": 0}
     for key: String in costs:
         _check_eq(costs[key], 0 if key.begins_with("elite_iso_frame") or key.begins_with("speeder") else other_costs.get(key.get_slice(" ", 1), 10), key)
-    _check_eq(costs.size(), 47, "all counted")
+    _check_eq(costs.size(), 50, "all counted")
     var hunters := _entry(0, &"hunters").squad_with(6, ["chain_axe", "long_rifle", "long_rifle"])
     _check_eq(hunters.models.map(func(m: SquadModel) -> String: return m.weapon.weapon_name).count("Long rifle"), 2, "two long rifles")
     _check_eq([hunters.models[0].weapon.weapon_name, hunters.models[0].melee_weapon.weapon_name], ["Hunting gun", "Chain-axe"], "none the leader's")
@@ -21520,6 +21520,127 @@ func test_hydroids_grow_back_as_a_round_opens() -> void:
     _check_eq(main.squad_layer.get_token(hydroids.squad_id).model_offsets.size(), 5, "and it is drawn")
     await _play_round_without_orders(main)
     _check_eq(hydroids.get_model_count(), 6, "the other in round 3")
+    main.queue_free()
+    await process_frame
+
+
+# --- The True Sons' second Troop: gangsters who shoot at chargers ---
+
+func test_gangsters_match_the_approved_rules() -> void:
+    _check_eq(_roster_line("gangsters"), [[6.0, 5, 3, 1, 6, 5], 6, 1, 0.5], "Gangsters")
+    _check_eq(_arms("gangsters"), ["Street gun", "Knife"], "their arms")
+    for row in [["street_gun", 12.0, 2, 3, 0], ["street_pistol", 12.0, 1, 3, 0], ["street_blade", 0.0, 2, 3, 0], ["paired_blades", 0.0, 3, 3, 0], ["two_hander", 0.0, 3, 6, 2]]:
+        _check_eq(_arm_stats(row[0]), [row[1], row[2], row[3], row[4], 1, false, false, false], row[0])
+    var types := ["street_gun", "street_pistol"].map(func(w: String) -> String: return load(FORCES + "weapons/%s.tres" % w).type_name())
+    _check_eq(types, ["Assault", "Pistol"], "weapon types")
+    var gang := _unit("gangsters", P1, Vector2(10, 10))
+    _check_eq([gang.data.rules.rule_name, gang.data.returns_fire], ["Dust-Born", true], "their rules")
+    _check(FactionText.traits_line(gang).contains("Return fire: when charged"), "in words")
+
+
+func test_gangster_weapon_sets() -> void:
+    var entry := _entry(3, &"gangsters")
+    var arms := func(taken: Array, i: int) -> Array:
+        var model: SquadModel = entry.squad_with(10, taken).models[i]
+        return [model.weapon.weapon_name if model.weapon else "", model.melee_weapon.weapon_name]
+    _check_eq(arms.call([], 9), ["Street gun", "Knife"], "street guns")
+    _check_eq(arms.call(["pistols_and_blades"], 9), ["Street pistol", "Street blade"], "pistols and blades")
+    _check_eq(arms.call(["paired_blades"], 9), ["", "Paired blades"], "paired blades and no gun")
+    # In whatever order they were taken, the leader keeps the two-hander.
+    for taken in [["two_hander", "pistols_and_blades"], ["pistols_and_blades", "two_hander"]]:
+        _check_eq([arms.call(taken, 0), arms.call(taken, 1)], [["Street pistol", "Two-hander"], ["Street pistol", "Street blade"]], "the leader's own")
+    _check_eq(arms.call(["two_hander", "paired_blades"], 0), ["", "Two-hander"], "with paired blades too")
+    _check_eq(entry.cost(10, ["paired_blades", "two_hander"]), 109, "the sets are free")
+    var army := _army(&"true_sons", [["alter_frame", 1], ["gangsters", 6, ["pistols_and_blades", "paired_blades"]]])
+    _check_eq(Array(ArmyRules.problems(army, 500)), ["Gangsters: only one change of weapons for the squad."], "one set at a time")
+    army = _army(&"true_sons", [["alter_frame", 1], ["gangsters", 10]])
+    army.set_transport(1, true)
+    _check_eq(Array(ArmyRules.problems(army, 500)), [], "ten fit the Raider Truck")
+
+
+func test_who_returns_fire() -> void:
+    var tracker := EngagementTracker.new()
+    var gang := _unit("gangsters", P1, Vector2(10, 10))
+    var charger := _unit("tribal_levy", P2, Vector2(26, 10))
+    _check_eq(ReturnFire.may_fire(gang, [gang, charger], tracker), true, "gangsters do")
+    _check_eq(ReturnFire.may_fire(_unit("enclave_warband", P1, Vector2(10, 10)), [charger], tracker), false, "nobody else does")
+    gang.morale_status = SquadState.MoraleStatus.BROKEN
+    _check_eq(ReturnFire.may_fire(gang, [gang, charger], tracker), false, "not while Broken")
+    gang.morale_status = SquadState.MoraleStatus.SHAKEN
+    _check_eq(ReturnFire.may_fire(gang, [gang, charger], tracker), true, "Shaken is no hindrance")
+    var fighting := _unit("lone_hero", P2, Vector2(10 - 0.5 - charger.get_leader().get_base_radius(), 10))
+    _check_eq(ReturnFire.may_fire(gang, [gang, charger, fighting], tracker), false, "not in contact with an enemy")
+    tracker.record_charge(charger.squad_id, gang.squad_id)
+    _check_eq(ReturnFire.may_fire(gang, [gang, charger], tracker), false, "nor once it is fighting this round")
+    var far := _unit("tribal_levy", P2, Vector2(40, 10))
+    var los := LineOfSight.new()
+    _check_eq(ShootingRules.resolve(gang, far, los, DiceRoller.new(1)).get_eligible_count(), 0, "too far off for an ordinary shot")
+    _check_eq(ReturnFire.resolve(gang, far, los, DiceRoller.new(1), null).get_eligible_count(), 6, "at any distance")
+    var blades := _entry(3, &"gangsters").squad_with(6, ["paired_blades"]).duplicate()
+    blades.player = P1
+    _check_eq(ReturnFire.may_fire(SquadState.new(blades, Vector2(10, 10)), [charger], null), false, "not without guns")
+
+
+func test_gangsters_shoot_before_the_charge_roll() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["gangsters", 6]], &"tribes", [["lone_hero", 1, ["aura"]], ["tribal_levy", 12]])
+    var gang := main.battle.get_squad(&"p1_gangsters")
+    var levy := main.battle.get_squad(&"p2_tribal_levy")
+    _place(main, {&"p1_gangsters": Vector2(10, 5), &"p2_tribal_levy": Vector2(21, 5), &"p1_linked_cyborg": Vector2(3, 28), &"p2_lone_hero": Vector2(45, 28)})
+    _go_to(main, Phase.CHARGE)
+    if main.turn_manager.active_player != P2:
+        main.activation.activate(main.battle.get_squad(&"p1_linked_cyborg"))
+        main.activation.end_activation()
+    _check_eq(main.activation.activate(levy), ActivationController.Result.OK, "the Levy's turn")
+    var shots: Array[CombatResult] = []
+    var charges := []
+    main.charge.return_fired.connect(func(result: CombatResult) -> void:
+        shots.append(result)
+        charges.append(main.charge.last_result))
+    _check_eq(main.charge.would_return_fire(gang), true, "they are ready")
+    # Every attack hits and wounds, and no armor saves.
+    var rolls: Array[int] = []
+    for i in 12:
+        rolls.append(6)
+    for i in 6:
+        rolls.append_array([6, 6, 1, 1])
+    main.charge.dice = ScriptedDice.new(rolls)
+    _check_eq(main.charge.declare_charge(levy, gang), ChargeRules.Result.OK, "the charge is declared")
+    _check_eq([shots.size(), charges], [1, [null]], "they shoot once, before the roll")
+    _check_eq([shots[0].is_return_fire, shots[0].get_eligible_count(), shots[0].get_total_attacks()], [true, 6, 12], "every gun")
+    _check_eq([main.casualties.is_pending(), main.activation.end_activation()], [true, false], "the charge waits for the losses")
+    _check_eq(main.casualties.get_pending_result().get_allocating_player(), P2, "which the charger's owner places")
+    _check_eq(shots[0].describe_strike(), "Gangsters's shooting on Tribal Levy", "one attack, not one of several")
+    while main.casualties.is_pending():
+        main.casualties.allocate_wound(main.casualties.get_eligible_model_ids()[-1])
+    _check(levy.is_destroyed(), "here nobody is left to charge")
+    _check_eq([main.charge.last_result, main.activation.active_squad], [null, null], "so there is no charge, and its activation is over")
+    main.queue_free()
+    await process_frame
+
+
+func test_a_charge_goes_on_after_return_fire() -> void:
+    var main: Main = await _ability_match(&"true_sons", [["linked_cyborg", 1], ["gangsters", 6]], &"tribes", [["lone_hero", 1, ["aura"]], ["tribal_levy", 12]])
+    var gang := main.battle.get_squad(&"p1_gangsters")
+    var levy := main.battle.get_squad(&"p2_tribal_levy")
+    _place(main, {&"p1_gangsters": Vector2(10, 5), &"p2_tribal_levy": Vector2(16, 5), &"p1_linked_cyborg": Vector2(3, 28), &"p2_lone_hero": Vector2(45, 28)})
+    _go_to(main, Phase.CHARGE)
+    if main.turn_manager.active_player != P2:
+        main.activation.activate(main.battle.get_squad(&"p1_linked_cyborg"))
+        main.activation.end_activation()
+    main.activation.activate(levy)
+    var without := ObjectiveBot.new()
+    var gain := without._charge_gain(main, levy, gang)
+    gang.data.returns_fire = false
+    _check(without._charge_gain(main, levy, gang) > gain, "the computer reckons with the shots")
+    gang.data.returns_fire = true
+    main.charge.dice = DiceRoller.new(3)
+    main.charge.declare_charge(levy, gang)
+    while main.casualties.is_pending():
+        main.casualties.allocate_wound(main.casualties.get_eligible_model_ids()[-1])
+    _check(main.charge.last_result != null and main.charge.last_result.charger == levy, "the charge is rolled")
+    _check_eq([main.charge.last_result.succeeded, main.activation.active_squad], [true, null], "and made")
+    _check_eq(main.charge.would_return_fire(gang), false, "they are fighting now")
+    _check(main.hud.results.entries.any(func(entry: ResultsBox.Entry) -> bool: return entry.title == "Gangsters shot at the charging Tribal Levy"), "the results say so")
     main.queue_free()
     await process_frame
 

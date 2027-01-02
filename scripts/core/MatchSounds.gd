@@ -38,6 +38,7 @@ func bind(game: Main) -> void:
     game.battle.squad_added.connect(follow)
     game.charge.charge_resolved.connect(_on_charge_resolved)
     game.shooting.shot_rolled.connect(func(result: CombatResult) -> void: attack([result]))
+    game.charge.return_fired.connect(func(result: CombatResult) -> void: attack([result]))
     game.shooting.target_marked.connect(func(_firing, _target) -> void: SoundPlayer.play("mark"))
     game.engagement.strikes_rolled.connect(func(_engagement, results: Array[CombatResult]) -> void: attack(results))
     game.engagement.blood_spilled.connect(func(result: CombatResult) -> void: attack([result]))
