@@ -43,6 +43,8 @@ class_name TurnManager
 ##     start is deferred to the next frame, so a stretch of rounds in which
 ##     nobody can act (e.g. every squad locked in combat with no wound landing)
 ##     never piles up on the call stack.
+##   - Something may have to happen between two rounds (`before_round`): the next one is
+##     then numbered but not begun, and waits for resume_round().
 ##   - The game lasts `round_limit` rounds (0: no limit). The last round's
 ##     Consolidation ends as usual, phase_ended is emitted (round-end scoring
 ##     listens to it), and then the game is over: state GAME_OVER, game_ended
@@ -83,6 +85,11 @@ var state: State = State.NOT_STARTED
 ## Rounds the game lasts; the game ends after the last one's Consolidation.
 ## 0 means no limit. Set by the scenario before start_game().
 var round_limit := 0
+
+## Asked with the number of each round after the first before it begins. If it
+## returns true the round waits until resume_round().
+var before_round := Callable()
+var _is_waiting := false
 
 ## Rolls for priority. Replaceable, like the other controllers' dice.
 var dice := DiceRoller.new()
@@ -333,7 +340,19 @@ func _start_next_round() -> void:
 func _begin_round() -> void:
     turn_number += 1
     current_phase = Phase.MOVEMENT
+    _is_waiting = before_round.is_valid() and before_round.call(turn_number)
+    if not _is_waiting:
+        _enter_round()
+
+
+## Begins the round that `before_round` held up. Refused if none was.
+func resume_round() -> bool:
+    if not _is_waiting:
+        push_error("TurnManager.resume_round: no round is waiting")
+        return false
+    _is_waiting = false
     _enter_round()
+    return true
 
 
 ## Rolls for the priority of the round just numbered, then announces the round

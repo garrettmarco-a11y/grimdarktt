@@ -92,6 +92,7 @@ func bind(sources: Dictionary) -> void:
     if _deployment:
         _deployment.deployment_changed.connect(refresh)
         _deployment.deployment_completed.connect(refresh)
+        _deployment.arrivals_completed.connect(refresh)
     if _computer:
         _computer.choosing_changed.connect(refresh)
     if _scoring:
@@ -131,6 +132,7 @@ func gather() -> Dictionary:
     if _deployment and _deployment.is_deploying():
         var squad := _deployment.get_current_squad()
         facts["deploying"] = true
+        facts["arriving"] = _deployment.is_arriving()
         facts["deploy_player"] = _deployment.current_player
         facts["deploy_squad"] = squad.data.display_name if squad else ""
         facts["vehicle"] = squad != null and squad.is_vehicle()
@@ -253,6 +255,9 @@ static func compose(facts: Dictionary) -> Dictionary:
         return _prompt(facts.picking_player, "pick tactics", "Choose up to %d cards before anything is placed." % Tactics.MAX_PICKS)
     if facts.has("asked_player"):
         return _prompt(facts.asked_player, "play a tactic?", facts.question)
+    if facts.get("arriving", false):
+        return _prompt(facts.deploy_player, "bring on %s" % facts.deploy_squad,
+            "Right-click on the highlighted ground along an edge. Q/E turn it; red models are not allowed there.")
     if facts.get("deploying", false):
         return _prompt(facts.deploy_player, "place %s" % facts.deploy_squad,
             "Right-click inside your highlighted zone. Q/E turn it%s." % (

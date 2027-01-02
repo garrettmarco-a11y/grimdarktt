@@ -24,6 +24,8 @@ const EXIT_DIRECTIONS := 8
 ## Legal placements offered per squad in deployment, and tries to find them.
 const DEPLOY_SAMPLES := 12
 const DEPLOY_TRIES := 400
+## The same for a squad arriving along the edges, where fewer places are legal.
+const ARRIVAL_TRIES := 900
 ## Distance between the places tried one after another (_first_free_place).
 const DEPLOY_GRID := 0.25
 ## An army whose formations take more than this part of its zone is tight.
@@ -174,10 +176,11 @@ func _deploy_options() -> Array[Dictionary]:
                 inside = state
         pending.erase(transports[0])
         pending.push_front(transports[0])
-    var is_tight := room > zone.get_area() * TIGHT_ZONE
+    var is_arriving := _game.deployment.is_arriving()
+    var is_tight := not is_arriving and room > zone.get_area() * TIGHT_ZONE
     for state in pending:
         zone = _game.deployment.zone_for_squad(state)
-        for i in (0 if is_tight else DEPLOY_TRIES):
+        for i in (0 if is_tight else ARRIVAL_TRIES if is_arriving else DEPLOY_TRIES):
             var at := Vector2(sampler.randf_range(zone.position.x, zone.end.x),
                 sampler.randf_range(zone.position.y, zone.end.y))
             var steps := sampler.randi_range(0, DeploymentRules.STEPS_PER_TURN - 1)
@@ -250,7 +253,7 @@ static func _is_clear(offsets: PackedVector2Array, at: Vector2, radius: float, z
 
 func _may_place(state: SquadState, at: Vector2, steps: int, zone: Rect2) -> bool:
     return DeploymentRules.check_placement(state, at, zone, _game.game_board.board_size, _game.terrain,
-        _game.battle.get_squads(), steps) == DeploymentRules.Result.OK
+        _game.battle.get_squads(), steps, _game.deployment.barred_zone(state)) == DeploymentRules.Result.OK
 
 
 ## The ground `state` takes in deployment: a square for each of its models, as

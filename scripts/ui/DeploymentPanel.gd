@@ -62,6 +62,9 @@ func refresh() -> void:
     var zone := _deployment.zone_for_squad(_deployment.get_current_squad())
     facing_label.text = "Facing %d°. Zone: x %s-%s, y %s-%s" % [_deployment.get_facing_degrees(), _number(zone.position.x),
         _number(zone.end.x), _number(zone.position.y), _number(zone.end.y)]
+    if _deployment.is_arriving():
+        facing_label.text = "Facing %d°. Within %d of an edge, over %d from every enemy" % [_deployment.get_facing_degrees(),
+            int(DeploymentRules.ARRIVAL_DEPTH), int(DeploymentRules.ARRIVAL_GAP)]
     load_button.visible = not _deployment.get_loadable().is_empty()
     var inside := _deployment.get_loaded()
     load_button.text = "Starts inside: %s" % (inside.data.display_name if inside else "nobody")

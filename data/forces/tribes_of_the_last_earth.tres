@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ForceData" load_steps=47 format=3]
+[gd_resource type="Resource" script_class="ForceData" load_steps=49 format=3]
 
 [ext_resource type="Script" path="res://scripts/resources/ForceData.gd" id="1_force"]
 [ext_resource type="Script" path="res://scripts/resources/SquadData.gd" id="2_squad"]
@@ -17,6 +17,7 @@
 [ext_resource type="Resource" path="res://data/forces/tribal_levy.tres" id="s_tribal_levy"]
 [ext_resource type="Resource" path="res://data/forces/machine_breakers.tres" id="s_machine_breakers"]
 [ext_resource type="Resource" path="res://data/forces/hunters.tres" id="s_hunters"]
+[ext_resource type="Resource" path="res://data/forces/ambushers.tres" id="s_ambushers"]
 [ext_resource type="Resource" path="res://data/forces/war_wagon.tres" id="s_war_wagon"]
 
 [sub_resource type="Resource" id="Option_lone_hero_killer"]
@@ -165,6 +166,14 @@ extra_model_cost = 7
 max_models = 16
 options = Array[ExtResource("5_option")]([SubResource("Option_tribal_levy_firebombs"), SubResource("Option_tribal_levy_chain_axe"), SubResource("Option_tribal_levy_war_drum")])
 
+[sub_resource type="Resource" id="Unit_ambushers"]
+script = ExtResource("3_unit")
+squad = ExtResource("s_ambushers")
+type = 1
+base_cost = 60
+extra_model_cost = 10
+max_models = 10
+
 [sub_resource type="Resource" id="Unit_machine_breakers"]
 script = ExtResource("3_unit")
 squad = ExtResource("s_machine_breakers")
@@ -294,8 +303,8 @@ units = Array[Dictionary]([{
 "options": ["firebombs"],
 "unit": "tribal_levy"
 }, {
-"models": 12,
-"unit": "tribal_levy"
+"models": 9,
+"unit": "ambushers"
 }, {
 "models": 5,
 "options": ["long_rifle"],
@@ -402,7 +411,7 @@ script = ExtResource("1_force")
 force_name = "Tribes of the Last Earth"
 faction_id = &"tribes"
 tactics = Array[int]([16, 17])
-units = Array[ExtResource("3_unit")]([SubResource("Unit_lone_hero"), SubResource("Unit_council_of_elders"), SubResource("Unit_tribal_levy"), SubResource("Unit_machine_breakers"), SubResource("Unit_hunters")])
+units = Array[ExtResource("3_unit")]([SubResource("Unit_lone_hero"), SubResource("Unit_council_of_elders"), SubResource("Unit_tribal_levy"), SubResource("Unit_ambushers"), SubResource("Unit_machine_breakers"), SubResource("Unit_hunters")])
 least_slots = Array[int]([1, 2, 0, 0])
 most_slots = Array[int]([2, 5, 3, 1])
 transport = SubResource("Transport")

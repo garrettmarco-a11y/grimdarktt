@@ -1,6 +1,6 @@
 extends RefCounted
 class_name DeploymentController
-## Runs the deployment stage before round 1: whose turn it is to place, which
+## Runs the deployment stage before round 1, and the arrival of squads that come later: whose turn it is to place, which
 ## of their squads is being placed, and placing it (DeploymentRules). A placed
 ## squad joins the BattleState; the others are kept here until placed. When
 ## the last squad is placed it emits deployment_completed, and Main starts the
@@ -24,11 +24,18 @@ class_name DeploymentController
 ##   - While a transport is in hand, its player may have one of their squads still
 ##     to be placed that fits (TransportRules) start inside it. The two are then
 ##     one placement.
+##   - Squads that arrive later (SquadData.arrival_round) wait here. Main asks
+##     before every round whether any arrive (begin_arrivals); they are then placed in
+##     the same way, and arrivals_completed lets the round begin. One with nowhere to
+##     stand is passed over (arrival_delayed) and waits for the next round.
 
 signal deployment_changed
 signal squad_deployed(state: SquadState)
 signal placement_rejected(state: SquadState, point: Vector2, result: DeploymentRules.Result)
 signal deployment_completed
+## `state` found nowhere to arrive this round and waits for the next.
+signal arrival_delayed(state: SquadState)
+signal arrivals_completed
 
 ## The player placing now, or TurnManager.NO_PLAYER outside deployment.
 var current_player := TurnManager.NO_PLAYER
@@ -38,6 +45,11 @@ var _terrain: TerrainMap
 var _board_size := Vector2.ZERO
 var _zones := {}
 var _pending := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
+## The squads that arrive in a later round.
+var _waiting := {TurnManager.PLAYER_ONE: [], TurnManager.PLAYER_TWO: []}
+var _first_player := TurnManager.NO_PLAYER
+## The round whose arrivals are being placed; 0 in deployment.
+var _arrival_round := 0
 var _selected := {}
 ## The squad that will start inside the transport in hand, or null.
 var _loaded: SquadState
@@ -58,10 +70,11 @@ func setup(battle: BattleState, squads: Array[SquadState], zones: Dictionary, fi
     _board_size = board_size
     _zones = zones
     for state in squads:
-        _pending[state.get_player()].append(state)
+        (_waiting if DeploymentRules.arrives_later(state) else _pending)[state.get_player()].append(state)
     for player in _rotation:
         _rotation[player] = default_steps(player)
         _vehicle_rotation[player] = default_steps(player)
+    _first_player = first_player
     current_player = first_player
 
 
@@ -83,6 +96,34 @@ func start() -> void:
     deployment_changed.emit()
     if current_player == TurnManager.NO_PLAYER:
         deployment_completed.emit()
+
+
+## Begins placing the squads that arrive as `round` opens. False if there are none,
+## or none of them has room.
+func begin_arrivals(round: int) -> bool:
+    for player in _waiting:
+        var due: Array = _waiting[player].filter(func(state: SquadState) -> bool: return state.data.arrival_round <= round)
+        _pending[player].append_array(due)
+        _waiting[player] = _waiting[player].filter(func(state: SquadState) -> bool: return state not in due)
+    _arrival_round = round
+    current_player = TurnManager.other_player(_first_player)
+    current_player = _next_player()
+    if current_player == TurnManager.NO_PLAYER:
+        return false
+    deployment_changed.emit()
+    return true
+
+
+## True while squads are placed that arrive after deployment.
+func is_arriving() -> bool:
+    return is_deploying() and _arrival_round > 0
+
+
+## `player`'s squads that are to arrive in a later round.
+func get_waiting(player: int) -> Array[SquadState]:
+    var squads: Array[SquadState] = []
+    squads.assign(_waiting.get(player, []))
+    return squads
 
 
 func is_deploying() -> bool:
@@ -109,9 +150,25 @@ func zone_for(player: int) -> Rect2:
     return _zones.get(player, Rect2())
 
 
-## Where `squad` itself may deploy: its player's zone, or more.
+## The ground `squad` must keep out of as it arrives: the opponent's zone. Of no
+## meaning for other squads.
+func barred_zone(squad: SquadState) -> Rect2:
+    return zone_for(TurnManager.other_player(squad.get_player()))
+
+
+## Whether one of `squad`'s models could arrive at `point`, as far as the edges, the
+## enemy's zone and the enemy are concerned.
+func is_open_to_arrivals(squad: SquadState, point: Vector2) -> bool:
+    return DeploymentRules.check_arrival(squad.get_player(), point, squad.get_leader().get_footprint(), _board_size,
+        barred_zone(squad), _battle.get_squads()) == DeploymentRules.Result.OK
+
+
+## Where `squad` itself may deploy: its player's zone, or more; the whole battlefield
+## for one that arrives later, which DeploymentRules.check_arrival then narrows down.
 func zone_for_squad(squad: SquadState) -> Rect2:
     var player := squad.get_player()
+    if DeploymentRules.arrives_later(squad):
+        return Rect2(Vector2.ZERO, _board_size)
     return DeploymentRules.zone_for_squad(squad, zone_for(player), zone_for(TurnManager.other_player(player)))
 
 
@@ -213,7 +270,7 @@ func flagged_models(point: Vector2) -> Dictionary:
     if squad == null:
         return {}
     return DeploymentRules.flagged_models(squad, point, zone_for_squad(squad), _board_size, _terrain,
-        _battle.get_squads(), get_rotation_steps(current_player))
+        _battle.get_squads(), get_rotation_steps(current_player), barred_zone(squad))
 
 
 ## Whether the squad in hand may be placed for `point` with the current
@@ -223,7 +280,7 @@ func check(point: Vector2) -> DeploymentRules.Result:
     if squad == null:
         return DeploymentRules.Result.NOT_DEPLOYING
     return DeploymentRules.check_placement(squad, point, zone_for_squad(squad), _board_size, _terrain,
-        _battle.get_squads(), get_rotation_steps(current_player))
+        _battle.get_squads(), get_rotation_steps(current_player), barred_zone(squad))
 
 
 ## Places the squad in hand for `point` (see check), turned by the current
@@ -260,13 +317,17 @@ func place(point: Vector2) -> DeploymentRules.Result:
     current_player = _next_player()
     deployment_changed.emit()
     if current_player == TurnManager.NO_PLAYER:
-        deployment_completed.emit()
+        if _arrival_round > 0:
+            arrivals_completed.emit()
+        else:
+            deployment_completed.emit()
     return result
 
 
 ## The other player if they have squads left, else the same player if they
 ## do, else NO_PLAYER.
 func _next_player() -> int:
+    _pass_over_squads_without_room()
     var other := TurnManager.other_player(current_player) if current_player != TurnManager.NO_PLAYER \
         else TurnManager.PLAYER_TWO
     if not _pending[other].is_empty():
@@ -274,3 +335,16 @@ func _next_player() -> int:
     if current_player != TurnManager.NO_PLAYER and not _pending[current_player].is_empty():
         return current_player
     return TurnManager.NO_PLAYER
+
+
+## Arriving squads that have nowhere to stand now go back to waiting, so that
+## nobody is asked to place one.
+func _pass_over_squads_without_room() -> void:
+    if _arrival_round == 0:
+        return
+    for player in _pending:
+        for state: SquadState in _pending[player].duplicate():
+            if not DeploymentRules.has_arrival_place(state, _board_size, barred_zone(state), _terrain, _battle.get_squads()):
+                _pending[player].erase(state)
+                _waiting[player].append(state)
+                arrival_delayed.emit(state)

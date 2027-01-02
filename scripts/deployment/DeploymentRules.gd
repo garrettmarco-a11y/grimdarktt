@@ -26,14 +26,26 @@ class_name DeploymentRules
 ##     step (default_steps). Its player may rotate it as usual.
 ##   - A squad with forward deployment (SquadData.forward_deployment) may also be
 ##     placed that far ahead of its zone, towards the opponent's (zone_for_squad).
+##   - A squad with an arrival round (SquadData.arrival_round) is not deployed. That
+##     round opens, before the roll for who acts first, with its player placing
+##     it: every model wholly within ARRIVAL_DEPTH of one edge of the battlefield,
+##     outside the opponent's deployment zone and more than ARRIVAL_GAP from every
+##     enemy model. Then it acts like any other. Squads that arrive in one round are
+##     placed in turns, as in deployment. One with nowhere to stand comes a round later.
 
-enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE }
+enum Result { OK, NOT_DEPLOYING, NOT_YOUR_SQUAD, OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL, IMPASSABLE, FAR_FROM_EDGE, IN_ENEMY_ZONE, NEAR_ENEMY }
 
 
 ## One rotation step, in degrees.
 const ROTATION_STEP_DEGREES := 15
 ## Rotation steps in a full turn.
 const STEPS_PER_TURN := 360 / ROTATION_STEP_DEGREES
+## How near an edge an arriving squad stands, and how far from every enemy.
+const ARRIVAL_DEPTH := 4.0
+const ARRIVAL_GAP := 9.0
+## Between the places has_arrival_place tries.
+const ARRIVAL_GRID := 0.5
+const EPSILON := 0.001
 
 
 ## Where `squad` may deploy, given both zones: its own, and for a squad with
@@ -46,6 +58,51 @@ static func zone_for_squad(squad: SquadState, own_zone: Rect2, enemy_zone: Rect2
     return own_zone.grow_individual(
         ahead if enemy_zone.end.x <= own_zone.position.x else 0.0, ahead if enemy_zone.end.y <= own_zone.position.y else 0.0,
         ahead if enemy_zone.position.x >= own_zone.end.x else 0.0, ahead if enemy_zone.position.y >= own_zone.end.y else 0.0)
+
+
+static func arrives_later(squad: SquadState) -> bool:
+    return squad != null and squad.data != null and squad.data.arrival_round > 0
+
+
+## Why a base of this `shape` may not arrive at `at` for `player`, or OK. Says nothing
+## of other bases in the way or of terrain.
+static func check_arrival(player: int, at: Vector2, shape: Footprint, board_size: Vector2, enemy_zone: Rect2, placed: Array) -> Result:
+    if not shape.is_on_board(at, board_size):
+        return Result.OFF_BOARD
+    if not arrival_strips(board_size).any(func(strip: Rect2) -> bool: return shape.is_within(at, strip)):
+        return Result.FAR_FROM_EDGE
+    if enemy_zone.has_area():
+        var zone := enemy_zone.grow(-EPSILON)
+        if shape.gap_to_polygon(at, PackedVector2Array([zone.position, Vector2(zone.end.x, zone.position.y), zone.end, Vector2(zone.position.x, zone.end.y)])) <= 0.0:
+            return Result.IN_ENEMY_ZONE
+    for other in placed:
+        if other.get_player() == player:
+            continue
+        for model in other.get_living_models():
+            if shape.gap(at, model.get_footprint(), model.position) <= ARRIVAL_GAP + EPSILON:
+                return Result.NEAR_ENEMY
+    return Result.OK
+
+
+## The ground along the four edges where squads arrive.
+static func arrival_strips(board_size: Vector2) -> Array[Rect2]:
+    return [Rect2(0, 0, board_size.x, ARRIVAL_DEPTH), Rect2(0, board_size.y - ARRIVAL_DEPTH, board_size.x, ARRIVAL_DEPTH),
+        Rect2(0, 0, ARRIVAL_DEPTH, board_size.y), Rect2(board_size.x - ARRIVAL_DEPTH, 0, ARRIVAL_DEPTH, board_size.y)]
+
+
+## Whether `squad` has anywhere to arrive, looking along every edge on a fine grid
+## and in quarter turns.
+static func has_arrival_place(squad: SquadState, board_size: Vector2, enemy_zone: Rect2, terrain: TerrainMap, placed: Array) -> bool:
+    var shape := squad.get_leader().get_footprint()
+    for y in range(floori(board_size.y / ARRIVAL_GRID) + 1):
+        for x in range(floori(board_size.x / ARRIVAL_GRID) + 1):
+            var at := Vector2(x, y) * ARRIVAL_GRID
+            if check_arrival(squad.get_player(), at, shape, board_size, enemy_zone, placed) != Result.OK:
+                continue
+            for steps in range(0, STEPS_PER_TURN, STEPS_PER_TURN / 4):
+                if check_placement(squad, at, Rect2(Vector2.ZERO, board_size), board_size, terrain, placed, steps, enemy_zone) == Result.OK:
+                    return true
+    return false
 
 
 ## `steps` rotation steps reduced to one turn: 0 to STEPS_PER_TURN - 1.
@@ -97,9 +154,10 @@ static func formation_positions(squad: SquadState, anchor: Vector2, rotation_ste
 ## The living models of `squad` that could not stand where they would with its
 ## leader at `anchor` and `rotation_steps` (see formation_positions): model ->
 ## Result (OUTSIDE_ZONE, OFF_BOARD, OVERLAPS_MODEL or IMPASSABLE, the first that
-## applies in that order). Empty when every model is clear. For highlighting.
+## applies in that order, or for an arriving squad that of check_arrival). Empty
+## when every model is clear. For highlighting.
 static func flagged_models(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
-        terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Dictionary:
+        terrain: TerrainMap, placed: Array, rotation_steps := 0, enemy_zone := Rect2()) -> Dictionary:
     var flagged := {}
     terrain = TerrainRules.for_squad(squad, terrain)
     var positions := formation_positions(squad, anchor, rotation_steps)
@@ -107,7 +165,10 @@ static func flagged_models(squad: SquadState, anchor: Vector2, zone: Rect2, boar
         var model: ModelState = key
         var at: Vector2 = positions[model]
         var shape := model.get_footprint_facing(facing_degrees(rotation_steps))
-        if not base_in_zone(at, shape, zone):
+        var arrival := check_arrival(squad.get_player(), at, shape, board_size, enemy_zone, placed) if arrives_later(squad) else Result.OK
+        if arrival != Result.OK:
+            flagged[model] = arrival
+        elif not base_in_zone(at, shape, zone):
             flagged[model] = Result.OUTSIDE_ZONE
         elif not shape.is_on_board(at, board_size):
             flagged[model] = Result.OFF_BOARD
@@ -131,12 +192,18 @@ static func _overlaps_placed(squad: SquadState, at: Vector2, shape: Footprint, p
 ## Whether `squad` may be placed with its leader at `anchor` (and its
 ## formation turned by `rotation_steps`) inside `zone`, on a battlefield of
 ## `board_size` with `terrain` (none if null), given the squads already
-## `placed`.
+## `placed`. An arriving squad also has to keep to the edges and away from `enemy_zone`
+## and the enemy.
 static func check_placement(squad: SquadState, anchor: Vector2, zone: Rect2, board_size: Vector2,
-        terrain: TerrainMap, placed: Array, rotation_steps := 0) -> Result:
+        terrain: TerrainMap, placed: Array, rotation_steps := 0, enemy_zone := Rect2()) -> Result:
     terrain = TerrainRules.for_squad(squad, terrain)
     var positions := formation_positions(squad, anchor, rotation_steps)
     var facing := facing_degrees(rotation_steps)
+    if arrives_later(squad):
+        for model in positions:
+            var arrival := check_arrival(squad.get_player(), positions[model], model.get_footprint_facing(facing), board_size, enemy_zone, placed)
+            if arrival != Result.OK:
+                return arrival
     for model in positions:
         if not base_in_zone(positions[model], model.get_footprint_facing(facing), zone):
             return Result.OUTSIDE_ZONE

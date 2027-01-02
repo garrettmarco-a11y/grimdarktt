@@ -378,6 +378,7 @@ func _all_squads() -> Array[SquadState]:
     var squads := _game.deployment.get_deployed()
     for player in _players:
         squads.append_array(_game.deployment.get_pending(player))
+        squads.append_array(_game.deployment.get_waiting(player))
     return squads
 
 
